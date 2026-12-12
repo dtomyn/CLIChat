@@ -6,11 +6,12 @@ guided run, where each stage is reviewed and approved by a named person before t
 hand-offs are visible, auditable and never built on unapproved work without saying so.
 
 ## Where
-- **Lifecycle** in the left rail (`#/runs`, marked **Lumen only**); the page lists saved workflows and runs.
+- **Lifecycle** in the left rail (`#/runs`, marked **Lumen only**); the page lists saved workflows and runs. A count badge on
+  the rail item shows how many stages wait in review for a person, across runs (refreshed every 30 seconds).
 - **Create workflow**, **Customize**, and **Duplicate** open the workflow editor. A workflow defines its ordered stages,
   stage agent, instructions, Markdown output filename, optional Word template, optional-stage setting, and optional
   traceability check. Built-in workflows can be customized or duplicated; user-created workflows can also be deleted.
-- **Start** on a workflow opens the run setup dialog.
+- **Start** on a workflow opens the run setup dialog, with **Run automatically until a gate**.
 - The run page (`#/run/<id>`): a flow diagram with one box per stage, coloured by status (click or Enter selects a stage), and the selected stage's actions. **Start all N ready stages** appears when more than one pending stage has its inputs approved.
 
 ## Inputs & controls
@@ -18,6 +19,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 |---|---|
 | **Run name** | Up to 80 characters; `<>:"/\|?*` and control characters are removed, trailing dots/spaces trimmed. Names the folder `Lifecycle/<run name>/`. |
 | **Source files** | Checkboxes for every file in the current project folder; at least one is required. |
+| **Run automatically until a gate** (run setup, off by default) | Turns on autopilot for the run: ready stages start by themselves, and stages that don't need a person's approval are approved automatically. Needs your name in Settings. |
+| **Run automatically until a gate** / **Resume** / **Turn off** (run page) | Turns autopilot on for an existing run, resumes it after a pause, or turns it off. The bar says who started it and, when paused, why. |
+| **Needs a person's approval** (editor, per stage, ticked by default) | Unticked, a run on autopilot approves the stage by itself once its output is ready (saved as `gate: false`). Ticked stages are the gates where the run waits. |
 | **Create workflow** / **Customize** / **Duplicate** | Opens the editor to configure workflow details, stage order and instructions, agents, output filenames, templates, optional stages and traceability checks. |
 | **Skip optional stage** / **Add this stage to the run** | Skips an optional stage, or restores it if no later stage has started. After a skip, the stages that start after it use what it would have used. |
 | **Start stage** / **Run again** | Starts a `pending` or `rework` stage in its own chat. |
@@ -89,7 +93,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `rework` and lose their stamps; the earlier approval of `to` stays in the run record and its approved text in `.history/`
   (see **Run record** below). The reviewer is not
   stamped. The target's chat gets a note "Address the findings in "<review file>", then save the output again." and the
-  review file is pinned to it; its next **Run again** repeats that in the instructions. Nothing starts by itself. Each
+  review file is pinned to it; its next **Run again** repeats that in the instructions. Nothing starts by itself (on autopilot the send-back pauses the run). Each
   loop adds 1 to `round` on the target (older runs have none, meaning round 1) and an entry `{ at, by, from, findings,
   outcome }` to its `loopHistory`. Both stages show "Round N of M" on the run page. Once `round` reaches `max` the loop is
   no longer applied by approving: the server answers 409 `loopLimit` ("This has been sent back N times. Continue anyway, or
@@ -99,8 +103,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - **Applying a decision**: only an approved decision counts. On approval, each stage whose condition the decision rules
   out becomes `skipped` (shown as "not needed", with the reason); the others stay ready to start. A stage whose
   deciding stage was skipped is not needed either. Sending the deciding stage back returns those stages to `pending`.
-  **Add this stage to the run** on a stage that isn't needed overrides the condition for that run. Nothing starts by
-  itself: a person still starts each stage.
+  **Add this stage to the run** on a stage that isn't needed overrides the condition for that run. Without autopilot
+  nothing starts by itself: a person starts each stage.
 - **Facts** (`lib/server/stage-facts.js`): when a stage goes to `review` (after its run, and after a reply in its chat),
   Lumen counts facts in its output and stores `facts: { computedAt, values, refs }` on the stage. `values` holds
   `uncoveredIds` (IDs in the stage's inputs that the output never mentions; the inputs are the outputs of the stages it
@@ -166,7 +170,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   is advisory: approving doesn't depend on it. A new message in the stage chat clears the findings.
 - **Approve**: needs your name in Settings (400 "Set your name in Settings before approving."). Records `approvedBy`,
   `approvedAt`, increments `version`, and writes `> Approved by <name> on <ISO time>` as the output's first line
-  (replacing an earlier stamp). A stage that made a decision adds a second line,
+  (replacing an earlier stamp); autopilot's approval writes `> Approved automatically on <ISO time> (autopilot started by
+  <name>)` instead (see **Autopilot**). A stage that made a decision adds a second line,
   `> Decision: <choice>. Because: <reason>.` (no `Because` part without a reason). Send back, Save as Word and publishing
   remove both lines; older one-line stamps still work.
 - **Send back**: removes the stamp; every stage that depends on it (directly or indirectly) and has started goes to `rework`, loses its stamp and is
@@ -175,6 +180,32 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - **Chat guards**: an approved stage's chat refuses new messages ("Send this approved stage back before changing
   it."); a stage in review whose dependent stages have started refuses them too ("Send this stage back before changing
   inputs used by later stages.").
+- **Autopilot** (plan 22; `lib/server/autopilot.js` for the rules, `advance` in `lib/server/lifecycle.js`): a workflow
+  stage may say `gate: false` (**Needs a person's approval** unticked; a missing `gate` means it needs one, so existing
+  workflows are unchanged; 400 for a value that isn't true/false). A run may have `autopilot: { by, at }` (from **Run
+  automatically until a gate** in the run setup, `POST /api/runs` with `autopilot: true`, or `POST /api/runs/<id>/autopilot`
+  with `{ on: true }`; both need your name in Settings, 400 otherwise). Runs without it behave exactly as before.
+  After every change to a stage's status (a stage's turn ends and its facts are counted, a reply in its chat, approve,
+  skip, add back, turning autopilot on or resuming it, creating the run), `advance(run)`:
+  1. approves each stage in review that doesn't need a person, through the same `approveStage` as a person's approval
+     (stamp, kept version, `approved` event with `by` = the person who started autopilot and `auto: true`, conditions
+     applied; the stage gets `approvedAuto: true`). A stage is left for a person when it is a gate, its facts couldn't be
+     counted (`factsUncounted`), a check in `blockOn` holds, it has choices and the agent stated none, a person set its
+     decision, its decision is its review loop's choice, or it was built on unapproved inputs. While its facts are being
+     counted it waits for them;
+  2. starts each `pending` stage whose stages it starts after are approved or skipped (`startStage`, never with
+     `override`), keeping at most 3 stages of the run running.
+  It pauses (`autopilotPaused: { at, reason, stage }`; `autopilot` stays) when a stage ends in `rework` (failed,
+  stopped, no output, interrupted by a restart), when a person sends a stage back (also round a review loop), when an
+  automatic approval or start fails, and when the AI engine in Settings isn't available ("Autopilot paused: <stage> needs
+  attention", "… The AI engine is not available. Check Settings"). While paused nothing starts or is approved by itself;
+  **Resume** is a person's action. Calls for one run queue up and read the saved run each time, so calling `advance`
+  twice starts nothing twice. Nothing calls it at start-up: after a restart the run continues only on the next change.
+  `GET /api/runs` and `GET /api/runs/<id>` add `waitingForYou` (stage ids in review that need a person: all of them
+  without autopilot) and `autopilotWhy` (for a stage that doesn't need a person but was left for one, why); neither is
+  stored. The run list shows "Waiting for you: <stage>, …" and "runs automatically" / "autopilot paused" on each run; the
+  rail badge counts `waitingForYou` across runs. The run page shows "Approved automatically on <time> (autopilot started
+  by <name>)" on such a stage, and "Autopilot left this stage for you: <why>".
 - **Run record** (`lib/server/run-audit.js`): every stage action appends one line to `data/runs/<run id>.audit.jsonl`:
   `{ at, run, stage, event, by, detail }` (`at` in milliseconds, `stage` null for run-level events, `by` the person's
   name from Settings, "you" when none is set, or `agent` / `Lumen` when no person acted). Lines are only appended
@@ -183,15 +214,16 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   | Event | When | `detail` |
   |---|---|---|
   | `created` | Run created | `pipeline`, `pipelineName`, `stages`, `sources` (counts) |
-  | `started` | **Start stage** / **Run again** | `round`, `unapprovedInputs`, `feedback` (a reviewer's findings to address) |
+  | `started` | **Start stage** / **Run again**, or autopilot (`by` the person who started it) | `round`, `unapprovedInputs`, `feedback` (a reviewer's findings to address), `auto` (started by autopilot) |
   | `override` | Started before its inputs were approved (`kind: 'start'`, `waitingFor` stage ids), or **Approve anyway** (`kind: 'gate'`, `reason`, `blocked`) | as listed |
   | `finished` | A stage's turn ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`) | `status` (`review` / `rework`), `via` (`run` / `chat`), `hash` of the output when in review, `error`, `interrupted` |
   | `decided` | The agent's decision (`by: agent`, only when it differs from the stage's current one) or a person's | `choice`, `reason`, `changedFrom` |
-  | `approved` | **Approve** (also **Move on**) | `version`, `approvedAt` (the time in the stamp), `hash` (of the stamped output), `decision`, `unchecked`, `loopLimit: 'move-on'` |
+  | `approved` | **Approve** (also **Move on**), or autopilot (`by` the person who started it) | `version`, `approvedAt` (the time in the stamp), `hash` (of the stamped output), `decision`, `unchecked`, `loopLimit: 'move-on'`, `auto` (approved automatically) |
   | `sent-back` | **Send back** (`from`: the status it had) or a review loop (`loop: true`, `from` reviewer, `round` the target is now on, `findings` file, `loopLimit: 'again'` after the rounds were used up) | `cascade`: the later stages that went back with it |
   | `skipped` / `included` | A person skips or adds back a stage (`overridesCondition` when it overrides a condition), or a condition skips it or brings it back (`by: Lumen`, `condition: true`) | as listed |
   | `check` | A traceability check ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`, `outcome: 'stopped'`, `interrupted: true`) | `outcome` (`done` / `stopped` / `failed`), `hash` of the findings |
-  | `exported` | **Save as Word** (`kind: 'word'`, `file`, `version`), Azure DevOps hand-off (`kind: 'azure-devops'`, `target`), **Save run record** (`kind: 'run-record'`, `file`, `hash`), **Build gate pack** (`kind: 'gate-pack'`, `file`, `ready`, `approvals`, `openItems`) | as listed |
+  | `autopilot` | Turned on (`action: 'on'`, also at creation), resumed (`'resumed'`) or turned off (`'off'`) by a person, or paused by Lumen (`'paused'`, `by: Lumen`) | `action`, `reason` and `about` (the stage) when paused |
+| `exported` | **Save as Word** (`kind: 'word'`, `file`, `version`), Azure DevOps hand-off (`kind: 'azure-devops'`, `target`), **Save run record** (`kind: 'run-record'`, `file`, `hash`), **Build gate pack** (`kind: 'gate-pack'`, `file`, `ready`, `approvals`, `openItems`) | as listed |
   Hashes are SHA-256. **Count again** and opening a run aren't recorded. `readAudit(runId)` and `readAllAudits()` read
   the log back (for Insights across runs). Runs from before the record have none until their next action. There is no
   route that deletes a run; if one is added, the run's record stays (append-only), and `readAllAudits()` keeps reading it.
@@ -204,7 +236,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `run-record.docx` through `toDocx` (409 when Word has it open). It is computed from the log in code: a table of the
   stages (status, current approved version, approver, time, hash), every approval (also those a later Send back
   withdrew, with the kept copy), every override with its stage, person and reason, every decision with its reason,
-  every send-back, and a timeline per stage. Times are UTC; approval times are the stamp's, in full. Saving it again replaces it.
+  every send-back, and a timeline per stage. An approval autopilot made names its starter as "<name> (autopilot)". Times are UTC; approval times are the stamp's, in full. Saving it again replaces it.
 - **Gate pack from a run** (`POST /api/runs/<id>/gate-pack`): 409 ("Approve "<stage>" before building the gate pack.")
   while a stage that isn't optional or skipped isn't approved. Otherwise it calls `assembleGatePack` (`tools/governance.js`)
   directly with the run folder as root: the gate is "<run> gate"; the artefacts are the outputs of the stages not
@@ -215,7 +247,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   stamp and adds the open item "Approval not in the run's record" (as for an approval from before the log). Each
   approved output's SHA-256 is compared with its approval: an output changed since then is replaced in the pack by the
   copy kept in `.history/` (open item "Changed since it was approved"); with no matching copy the output is left out,
-  its approval stays open, and both open items are added. Other open items: stages not approved (an optional stage
+  its approval stays open, and both open items are added. An approval autopilot made is recorded as "<name> (autopilot)" and adds the open item "Approved automatically". Other open items: stages not approved (an optional stage
   with no output is listed once, as missing), overrides (approved anyway, approved without checks, built on
   unapproved inputs), moving on at a review loop's limit, and checks that block a stage in review. It writes `Lifecycle/<run>/Gate packs/<run> gate/`
   and the page shows the files as file cards, with the open items.
@@ -227,7 +259,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - `Lifecycle/<run name>/.history/<stage>-v<n>.md`, one per approval; `run-record.md` / `.docx` when saved;
   `Gate packs/<run name> gate/` when built.
 - `data/runs/<run id>.audit.jsonl`, the run's record.
-- One chat per stage and per check; the run list shows "<name> · <approved>/<stages> approved".
+- One chat per stage and per check; the run list shows "<name> · <approved>/<stages> approved", whether the run runs
+  automatically, and "Waiting for you: <stage>".
 
 ## Acceptance criteria
 - `test/lifecycle-context.test.js` › lifecycle gates, checks, override, rework and persisted approvals: a later stage
@@ -289,6 +322,20 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - `e2e/workflow-record.spec.js`: the History tab shows both approvals and the send-back with the person, **Compare with
   v1** shows the added line, **Save run record** shows two file cards, and **Build gate pack** (disabled until Build is
   approved) shows three, with the approvals from the log in the index.
+- `test/workflow-autopilot.test.js`: `gate: false` is saved, `gate` is not stored when true, and a non-boolean is refused;
+  with autopilot on, a 3-stage workflow whose middle stage is a gate runs stage 1, approves it automatically (stamp
+  "Approved automatically on … (autopilot started by …)", `approved` event with `auto`, kept version), starts stage 2 and
+  stops at its review (`waitingForYou`), and after a person approves it the last stage runs and is approved; with
+  autopilot off nothing starts or is approved by itself; a stage ending in rework pauses the run, nothing else starts
+  or is approved, and **Resume** carries on; Send back pauses it; a missing decision, a person's decision, a loop choice,
+  a blocking check, uncounted facts and unapproved inputs leave a stage for a person; at most 3 stages run at once;
+  calling `advance` three times at once starts a stage once; an unavailable engine pauses it; turning it on needs a name;
+  an interrupted stage after a restart pauses it and nothing starts; the run record, gate pack and published stamp name
+  the approval as autopilot's.
+- `e2e/workflow-autopilot.spec.js`: **Run automatically until a gate** in the run setup runs Draft, approves it
+  automatically ("Approved automatically on … (autopilot started by Priya Shah)"), stops at Sign-off with the rail badge
+  at 1 and "Waiting for you: Sign-off" in the run list; approving Sign-off runs and approves Publish and clears the
+  badge; the run page turns autopilot on and off; the editor saves **Needs a person's approval** unticked as `gate: false`.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up.
@@ -296,6 +343,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 ## Decisions
 - Outputs are Markdown files in the project folder; approval is a click in Lumen recorded with name and time;
   the traceability check is advisory, not blocking (`docs/plans/06-guided-lifecycle-pipeline.md`).
+- Autopilot may approve only stages a workflow explicitly marks as not needing a person (`gate: false`); every other
+  stage waits for a person (`docs/plans/22-workflow-autopilot.md`, owner's default).
 
 ## Limits
 - A decision is one choice from a fixed list, made by the stage's agent and confirmed by a person. Conditions read
@@ -316,7 +365,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - The run record isn't signed: it proves which text was approved by its hashes, but someone with access to the data
   folder could still edit it. Each `sent-back` event names the stages that went back with it in `cascade` rather than
   adding an event for each.
-- Stages never start by themselves, and an agent can't add stages that the workflow doesn't define.
+- Without autopilot, stages never start by themselves. With it, stages start and non-gate stages are approved only as
+  described under **Autopilot**: it never overrides an approval gate, never answers a review loop, never approves anyway
+  past a blocking check, and never runs on a schedule (a person creates the run or turns autopilot on). There are no
+  notifications outside Lumen; the rail badge is the only signal. An agent can't add stages that the workflow doesn't define.
 - Single-user approval; no external sign-off or Jira sync.
 
 ## Built-in workflows
@@ -339,10 +391,11 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 `lib/server/routes/pipelines.js`, `lib/server/routes/runs.js`, `lib/server/lifecycle.js`, `lib/server/stage-output.js`, `lib/server/routes/chat.js` (`/api/pipelines`, `/api/runs`, stage actions `start`/`skip`/`include`/`approve`/`rework`/`check`/`word`/`azure-devops`,
 `decide`, `facts`), `lib/server/stage-facts.js` (`stageFacts`, `countFacts`, `findIds`, `idPatternError`, `FACTS`),
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
-`lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/chat.js` (stage chat replies recount facts),
+`lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING`),
+`lib/server/lifecycle.js` (`createRun`, `startStage`, `approveStage`, `advance`, `pauseAutopilot`, `setAutopilot`; route `POST /api/runs/<id>/autopilot`), `lib/server/chat.js` (stage chat replies recount facts),
 `lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `fileHash`), `lib/server/run-record.js` (`runHistory`,
 `compareVersions`, `runRecordMarkdown`, `gatePackManifest`, `buildRunGatePack`, `describeEvent`), `tools/ado/markup.js` (`lineDiff`),
 lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
-`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `startNewRun`, `renderRun`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle**),
+`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).

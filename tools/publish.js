@@ -25,9 +25,13 @@ const safeName = (s) => String(s || '').replace(/[<>:"|?*\u0000-\u001F]/g, '_').
 
 /** The approval stamp Lumen's lifecycle writes at the top of an approved output. */
 const APPROVED = /^> Approved by (.+?) on (\S+)\s*\r?\n(?:> Decision: .*\r?\n)?(?:\r?\n)?/;
+// Autopilot's stamp (lifecycle plan 22): "> Approved automatically on DATE (autopilot started by NAME)".
+const AUTO_APPROVED = /^> Approved automatically on (\S+) \(autopilot started by ([^\r\n]*)\)[ \t]*\r?\n(?:> Decision: .*\r?\n)?(?:\r?\n)?/;
 function approvalOf(text) {
   const m = APPROVED.exec(text);
-  return m ? { approver: m[1].trim(), approvedAt: m[2], body: text.slice(m[0].length) } : { approver: '', approvedAt: '', body: text };
+  if (m) return { approver: m[1].trim(), approvedAt: m[2], body: text.slice(m[0].length) };
+  const a = AUTO_APPROVED.exec(text);
+  return a ? { approver: `${a[2].trim()} (autopilot)`, approvedAt: a[1], auto: true, body: text.slice(a[0].length) } : { approver: '', approvedAt: '', body: text };
 }
 const unapproved = (text) => /^> Based on unapproved inputs/m.test(text.slice(0, 400));
 

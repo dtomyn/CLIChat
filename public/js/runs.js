@@ -27,8 +27,12 @@ async function renderRuns() {
     <h2 class="lifecycle-runs-heading">Your runs</h2>
     <div class="lifecycle-list">${S.runs.length ? S.runs.map((r) => {
       const skipped = r.stages.filter((s) => s.status === 'skipped').length;
-      return `<button class="starter" data-run="${esc(r.id)}"><span><b>${esc(r.name)}</b> · ${r.stages.filter((s) => s.status === 'approved').length}/${r.stages.length} approved${skipped ? ` · ${skipped} skipped` : ''}</span>${icon('right')}</button>`;
+      const defs = (r.pipelineDefinition || S.pipelines.find((p) => p.id === r.pipelineId))?.stages || [];
+      const waiting = (r.waitingForYou || []).map((id) => defs.find((d) => d.id === id)?.name || id);
+      const pilot = r.autopilot ? (r.autopilotPaused ? ' · autopilot paused' : ' · runs automatically') : '';
+      return `<button class="starter" data-run="${esc(r.id)}"><span><b>${esc(r.name)}</b> · ${r.stages.filter((s) => s.status === 'approved').length}/${r.stages.length} approved${skipped ? ` · ${skipped} skipped` : ''}${pilot}${waiting.length ? `<br><span class="run-waiting">Waiting for you: ${esc(waiting.join(', '))}</span>` : ''}</span>${icon('right')}</button>`;
     }).join('') : '<p>No runs yet.</p>'}</div></div></div>`;
+  updateRunsBadge();
   $('#view').onclick = (e) => {
     const b = e.target.closest('[data-run],[data-new-pipeline],[data-start-pipeline],[data-edit-pipeline],[data-copy-pipeline],[data-delete-pipeline]');
     if (!b) return;
@@ -308,7 +312,7 @@ function orderStages(stages, deps, rank, reduce = true) {
 // One-line summary shown in a collapsed stage header.
 function stageSummary(s) {
   const agent = S.assistants.find((a) => a.id === s.assistantId);
-  return [s.name, agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.choices?.length && 'makes a decision', s.when && `runs only ${whenShort(s.when) || 'on a decision'}`, s.loops && 'sends work back'].filter(Boolean).join(' · ');
+  return [s.name, agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.gate === false && 'approved automatically under autopilot', s.choices?.length && 'makes a decision', s.when && `runs only ${whenShort(s.when) || 'on a decision'}`, s.loops && 'sends work back'].filter(Boolean).join(' · ');
 }
 
 // The fact, comparison and number of a fact condition (in "Runs only when" and in the checks that block approval).
@@ -373,7 +377,7 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
     <p class="pipeline-help">Drag a stage onto another one: drop on its left or right edge to put it before or after, or in the middle to run alongside it. To connect two stages, drag from the dot on a stage's right edge to another stage. Click a link to remove it.</p>
     <div id="pipelineFlow">${flowHTML(pipeline.stages)}</div>
     <div class="section-label"><span>Stages, in order</span><div class="pipeline-stage-tools"><button class="btn ghost sm" type="button" data-collapse-all="${pipeline.stages.every((s) => collapsed.has(s.id)) ? '0' : '1'}">${pipeline.stages.every((s) => collapsed.has(s.id)) ? 'Expand all' : 'Collapse all'}</button><button class="btn soft sm" type="button" data-add-stage>${icon('plus')}Add stage</button></div></div>
-    <p class="pipeline-help">Use {{sources}} for the selected project files and {{prev}} for the approved outputs of the stages it starts after. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run. To let an agent choose the route, list "Decision choices" on a stage: its agent ends by picking one, you confirm or change it when you approve, and later stages can be set to run only on certain choices (or on anything else). "Runs only when" can also read what Lumen counts in an earlier stage's output, such as IDs from its inputs that it never mentions or open questions, and can combine several conditions. A reviewer can also send work back: when you approve it with the choice you pick under "Sends work back", the stage it builds on goes back for another round with the reviewer's findings, up to the number of rounds you set.</p>
+    <p class="pipeline-help">Use {{sources}} for the selected project files and {{prev}} for the approved outputs of the stages it starts after. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run. To let an agent choose the route, list "Decision choices" on a stage: its agent ends by picking one, you confirm or change it when you approve, and later stages can be set to run only on certain choices (or on anything else). "Runs only when" can also read what Lumen counts in an earlier stage's output, such as IDs from its inputs that it never mentions or open questions, and can combine several conditions. A reviewer can also send work back: when you approve it with the choice you pick under "Sends work back", the stage it builds on goes back for another round with the reviewer's findings, up to the number of rounds you set. Untick "Needs a person's approval" on a stage to let a run that runs automatically approve it by itself; stages that keep it ticked are the gates where the run waits for you.</p>
     <div class="pipeline-stage-list">${pipeline.stages.map((s, i) => `<section class="pipeline-stage${collapsed.has(s.id) ? ' collapsed' : ''}" data-stage-index="${i}" data-stage-id="${esc(s.id)}">
       <div class="pipeline-stage-head"><button class="pipeline-stage-toggle" type="button" data-toggle-stage aria-expanded="${collapsed.has(s.id) ? 'false' : 'true'}" title="Show or hide this stage's settings"><span class="pipeline-chevron" aria-hidden="true">▾</span><b>Stage ${i + 1}</b><span class="pipeline-stage-summary">${esc(stageSummary(s))}</span></button><div><button class="btn ghost sm" type="button" data-move-stage="-1" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button><button class="btn ghost sm" type="button" data-move-stage="1" ${i === pipeline.stages.length - 1 ? 'disabled' : ''} title="Move down">↓</button><button class="btn ghost sm" type="button" data-remove-stage title="Remove stage">${icon('trash')}</button></div></div>
       <div class="pipeline-stage-body">
@@ -387,6 +391,7 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
         : `<label class="pipeline-check"><input type="checkbox" data-after="${esc(p.id)}" ${stageDeps(pipeline.stages, s.id).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}<span class="muted">${stageDeps(pipeline.stages, s.id).length ? '' : 'None: starts from the source files'}</span></fieldset>` : ''}
       ${whenEditorHTML(pipeline.stages, i)}
       <label class="pipeline-check"><input type="checkbox" data-stage-field="optional" ${s.optional ? 'checked' : ''}> Optional stage (can be skipped)</label>
+      <label class="pipeline-check" title="When a run is set to run automatically until a gate, a stage that doesn't need a person's approval is approved by Lumen once its output is ready, unless a check, a missing decision or unapproved inputs need a person."><input type="checkbox" data-stage-field="gate" ${s.gate === false ? '' : 'checked'}> Needs a person's approval <span class="muted">(untick to let autopilot approve it)</span></label>
       <label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>
       ${(() => {
         const back = builtOn(pipeline.stages, s.id);
@@ -438,6 +443,8 @@ function openPipelineEditor(existing = null, duplicate = false) {
       prompt: $('[data-stage-field="prompt"]', el).value.trim(),
       wordTemplate: $('[data-stage-field="wordTemplate"]', el).value.trim(),
       ...($('[data-stage-field="optional"]', el).checked ? { optional: true } : {}),
+      // Only "doesn't need a person" is saved; a stage without `gate` needs one.
+      ...($('[data-stage-field="gate"]', el).checked ? {} : { gate: false }),
       ...((list) => list.length ? { choices: list } : {})($('[data-stage-field="choices"]', el).value.split('\n').map((x) => x.trim()).filter(Boolean)),
       ...((when) => when ? { when } : {})(joinWhen($$('[data-cond-row]', el).map(readCondRow).filter(Boolean), $('[data-when-combine]', el)?.value)),
       // No loop controls are shown while the stage has no choices: keep the loop it had.
@@ -638,12 +645,14 @@ async function startNewRun(pipelineId) {
     if (!pipeline) throw new Error('The lifecycle pipeline is not available.');
     const { files } = await api(`/api/folder/files?workspace=${encodeURIComponent(S.settings.workspace)}&all=1`);
     modal({ title: `Start ${pipeline.name}`, sub: 'Choose a unique run name and the source documents in your project folder.', wide: true,
-      body: `<label>Run name<input class="input" id="runName" maxlength="80"></label><div class="section-label"><span>Source files</span></div><div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="run-source" value="${i}"> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>`,
+      body: `<label>Run name<input class="input" id="runName" maxlength="80"></label><div class="section-label"><span>Source files</span></div><div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="run-source" value="${i}"> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>
+        <label class="pipeline-check run-autopilot-choice"><input type="checkbox" id="runAutopilot"> Run automatically until a gate</label>
+        <p class="pipeline-help">Ready stages start by themselves, and stages that don't need a person's approval (${pipeline.stages.filter((s) => s.gate === false).length} of ${pipeline.stages.length} in this workflow) are approved automatically. The run waits for you at every other stage, and pauses if a stage needs attention.</p>`,
       actions: [{ label: 'Cancel' }, { label: 'Create run', primary: true, run: async (el) => {
         const name = $('#runName', el).value.trim();
         const sources = $$('input[name="run-source"]:checked', el).map((x) => files[+x.value].path);
         if (!name || !sources.length) { toast('Enter a name and choose source files', 'alert'); return false; }
-        const run = await api('/api/runs', { method: 'POST', body: { pipelineId: pipeline.id, name, sources, workspace: S.settings.workspace } });
+        const run = await api('/api/runs', { method: 'POST', body: { pipelineId: pipeline.id, name, sources, workspace: S.settings.workspace, autopilot: $('#runAutopilot', el).checked } });
         go(`run/${run.id}`);
       } }] });
   } catch (e) { toast(e.message, 'alert'); }
@@ -740,6 +749,28 @@ async function compareVersions(run, stageId, to, name) {
   } catch (e) { toast(e.message, 'alert'); }
 }
 
+// The Lifecycle rail badge: how many stages wait in review for a person, across runs (`waitingForYou` from GET /api/runs).
+function updateRunsBadge() {
+  const el = $('#runsBadge');
+  if (!el) return;
+  const n = (S.runs || []).reduce((sum, r) => sum + (r.waitingForYou || []).length, 0);
+  el.hidden = !n;
+  el.textContent = n > 99 ? '99+' : String(n);
+  el.closest('[data-nav]')?.setAttribute('title', n ? `Lifecycle runs (Lumen only): ${n} ${n === 1 ? 'stage waits' : 'stages wait'} for you` : 'Lifecycle runs (Lumen only)');
+}
+// Refresh the runs (and the badge) in the background; the app polls this.
+async function pollRuns() {
+  try { S.runs = await api('/api/runs'); updateRunsBadge(); } catch { /* the next poll tries again */ }
+}
+
+// "Run automatically until a gate" on the run page: on, paused (with why) or off, and the buttons to change it.
+function autopilotHTML(run) {
+  if (!run.autopilot) return `<div class="run-autopilot"><span class="muted">Stages start when you start them.</span><button class="btn soft sm" type="button" data-autopilot="on" title="Ready stages start by themselves, and stages that don't need a person's approval are approved automatically">Run automatically until a gate</button></div>`;
+  const since = `Started by ${esc(run.autopilot.by)} on ${esc(new Date(run.autopilot.at).toLocaleString())}`;
+  if (run.autopilotPaused) return `<div class="run-autopilot paused"><span><b>Autopilot paused:</b> ${esc(run.autopilotPaused.reason)}<br><span class="muted">${since} · Nothing starts by itself until you resume it.</span></span><button class="btn primary sm" type="button" data-autopilot="on">Resume</button><button class="btn ghost sm" type="button" data-autopilot="off">Turn off</button></div>`;
+  return `<div class="run-autopilot on"><span><b>Runs automatically until a gate.</b> Ready stages start by themselves; it waits for you at stages that need a person's approval.<br><span class="muted">${since}</span></span><button class="btn ghost sm" type="button" data-autopilot="off">Turn off</button></div>`;
+}
+
 let runTimer = null;
 async function renderRun(id, selected = null) {
   clearTimeout(runTimer);
@@ -749,6 +780,8 @@ async function renderRun(id, selected = null) {
     if (location.hash.replace(/^#\/?/, '') !== `run/${id}`) return;
     const pipeline = run.pipelineDefinition || S.pipelines.find((p) => p.id === run.pipelineId);
     if (!pipeline) throw new Error('The pipeline definition is missing.');
+    S.runs = (S.runs || []).some((r) => r.id === run.id) ? S.runs.map((r) => (r.id === run.id ? run : r)) : [run, ...(S.runs || [])];
+    updateRunsBadge();
     const stage = run.stages.find((s) => s.id === selected) || run.stages.find((s) => !['approved', 'skipped'].includes(s.status)) || run.stages[run.stages.length - 1];
     const def = pipeline.stages.find((s) => s.id === stage.id);
     const depsOf = (sid) => stageDeps(pipeline.stages, sid).map((d) => run.stages.find((s) => s.id === d)).filter(Boolean);
@@ -771,6 +804,7 @@ async function renderRun(id, selected = null) {
       .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`) : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
+      ${autopilotHTML(run)}
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
       <div class="run-record-bar"><div class="run-tabs" role="tablist"><button type="button" role="tab" class="run-tab${tab === 'stages' ? ' active' : ''}" aria-selected="${tab === 'stages'}" data-run-tab="stages">Stages</button><button type="button" role="tab" class="run-tab${tab === 'history' ? ' active' : ''}" aria-selected="${tab === 'history'}" data-run-tab="history">History</button></div>
         <div class="run-record-actions"><button class="btn soft sm" type="button" data-run-record title="Saves run-record.md and a Word copy beside the run's outputs">Save run record</button><button class="btn soft sm" type="button" data-run-gate-pack ${packWaiting.length ? `disabled title="Approve ${esc(packWaiting.map((s) => pipeline.stages.find((d) => d.id === s.id)?.name || s.id).join(', '))} first"` : 'title="Builds a gate pack from the approved outputs and the approvals Lumen recorded"'}>Build gate pack</button></div></div>
@@ -780,7 +814,9 @@ async function renderRun(id, selected = null) {
       ${loopDef ? `<p class="run-round">Round ${loopRound} of ${loopDef.loops.max} · review loop: ${esc(nameOf(loopDef.id))} sends work back to ${esc(nameOf(loopDef.loops.to))}</p>` : ''}
       ${stage.loopFeedback && ['pending', 'rework'].includes(stage.status) ? `<p>Sent back by ${esc(nameOf(stage.loopFeedback.from))}. Its findings are in <b>${esc(baseName(stage.loopFeedback.file))}</b>; run this stage again to address them.</p>` : ''}
       ${stage.error ? `<p class="run-error">${esc(stage.error)}</p>` : ''}
-      ${stage.approvedAt ? `<p>Approved by ${esc(stage.approvedBy)} on ${esc(new Date(stage.approvedAt).toLocaleString())}</p>` : ''}
+      ${stage.approvedAt ? (stage.approvedAuto ? `<p class="run-auto-approved">Approved automatically on ${esc(new Date(stage.approvedAt).toLocaleString())} (autopilot started by ${esc(stage.approvedBy)})</p>` : `<p>Approved by ${esc(stage.approvedBy)} on ${esc(new Date(stage.approvedAt).toLocaleString())}</p>`) : ''}
+      ${stage.status === 'review' && run.autopilotWhy?.[stage.id] ? `<p class="run-waiting">Autopilot left this stage for you: ${esc(run.autopilotWhy[stage.id])}</p>` : ''}
+      ${stage.status === 'review' && run.autopilot && !run.autopilotPaused && def.gate === false && !(run.waitingForYou || []).includes(stage.id) ? '<p class="muted">Autopilot approves this stage once Lumen has counted the facts in its output.</p>' : ''}
       ${stage.gateUnchecked && stage.status === 'approved' ? '<p class="run-override">Approved without the checks that block approval: Lumen couldn\'t count the facts in this output.</p>' : ''}
       ${stage.gateOverride && stage.status === 'approved' ? `<p class="run-override">Approved anyway by ${esc(stage.gateOverride.by)} although ${esc((stage.gateOverride.blocked || []).join('; ') || 'a check blocked it')}.<br><span class="run-reason"><b>Reason:</b> ${esc(stage.gateOverride.reason)}</span></p>` : ''}
       ${def.when ? `<p>Runs only when ${whenHTML(def.when, nameOf)}.${stage.skippedBy === 'condition' ? ` Not needed in this run because ${notNeededHTML(def, run, nameOf)}.` : ''}${stage.included ? ' You added it back to this run.' : ''}</p>` : ''}
@@ -806,8 +842,16 @@ async function renderRun(id, selected = null) {
       </div></div>`;
     highlight($('#view'));
     $('#view').onclick = async (e) => {
-      const b = e.target.closest('[data-back-runs],[data-start-ready],[data-stage],[data-run-action],[data-open-chat],[data-run-file],[data-run-ado],[data-run-word],[data-run-tab],[data-run-record],[data-run-gate-pack],[data-compare-stage]'); if (!b) return;
+      const b = e.target.closest('[data-autopilot],[data-back-runs],[data-start-ready],[data-stage],[data-run-action],[data-open-chat],[data-run-file],[data-run-ado],[data-run-word],[data-run-tab],[data-run-record],[data-run-gate-pack],[data-compare-stage]'); if (!b) return;
       if ('backRuns' in b.dataset) return go('runs');
+      if (b.dataset.autopilot) {
+        b.disabled = true;
+        try {
+          await api(`/api/runs/${id}/autopilot`, { method: 'POST', body: { on: b.dataset.autopilot === 'on' } });
+          await refreshConvs();
+        } catch (err) { toast(err.message, 'alert'); }
+        return renderRun(id, stage.id);
+      }
       if (b.dataset.runTab) { runTabs.set(id, b.dataset.runTab); return renderRun(id, stage.id); }
       if (b.dataset.compareStage) return compareVersions(run, b.dataset.compareStage, Number(b.dataset.compareTo), nameOf(b.dataset.compareStage));
       if ('runRecord' in b.dataset || 'runGatePack' in b.dataset) {
@@ -938,4 +982,4 @@ async function showDiff(file, mid, workspace) {
 }
 // ---------------------------------------------------------------- assistants page
 
-export { renderRun, renderRuns, showDiff };
+export { pollRuns, renderRun, renderRuns, showDiff, updateRunsBadge };
