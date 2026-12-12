@@ -39,6 +39,7 @@ SEEDS = [FILM / "recordings" / "v3" / "recording.json", FILM / "recordings" / "w
 RERECORD = ["Which agent should I use to check our budget against actuals?"]  # asked fresh, so the answer matches today's agents
 COLD_OPEN = None  # [(mark id, speed), ...] for the montage before the title; set only by main(), so make_workflow_tour.py is unchanged
 STAMPS = None  # the loaded recording, for real-time stamps on long answers; set only by main() for a film run
+SKIPPED_STAMPS = []  # stamps that couldn't be resolved in the recording; listed again at the end of finish()
 KOKORO = ROOT / ".venv" / "kokoro"
 VOICE, VOICE_SPEED, VOICE_RATE = "af_heart", 1.0, 24000
 RATE = 48000
@@ -228,7 +229,14 @@ class Director:
         """Show how long a long answer really took, from the recording. Only in the film, and only if it took 30 s or more."""
         if not self.film or not STAMPS:
             return
-        label = filmcut.real_label(filmcut.real_seconds(STAMPS, prefix, nth))
+        try:
+            seconds = filmcut.real_seconds(STAMPS, prefix, nth)
+        except (KeyError, ValueError, IndexError) as e:  # a missing stamp must never stop a film
+            line = f"{prefix} nth={nth}: {e}"
+            SKIPPED_STAMPS.append(line)
+            print(f"WARNING stamp skipped: {line}", flush=True)
+            return
+        label = filmcut.real_label(seconds)
         if label:
             self.js("t => Film.badge(t)", f"⏱ {label}")
             self.wait(hold)
@@ -1226,6 +1234,13 @@ def trim_dead_air(frames, events, longest=3.0):
     return [(f, shift(t)) for f, t in frames], [{**e, "t": shift(e["t"])} for e in events]
 
 
+def report_skipped_stamps():
+    if SKIPPED_STAMPS:
+        print(f"{len(SKIPPED_STAMPS)} real-time stamp(s) were skipped:", flush=True)
+        for line in SKIPPED_STAMPS:
+            print("  " + line, flush=True)
+
+
 def finish(cap, events, args):
     import imageio_ffmpeg
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
@@ -1250,6 +1265,7 @@ def finish(cap, events, args):
         grid = f"{''.join(f'[{i}:v]scale=480:270[s{i}];' for i in range(24))}{''.join(f'[s{i}]' for i in range(24))}xstack=inputs=24:layout=" + "|".join(f"{(i % 6) * 480}_{(i // 6) * 270}" for i in range(24))
         subprocess.run([ffmpeg, "-y", "-loglevel", "error", *inputs, "-filter_complex", grid, str(OUT / "contact-sheet.jpg")], check=True)
         print("wrote", OUT / "contact-sheet.jpg")
+        report_skipped_stamps()
         return
 
     listing = WORK / "frames.txt"
@@ -1276,6 +1292,7 @@ def finish(cap, events, args):
     print("wrote", final, round(final.stat().st_size / 1e6, 1), "MB", flush=True)
     if not args.keep_frames:
         shutil.rmtree(WORK / "frames", ignore_errors=True)
+    report_skipped_stamps()
 
 
 if __name__ == "__main__":

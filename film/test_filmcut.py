@@ -42,6 +42,14 @@ class FilmcutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             filmcut.real_seconds(v3(), "Refine the business requirements")
 
+    def test_real_seconds_same_stored_prompt_is_one_sequence(self):
+        p = "Write a short functional design" + "x" * 269  # stored prompts are cut at 300 characters
+        rec = {"runs": {"k1": [{"prompt": p, "events": [{"t": 41000}]}], "k2": [{"prompt": p, "events": [{"t": 54000}]}]}}
+        self.assertEqual(filmcut.real_seconds(rec, "Write a short functional design", 0), 41.0)
+        self.assertEqual(filmcut.real_seconds(rec, "Write a short functional design", 1), 54.0)
+        with self.assertRaises(IndexError):
+            filmcut.real_seconds(rec, "Write a short functional design", 2)
+
     def test_real_seconds_missing_raises(self):
         rec = {"runs": {"k": [{"prompt": "Assess it", "events": [{"t": 1000}]}]}}
         with self.assertRaises(KeyError):

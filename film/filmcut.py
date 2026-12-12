@@ -26,9 +26,11 @@ def real_seconds(rec, prefix, nth=0):
     hits = [(k, v) for k, v in rec.get("runs", {}).items() if v and _norm(v[0].get("prompt", "")).startswith(p)]
     if not hits:
         raise KeyError(f"no recorded prompt starts with {prefix!r}")
-    if len(hits) > 1:
+    if len({v[0].get("prompt", "") for _, v in hits}) > 1:
         raise ValueError(f"prefix {prefix!r} matches {len(hits)} recorded prompts: " + ", ".join(k for k, _ in hits))
-    lst = hits[0][1]
+    # Several keys whose stored prompts are identical: the prompts differ only past the stored (truncated) part, e.g. the
+    # same stage in a later round. Their answers form one sequence in recording order.
+    lst = [answer for _, v in hits for answer in v]
     if nth >= len(lst) or nth < -len(lst):
         raise IndexError(f"prompt {prefix!r} has {len(lst)} recorded answers, no index {nth}")
     return max(e["t"] for e in lst[nth]["events"]) / 1000
