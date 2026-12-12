@@ -26,6 +26,9 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `chat.js` | `runTurn`, `running` (replies in progress), `buildSystemPrompt`, `historyPrompt`, `autoTitle` |
 | `lifecycle.js` | Pipeline validation, `reconcileRun`, `startRunTurn`, `diffFiles` |
 | `stage-output.js` | Approval stamp and "unapproved inputs" label in stage output files |
+| `stage-facts.js` | Facts counted in a stage's output and inputs (`stageFacts`, `countFacts`, `findIds`, ID pattern checks), with `file:line` refs |
+| `conditions.js` | "Runs only when" conditions (decision, otherwise, fact, all/any) and gate checks: `validateWhen`, `evaluateWhen`, `conditionRulesOut`, `gateBlockers` |
+| `gate-override.js` | "Blocked: approve anyway with a reason" (`passGate`, `recordGate`, `clearGateOverride`) |
 | `ado-decisions.js` | `decideChangeSet` (Apply / Discard of Azure DevOps proposals) |
 | `exports.js` | Agent drafting, VS Code kit, Microsoft 365 Copilot export, sample packs |
 | `folders.js` | Folder browser, `openPath`, `listFolder` |

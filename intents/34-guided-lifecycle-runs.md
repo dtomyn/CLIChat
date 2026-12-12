@@ -25,7 +25,12 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Open stage chat** / **Open output** | Opens the stage's chat, or its Markdown output in its app. |
 | **Traceability check** | Advisory read-only check of a stage in review (shows **Checking…** while it runs). |
 | **Decision** (list on a stage in review) | Shows the choice the stage's agent made, with the agent's reason; pick another to change it. Changing it asks "Why are you changing it?" (optional, up to 300 characters) and shows the reason being replaced. Needed before **Approve** on a stage that makes a decision. |
-| **Approve** | Approves a stage in review, and with it the stage's decision. |
+| **Approve** | Approves a stage in review, and with it the stage's decision. Reads **Approve anyway…** while a check that blocks approval holds. |
+| **Approve anyway…** (dialog "Approve anyway?") | Shown while a gate check on the counted facts holds; needs a reason (up to 300 characters), recorded with your name. |
+| **Facts** box (stage in review or approved) | What Lumen counted in the output: IDs from the inputs it never mentions, new IDs that trace to nothing, open questions, words and headings, and a pinned traceability workbook's gaps. Each ID or question opens its file; its `file:line` shows next to it. **Count again** recounts a stage in review. |
+| **Runs only when** (editor) | **Always runs**, or one or more conditions: *<stage> decides…* (tick choices, or **Anything else**) or *<stage>'s output has…* (a fact, **more than** / **exactly** / **fewer than**, a number). With two or more, **Runs when** *all of these hold* / *any of these holds*. |
+| **Block approval while** (editor, with the traceability check) | Checks on counted facts, for **any stage's output** or one stage's; while one holds, approving needs a reason. |
+| **ID pattern** (editor) | Optional regular expression for the IDs Lumen counts (up to 200 characters); empty means `\b(BR|RR|REQ|FD|TD|US)-\d+\b`. |
 | **Send back** | Returns a stage in review or approved to `rework` and opens its chat. |
 | **Sends work back** (editor, under **Decision choices**) | Picks the decision that sends work back, the earlier stage it goes back to, and up to how many rounds (1 to 5, default 3). |
 | **Continue anyway** / **Move on** (dialog "This has been sent back N times") | Shown when approving a loop choice after the rounds are used up. |
@@ -91,6 +96,41 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   deciding stage was skipped is not needed either. Sending the deciding stage back returns those stages to `pending`.
   **Add this stage to the run** on a stage that isn't needed overrides the condition for that run. Nothing starts by
   itself: a person still starts each stage.
+- **Facts** (`lib/server/stage-facts.js`): when a stage goes to `review` (after its run, and after a reply in its chat),
+  Lumen counts facts in its output and stores `facts: { computedAt, values, refs }` on the stage. `values` holds
+  `uncoveredIds` (IDs in the stage's inputs that the output never mentions; the inputs are the outputs of the stages it
+  starts after, or the sources when there are none), `newIds` (IDs in the output that the inputs don't have, unless the
+  same line, or for a heading the section under it, names an input ID), `openQuestions` (lines under a heading such as
+  *Open questions*, *Assumptions* or *TBD*, and any line with `TBD` or `TODO`; table rules, "None." and code blocks don't
+  count), `wordCount`, `sections` (headings), and, when an Excel traceability workbook is among the run's sources or
+  the stage chat's pinned files, `traceGaps` and `traceOrphans` from `traceability.analyze()` (coverage gaps and untraced
+  items). `refs` lists each ID with up to 5 places (`path:line`, relative to the project folder; Word files have no line),
+  each question with its place, and the workbook's items with `Sheet!Cell`. IDs match the workflow's `idPattern` (default
+  `\b(BR|RR|REQ|FD|TD|US)-\d+\b`) and are compared without case. Lumen's approval stamp and "unapproved inputs" label are
+  not counted, but line numbers are the file's own. Text and Markdown files are read; Word files are read without line
+  numbers; other files are skipped. When the approval stamp is added, the output's own line numbers move with it. The run page polls while a count is running (`counting`). Approving counts again, and
+  **Count again** (`facts`) recounts a stage in review (409 otherwise). Starting a stage clears its facts. If counting
+  fails it is logged, the stage keeps no facts, and the stage still moves on.
+- **Conditions on facts and combined conditions** (`lib/server/conditions.js`): besides `{ stage, is }`, `when` can be
+  `{ stage, otherwise: true }` (runs when the decision is none of the choices that other stages' conditions name),
+  `{ fact, of, op, value }` (`op` is `>`, `=` or `<`; `value` a whole number from 0; `of` a stage above), or `{ all: […] }` /
+  `{ any: […] }` of 1 to 8 of those (not nested; a group of one is saved as that condition). Unknown facts or operators,
+  stages that aren't above, and decision choices the stage doesn't offer are refused (400). A stage starts after every
+  stage its condition reads. A condition is settled only when the stage it reads is approved (its decision or its
+  facts at approval) or skipped (false); until then, or when that stage's facts couldn't be counted, the stage stays
+  ready, so nothing is skipped on a guess. "All" is false as soon as one part is false, "any" true as soon as one part
+  is true. Applying, Send back and **Add this stage to the run** work as for decisions.
+- **Gate checks** (`gateCheck.blockOn`): up to 10 fact conditions, each for one stage (`of`) or every stage. A gate can
+  have the agent check, the blocking checks, or both; a saved gate without `blockOn` is the agent check alone, as
+  before. While a check holds on the counts made at approval, **Approve** answers 409 with `gateBlocked` and the
+  `blockers` ("Approval is blocked: more than 0 IDs from the inputs that the output never mentions (now 1). Give a
+  reason to approve anyway.") unless the request carries `overrideReason` (400 over 300 characters). Approving anyway
+  records `gateOverride: { by, at, reason, blocked }`, shown on the approved stage as "Approved anyway by <name>" with
+  the reason. A stage approved without a block has no override. Send back (also cascaded and through a loop) and
+  starting the stage again clear it. Approving a reviewer's loop choice sends work back and isn't blocked. The agent
+  traceability check stays advisory.
+- **ID pattern**: a workflow may set `idPattern`. It must compile, be at most 200 characters (the guard against slow
+  patterns) and not match empty text (400 otherwise). Workflows without one use the default.
 - **Creating a run** (`POST /api/runs`): the workflow definition is copied into the run so later edits or deletion
   won't change it; sources must be existing files inside the project folder; a run folder that
   already exists is refused (409); the `Lifecycle` folder must resolve inside the project folder. Runs are saved under
@@ -147,6 +187,26 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   agent's decision but never replaces one a person set; the agent's `Because:` line is read (marks removed, missing
   allowed, an earlier decision's reason ignored), shown in review and stamped as a second line on approval; a person's
   reason replaces the agent's and is cut off by Send back.
+- `test/stage-facts.test.js` (fixture Markdown in `test/fixtures/stage-facts/`): a functional design that misses REQ-07
+  reports it at `requirements.md:11`; FD-09 is the only new ID (a row or heading section naming an input ID traces);
+  open questions come from the section and TBD lines, not table rules, "None." or code; counts skip the stamp but keep
+  the file's line numbers; a workflow's own pattern is used and IDs compare without case; a custom pattern must compile,
+  be short and not match empty text; `stageFacts` reads files, gives project-relative refs and adds a pinned workbook's
+  gaps and untraced items with `Sheet!Cell`; `validateWhen` keeps the decision shape unchanged and checks the new
+  forms; conditions are settled only by approved or skipped stages, combine with all/any, and an uncounted fact never
+  skips; the otherwise route; gate checks block only the stages they name; `passGate` needs a reason and the override is
+  recorded and cleared.
+- `test/workflow-decisions.test.js` (plan 20 part): a design missing REQ-07 shows it under facts with the stamped
+  requirements file and line; a stage set to run when `uncoveredIds > 0` of the design is skipped once the design covers
+  everything and is approved, and waits again after Send back; a blocked gate refuses approval (409 `gateBlocked`) until a
+  reason is given, stores it with the name, and Send back clears it; approving and **Count again** count the output as it
+  is now; a stage chat reply recounts; the otherwise route; combined conditions are saved and the stage starts after every
+  stage they read; `idPattern` is saved or refused; a workflow from before this plan saves unchanged; a count that fails
+  leaves the stage in review without facts and it can be approved.
+- `e2e/workflow-facts.spec.js`: the Facts box names REQ-03 with `reqs.md:7`, the page says approval is blocked, **Approve
+  anyway…** needs a reason and the run page then shows "Approved anyway by …"; the editor shows a fact condition and a
+  blocking check, and saves a second condition with **any of these holds**; decision conditions edit as before and
+  **Anything else** saves `{ stage, otherwise: true }`.
 - `test/workflow-loops.test.js`: a loop is saved (3 rounds by default) and refused when it points at a stage below, at the
   reviewer itself, at an unknown stage or one on another branch, at a choice the stage doesn't offer, or has rounds
   outside 1 to 5; `loopTarget` names the stage a decision sends back to; approving the loop choice sends the author back
@@ -165,9 +225,17 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   the traceability check is advisory, not blocking (`docs/plans/06-guided-lifecycle-pipeline.md`).
 
 ## Limits
-- A decision is one choice from a fixed list, made by the stage's agent and confirmed by a person. Conditions test only
-  that choice: they can't read a stage's output file or combine several decisions. Only a reviewer's loop sends a run
-  back to an earlier stage, and only when a person approves the loop choice; an agent can't loop by itself.
+- A decision is one choice from a fixed list, made by the stage's agent and confirmed by a person. Conditions read
+  that choice or the facts Lumen counts in an approved stage's output; they can't judge the text in other ways, and
+  groups can't be nested. Only a reviewer's loop sends a run back to an earlier stage, and only when a person approves
+  the loop choice; an agent can't loop by itself.
+- Facts are counted, not understood: an ID counts as covered when the output mentions it anywhere, and every ID in the
+  inputs counts, so a stage whose inputs carry earlier layers' IDs (a technical design reading a functional design that
+  cites REQs) reports those as uncovered unless it repeats them. Use a workflow ID pattern, or name the stage in a
+  condition or check, to fit. Word sources are read without line numbers; PDFs and other files aren't read. Only the
+  first pinned workbook that looks like a traceability matrix is used (up to 3 are tried). A file opens in its own
+  program at the top: the line is shown, not jumped to.
+- A check that blocks approval can't be made mandatory: a person can always approve anyway with a reason.
 - A loop keeps no earlier versions of the stage it sends back (its approval stamp is overwritten), and it can't send
   work back across two workflows.
 - Stages never start by themselves, and an agent can't add stages that the workflow doesn't define.
@@ -191,7 +259,10 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 
 ## Source
 `lib/server/routes/pipelines.js`, `lib/server/routes/runs.js`, `lib/server/lifecycle.js`, `lib/server/stage-output.js`, `lib/server/routes/chat.js` (`/api/pipelines`, `/api/runs`, stage actions `start`/`skip`/`include`/`approve`/`rework`/`check`/`word`/`azure-devops`,
-`decide`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
-`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `startNewRun`, `renderRun`, `flowHTML`), `public/index.html` (rail item **Lifecycle**),
+`decide`, `facts`), `lib/server/stage-facts.js` (`stageFacts`, `countFacts`, `findIds`, `idPatternError`, `FACTS`),
+`lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
+`lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/chat.js` (stage chat replies recount facts),
+lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
+`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `startNewRun`, `renderRun`, `flowHTML`, `whenEditorHTML`, `factsHTML`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle**),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).

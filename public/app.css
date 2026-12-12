@@ -704,6 +704,20 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .run-step span { color:var(--text-2); font-size:12px; text-transform:capitalize; }
 .run-actions { display:flex; gap:8px; flex-wrap:wrap; margin:18px 0; }
 .run-findings { margin-top:24px; }
+.run-facts { margin-top:24px; }
+.run-facts ul { margin:6px 0; padding-left:20px; }
+.run-facts li { margin:4px 0; }
+.fact-list { display:inline-flex; flex-wrap:wrap; gap:4px 12px; }
+.fact-item { white-space:nowrap; }
+.fact-questions .fact-item { white-space:normal; }
+.fact-ref { border:0; background:none; padding:0; color:var(--accent); cursor:pointer; font:inherit; text-decoration:underline; text-underline-offset:2px; }
+.fact-ref:hover { color:var(--accent-hover); }
+.run-blocked { color:var(--warn); }
+.run-override { color:var(--text-2); }
+.pipeline-cond { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; width:100%; }
+.pipeline-cond .select { display:inline-block; width:auto; }
+.pipeline-cond .input[type=number] { display:inline-block; width:80px; }
+.pipeline-block { margin-top:12px; }
 .run-error { color:var(--danger); }
 
 /* ============ Microsoft 365 Copilot-style layer ============ */
