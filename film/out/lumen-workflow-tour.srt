@@ -1,0 +1,279 @@
+1
+00:00:00,974 --> 00:00:07,545
+Lumen's lifecycle workflows take work from one agent to the next, with a person approving every hand off.
+
+2
+00:00:07,809 --> 00:00:13,558
+Now they carry more of the load, explain themselves, and keep a record an auditor would be happy with.
+
+3
+00:00:13,558 --> 00:00:16,150
+Here's what's new, through one change request.
+
+4
+00:00:16,463 --> 00:00:20,600
+Dana is the delivery lead on the Online Permit Renewal program.
+
+5
+00:00:20,600 --> 00:00:24,605
+Client Services wants renewal reminders sent by text message.
+
+6
+00:00:24,605 --> 00:00:31,631
+She has to triage the change, get it designed and signed off, and show exactly how every decision was made.
+
+7
+00:00:34,652 --> 00:00:35,888
+First, the library.
+
+8
+00:00:35,888 --> 00:00:39,857
+Requirements to stories is now one of six built in workflows.
+
+9
+00:00:40,723 --> 00:00:42,171
+Change request triage.
+
+10
+00:00:42,171 --> 00:00:44,212
+Release readiness to hypercare.
+
+11
+00:00:44,212 --> 00:00:46,384
+Architecture review to decisions.
+
+12
+00:00:46,384 --> 00:00:48,359
+Source to target data mapping.
+
+13
+00:00:48,359 --> 00:00:50,334
+And change impact to training.
+
+14
+00:00:50,334 --> 00:00:53,033
+Each one can be copied and made your own.
+
+15
+00:00:55,233 --> 00:00:57,564
+Dana doesn't have to leave the chat.
+
+16
+00:00:57,564 --> 00:01:04,556
+She asks for a change request triage run on C R zero one four two, and to let it run by itself until a gate.
+
+17
+00:01:06,380 --> 00:01:09,017
+The agent can't start anything on its own.
+
+18
+00:01:09,017 --> 00:01:13,537
+It proposes the run, with the workflow, the folder, and the source file.
+
+19
+00:01:13,537 --> 00:01:16,236
+Nothing is created until Dana clicks Apply.
+
+20
+00:01:23,267 --> 00:01:24,832
+The run is on autopilot.
+
+21
+00:01:24,832 --> 00:01:30,766
+Ready stages start by themselves, and the run waits wherever a person's approval is needed.
+
+22
+00:01:30,766 --> 00:01:33,571
+Assessing the change is one of those gates.
+
+23
+00:01:37,951 --> 00:01:41,961
+When it's done, the Lifecycle item in the rail shows what's waiting for her.
+
+24
+00:01:42,840 --> 00:01:47,896
+The Change Impact Analyst decides this is a major change, and now it says why.
+
+25
+00:01:47,896 --> 00:01:56,194
+A text channel the platform doesn't have, a new outside supplier that needs a security and privacy review, and new consent data.
+
+26
+00:01:57,659 --> 00:02:03,384
+Underneath, Lumen counts facts in the output itself, in code, not by asking the AI.
+
+27
+00:02:03,384 --> 00:02:11,867
+Requirement I Ds it never mentions, new I Ds that trace to nothing, and open questions, each pointing to its file and line.
+
+28
+00:02:12,741 --> 00:02:16,981
+If Dana disagreed, she'd pick another choice and give her own reason.
+
+29
+00:02:16,981 --> 00:02:18,517
+She agrees, and approves.
+
+30
+00:02:18,517 --> 00:02:26,565
+The decision and its reason are stamped on the document, and autopilot starts the architecture review, because the change is major.
+
+31
+00:02:29,300 --> 00:02:32,337
+For the design itself, Dana built her own workflow.
+
+32
+00:02:32,337 --> 00:02:33,588
+The editor has grown.
+
+33
+00:02:38,201 --> 00:02:46,841
+A stage can be done by an agent, by a person, who provides a file or marks it as done, or by another workflow, run as a run of its own.
+
+34
+00:02:47,711 --> 00:02:52,572
+Untick needs a person's approval, and autopilot approves the stage by itself.
+
+35
+00:02:52,572 --> 00:02:55,413
+Output checks name the headings it must have.
+
+36
+00:03:00,346 --> 00:03:02,539
+A review stage can send work back.
+
+37
+00:03:02,539 --> 00:03:08,602
+If the design review decides needs changes, the design goes back for another round, up to two.
+
+38
+00:03:13,749 --> 00:03:17,473
+Privacy sign-off is Dana's own job, done outside Lumen.
+
+39
+00:03:17,473 --> 00:03:21,535
+It starts from the sources, so it runs alongside the design.
+
+40
+00:03:23,500 --> 00:03:29,688
+Run settings, like the target release, are asked for when a run starts and filled into the instructions.
+
+41
+00:03:29,688 --> 00:03:32,782
+And a check on the counted facts can block approval.
+
+42
+00:03:32,782 --> 00:03:35,638
+Here, while the design leaves out a requirement.
+
+43
+00:03:38,277 --> 00:03:41,754
+Dana starts a run for the January peak, on autopilot.
+
+44
+00:03:53,993 --> 00:03:55,884
+The design starts straight away.
+
+45
+00:03:55,884 --> 00:04:03,038
+The privacy sign-off waits for her, so while the agent works, she records the privacy office's sign-off, and approves it.
+
+46
+00:04:17,314 --> 00:04:24,845
+The design has every required heading and covers every requirement, so autopilot approves it, and starts the design review.
+
+47
+00:04:32,090 --> 00:04:34,485
+The reviewer decides: needs changes.
+
+48
+00:04:34,485 --> 00:04:41,138
+Consent is kept in single fields, so when a client opts out and back in, the earlier record is lost.
+
+49
+00:04:41,138 --> 00:04:44,997
+A decision that sends work back always waits for a person.
+
+50
+00:04:46,488 --> 00:04:48,049
+Dana approves the review.
+
+51
+00:04:48,049 --> 00:04:55,854
+The design goes back for round two, with the review pinned to the designer's chat, and autopilot pauses until she resumes it.
+
+52
+00:04:56,123 --> 00:04:56,850
+She resumes.
+
+53
+00:04:56,850 --> 00:05:02,971
+The designer works through the findings, the reviewer accepts round two, and autopilot approves both.
+
+54
+00:05:21,315 --> 00:05:25,904
+Every run now keeps a record, written as it happens and never rewritten.
+
+55
+00:05:25,904 --> 00:05:29,919
+Each start, decision, approval, and send back, with who did it.
+
+56
+00:05:29,919 --> 00:05:31,512
+Dana, an agent, or Lumen.
+
+57
+00:05:31,772 --> 00:05:36,594
+Every approved version is kept, so she can compare round two of the design with round one.
+
+58
+00:05:39,352 --> 00:05:42,498
+Save run record writes it all to Markdown and Word.
+
+59
+00:05:42,498 --> 00:05:50,765
+And build gate pack checks every output against the approval it was given, and lists what autopilot approved, for a person to look at.
+
+60
+00:05:55,270 --> 00:05:58,704
+A week later, Client Services changes one requirement.
+
+61
+00:05:58,704 --> 00:06:02,203
+Texts must stop immediately when a client replies stop.
+
+62
+00:06:02,467 --> 00:06:09,089
+Start a new version compares the sources, I D by I D, and shows which approved stages the change reaches.
+
+63
+00:06:09,089 --> 00:06:11,360
+The design and its review run again.
+
+64
+00:06:11,360 --> 00:06:16,910
+The privacy sign-off isn't reached, so it's carried forward, and Dana still approves it.
+
+65
+00:06:24,752 --> 00:06:29,151
+And Insights now has a Workflows section, counted from the run records.
+
+66
+00:06:29,151 --> 00:06:37,702
+How long each stage runs and waits for review, how often it's sent back, how many review rounds it takes, and every decision and override.
+
+67
+00:06:39,198 --> 00:06:42,281
+Through all of it, a person stays at every gate.
+
+68
+00:06:42,281 --> 00:06:45,363
+Agents propose, Lumen counts, and people decide.
+
+69
+00:06:45,669 --> 00:06:47,275
+Lumen lifecycle workflows.
+
+70
+00:06:47,275 --> 00:06:50,363
+More of the carrying, with a person at every gate.

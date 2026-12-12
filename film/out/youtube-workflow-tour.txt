@@ -1,0 +1,40 @@
+TITLE
+AI Delivery Workflows: Autopilot, Review Loops and a Full Run Record | Lumen Demo
+
+DESCRIPTION
+Lumen's lifecycle workflows take work from one AI agent to the next, with a person approving every hand-off. They now carry more of the load, explain their decisions, and keep a record an auditor would be happy with. This demo follows one change request from triage to a new version.
+
+In this demo, Dana, delivery lead on the Online Permit Renewal program, handles change request CR-0142: renewal reminders by text message.
+• Six built-in workflows: requirements to stories, change request triage, release readiness to hypercare, architecture review to decisions, source to target data mapping, and change impact to training
+• She asks for a change request triage run in a chat. The agent only proposes it, and nothing is created until she clicks Apply
+• The run is on autopilot: ready stages start by themselves, and the run waits at every gate that needs a person. The Lifecycle item in the rail shows what's waiting for her
+• The Change Impact Analyst decides "Major" and gives its reason. Lumen counts facts in the output in code (requirement IDs it never mentions, new IDs, open questions), each with its file and line
+• Her own workflow in the editor: stages done by an agent, a person or another workflow; stages autopilot may approve; output checks; a review that sends work back; run settings; and a check that blocks approval
+• The design review asks for changes (consent records would be overwritten). Dana approves, the design goes back for round two with the findings pinned, and the reviewer accepts. Meanwhile she records the privacy sign-off herself
+• The run's History: every start, decision, approval and send-back, with who did it. She compares round two of the design with round one, saves the run record to Markdown and Word, and builds a gate pack checked against each approval
+• A requirement changes. "Start a new version" compares the sources ID by ID, shows which approved stages the change reaches, and carries forward the privacy sign-off it doesn't reach, which still needs her approval
+• Insights gains a Workflows section: stage times, send-back rates, review rounds, decisions and overrides, all counted from the run records
+
+Agents propose, Lumen counts, people decide.
+
+CHAPTERS
+0:00 What's new in lifecycle workflows
+0:16 Dana and change request CR-0142
+0:34 Six built-in workflows
+0:55 Start a run from a chat
+1:23 Autopilot until a gate
+1:42 Decisions that say why
+1:57 Facts counted in code
+2:29 The workflow editor: person stages, loops, checks, run settings
+3:38 Autopilot and a person stage, side by side
+4:32 A review loop sends the design back
+5:21 The run record, versions and gate pack
+5:55 A new version when requirements change
+6:24 Workflow insights
+6:39 A person at every gate
+
+ABOUT THIS VIDEO
+Everything on screen is the real Lumen app, and every AI answer is a genuine response from Claude Code, recorded once and replayed at a brisk pace (so stage times on the Insights page are replay times). The program, people, documents and change request are fictional sample data. Narration uses a synthetic voice (Kokoro, generated locally).
+
+TAGS
+AI agents, Claude Code, GitHub Copilot, delivery lifecycle, AIDLC, workflow automation, autopilot, approval gates, human in the loop, review loop, audit trail, gate pack, change request, requirements traceability, business analysis, project management, no-code AI, Microsoft 365 Copilot
