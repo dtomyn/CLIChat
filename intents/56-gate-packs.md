@@ -8,11 +8,13 @@ and what is still outstanding.
 ## Where
 - Agent **Gate Pack Assembler** 📦.
 - Prompt **Assemble a gate pack** (category **Architecture**).
+- **Build gate pack** on a lifecycle run page ([34](34-guided-lifecycle-runs.md)): Lumen builds the pack from the run itself,
+  with no agent.
 
 ## Inputs & controls
 | Control | Effect |
 |---|---|
-| **Gate definition** (.json) | `{ gate, artefacts: [{ name, path, required }], approvals: [{ role, artefact }], openItems }`. |
+| **Gate definition** (.json) | `{ gate, artefacts: [{ name, path, required, exact }], approvals: [{ role, artefact, approver, date, source }], openItems }`. `exact: true` takes that file only, without its versioned siblings. An approval with approver and date may say where it was recorded (`source`). An open item is text, or `{ type, item, detail }`. |
 | **Word template** (optional .dotx/.docx) | Program styles and cover page for the combined pack. |
 | **RAID log** (optional) | Adds its open Medium and High items to the open items. |
 | `assemble_gate_pack` inline arguments | `gate`, `artefacts`, `approvals` (approver and date only when the person says they were recorded), `openItems`, `raid`, `template`; inline values override the manifest. |
@@ -44,6 +46,14 @@ and what is still outstanding.
   - `Artefacts/` copies of the included files.
   - Earlier packs are never overwritten; numbered copies are saved instead.
 - **Ready** means no required artefact is missing and every approval is recorded.
+- **From a lifecycle run** (`POST /api/runs/<id>/gate-pack`, `buildRunGatePack` in `lib/server/run-record.js`): once every
+  stage that isn't optional or skipped is approved, Lumen calls `assembleGatePack` directly (not through the agent) with
+  the run folder as root, so the pack goes to `Lifecycle/<run>/Gate packs/<run> gate/`. Artefacts: each stage's output as
+  it is now (`exact`, so a Word copy saved from an earlier approval isn't chosen instead); optional stages aren't
+  required. Approvals: one per approved stage, from the run's record (`approved` events in
+  `data/runs/<run>.audit.jsonl`), so the approver and date are facts Lumen recorded, not claims; the source says "Lumen
+  run log, version n, approved <time>". Open items: stages not approved, overrides, moving on at a review loop's limit,
+  and checks that still block a stage in review. Building it adds an `exported` event to the run's record.
 - The agent says plainly whether the gate is ready, never describes an unapproved draft as approved and never records an
   approval the person has not given.
 
@@ -65,6 +75,11 @@ and what is still outstanding.
   folder is refused (› architecture tools are exposed; gate packs and inventory proposals need edit access).
 - With the real engine: `e2e/real-engine-plans-2.spec.js` › Architecture: the design gate pack is not ready, and no
   approval is recorded.
+- From a run (`test/run-audit.test.js` › a gate pack built from a run lists exactly the approvals in the log, with
+  matching dates; › the gate pack only takes the exact approved output, not a stale Word copy beside it): the pack's
+  approvals are the current `approved` events (approver, date) and an approval a Send back withdrew isn't listed; it is
+  refused until required stages are approved; an optional stage that never ran is an open item.
+  `e2e/workflow-record.spec.js` builds one from the run page.
 
 ## Limits
 - Approval is read from stamps, status lines and Word properties only; no e-signature or ADO approval is checked.
@@ -74,5 +89,7 @@ and what is still outstanding.
 - `tools/governance.js` (`assembleGatePack`, `approvalOfFile`, `artefactCandidates`, `versionOf`, `stemOf`).
 - `tools/publish.js` (`approvalOf`); `tools/md-export.js` (`toDocx`, `readDocxProperties`); `tools/status.js` (`readRaid`).
 - `tools/office-mcp.js` (tool `assemble_gate_pack`); `skills/architecture/SKILL.md`.
+- `lib/server/run-record.js` (`gatePackManifest`, `buildRunGatePack`, `gatePackBlocker`), `lib/server/routes/runs.js`
+  (`gate-pack`), `public/js/runs.js` (**Build gate pack**).
 - `agents/<id>.json` (agent **Gate Pack Assembler**); `defaults/recipes.json` (prompt **Assemble a gate pack**).
 - `samples/aidlc/Architecture/Design gate.json`, `samples/aidlc/Architecture/Design/`.

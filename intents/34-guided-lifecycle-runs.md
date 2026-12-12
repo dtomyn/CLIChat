@@ -36,6 +36,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Continue anyway** / **Move on** (dialog "This has been sent back N times") | Shown when approving a loop choice after the rounds are used up. |
 | **Save as Word** / **Save as Word (program template)** | On approved stages; see [36](36-save-in-program-templates.md). |
 | **Publish to the Azure DevOps wiki** / **Create work items in Azure DevOps** | On approved stages when connected; see [39](39-approve-ado-changes.md). |
+| **Stages** / **History** (tabs under the flow diagram) | **History** shows the run's record: every event, grouped under **The run** and each stage, with time, who acted (a name, **Agent** or **Lumen**) and what happened. |
+| **Compare with v1** (History, on an approval after the first) | Line comparison of the kept version 1 and that version of the output, approval stamps left out. |
+| **Save run record** | Writes `run-record.md` and `run-record.docx` beside the run's outputs and shows them as file cards. |
+| **Build gate pack** | Enabled once every stage is approved, apart from optional and skipped ones (the tooltip names the stages still to approve). Builds a gate pack from the run; see [56](56-gate-packs.md). |
 
 ## Behaviour (as implemented)
 - **Built-in workflow** `aidlc` ("Requirements to stories", from `defaults/pipelines.json`):
@@ -82,7 +86,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   flow diagram draws a dashed curved arrow from the reviewer back to that stage. When a person **approves** the
   reviewer with the loop choice, the server sends `to` back (the same send back as above, `sendBack` in
   `lib/server/lifecycle.js`), so `to` and every started stage that depends on it (the reviewer included) go to
-  `rework` and lose their stamps; the earlier approval of `to` is overwritten, not kept as an earlier version. The reviewer is not
+  `rework` and lose their stamps; the earlier approval of `to` stays in the run record and its approved text in `.history/`
+  (see **Run record** below). The reviewer is not
   stamped. The target's chat gets a note "Address the findings in "<review file>", then save the output again." and the
   review file is pinned to it; its next **Run again** repeats that in the instructions. Nothing starts by itself. Each
   loop adds 1 to `round` on the target (older runs have none, meaning round 1) and an entry `{ at, by, from, findings,
@@ -170,11 +175,53 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - **Chat guards**: an approved stage's chat refuses new messages ("Send this approved stage back before changing
   it."); a stage in review whose dependent stages have started refuses them too ("Send this stage back before changing
   inputs used by later stages.").
+- **Run record** (`lib/server/run-audit.js`): every stage action appends one line to `data/runs/<run id>.audit.jsonl`:
+  `{ at, run, stage, event, by, detail }` (`at` in milliseconds, `stage` null for run-level events, `by` the person's
+  name from Settings, "you" when none is set, or `agent` / `Lumen` when no person acted). Lines are only appended
+  (`fs.appendFileSync`, one line each), never rewritten; a line that can't be read is skipped. Writing never fails an
+  action: an error is logged and the action carries on. `detail` stays small and never holds document text. Events:
+  | Event | When | `detail` |
+  |---|---|---|
+  | `created` | Run created | `pipeline`, `pipelineName`, `stages`, `sources` (counts) |
+  | `started` | **Start stage** / **Run again** | `round`, `unapprovedInputs`, `feedback` (a reviewer's findings to address) |
+  | `override` | Started before its inputs were approved (`kind: 'start'`, `waitingFor` stage ids), or **Approve anyway** (`kind: 'gate'`, `reason`, `blocked`) | as listed |
+  | `finished` | A stage's turn ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`) | `status` (`review` / `rework`), `via` (`run` / `chat`), `hash` of the output when in review, `error`, `interrupted` |
+  | `decided` | The agent's decision (`by: agent`, only when it differs from the stage's current one) or a person's | `choice`, `reason`, `changedFrom` |
+  | `approved` | **Approve** (also **Move on**) | `version`, `hash` (of the stamped output), `decision`, `unchecked`, `loopLimit: 'move-on'` |
+  | `sent-back` | **Send back** (`from`: the status it had) or a review loop (`loop: true`, `from` reviewer, `round` the target is now on, `findings` file, `loopLimit: 'again'` after the rounds were used up) | `cascade`: the later stages that went back with it |
+  | `skipped` / `included` | A person skips or adds back a stage (`overridesCondition` when it overrides a condition), or a condition skips it or brings it back (`by: Lumen`, `condition: true`) | as listed |
+  | `check` | A traceability check ended | `outcome` (`done` / `stopped` / `failed`), `hash` of the findings |
+  | `exported` | **Save as Word** (`kind: 'word'`, `file`, `version`), Azure DevOps hand-off (`kind: 'azure-devops'`, `target`), **Save run record** (`kind: 'run-record'`, `file`, `hash`), **Build gate pack** (`kind: 'gate-pack'`, `file`, `ready`, `approvals`, `openItems`) | as listed |
+  Hashes are SHA-256. **Count again** and opening a run aren't recorded. `readAudit(runId)` and `readAllAudits()` read
+  the log back (for Insights across runs). Runs from before the record have none until their next action. There is no
+  route that deletes a run; if one is added, the run's record stays (append-only), and `readAllAudits()` keeps reading it.
+- **Kept versions**: on approval the stamped output is copied to `Lifecycle/<run>/.history/<stage>-v<n>.md`, `n` being
+  the stage's approval count (`version`), so earlier approved texts and their stamps survive Send back; the copy's
+  SHA-256 matches the `approved` event's `hash`. `GET /api/runs/<id>/history` returns the events with their words and
+  the versions kept per stage; `GET /api/runs/<id>/compare?stage=&from=&to=` compares two kept versions (400 for an
+  unknown stage or version number, 404 when a version wasn't kept).
+- **Run record file** (`POST /api/runs/<id>/record`, `lib/server/run-record.js`): `run-record.md` beside the outputs, and
+  `run-record.docx` through `toDocx` (409 when Word has it open). It is computed from the log in code: a table of the
+  stages (status, current approved version, approver, time, hash), every approval (also those a later Send back
+  withdrew, with the kept copy), every override with its stage, person and reason, every decision with its reason,
+  every send-back, and a timeline per stage. Times are UTC. Saving it again replaces it.
+- **Gate pack from a run** (`POST /api/runs/<id>/gate-pack`): 409 ("Approve "<stage>" before building the gate pack.")
+  while a stage that isn't optional or skipped isn't approved. Otherwise it calls `assembleGatePack` (`tools/governance.js`)
+  directly with the run folder as root: the gate is "<run> gate"; the artefacts are the outputs of the stages not
+  skipped, each taken as that exact file (`exact`), optional stages not required; the approvals are each approved
+  stage's current `approved` event from the log (approver and date as Lumen recorded them, source "Lumen run log,
+  version n, approved <time>"), falling back to the output's stamp for an approval from before the log; the open items
+  are stages not approved, overrides (approved anyway, approved without checks, built on unapproved inputs), moving on
+  at a review loop's limit, and checks that block a stage in review. It writes `Lifecycle/<run>/Gate packs/<run> gate/`
+  and the page shows the files as file cards, with the open items.
 - Saved built-in pipelines from before the **Test cases** stage get it once, after **Stories**; a stage the user removed is
   not added back (`lib/pipeline-migrate.js`).
 
 ## Outputs
 - `Lifecycle/<run name>/01-requirements.md` … `05-test-cases.md`, each stamped when approved.
+- `Lifecycle/<run name>/.history/<stage>-v<n>.md`, one per approval; `run-record.md` / `.docx` when saved;
+  `Gate packs/<run name> gate/` when built.
+- `data/runs/<run id>.audit.jsonl`, the run's record.
 - One chat per stage and per check; the run list shows "<name> · <approved>/<stages> approved".
 
 ## Acceptance criteria
@@ -224,6 +271,17 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - `e2e/workflow-loops.spec.js`: the run page shows the loop arrow and "Round 1 of 3"; approving the reviewer sends Design
   back ("Round 2 of 3", "Sent back by Design review"); with the rounds used up the dialog appears and **Move on** approves. The editor shows the **Sends work back** row and the arrow, and keeps
   a changed number of rounds when saved.
+- `test/run-audit.test.js`: the log appends and reads back, a missing file is empty and odd lines are skipped; writing
+  never throws; appends from four processes at once all arrive whole; sending back an approved stage twice leaves three
+  `approved` events and versions 1 to 3 in `.history/` (each copy's hash is the event's, its stamp kept), and v1 compares
+  with v3 without stamps; every stage action is recorded with who did it (start override, start, finish, the agent's
+  and a person's decision, check, approval, skip, add back, Word, a send-back with its cascade); a stage a decision rules
+  out is skipped by Lumen; loop send-backs and both answers at the round limit are recorded; the run record lists every
+  override with its stage and person; the gate pack lists exactly the current approvals in the log with matching dates,
+  is refused until required stages are approved, and takes the exact approved output, not a stale Word copy beside it.
+- `e2e/workflow-record.spec.js`: the History tab shows both approvals and the send-back with the person, **Compare with
+  v1** shows the added line, **Save run record** shows two file cards, and **Build gate pack** (disabled until Build is
+  approved) shows three, with the approvals from the log in the index.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up.
@@ -247,8 +305,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - **Anything else** treats a choice as named when any other stage's condition names it, even inside an `all` group with
   other parts. If that group's other parts fail, neither that stage nor the "anything else" stage runs on that choice
   (a person can add either back).
-- A loop keeps no earlier versions of the stage it sends back (its approval stamp is overwritten), and it can't send
-  work back across two workflows.
+- A loop can't send work back across two workflows.
+- The run record isn't signed: it proves which text was approved by its hashes, but someone with access to the data
+  folder could still edit it. Each `sent-back` event names the stages that went back with it in `cascade` rather than
+  adding an event for each.
 - Stages never start by themselves, and an agent can't add stages that the workflow doesn't define.
 - Single-user approval; no external sign-off or Jira sync.
 
@@ -273,7 +333,9 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 `decide`, `facts`), `lib/server/stage-facts.js` (`stageFacts`, `countFacts`, `findIds`, `idPatternError`, `FACTS`),
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
 `lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/chat.js` (stage chat replies recount facts),
+`lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `fileHash`), `lib/server/run-record.js` (`runHistory`,
+`compareVersions`, `runRecordMarkdown`, `gatePackManifest`, `buildRunGatePack`, `describeEvent`), `tools/ado/markup.js` (`lineDiff`),
 lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
-`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `startNewRun`, `renderRun`, `flowHTML`, `whenEditorHTML`, `factsHTML`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle**),
+`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `startNewRun`, `renderRun`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle**),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).
