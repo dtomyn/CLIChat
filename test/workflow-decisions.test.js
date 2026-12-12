@@ -199,6 +199,39 @@ test('sending a stage back clears its decision, so the reworked output needs a n
   assert.equal((await go('triage', 'approve')).status, 400);
 });
 
+test('sending an earlier stage back clears the decision of a later deciding stage built on it', async () => {
+  // intake → triage (decides) → security (runs only on "Needs…").
+  const { run, go } = await newRun({ name: 'Routed after intake', stages: [
+    stage('intake'),
+    stage('triage', { choices: CHOICES }),
+    stage('security', { when: { stage: 'triage', is: ['Needs security review'] } }),
+  ] });
+  assert.equal((await go('intake', 'start')).status, 200);
+  await runState(run.id, (r) => stageOf(r, 'intake').status === 'review');
+  assert.equal((await go('intake', 'approve')).status, 200);
+  assert.equal((await go('triage', 'start')).status, 200);
+  const reviewed = await runState(run.id, (r) => stageOf(r, 'triage').status === 'review');
+  assert.equal((await go('triage', 'decide', { decision: 'No security review' })).status, 200);
+  assert.equal(stageOf((await go('triage', 'approve')).data, 'security').status, 'skipped');
+
+  const back = await go('intake', 'rework');
+  assert.equal(back.status, 200);
+  assert.equal(stageOf(back.data, 'triage').status, 'rework');
+  // The decision was made on the old inputs, so it goes with them.
+  assert.equal(stageOf(back.data, 'triage').decision, undefined);
+  assert.equal(stageOf(back.data, 'triage').decisionBy, undefined);
+  assert.equal(stageOf(back.data, 'security').status, 'pending');
+
+  // Fixing intake, then triage through its chat without a decision leaves the choice to the reviewer again.
+  assert.equal(await chat(stageOf(back.data, 'intake').conversationId, 'Rewrote the intake.'), 200);
+  await runState(run.id, (r) => stageOf(r, 'intake').status === 'review');
+  assert.equal((await go('intake', 'approve')).status, 200);
+  assert.equal(await chat(stageOf(reviewed, 'triage').conversationId, 'Rewrote the triage.'), 200);
+  const fixed = await runState(run.id, (r) => stageOf(r, 'triage').status === 'review');
+  assert.equal(stageOf(fixed, 'triage').decision, undefined);
+  assert.equal((await go('triage', 'approve')).status, 400);
+});
+
 test("a follow-up reply can restate the agent's decision but never replaces one a person set", async () => {
   const { run, state, go } = await triage('Decision: No security review');
   const conversationId = stageOf(state, 'triage').conversationId;
