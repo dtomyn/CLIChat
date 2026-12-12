@@ -31,6 +31,10 @@ jobs:
       - run: npm ci
 
       - name: Build the tour site
+        # cmd, not the default pwsh: pwsh puts PowerShell 7 modules on PSModulePath, and
+        # Windows PowerShell (used to save the demo Azure DevOps key) then can't load
+        # ConvertTo-SecureString.
+        shell: cmd
         run: npm run tour:build
         env:
           TEMP: ${{ runner.temp }}
