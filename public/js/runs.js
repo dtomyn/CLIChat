@@ -1,6 +1,6 @@
 // Lumen front-end: Guided lifecycle runs and the workflow editor.
 import { icon } from './icons.js';
-import { $, $$, api, baseName, esc, toast } from './utils.js';
+import { $, $$, api, baseName, esc, extOf, toast } from './utils.js';
 import { highlight, md } from './markdown.js';
 import { S } from './state.js';
 import { go, setNav } from './router.js';
@@ -697,6 +697,49 @@ function notNeededHTML(def, run, nameOf) {
   return parts.map(one).join('; ');
 }
 
+// The run page's tab (Stages or History), kept per run while the page refreshes.
+const runTabs = new Map();
+
+// File cards for files Lumen saved beside the run (run record, gate pack); clicking one opens it.
+const fileCardsHTML = (files) => `<div class="file-cards">${files.map((f) => `<div><button class="file-card" data-open-file="${esc(f)}" title="Open ${esc(f)}"><span class="file-icon">${esc(extOf(f))}</span><span class="file-info"><b>${esc(baseName(f))}</b><small>Saved beside the run · Click to open</small></span></button></div>`).join('')}</div>`;
+function showSavedFiles(title, sub, files, workspace, extra = '') {
+  modal({ title, sub, wide: true, body: `${extra}${fileCardsHTML(files)}`, actions: [{ label: 'Done', primary: true }],
+    onOpen: (wrap) => wrap.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-open-file]');
+      if (b) api('/api/folder/open', { method: 'POST', body: { path: b.dataset.openFile, workspace } }).catch((err) => toast(err.message, 'alert'));
+    }) });
+}
+
+// The History tab: every event in the run's record, grouped by stage, newest last. An approval after the first one can
+// be compared with version 1.
+async function historyHTML(run) {
+  const h = await api(`/api/runs/${encodeURIComponent(run.id)}/history`);
+  if (!h.events.length) return '<p class="muted">Lumen has no record of this run yet. Runs started before the run record was added are recorded from now on.</p>';
+  const item = (e, s) => {
+    const compare = s && e.event === 'approved' && e.detail?.version > 1 && s.versions.includes(1) && s.versions.includes(e.detail.version)
+      ? ` <button class="btn ghost sm" type="button" data-compare-stage="${esc(s.id)}" data-compare-to="${esc(e.detail.version)}">Compare with v1</button>` : '';
+    const cascaded = s && e.stage !== s.id ? ` <span class="muted">(because ${esc(h.stages.find((x) => x.id === e.stage)?.name || e.stage)} was sent back)</span>` : '';
+    return `<li class="run-event ev-${esc(e.event)}"><time datetime="${esc(new Date(e.at).toISOString())}">${esc(new Date(e.at).toLocaleString())}</time><span class="run-event-by">${esc(e.byLabel)}</span><span class="run-event-text">${esc(e.text)}${cascaded}${compare}</span></li>`;
+  };
+  const ofStage = (s) => h.events.filter((e) => e.stage === s.id || (e.event === 'sent-back' && (e.detail?.cascade || []).includes(s.id)));
+  const runEvents = h.events.filter((e) => !e.stage);
+  return `<div class="run-history">
+    ${runEvents.length ? `<section><h3>The run</h3><ol class="run-timeline">${runEvents.map((e) => item(e, null)).join('')}</ol></section>` : ''}
+    ${h.stages.map((s) => { const list = ofStage(s); return `<section><h3>${esc(s.name)} <span class="muted">· ${esc(s.status)}${s.versions.length ? ` · ${s.versions.length} approved ${s.versions.length === 1 ? 'version' : 'versions'} kept` : ''}</span></h3>${list.length ? `<ol class="run-timeline">${list.map((e) => item(e, s)).join('')}</ol>` : '<p class="muted">Nothing yet.</p>'}</section>`; }).join('')}
+  </div>`;
+}
+
+// Compare an approved version of a stage's output with version 1, line by line (approval stamps left out).
+async function compareVersions(run, stageId, to, name) {
+  try {
+    const r = await api(`/api/runs/${encodeURIComponent(run.id)}/compare?stage=${encodeURIComponent(stageId)}&from=1&to=${encodeURIComponent(to)}`);
+    const d = r.diff;
+    modal({ title: `${name}: version 1 → version ${to}`, sub: d.tooLarge ? 'The output is too large to compare line by line.' : `${d.added} ${d.added === 1 ? 'line' : 'lines'} added, ${d.removed} removed`, wide: true,
+      body: d.tooLarge ? '' : d.added || d.removed ? `<div class="ap-diff"><pre>${d.lines.map((l) => `<span class="dl ${l.t === '+' ? 'add' : l.t === '-' ? 'del' : l.t === '…' ? 'gap' : ''}">${esc(l.t === '…' ? `   ⋯ ${l.s}` : `${l.t} ${l.s}`)}</span>`).join('')}</pre></div>` : '<p>The two versions are the same.</p>',
+      actions: [{ label: 'Done', primary: true }] });
+  } catch (e) { toast(e.message, 'alert'); }
+}
+
 let runTimer = null;
 async function renderRun(id, selected = null) {
   clearTimeout(runTimer);
@@ -719,11 +762,19 @@ async function renderRun(id, selected = null) {
     const loopLimit = loopHere && (loopHere.round || 1) >= def.loops.max;
     // Mirrors gateBlockers in lib/server/conditions.js: the workflow's checks on counted facts that hold for this stage.
     // Approving the loop choice sends work back instead of approving, so it isn't blocked.
+    const tab = runTabs.get(id) || 'stages';
+    // A gate pack needs every stage approved, except optional or skipped ones (mirrors gatePackBlocker on the server).
+    const packWaiting = run.stages.filter((s) => !['approved', 'skipped'].includes(s.status) && !pipeline.stages.find((d) => d.id === s.id)?.optional);
+    const history = tab === 'history' ? await historyHTML(run) : '';
+    if (location.hash.replace(/^#\/?/, '') !== `run/${id}`) return;
     const blockers = stage.status === 'review' && !loopHere ? (pipeline.gateCheck?.blockOn || []).filter((c) => (!c.of || c.of === stage.id) && factHolds(stage.facts, c) === true)
       .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`) : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
+      <div class="run-record-bar"><div class="run-tabs" role="tablist"><button type="button" role="tab" class="run-tab${tab === 'stages' ? ' active' : ''}" aria-selected="${tab === 'stages'}" data-run-tab="stages">Stages</button><button type="button" role="tab" class="run-tab${tab === 'history' ? ' active' : ''}" aria-selected="${tab === 'history'}" data-run-tab="history">History</button></div>
+        <div class="run-record-actions"><button class="btn soft sm" type="button" data-run-record title="Saves run-record.md and a Word copy beside the run's outputs">Save run record</button><button class="btn soft sm" type="button" data-run-gate-pack ${packWaiting.length ? `disabled title="Approve ${esc(packWaiting.map((s) => pipeline.stages.find((d) => d.id === s.id)?.name || s.id).join(', '))} first"` : 'title="Builds a gate pack from the approved outputs and the approvals Lumen recorded"'}>Build gate pack</button></div></div>
+      ${tab === 'history' ? history : `
       ${ready.length > 1 ? `<div class="run-actions"><button class="btn soft" data-start-ready>Start all ${ready.length} ready stages</button></div>` : ''}
       <h2>${esc(def.name)}</h2><p>Status: <b>${esc(stage.status)}</b>${stage.unapprovedInputs ? ' · Based on unapproved inputs' : ''}</p>
       ${loopDef ? `<p class="run-round">Round ${loopRound} of ${loopDef.loops.max} · review loop: ${esc(nameOf(loopDef.id))} sends work back to ${esc(nameOf(loopDef.loops.to))}</p>` : ''}
@@ -751,12 +802,30 @@ async function renderRun(id, selected = null) {
       ${blockers.length ? `<p class="run-blocked">Approval is blocked while the output has ${esc(blockers.join('; '))}. Fix the output and count again, or approve anyway with a reason.</p>` : ''}
       ${factsHTML(stage)}
       ${stage.checkSummary ? `<div class="run-findings"><h3>Traceability findings</h3><div class="md">${md(stage.checkSummary)}</div>${stage.gateConversationId ? `<button class="btn ghost sm" data-open-chat="${esc(stage.gateConversationId)}">Open check chat</button>` : ''}</div>` : ''}
-      ${!gateOpen(stage.id) && stage.status === 'pending' ? `<p>Waiting for approval of ${depsOf(stage.id).filter((s) => !['approved', 'skipped'].includes(s.status)).map((s) => esc(pipeline.stages.find((d) => d.id === s.id)?.name || s.id)).join(', ')}. Starting now requires an explicit override and the output will be labelled.</p>` : ''}
+      ${!gateOpen(stage.id) && stage.status === 'pending' ? `<p>Waiting for approval of ${depsOf(stage.id).filter((s) => !['approved', 'skipped'].includes(s.status)).map((s) => esc(pipeline.stages.find((d) => d.id === s.id)?.name || s.id)).join(', ')}. Starting now requires an explicit override and the output will be labelled.</p>` : ''}`}
       </div></div>`;
     highlight($('#view'));
     $('#view').onclick = async (e) => {
-      const b = e.target.closest('[data-back-runs],[data-start-ready],[data-stage],[data-run-action],[data-open-chat],[data-run-file],[data-run-ado],[data-run-word]'); if (!b) return;
+      const b = e.target.closest('[data-back-runs],[data-start-ready],[data-stage],[data-run-action],[data-open-chat],[data-run-file],[data-run-ado],[data-run-word],[data-run-tab],[data-run-record],[data-run-gate-pack],[data-compare-stage]'); if (!b) return;
       if ('backRuns' in b.dataset) return go('runs');
+      if (b.dataset.runTab) { runTabs.set(id, b.dataset.runTab); return renderRun(id, stage.id); }
+      if (b.dataset.compareStage) return compareVersions(run, b.dataset.compareStage, Number(b.dataset.compareTo), nameOf(b.dataset.compareStage));
+      if ('runRecord' in b.dataset || 'runGatePack' in b.dataset) {
+        const record = 'runRecord' in b.dataset;
+        b.disabled = true;
+        try {
+          const r = await api(`/api/runs/${id}/${record ? 'record' : 'gate-pack'}`, { method: 'POST', body: {} });
+          if (record) showSavedFiles('Run record saved', 'Every approval, override and decision in this run, with who made it and when.', r.files, run.workspace);
+          else {
+            for (const w of r.warnings || []) toast(w, 'alert');
+            showSavedFiles(r.ready ? 'Gate pack ready' : 'Gate pack built, with open items', r.summary, r.files, run.workspace,
+              r.openItems.length ? `<p><b>Open items</b></p><ul class="run-pack-items">${r.openItems.map((o) => `<li><b>${esc(o.type)}</b> · ${esc(o.item)}: ${esc(o.detail)}</li>`).join('')}</ul>` : '');
+          }
+          if (tab === 'history') renderRun(id, stage.id);
+        } catch (err) { toast(err.message, 'alert'); }
+        b.disabled = false;
+        return;
+      }
       if ('startReady' in b.dataset) {
         b.disabled = true;
         const failed = [];
@@ -774,7 +843,7 @@ async function renderRun(id, selected = null) {
           return go(`c/${r.conversationId}`);
         } catch (err) { toast(err.message, 'alert'); b.disabled = false; return; }
       }
-      if (b.dataset.stage) return renderRun(id, b.dataset.stage);
+      if (b.dataset.stage) { runTabs.set(id, 'stages'); return renderRun(id, b.dataset.stage); }
       if (b.dataset.openChat) return go(`c/${b.dataset.openChat}`);
       if (b.dataset.runFile) return api('/api/folder/open', { method: 'POST', body: { path: b.dataset.runFile, workspace: run.workspace } });
       if ('runWord' in b.dataset) {
