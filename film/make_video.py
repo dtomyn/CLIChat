@@ -64,7 +64,7 @@ LINES = {
     "marcus_actions": "Every reply can be retried, branched into a new chat, rated, or exported. Word, PowerPoint, or Markdown.",
     "marcus_word": "The business wants Word, so, Save as, Word document. Real headings, lists, and tables, saved to his project folder.",
     "marcus5": "Next, Marcus wants a helper for test scripts. There are sixty two built in agents to search, but he wants one of his own. One sentence is enough.",
-    "marcus6": "Lumen drafts the name, the icon, the instructions, and example requests. It even switches on the Excel skill.",
+    "marcus6": "Lumen drafts the name, the icon, the instructions, and example requests. It even switches on the skills it needs, test design and traceability.",
     "marcus7": "No jargon, no setup. Just a new teammate, with its own suggestions, ready to chat. Each agent is saved as its own small file, easy to back up or pass to a colleague.",
     "priya1": "Now meet Priya, the project manager. Her world is a Microsoft Project plan and a stack of Excel workbooks, and the steering committee is on Thursday.",
     "priya2": "To try it safely, she opens Samples. Realistic, made up projects to practise on. One click sets up the project management demo.",
