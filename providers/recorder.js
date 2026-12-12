@@ -10,10 +10,12 @@ const crypto = require('crypto');
 
 const keyOf = (prompt) => crypto.createHash('sha1').update(String(prompt).replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 16);
 const load = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return { runs: {}, completes: {} }; } };
-// Azure DevOps proposals are staged as files (tools/ado/changesets.js) that the Approve card reads. Recordings keep a copy,
-// and a replay re-stages it for the new conversation, so Apply works in the film too (against ADO_MOCK, never a real org).
-const adoEnv = (opts) => opts.tools?.servers?.ado?.env || {};
-const pendingFile = (env, id) => path.join(env.LUMEN_DATA || '', 'ado-pending', String(env.LUMEN_CONVERSATION_ID || '').replace(/[^a-zA-Z0-9-]/g, ''), `${String(id).replace(/[^a-zA-Z0-9-]/g, '')}.json`);
+// Azure DevOps proposals (tools/ado/changesets.js) and proposals to start a lifecycle run or stage (lib/workflow-proposals.js,
+// ids starting "lp-") are staged as files that the Approve card reads. Recordings keep a copy, and a replay re-stages it for
+// the new conversation, so Apply works in the film too (against ADO_MOCK, never a real org).
+const isLumen = (id) => String(id).startsWith('lp-');
+const proposalEnv = (opts, id) => (isLumen(id) ? opts.tools?.servers?.lumen?.env : opts.tools?.servers?.ado?.env) || {};
+const pendingFile = (env, id) => path.join(env.LUMEN_DATA || '', isLumen(id) ? 'lumen-pending' : 'ado-pending', String(env.LUMEN_CONVERSATION_ID || '').replace(/[^a-zA-Z0-9-]/g, ''), `${String(id).replace(/[^a-zA-Z0-9-]/g, '')}.json`);
 const sleep = (ms, signal) => new Promise((resolve) => { const t = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true }); });
 
 function record(provider, file) {
@@ -22,8 +24,17 @@ function record(provider, file) {
   const run = provider.run.bind(provider);
   const complete = provider.complete.bind(provider);
   // LUMEN_RECORD_RESUME=1: requests already in the recording are replayed instead of re-run, so a failed pass can pick up where it stopped.
+  // The same request can come more than once (a reviewer's second round has the same instructions): the n-th time it is
+  // replayed only when the recording had at least n answers for it when Lumen started, and recorded otherwise.
   const resume = process.env.LUMEN_RECORD_RESUME ? (() => { const shadow = {}; replay(shadow, file); return shadow; })() : null;
-  const known = (bucket, prompt) => resume && (load(file)[bucket][keyOf(prompt)] || []).length > 0;
+  const start = resume ? load(file) : null;
+  const seen = {};
+  const known = (bucket, prompt) => {
+    if (!resume) return false;
+    const key = `${bucket}:${keyOf(prompt)}`;
+    seen[key] = (seen[key] || 0) + 1;
+    return (start[bucket][keyOf(prompt)] || []).length >= seen[key];
+  };
   provider.run = async (opts, emit) => {
     if (known('runs', opts.prompt)) return resume.run(opts, emit);
     const events = []; const t0 = Date.now(); const written = new Set();
@@ -42,7 +53,7 @@ function record(provider, file) {
       files[f] = copy;
     }
     const changesets = {};
-    for (const ev of events) if (ev.type === 'approval') { try { changesets[ev.id] = JSON.parse(fs.readFileSync(pendingFile(adoEnv(opts), ev.id), 'utf8')); } catch {} }
+    for (const ev of events) if (ev.type === 'approval') { try { changesets[ev.id] = JSON.parse(fs.readFileSync(pendingFile(proposalEnv(opts, ev.id), ev.id), 'utf8')); } catch {} }
     const key = keyOf(opts.prompt);
     save((db) => { (db.runs[key] ||= []).push({ prompt: opts.prompt.slice(0, 300), events, files, ...(Object.keys(changesets).length ? { changesets } : {}) }); });
     console.log(`[record] run ${key} (${events.length} events, ${Object.keys(files).length} files)`);
@@ -67,7 +78,7 @@ function replay(provider, file) {
   provider.run = async (opts, emit) => {
     const key = keyOf(opts.prompt);
     const rec = take('runs', key);
-    if (!rec) { emit({ type: 'error', message: `No recording for this request (${key}).` }); return; }
+    if (!rec) { console.log(`[replay] no recording for ${key}:\n${opts.prompt}`); emit({ type: 'error', message: `No recording for this request (${key}).` }); return; }
     const { signal } = opts;
     await sleep(900, signal);
     let pending = '';
@@ -88,7 +99,7 @@ function replay(provider, file) {
       if (ev.type === 'file' && rec.files?.[ev.path]) { fs.mkdirSync(path.dirname(ev.path), { recursive: true }); fs.copyFileSync(path.join(artifacts, rec.files[ev.path]), ev.path); }
       if (ev.type === 'usage') continue;
       if (ev.type === 'approval' && rec.changesets?.[ev.id]) {
-        const env = adoEnv(opts);
+        const env = proposalEnv(opts, ev.id);
         if (env.LUMEN_DATA && env.LUMEN_CONVERSATION_ID) {
           const file = pendingFile(env, ev.id);
           fs.mkdirSync(path.dirname(file), { recursive: true });
