@@ -138,6 +138,23 @@ function missingMessage(id, step, prompt, detail) {
 }
 
 // ---------- capture ----------
+// Passes a page's request on to Lumen. Playwright's request client keeps connections open and reuses them, while Node's
+// server closes a connection after 5 s idle; a request sent on a connection the server is just closing fails with
+// "read ECONNRESET" before Lumen sees it (the roam tab then showed "Lumen couldn't start: Failed to fetch"). So every
+// request asks for its own connection ("Connection: close"), and a read that still fails is sent again. A change
+// (POST, PUT, PATCH, DELETE) is never re-sent, and a request that keeps failing stops the build.
+async function fetchWithRetry(route, rec, id) {
+  const tries = rec.method === 'GET' ? 3 : 1;
+  const headers = { ...route.request().headers(), connection: 'close' };
+  for (let n = 1; ; n++) {
+    try { return await route.fetch({ headers, timeout: 300000 }); } catch (e) {
+      if (n >= tries) throw e;
+      log(`  (${id}: ${rec.method} ${rec.path} failed, trying again: ${e.message.split('\n')[0]})`);
+      await sleep(250 * n);
+    }
+  }
+}
+
 async function captureChapter(ch, browser, chatBodies) {
   const captures = [];
   const pending = new Set();
@@ -147,6 +164,7 @@ async function captureChapter(ch, browser, chatBodies) {
   const failed = new Promise((_, reject) => { rejectFailure = reject; });
   failed.catch(() => {});
   const fail = (msg) => { if (!failure) { failure = new BuildError(msg); rejectFailure(failure); } };
+  let closing = false; // set when the chapter's pages close, so requests cut off by that don't count as failures
 
   const onLog = (s) => {
     const m = /\[replay\] no recording for (\w+):\r?\n([\s\S]*)/.exec(s);
@@ -170,7 +188,13 @@ async function captureChapter(ch, browser, chatBodies) {
     captures.push(rec);
     const work = (async () => {
       let res;
-      try { res = await route.fetch({ timeout: 300000 }); } catch (e) { rec.failed = true; await route.abort().catch(() => {}); return; }
+      try { res = await fetchWithRetry(route, rec, ch.id); } catch (e) {
+        rec.failed = true;
+        await route.abort().catch(() => {});
+        const pageGone = (() => { try { return req.frame().page().isClosed(); } catch { return true; } })();
+        if (!closing && !pageGone) fail(`Chapter ${ch.id}, step ${step + 1}: Lumen didn't answer ${rec.method} ${rec.path}: ${e.message.split('\n')[0]}`);
+        return;
+      }
       const buf = await res.body();
       rec.status = res.status();
       const ndjson = /application\/x-ndjson/i.test(res.headers()['content-type'] || '') || url.pathname === '/api/chat';
@@ -219,8 +243,7 @@ async function captureChapter(ch, browser, chatBodies) {
         roam.on('pageerror', (e) => pageErrors.push(`roam after step ${i + 1}: ${e.message}`));
         let where = 'the start page';
         try {
-          await race(roam.goto(BASE_URL + '/#/'));
-          await race(settle(roam));
+          await race(bootRoam(roam));
           for (const r of ch.roam) { where = r; await race(openRoute(roam, r)); roamed++; }
         } catch (e) {
           if (failure) throw failure;
@@ -234,6 +257,7 @@ async function captureChapter(ch, browser, chatBodies) {
     await race(settle(page));
   } finally {
     await Promise.race([Promise.allSettled([...pending]), sleep(20000)]);
+    closing = true;
     await context.close().catch(() => {});
   }
   if (failure) throw failure;
@@ -272,6 +296,21 @@ function dropRepeats(captures, requestKey) {
     }
   }
   return captures.filter((c) => !drop.has(c));
+}
+
+// The roam tab starts the app from scratch. If the start fails ("Lumen couldn't start"), it gets one more try; a second
+// failure is real and stops the build.
+async function bootRoam(page) {
+  for (let n = 1; ; n++) {
+    if (n === 1) await page.goto(BASE_URL + '/#/'); else await page.reload();
+    // home shows its greeting once the app has started; a failed start replaces the whole page with a message
+    await page.waitForFunction(() => !!document.querySelector('.greeting') || !document.querySelector('#settingsBtn'), null, { timeout: 30000 }).catch(() => {});
+    await settle(page);
+    if (await page.locator('.greeting').count()) return;
+    const shown = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (n >= 2) throw new Error(`the app didn't start in the roam tab: ${shown}`);
+    log(`  (the roam tab didn't start: ${shown}; trying again)`);
+  }
 }
 
 // ---------- files the evaluator can open or download ----------
