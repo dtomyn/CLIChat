@@ -343,6 +343,8 @@ async function approvalOfFile(file) {
 function artefactCandidates(root, spec) {
   const full = path.resolve(root, String(spec.path || ''));
   if (!spec.path || !fs.existsSync(full)) return [];
+  // `exact`: this file only, without its versioned siblings (a lifecycle run names the exact output it approved).
+  if (spec.exact && fs.statSync(full).isFile()) return [full];
   const ok = (f) => /\.(md|markdown|docx)$/i.test(f) && !path.basename(f).startsWith('~$');
   if (fs.statSync(full).isDirectory()) {
     const re = spec.match ? new RegExp(String(spec.match).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
@@ -354,8 +356,8 @@ function artefactCandidates(root, spec) {
 }
 
 /**
- * manifest: { gate, artefacts: [{ name, path (file or folder), match?, required (default true) }],
- *             approvals: [{ role, approver?, date?, artefact? }], openItems: [text] }
+ * manifest: { gate, artefacts: [{ name, path (file or folder), match?, required (default true), exact? }],
+ *             approvals: [{ role, approver?, date?, source?, artefact? }], openItems: [text | { type, item, detail }] }
  * opts: { root, template (Word template), raid (RAID log: open items are added), now }.
  * Writes only into <root>/Gate packs/<gate>/. Includes only approved versions.
  */
@@ -384,13 +386,17 @@ async function assembleGatePack(manifest, { root, template, raid, now = new Date
   for (const m of missing) openItems.push({ type: m.required ? 'Missing artefact' : 'Missing (optional)', item: m.name, detail: m.reason });
   const approvals = (manifest.approvals || []).map((a) => {
     const role = a.role || a.name || 'Approval';
-    if (a.approver && a.date) return { role, status: 'Approved', approver: a.approver, date: a.date, source: 'given in the gate definition' };
+    if (a.approver && a.date) return { role, status: 'Approved', approver: a.approver, date: a.date, source: a.source ? String(a.source) : 'given in the gate definition' };
     const art = a.artefact && included.find((i) => norm(i.name) === norm(a.artefact));
     if (art && art.approver) return { role, status: 'Approved', approver: art.approver, date: art.approvedAt, source: `approval on ${art.file}` };
     return { role, status: 'Open', approver: a.approver || '', date: '', source: a.artefact ? `${a.artefact} has no approved version` : 'not recorded' };
   });
   for (const a of approvals.filter((x) => x.status === 'Open')) openItems.push({ type: 'Approval', item: a.role, detail: `Approval still open (${a.source}).` });
-  for (const t of [].concat(manifest.openItems || [])) if (String(t).trim()) openItems.push({ type: 'Open item', item: String(t).trim(), detail: 'from the gate definition' });
+  for (const t of [].concat(manifest.openItems || [])) {
+    // An open item is text, or { type, item, detail } when the caller says what kind it is and where it came from.
+    if (t && typeof t === 'object') { if (String(t.item || '').trim()) openItems.push({ type: String(t.type || 'Open item'), item: String(t.item).trim(), detail: String(t.detail || 'from the gate definition') }); }
+    else if (String(t ?? '').trim()) openItems.push({ type: 'Open item', item: String(t).trim(), detail: 'from the gate definition' });
+  }
   if (raid) {
     try {
       const items = (await require('./status').readRaid(raid)).filter((i) => i.open && i.severity !== 'Low');
