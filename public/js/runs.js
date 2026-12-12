@@ -44,12 +44,48 @@ async function renderRuns() {
   };
 }
 
-// Mirrors stageDeps in lib/server/lifecycle.js: without `after`, a stage follows the one above it.
+// Mirrors stageDeps in lib/server/lifecycle.js: without `after`, a stage follows the one above it, and a stage that
+// runs only on another stage's decision (`when`) also starts after that stage.
 function stageDeps(defs, id) {
+  const i = defs.findIndex((s) => s.id === id);
+  if (i < 0) return [];
+  const deps = ownDeps(defs, id);
+  const decider = defs[i].when?.stage;
+  return decider && defs.slice(0, i).some((s) => s.id === decider) && !deps.includes(decider) ? [...deps, decider] : deps;
+}
+
+// What a stage starts after by its own "Starts after" setting, leaving out the stage whose decision it runs on.
+function ownDeps(defs, id) {
   const i = defs.findIndex((s) => s.id === id);
   if (i < 0) return [];
   return Array.isArray(defs[i].after) ? defs[i].after.filter((x) => defs.slice(0, i).some((s) => s.id === x)) : i ? [defs[i - 1].id] : [];
 }
+
+// "Runs only when" must point at a stage above, and only at choices it still offers. A deciding stage whose choices
+// were emptied keeps the conditions that point at it, so clearing the box by mistake doesn't lose them; saving then
+// asks for the choices back.
+function tidyConditions(stages) {
+  stages.forEach((st, i) => {
+    if (!st.when) return;
+    const decider = stages.slice(0, i).find((p) => p.id === st.when.stage);
+    if (!decider) delete st.when;
+    else if (decider.choices?.length) st.when.is = [...new Set((st.when.is || []).filter((c) => decider.choices.includes(c)))];
+  });
+}
+
+// When a stage's choices were reworded (same number of lines), conditions that named the old wording follow it.
+function renameChoices(stages, before) {
+  for (const st of stages) {
+    const old = before.find((b) => b.id === st.id)?.choices;
+    if (!old || !st.choices || old.length !== st.choices.length) continue;
+    const renamed = new Map(old.map((c, n) => [c, st.choices[n]]).filter(([a, b]) => a !== b && !st.choices.includes(a)));
+    if (!renamed.size) continue;
+    for (const other of stages) if (other.when?.stage === st.id) other.when.is = (other.when.is || []).map((c) => renamed.get(c) || c);
+  }
+}
+
+// "A or B" for the choices a stage runs on.
+const choiceList = (list) => list.map((c) => `<b>${esc(c)}</b>`).join(' or ');
 
 // A left-to-right flow diagram: each stage sits one column after the latest stage it starts after,
 // so stages that can run at the same time share a column.
@@ -94,18 +130,22 @@ function flowHTML(defs, { run = null, selected = '' } = {}) {
     const path = lane === undefined ? `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2 - 4} ${y2}`
       : `M${x1} ${y1} C${x1 + q / 2} ${y1} ${x1 + q / 2} ${lane} ${x1 + q} ${lane} L${x2 - q} ${lane} C${x2 - q / 2} ${lane} ${x2 - q / 2} ${y2} ${x2 - 4} ${y2}`;
     const names = `${defs.find((x) => x.id === from)?.name || from} → ${d.name}`;
-    return `<g class="flow-edge"><path d="${path}" marker-end="url(#flowArrow)"/>${run ? '' : `<path class="flow-edge-hit" d="${path}" data-link-from="${esc(from)}" data-link-to="${esc(d.id)}"><title>${esc(names)}: click to remove this link</title></path>`}</g>`;
+    // A link that exists only because of "Runs only when" can't be removed by clicking it.
+    const fixed = d.when?.stage === from && !ownDeps(defs, d.id).includes(from);
+    return `<g class="flow-edge${d.when?.stage === from ? ' cond' : ''}"><path d="${path}" marker-end="url(#flowArrow)"/>${run ? '' : fixed ? `<path class="flow-edge-hit" d="${path}"><title>${esc(names)}: runs only on this stage's decision. Change "Runs only when" to remove it.</title></path>` : `<path class="flow-edge-hit" d="${path}" data-link-from="${esc(from)}" data-link-to="${esc(d.id)}"><title>${esc(names)}: click to remove this link</title></path>`}</g>`;
   }).join('');
   const nodes = defs.map((d, i) => {
     const s = run?.stages.find((x) => x.id === d.id);
     const { x, y } = pos[d.id];
     const status = s?.status || '';
     const label = d.name.length > 22 ? `${d.name.slice(0, 21)}…` : d.name;
-    return `<g class="flow-node${status ? ` st-${esc(status)}` : ''}${d.id === selected ? ' selected' : ''}${d.optional ? ' optional' : ''}" data-flow-id="${esc(d.id)}" ${run ? `data-stage="${esc(d.id)}" tabindex="0" role="button"` : ''} transform="translate(${x} ${y})">
-      <title>${esc(d.name)}${d.optional ? ' (optional)' : ''}${status ? ` · ${esc(status)}` : ''}</title>
+    const cond = d.when?.is?.length ? `if ${d.when.is.join(' / ')}` : '';
+    const sub = status ? (status === 'skipped' && s.skippedBy === 'condition' ? 'not needed' : s.decision && status === 'approved' ? `approved · ${s.decision}` : status) : cond || (d.optional ? 'optional' : (d.output || ''));
+    return `<g class="flow-node${status ? ` st-${esc(status)}` : ''}${d.id === selected ? ' selected' : ''}${d.optional || d.when ? ' optional' : ''}" data-flow-id="${esc(d.id)}" ${run ? `data-stage="${esc(d.id)}" tabindex="0" role="button"` : ''} transform="translate(${x} ${y})">
+      <title>${esc(d.name)}${d.optional ? ' (optional)' : ''}${cond ? ` (${esc(cond)})` : ''}${status ? ` · ${esc(status)}` : ''}</title>
       ${run ? '' : `<line class="flow-mark flow-mark-before" x1="${-GX / 2}" y1="-6" x2="${-GX / 2}" y2="${H + 6}"/><line class="flow-mark flow-mark-after" x1="${W + GX / 2}" y1="-6" x2="${W + GX / 2}" y2="${H + 6}"/>`}
       <rect width="${W}" height="${H}" rx="10"/><text x="12" y="21" class="flow-name">${i + 1}. ${esc(label)}</text>
-      <text x="12" y="39" class="flow-sub">${esc(status || (d.optional ? 'optional' : (d.output || '')))}</text>
+      <text x="12" y="39" class="flow-sub">${esc(sub.length > 26 ? `${sub.slice(0, 25)}…` : sub)}</text>
       ${run ? '' : `<circle class="flow-handle" cx="${W}" cy="${H / 2}" r="6"><title>Drag to another stage to make it start after this one</title></circle>`}</g>`;
   }).join('');
   return `<div class="flow-diagram"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Workflow diagram">
@@ -172,7 +212,9 @@ function orderStages(stages, deps, rank, reduce = true) {
     order.push(next); left.delete(next);
   }
   return order.map((id, i) => {
-    const st = { ...stages.find((x) => x.id === id) }, d = deps.get(id), fallback = i ? [order[i - 1]] : [];
+    const st = { ...stages.find((x) => x.id === id) }, fallback = i ? [order[i - 1]] : [];
+    // `deps` came from stageDeps, which adds the stage whose decision this one runs on: keep that out of `after`.
+    const d = deps.get(id).filter((v) => v !== st.when?.stage || ownDeps(stages, id).includes(v));
     if (d.length === fallback.length && d.every((x) => fallback.includes(x))) delete st.after; else st.after = d;
     return st;
   });
@@ -181,7 +223,7 @@ function orderStages(stages, deps, rank, reduce = true) {
 // One-line summary shown in a collapsed stage header.
 function stageSummary(s) {
   const agent = S.assistants.find((a) => a.id === s.assistantId);
-  return [s.name, agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional'].filter(Boolean).join(' · ');
+  return [s.name, agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.choices?.length && 'makes a decision', s.when && 'runs only on a decision'].filter(Boolean).join(' · ');
 }
 
 function pipelineEditorHTML(pipeline, collapsed = new Set()) {
@@ -191,7 +233,7 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
     <p class="pipeline-help">Drag a stage onto another one: drop on its left or right edge to put it before or after, or in the middle to run alongside it. To connect two stages, drag from the dot on a stage's right edge to another stage. Click a link to remove it.</p>
     <div id="pipelineFlow">${flowHTML(pipeline.stages)}</div>
     <div class="section-label"><span>Stages, in order</span><div class="pipeline-stage-tools"><button class="btn ghost sm" type="button" data-collapse-all="${pipeline.stages.every((s) => collapsed.has(s.id)) ? '0' : '1'}">${pipeline.stages.every((s) => collapsed.has(s.id)) ? 'Expand all' : 'Collapse all'}</button><button class="btn soft sm" type="button" data-add-stage>${icon('plus')}Add stage</button></div></div>
-    <p class="pipeline-help">Use {{sources}} for the selected project files and {{prev}} for the approved outputs of the stages it starts after. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run.</p>
+    <p class="pipeline-help">Use {{sources}} for the selected project files and {{prev}} for the approved outputs of the stages it starts after. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run. To let an agent choose the route, list "Decision choices" on a stage: its agent ends by picking one, you confirm or change it when you approve, and later stages can be set to run only on certain choices.</p>
     <div class="pipeline-stage-list">${pipeline.stages.map((s, i) => `<section class="pipeline-stage${collapsed.has(s.id) ? ' collapsed' : ''}" data-stage-index="${i}" data-stage-id="${esc(s.id)}">
       <div class="pipeline-stage-head"><button class="pipeline-stage-toggle" type="button" data-toggle-stage aria-expanded="${collapsed.has(s.id) ? 'false' : 'true'}" title="Show or hide this stage's settings"><span class="pipeline-chevron" aria-hidden="true">▾</span><b>Stage ${i + 1}</b><span class="pipeline-stage-summary">${esc(stageSummary(s))}</span></button><div><button class="btn ghost sm" type="button" data-move-stage="-1" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button><button class="btn ghost sm" type="button" data-move-stage="1" ${i === pipeline.stages.length - 1 ? 'disabled' : ''} title="Move down">↓</button><button class="btn ghost sm" type="button" data-remove-stage title="Remove stage">${icon('trash')}</button></div></div>
       <div class="pipeline-stage-body">
@@ -200,8 +242,17 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
       <label>Output filename<input class="input" data-stage-field="output" maxlength="120" value="${esc(s.output)}" placeholder="01-deliverable.md"></label>
       <label>Instructions<textarea class="input" data-stage-field="prompt" rows="3" maxlength="8000">${esc(s.prompt)}</textarea></label>
       <label>Word template path <span class="muted">(optional, relative to the project folder)</span><input class="input" data-stage-field="wordTemplate" maxlength="240" value="${esc(s.wordTemplate || '')}" placeholder="Templates/Design Template.dotx"></label>
-      ${i ? `<fieldset class="pipeline-after"><legend>Starts after</legend>${pipeline.stages.slice(0, i).map((p) => `<label class="pipeline-check"><input type="checkbox" data-after="${esc(p.id)}" ${stageDeps(pipeline.stages, s.id).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}<span class="muted">${stageDeps(pipeline.stages, s.id).length ? '' : 'None: starts from the source files'}</span></fieldset>` : ''}
+      ${i ? `<fieldset class="pipeline-after"><legend>Starts after</legend>${pipeline.stages.slice(0, i).map((p) => p.id === s.when?.stage
+        ? `<label class="pipeline-check" title="Always starts after this stage because it runs only on its decision"><input type="checkbox" data-after="${esc(p.id)}" ${ownDeps(pipeline.stages, s.id).includes(p.id) ? 'data-own="1"' : ''} checked disabled> ${esc(p.name)} <span class="muted">(its decision)</span></label>`
+        : `<label class="pipeline-check"><input type="checkbox" data-after="${esc(p.id)}" ${stageDeps(pipeline.stages, s.id).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}<span class="muted">${stageDeps(pipeline.stages, s.id).length ? '' : 'None: starts from the source files'}</span></fieldset>` : ''}
+      ${(() => {
+        const deciders = pipeline.stages.slice(0, i).filter((p) => p.choices?.length || p.id === s.when?.stage);
+        if (!deciders.length) return '';
+        const decider = deciders.find((p) => p.id === s.when?.stage);
+        return `<fieldset class="pipeline-after pipeline-when"><legend>Runs only when</legend><select class="select" data-when-stage aria-label="Runs only when"><option value="">Always runs</option>${deciders.map((p) => `<option value="${esc(p.id)}" ${p === decider ? 'selected' : ''}>${esc(p.name)} decides…</option>`).join('')}</select>${decider ? (decider.choices?.length ? decider.choices.map((c) => `<label class="pipeline-check"><input type="checkbox" data-when-is="${esc(c)}" ${s.when.is?.includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('') : `<span class="muted">${esc(decider.name)} has no decision choices now. Add them back, or choose "Always runs".</span>`) : ''}</fieldset>`;
+      })()}
       <label class="pipeline-check"><input type="checkbox" data-stage-field="optional" ${s.optional ? 'checked' : ''}> Optional stage (can be skipped)</label>
+      <label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>
       </div>
     </section>`).join('')}</div>
     <section class="pipeline-gate">
@@ -230,14 +281,22 @@ function openPipelineEditor(existing = null, duplicate = false) {
     const before = pipeline.stages;
     pipeline.stages = $$('.pipeline-stage', wrap).map((el, i) => ({
       id: el.dataset.stageId,
-      ...(i ? { after: $$('[data-after]', el).filter((x) => x.checked).map((x) => x.dataset.after) } : {}),
+      // The deciding stage's box is ticked and locked; it counts here only if the stage starts after it anyway.
+      ...(i ? { after: $$('[data-after]', el).filter((x) => x.disabled ? x.dataset.own : x.checked).map((x) => x.dataset.after) } : {}),
       name: $('[data-stage-field="name"]', el).value.trim(),
       assistantId: $('[data-stage-field="assistantId"]', el).value,
       output: $('[data-stage-field="output"]', el).value.trim(),
       prompt: $('[data-stage-field="prompt"]', el).value.trim(),
       wordTemplate: $('[data-stage-field="wordTemplate"]', el).value.trim(),
       ...($('[data-stage-field="optional"]', el).checked ? { optional: true } : {}),
+      ...((list) => list.length ? { choices: list } : {})($('[data-stage-field="choices"]', el).value.split('\n').map((x) => x.trim()).filter(Boolean)),
+      ...((stage, boxes, was) => stage ? { when: { stage,
+        // No boxes are shown while the deciding stage's choices are empty: keep what was ticked.
+        is: boxes.length || was?.stage !== stage ? boxes.filter((x) => x.checked).map((x) => x.dataset.whenIs) : [...(was.is || [])] } } : {})(
+        $('[data-when-stage]', el)?.value, $$('[data-when-is]', el), before.find((b) => b.id === el.dataset.stageId)?.when),
     }));
+    renameChoices(pipeline.stages, before);
+    tidyConditions(pipeline.stages);
     // Keep the default "after the stage above" implicit, so moving a stage keeps a sequential workflow sequential.
     pipeline.stages.forEach((st, i) => {
       if (!st.after) return;
@@ -320,6 +379,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
     }
   };
   const redraw = (wrap) => {
+    tidyConditions(pipeline.stages);
     $('.modal-body', wrap).innerHTML = pipelineEditorHTML(pipeline, collapsed);
     bindFlowDrag(wrap);
     $('#pipelineGateEnabled', wrap).addEventListener('change', (e) => { $('#pipelineGateFields', wrap).hidden = !e.target.checked; });
@@ -369,8 +429,10 @@ function openPipelineEditor(existing = null, duplicate = false) {
     });
     // Refresh the diagram as dependencies and names change.
     $('.pipeline-editor', wrap).addEventListener('change', (e) => {
-      if (!e.target.matches('[data-after],[data-stage-field]')) return;
+      if (!e.target.matches('[data-after],[data-stage-field],[data-when-stage],[data-when-is]')) return;
       readForm(wrap);
+      // Choices and conditions change which controls other stages show, so draw the whole editor again.
+      if (e.target.matches('[data-when-stage],[data-stage-field="choices"]')) return redraw(wrap);
       $('#pipelineFlow', wrap).innerHTML = flowHTML(pipeline.stages);
       const stageEl = e.target.closest('.pipeline-stage');
       if (stageEl) { const st = pipeline.stages.find((x) => x.id === stageEl.dataset.stageId); if (st) $('.pipeline-stage-summary', stageEl).textContent = stageSummary(st); }
@@ -425,6 +487,8 @@ async function renderRun(id, selected = null) {
     const depsOf = (sid) => stageDeps(pipeline.stages, sid).map((d) => run.stages.find((s) => s.id === d)).filter(Boolean);
     const gateOpen = (sid) => depsOf(sid).every((s) => ['approved', 'skipped'].includes(s.status));
     const ready = run.stages.filter((s) => s.status === 'pending' && gateOpen(s.id));
+    const nameOf = (sid) => pipeline.stages.find((d) => d.id === sid)?.name || sid;
+    const decider = def.when && run.stages.find((s) => s.id === def.when.stage);
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
@@ -432,6 +496,10 @@ async function renderRun(id, selected = null) {
       <h2>${esc(def.name)}</h2><p>Status: <b>${esc(stage.status)}</b>${stage.unapprovedInputs ? ' · Based on unapproved inputs' : ''}</p>
       ${stage.error ? `<p class="run-error">${esc(stage.error)}</p>` : ''}
       ${stage.approvedAt ? `<p>Approved by ${esc(stage.approvedBy)} on ${esc(new Date(stage.approvedAt).toLocaleString())}</p>` : ''}
+      ${def.when ? `<p>Runs only when ${esc(nameOf(def.when.stage))} decides ${choiceList(def.when.is)}.${stage.skippedBy === 'condition' ? ` Not needed in this run because ${decider?.status === 'skipped' ? 'that stage was skipped' : `the decision was <b>${esc(decider?.decision || '')}</b>`}.` : ''}${stage.included ? ' You added it back to this run.' : ''}</p>` : ''}
+      ${def.choices && stage.status === 'review' ? `<p class="run-decision"><label>Decision <select class="select" data-decision>${stage.decision ? '' : '<option value="">Choose…</option>'}${def.choices.map((c) => `<option value="${esc(c)}" ${c === stage.decision ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        <span class="muted">${stage.decision ? `${stage.decisionBy ? `Set by ${esc(stage.decisionBy)}` : 'Chosen by the agent'}. Change it if you disagree; it takes effect when you approve.` : "The agent didn't state a decision. Choose one before approving."}</span></p>`
+        : def.choices && stage.decision && stage.status !== 'running' ? `<p>Decision: <b>${esc(stage.decision)}</b> (${stage.decisionBy ? `set by ${esc(stage.decisionBy)}` : 'chosen by the agent'})</p>` : ''}
       <div class="run-actions">
         ${['pending', 'rework'].includes(stage.status) ? `<button class="btn primary" data-run-action="start">${stage.status === 'rework' ? 'Run again' : 'Start stage'}</button>` : ''}
         ${def.optional && ['pending', 'rework'].includes(stage.status) ? '<button class="btn soft" data-run-action="skip">Skip optional stage</button>' : ''}
@@ -493,8 +561,19 @@ async function renderRun(id, selected = null) {
       b.disabled = true;
       try { await act(); } catch (err) { toast(err.message, 'alert'); b.disabled = false; }
     };
+    $('#view').onchange = async (e) => {
+      if (!e.target.matches('[data-decision]') || !e.target.value) return;
+      try { await api(`/api/runs/${id}/stages/${stage.id}/decide`, { method: 'POST', body: { decision: e.target.value } }); } catch (err) { toast(err.message, 'alert'); }
+      renderRun(id, stage.id);
+    };
     $('#view').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.flow-node[data-stage]')) { e.preventDefault(); renderRun(id, e.target.dataset.stage); } };
-    if (run.stages.some((s) => s.status === 'running' || s.checkRunning)) runTimer = setTimeout(() => { if (S.view === 'run') renderRun(id, stage.id); }, 2000);
+    // Refresh while something is running, but not under an open Decision list: redrawing would close it.
+    const refresh = () => {
+      if (S.view !== 'run') return;
+      if (document.activeElement?.matches?.('[data-decision]')) runTimer = setTimeout(refresh, 2000);
+      else renderRun(id, stage.id);
+    };
+    if (run.stages.some((s) => s.status === 'running' || s.checkRunning)) runTimer = setTimeout(refresh, 2000);
   } catch (e) { toast(e.message, 'alert'); }
 }
 

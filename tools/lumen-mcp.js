@@ -89,7 +89,9 @@ function workflowRows() {
   const agents = list('assistants');
   return list('pipelines').map((p) => ({
     kind: 'workflow', id: p.id, name: p.name, emoji: p.emoji, builtIn: !!p.builtin,
-    stages: (p.stages || []).map((s) => ({ name: s.name, agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId, output: s.output })),
+    stages: (p.stages || []).map((s) => ({ name: s.name, agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId, output: s.output,
+      ...(s.choices?.length ? { decides: s.choices } : {}),
+      ...(s.when ? { runsOnlyWhen: `${(p.stages.find((x) => x.id === s.when.stage) || {}).name || s.when.stage} decides ${(s.when.is || []).join(' or ')}` } : {}) })),
     _text: (p.stages || []).map((s) => `${s.name} ${s.prompt || ''} ${s.assistantId || ''}`).join(' '),
   }));
 }
