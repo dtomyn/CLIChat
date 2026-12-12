@@ -50,6 +50,13 @@ async function answer(prompt, cwd) {
     const r = await backlog.progressFromBacklog(plan, backlogFile, { statusDate: date });
     return { tool: ['plan_progress_from_backlog', { path: plan, backlog: backlogFile }], text: `**${r.summary}**\n\n${table(['ID', 'Task', 'Now', 'Proposed'], r.proposals.map((p) => [p.taskId, p.task, `${p.currentPercent}%`, `${p.percentComplete}%`]))}\n\nHeld back: ${r.heldBack.map((h) => `#${h.taskId}`).join(', ') || 'none'}` };
   }
+  // A lifecycle stage: write the output it was asked for and, when asked to decide, pick the first choice offered.
+  const output = /Save your final output as a Markdown file at ("(?:[^"\\]|\\.)*")/.exec(prompt);
+  if (output) {
+    fs.writeFileSync(path.resolve(cwd, JSON.parse(output[1])), '# Stage output\n\nWritten by the test engine.\n');
+    const choice = /decide which of these fits your result: ("(?:[^"\\]|\\.)*")/.exec(prompt);
+    return { text: `Saved the stage output.${choice ? `\n\nDecision: ${JSON.parse(choice[1])}` : ''}` };
+  }
   return { text: 'This is the test engine. It only answers the new project-plan prompts.' };
 }
 
