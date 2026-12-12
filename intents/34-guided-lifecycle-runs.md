@@ -173,6 +173,22 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - Stages never start by themselves, and an agent can't add stages that the workflow doesn't define.
 - Single-user approval; no external sign-off or Jira sync.
 
+## Built-in workflows
+Six workflows ship in `defaults/pipelines.json`. A fresh install has all of them; an existing install gains the missing
+ones once on start-up (`lib/store.js`), and one the user deleted is not brought back. Each can be copied and edited.
+
+| Workflow (id) | Stages (agent) | Shows |
+|---|---|---|
+| Requirements to stories (`aidlc`) | Refine requirements (Requirements Refiner), Functional design (Functional Designer), Technical design (Technical Designer), Stories (Story Writer), Test cases (Test Designer, optional) | Word templates, traceability check |
+| Change request triage (`change-triage`) | Assess the change (Change Impact Analyst, decides **Minor** or **Major**), then for Major only: Architecture review (Architecture Reviewer), Decision record (ADR & Reuse Advisor), then Stories (Story Writer), Test cases (Test Designer, optional) | Decision and conditions: approving Minor skips the two Major-only stages |
+| Release readiness to hypercare (`release`) | Readiness check (Release Readiness, decides **Go** or **No go**), then for Go only: Cutover plan (Cutover Coordinator), Runbook (Runbook Writer), Hypercare plan (Hypercare Analyst) | Go/no-go branch |
+| Architecture review to decisions (`architecture`) | Architecture review (Architecture Reviewer) and Security controls (Security Control Mapper) side by side, then Decision records (ADR & Reuse Advisor, after both), Gate pack (Gate Pack Assembler) | Side-by-side stages, a stage waiting on two |
+| Source to target (`data-mapping`) | Profile the data (Data Profiler), Mapping (Mapping Analyst), Pipeline code (Data Engineer), Pipeline readiness (Pipeline & Environment Readiness) | Long sequential chain |
+| Change impact to training (`change-training`) | Change impacts (Change Impact Analyst), Training materials (Training Content), Bilingual review (Bilingual Reviewer, optional) | Optional stage |
+
+Small source files to try them are in `samples/workflows/` (made by `scripts/make-workflow-samples.js`); Source to target
+uses `samples/data/`. The new workflows set no Word template because no sample template exists for their outputs.
+
 ## Source
 `lib/server/routes/pipelines.js`, `lib/server/routes/runs.js`, `lib/server/lifecycle.js`, `lib/server/stage-output.js`, `lib/server/routes/chat.js` (`/api/pipelines`, `/api/runs`, stage actions `start`/`skip`/`include`/`approve`/`rework`/`check`/`word`/`azure-devops`,
 `decide`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
