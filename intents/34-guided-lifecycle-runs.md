@@ -24,7 +24,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Start anyway** (dialog "Use unapproved inputs?") | Overrides the gate when a stage it starts after isn't approved. |
 | **Open stage chat** / **Open output** | Opens the stage's chat, or its Markdown output in its app. |
 | **Traceability check** | Advisory read-only check of a stage in review (shows **Checking…** while it runs). |
-| **Decision** (list on a stage in review) | Shows the choice the stage's agent made; pick another to change it. Needed before **Approve** on a stage that makes a decision. |
+| **Decision** (list on a stage in review) | Shows the choice the stage's agent made, with the agent's reason; pick another to change it. Changing it asks "Why are you changing it?" (optional, up to 300 characters) and shows the reason being replaced. Needed before **Approve** on a stage that makes a decision. |
 | **Approve** | Approves a stage in review, and with it the stage's decision. |
 | **Send back** | Returns a stage in review or approved to `rework` and opens its chat. |
 | **Save as Word** / **Save as Word (program template)** | On approved stages; see [36](36-save-in-program-templates.md). |
@@ -63,6 +63,12 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   set is not replaced by later replies. Sending the stage back clears its decision, so the reworked output needs a new
   one; so does sending back a stage it starts after (directly or indirectly), since the decision was made on those inputs. A stage with choices can't be approved without a decision (400 "Choose this stage's decision before approving.").
   The run page doesn't refresh itself while the **Decision** list has focus.
+- **Reasons for decisions**: the stage is also asked to add a line `Because: <one sentence>` straight after its `Decision:`
+  line. That line (Markdown marks removed, cut to 300 characters; none is fine, and a reason that follows an earlier
+  `Decision:` line doesn't count) is saved as `decisionReason` and shown as **Reason** under the Decision list. A person
+  changing the decision can give their own reason (`decide` accepts `reason`, 400 over 300 characters); it replaces the
+  agent's, and confirming the same choice keeps it. The reason is cleared wherever the decision is: on start, on Send back
+  and on a cascaded send-back.
 - **Applying a decision**: only an approved decision counts. On approval, each stage whose condition the decision rules
   out becomes `skipped` (shown as "not needed", with the reason); the others stay ready to start. A stage whose
   deciding stage was skipped is not needed either. Sending the deciding stage back returns those stages to `pending`.
@@ -91,7 +97,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   is advisory: approving doesn't depend on it. A new message in the stage chat clears the findings.
 - **Approve**: needs your name in Settings (400 "Set your name in Settings before approving."). Records `approvedBy`,
   `approvedAt`, increments `version`, and writes `> Approved by <name> on <ISO time>` as the output's first line
-  (replacing an earlier stamp).
+  (replacing an earlier stamp). A stage that made a decision adds a second line,
+  `> Decision: <choice>. Because: <reason>.` (no `Because` part without a reason). Send back, Save as Word and publishing
+  remove both lines; older one-line stamps still work.
 - **Send back**: removes the stamp; every stage that depends on it (directly or indirectly) and has started goes to `rework`, loses its stamp and is
   labelled as based on unapproved inputs. Refused while one of those stages or checks is running. Stages on other branches are unaffected. A reply in the stage chat
   that leaves the output in place moves the stage back to `review`.
@@ -119,7 +127,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   sending the deciding stage back makes a ruled-out stage wait again; a ruled-out stage can be added back, also after
   being skipped by hand in between; sending a stage back clears its decision, and sending back an earlier stage clears
   the decision of a later deciding stage built on it; a follow-up reply can restate the
-  agent's decision but never replaces one a person set.
+  agent's decision but never replaces one a person set; the agent's `Because:` line is read (marks removed, missing
+  allowed, an earlier decision's reason ignored), shown in review and stamped as a second line on approval; a person's
+  reason replaces the agent's and is cut off by Send back.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up.

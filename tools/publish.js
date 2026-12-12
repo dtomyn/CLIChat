@@ -24,7 +24,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const safeName = (s) => String(s || '').replace(/[<>:"|?*\u0000-\u001F]/g, '_').replace(/[. ]+$/, '').trim();
 
 /** The approval stamp Lumen's lifecycle writes at the top of an approved output. */
-const APPROVED = /^> Approved by (.+?) on (\S+)\s*\r?\n(?:\r?\n)?/;
+const APPROVED = /^> Approved by (.+?) on (\S+)\s*\r?\n(?:> Decision: .*\r?\n)?(?:\r?\n)?/;
 function approvalOf(text) {
   const m = APPROVED.exec(text);
   return m ? { approver: m[1].trim(), approvedAt: m[2], body: text.slice(m[0].length) } : { approver: '', approvedAt: '', body: text };

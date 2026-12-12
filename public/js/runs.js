@@ -499,8 +499,9 @@ async function renderRun(id, selected = null) {
       ${stage.approvedAt ? `<p>Approved by ${esc(stage.approvedBy)} on ${esc(new Date(stage.approvedAt).toLocaleString())}</p>` : ''}
       ${def.when ? `<p>Runs only when ${esc(nameOf(def.when.stage))} decides ${choiceList(def.when.is)}.${stage.skippedBy === 'condition' ? ` Not needed in this run because ${decider?.status === 'skipped' ? 'that stage was skipped' : `the decision was <b>${esc(decider?.decision || '')}</b>`}.` : ''}${stage.included ? ' You added it back to this run.' : ''}</p>` : ''}
       ${def.choices && stage.status === 'review' ? `<p class="run-decision"><label>Decision <select class="select" data-decision>${stage.decision ? '' : '<option value="">Choose…</option>'}${def.choices.map((c) => `<option value="${esc(c)}" ${c === stage.decision ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-        <span class="muted">${stage.decision ? `${stage.decisionBy ? `Set by ${esc(stage.decisionBy)}` : 'Chosen by the agent'}. Change it if you disagree; it takes effect when you approve.` : "The agent didn't state a decision. Choose one before approving."}</span></p>`
-        : def.choices && stage.decision && stage.status !== 'running' ? `<p>Decision: <b>${esc(stage.decision)}</b> (${stage.decisionBy ? `set by ${esc(stage.decisionBy)}` : 'chosen by the agent'})</p>` : ''}
+        <span class="muted">${stage.decision ? `${stage.decisionBy ? `Set by ${esc(stage.decisionBy)}` : 'Chosen by the agent'}. Change it if you disagree; it takes effect when you approve.` : "The agent didn't state a decision. Choose one before approving."}</span>
+        ${stage.decision && stage.decisionReason ? `<br><span class="run-reason"><b>Reason:</b> ${esc(stage.decisionReason)}</span>` : ''}</p>`
+        : def.choices && stage.decision && stage.status !== 'running' ? `<p>Decision: <b>${esc(stage.decision)}</b> (${stage.decisionBy ? `set by ${esc(stage.decisionBy)}` : 'chosen by the agent'})${stage.decisionReason ? `<br><span class="run-reason"><b>Reason:</b> ${esc(stage.decisionReason)}</span>` : ''}</p>` : ''}
       <div class="run-actions">
         ${['pending', 'rework'].includes(stage.status) ? `<button class="btn primary" data-run-action="start">${stage.status === 'rework' ? 'Run again' : 'Start stage'}</button>` : ''}
         ${def.optional && ['pending', 'rework'].includes(stage.status) ? '<button class="btn soft" data-run-action="skip">Skip optional stage</button>' : ''}
@@ -564,8 +565,16 @@ async function renderRun(id, selected = null) {
     };
     $('#view').onchange = async (e) => {
       if (!e.target.matches('[data-decision]') || !e.target.value) return;
-      try { await api(`/api/runs/${id}/stages/${stage.id}/decide`, { method: 'POST', body: { decision: e.target.value } }); } catch (err) { toast(err.message, 'alert'); }
-      renderRun(id, stage.id);
+      const decision = e.target.value;
+      const save = async (reason = '') => {
+        try { await api(`/api/runs/${id}/stages/${stage.id}/decide`, { method: 'POST', body: { decision, ...(reason ? { reason } : {}) } }); } catch (err) { toast(err.message, 'alert'); return false; }
+        renderRun(id, stage.id);
+      };
+      // Choosing a first decision just records it; changing one asks why, next to the reason it replaces.
+      if (!stage.decision || decision === stage.decision) return save();
+      modal({ title: 'Why are you changing it?', sub: `Changing the decision from "${stage.decision}" to "${decision}". Your reason is recorded with your name.`,
+        body: `${stage.decisionReason ? `<p class="run-reason"><b>${stage.decisionBy ? `${esc(stage.decisionBy)}'s reason` : "The agent's reason"}:</b> ${esc(stage.decisionReason)}</p>` : ''}<label>Your reason <span class="muted">(optional)</span><textarea class="input" id="decisionReason" rows="3" maxlength="300"></textarea></label>`,
+        actions: [{ label: 'Cancel', run: () => { renderRun(id, stage.id); } }, { label: 'Change decision', primary: true, run: async (el) => (await save($('#decisionReason', el).value.trim())) }] });
     };
     $('#view').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.flow-node[data-stage]')) { e.preventDefault(); renderRun(id, e.target.dataset.stage); } };
     // Refresh while something is running, but not under an open Decision list: redrawing would close it.

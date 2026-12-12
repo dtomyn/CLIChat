@@ -255,3 +255,83 @@ test('a ruled-out stage that was added back, skipped by hand and added back agai
   assert.equal(stageOf(again.data, 'security').status, 'pending');
   assert.equal(stageOf(again.data, 'security').included, true);
 });
+
+// ---- reasons for decisions (plan 21)
+
+const { readDecision } = require('../lib/server/lifecycle');
+
+test('readDecision reads the Because line that follows the chosen Decision line', () => {
+  const read = (text) => readDecision(text, CHOICES);
+  assert.deepEqual(read('Notes.\n\nDecision: No security review\nBecause: no personal data is stored.'), { choice: 'No security review', reason: 'no personal data is stored.' });
+  // Markdown marks go, white space collapses, a blank line between is fine.
+  assert.deepEqual(read('**Decision:** No security review.\n\n> **Because:** it has _no_   `personal`\tdata'), { choice: 'No security review', reason: 'it has no personal data' });
+  // A missing reason is allowed.
+  assert.deepEqual(read('Decision: Needs security review'), { choice: 'Needs security review', reason: '' });
+  // A reason that belongs to an earlier Decision line is not the last one's.
+  assert.deepEqual(read('Decision: Needs security review\nBecause: it stores data.\n\nOn reflection:\nDecision: No security review'), { choice: 'No security review', reason: '' });
+  // Text between the two lines breaks the link; an unknown choice has no reason.
+  assert.equal(read('Decision: No security review\nSome other line\nBecause: stray').reason, '');
+  assert.deepEqual(read('Decision: Maybe\nBecause: unsure'), { choice: '', reason: '' });
+  assert.deepEqual(read('nothing here'), { choice: '', reason: '' });
+  // Long reasons are cut to 300 characters.
+  assert.equal(read(`Decision: No security review\nBecause: ${'x'.repeat(500)}`).reason.length, 300);
+});
+
+test("the agent is asked for a reason, and it is shown in review and stamped on approval", async () => {
+  const { run, state, go } = await triage('Decision: No security review\nBecause: no personal data is stored.');
+  assert.match(calls.at(-1).prompt, /Because: /);
+  assert.equal(stageOf(state, 'triage').decisionReason, 'no personal data is stored.');
+  const approved = await go('triage', 'approve');
+  assert.equal(approved.status, 200);
+  const text = fs.readFileSync(stageOf(approved.data, 'triage').outputPath, 'utf8');
+  assert.match(text, /^> Approved by Reviewer on \S+\n> Decision: No security review\. Because: no personal data is stored\.\n\n# Test output/);
+  // Approving again (after a send back) leaves exactly one two-line stamp, and sending back removes both lines.
+  const back = await go('triage', 'rework');
+  assert.equal(fs.readFileSync(stageOf(back.data, 'triage').outputPath, 'utf8'), '# Test output\n');
+  assert.equal(stageOf(back.data, 'triage').decisionReason, undefined);
+  await runState(run.id, (r) => stageOf(r, 'triage').status === 'rework');
+});
+
+test('a decision without a reason is stamped without one, and old stamps still strip cleanly', async () => {
+  const { go } = await triage('Decision: No security review');
+  const approved = await go('triage', 'approve');
+  const file = stageOf(approved.data, 'triage').outputPath;
+  assert.match(fs.readFileSync(file, 'utf8'), /^> Approved by Reviewer on \S+\n> Decision: No security review\.\n\n# Test output/);
+  // An output stamped before decisions had reasons (one line) is removed too.
+  const { stripStamp } = require('../lib/server/stage-output');
+  assert.equal(stripStamp('> Approved by Ann on 2026-01-01T00:00:00.000Z\n\n# Body'), '# Body');
+  assert.equal(stripStamp('> Approved by Ann on 2026-01-01T00:00:00.000Z\n> Decision: A. Because: b.\n\n# Body'), '# Body');
+});
+
+test('a person who changes the decision records a reason with their name, and it replaces the agent reason', async () => {
+  const { go } = await triage('Decision: No security review\nBecause: no personal data is stored.');
+  const tooLong = await go('triage', 'decide', { decision: 'Needs security review', reason: 'x'.repeat(301) });
+  assert.equal(tooLong.status, 400);
+  const changed = await go('triage', 'decide', { decision: 'Needs security review', reason: '  The   export holds names.  ' });
+  assert.equal(stageOf(changed.data, 'triage').decisionReason, 'The export holds names.');
+  assert.equal(stageOf(changed.data, 'triage').decisionBy, 'Reviewer');
+  // Confirming the same choice without a reason keeps the reason; another choice without one drops it.
+  assert.equal(stageOf((await go('triage', 'decide', { decision: 'Needs security review' })).data, 'triage').decisionReason, 'The export holds names.');
+  assert.equal(stageOf((await go('triage', 'decide', { decision: 'No security review' })).data, 'triage').decisionReason, undefined);
+  await go('triage', 'decide', { decision: 'Needs security review', reason: 'The export holds names.' });
+  const approved = await go('triage', 'approve');
+  assert.match(fs.readFileSync(stageOf(approved.data, 'triage').outputPath, 'utf8'), /^> Approved by Reviewer on \S+\n> Decision: Needs security review\. Because: The export holds names\.\n/);
+});
+
+test('sending back, or restarting, clears the reason along with the decision; a later chat reply can restate it', async () => {
+  const { run, state, go } = await triage('Decision: No security review\nBecause: first view.');
+  const conversationId = stageOf(state, 'triage').conversationId;
+  assert.equal(await chat(conversationId, 'Decision: Needs security review\nBecause: second view.'), 200);
+  assert.equal(stageOf((await request(`/api/runs/${run.id}`)).data, 'triage').decisionReason, 'second view.');
+  await go('triage', 'approve');
+  const back = await go('triage', 'rework');
+  assert.equal(stageOf(back.data, 'triage').decisionReason, undefined);
+  reply = 'Decision: No security review\nBecause: third view.';
+  assert.equal((await go('triage', 'start')).status, 200);
+  const again = await runState(run.id, (r) => stageOf(r, 'triage').status === 'review');
+  reply = 'Done';
+  assert.equal(stageOf(again, 'triage').decisionReason, 'third view.');
+  // Stage state from before reasons existed still reads fine.
+  const old = stageOf((await request(`/api/runs/${run.id}`)).data, 'triage');
+  assert.equal(typeof old.decision, 'string');
+});

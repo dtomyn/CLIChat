@@ -676,6 +676,7 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .flow-diagram marker path { fill:var(--border-strong); }
 .flow-edge.cond path:first-child { stroke-dasharray:5 4; }
 .pipeline-when .select { width:auto; }
+.run-reason { color:var(--text-2); }
 .run-decision .select { display:inline-block; width:auto; margin:0 8px; }
 .flow-node rect { fill:var(--panel); stroke:var(--border); stroke-width:1.5; }
 .flow-node.optional rect { stroke-dasharray:5 4; }
