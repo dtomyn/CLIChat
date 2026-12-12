@@ -1,0 +1,94 @@
+{
+  "id": "01-find-your-way",
+  "title": "Find your way around",
+  "blurb": "Set Lumen up, then meet home, agents, guided tasks and your notebook.",
+  "minutes": 3,
+  "setup": { "demo": "crm", "onboarded": false, "access": "read", "ado": false, "copy": [], "history": false },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": "#obName",
+      "text": "The first time you open Lumen, it asks your first name. We've typed Alex for you. Click Next.",
+      "why": "Lumen uses your name in replies, and records it when you approve a change.",
+      "action": { "fill": "#obName", "value": "Alex" },
+      "until": { "visible": "#obName" },
+      "suggested": { "#obName": "Alex" }
+    },
+    {
+      "target": ".modal-foot [data-next]",
+      "text": "Click Continue.",
+      "why": "Three quick questions and you're ready. You can change every answer later in Settings.",
+      "action": { "click": ".modal-foot [data-next]" },
+      "until": { "visible": "#obProviders" }
+    },
+    {
+      "target": "#obProviders [data-provider=\"copilot-cli\"]",
+      "text": "Choose GitHub Copilot as the AI engine.",
+      "why": "Lumen works with the AI tools already on your computer. GitHub Copilot is the same agent behind Copilot Chat in VS Code.",
+      "action": { "click": "#obProviders [data-provider=\"copilot-cli\"]" },
+      "until": { "visible": "#obProviders [data-provider=\"copilot-cli\"].active" }
+    },
+    {
+      "target": ".modal-foot [data-next]",
+      "text": "Click Continue.",
+      "why": "Last question: where your work lives.",
+      "action": { "click": ".modal-foot [data-next]" },
+      "until": { "visible": "#obFolderBtn" }
+    },
+    {
+      "target": ".modal-foot [data-next]",
+      "text": "This folder is your notebook. Click Start using Lumen.",
+      "why": "Lumen reads documents in your notebook and saves new ones there. Keep it in OneDrive and Microsoft 365 Copilot can find them too.",
+      "action": { "click": ".modal-foot [data-next]" },
+      "until": { "hidden": "#obFolderBtn" }
+    },
+    {
+      "target": ".greeting",
+      "text": "This is home. Ask anything in the message box below.",
+      "why": "If you've used Microsoft 365 Copilot, this feels familiar on purpose, so what you learn here carries straight over.",
+      "action": null
+    },
+    {
+      "target": ".rail [data-nav=\"assistants\"]",
+      "text": "Click Agents on the left.",
+      "why": "Agents are specialists, like a Requirements Coach or a Schedule Analyst, each with its own expertise.",
+      "action": { "click": ".rail [data-nav=\"assistants\"]" },
+      "until": { "hash": "#/assistants" }
+    },
+    {
+      "target": ".rail [data-nav=\"recipes\"]",
+      "text": "Now click Tasks.",
+      "why": "Guided tasks ask a few simple questions, then hand the work to the right agent for a finished deliverable.",
+      "action": { "click": ".rail [data-nav=\"recipes\"]" },
+      "until": { "hash": "#/recipes" }
+    },
+    {
+      "target": "#filesNavBtn",
+      "text": "Click Notebook.",
+      "why": "Your notebook is your project folder: the documents Lumen reads and the files it saves are all here.",
+      "action": { "click": "#filesNavBtn" },
+      "until": { "visible": "#filesDrawer.open" }
+    },
+    {
+      "target": "[data-close-drawer]",
+      "text": "Close the notebook.",
+      "why": "It opens beside whatever you're doing, so your files are always one click away.",
+      "action": { "click": "[data-close-drawer]" },
+      "until": { "hidden": "#filesDrawer.open" }
+    },
+    {
+      "target": ".rail [data-nav=\"home\"].rail-item",
+      "text": "Click Chat to go back home.",
+      "why": "Most work starts with a chat, and every chat is listed on the left so you can pick it up later.",
+      "action": { "click": ".rail [data-nav=\"home\"].rail-item" },
+      "until": { "visible": ".greeting" }
+    },
+    {
+      "target": ".composer-hint .boundary-note",
+      "text": "Under the message box, Lumen says which tool you're in and which AI engine is answering.",
+      "why": "Lumen looks like Microsoft 365 Copilot, so it says plainly that it isn't. Follow your organisation's rules on what you share.",
+      "action": null
+    }
+  ]
+}

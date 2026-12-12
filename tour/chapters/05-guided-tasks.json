@@ -1,0 +1,62 @@
+{
+  "id": "05-guided-tasks",
+  "title": "Guided tasks and the Prompt Lab",
+  "blurb": "Browse ready-made prompts, then run a project health check from a short form.",
+  "minutes": 4,
+  "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": false },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": ".rail [data-nav=\"prompts\"]",
+      "text": "Click Prompts on the left.",
+      "why": "Ready-made prompts you can change before sending, like the Prompt Lab in Microsoft 365 Copilot.",
+      "action": { "click": ".rail [data-nav=\"prompts\"]" },
+      "until": { "hash": "#/prompts" }
+    },
+    {
+      "target": ".lab",
+      "text": "This is the Prompt Lab. Pick a prompt to put it in the message box, fill in the [blanks] and send.",
+      "why": "Prompts are quick starting points, and they export to Microsoft 365 Copilot's prompt gallery.",
+      "action": null
+    },
+    {
+      "target": ".rail [data-nav=\"recipes\"]",
+      "text": "Now click Tasks.",
+      "why": "Guided tasks go further: they ask a few questions, pick the right agent and produce a finished deliverable.",
+      "action": { "click": ".rail [data-nav=\"recipes\"]" },
+      "until": { "hash": "#/recipes" }
+    },
+    {
+      "target": ".tabs [data-tab=\"Project plans\"]",
+      "text": "Click Project plans.",
+      "why": "Tasks are grouped by the kind of work, so you find the right one quickly.",
+      "action": { "click": ".tabs [data-tab=\"Project plans\"]" },
+      "until": { "visible": ".tab.active[data-tab=\"Project plans\"]" }
+    },
+    {
+      "target": ".recipe-grid [data-recipe=\"plan-health-check\"]",
+      "text": "Click Project health check.",
+      "why": "It's the check a project manager runs every week, done in a minute.",
+      "action": { "click": ".recipe-grid [data-recipe=\"plan-health-check\"]" },
+      "until": { "text": { "selector": ".modal [data-file-select=\"plan\"]", "contains": "Contoso CRM Migration.xml" } }
+    },
+    {
+      "target": ".modal-foot .btn.grad",
+      "text": "Lumen has already picked the plan from your notebook. Leave the focus blank and click Start.",
+      "why": "You answer a few simple questions, and Lumen writes the detailed request for you.",
+      "action": { "click": ".modal-foot .btn.grad" },
+      "until": { "replyDone": true },
+      "suggested": {
+        ".modal [data-file-select=\"plan\"]": "Contoso CRM Migration.xml",
+        ".modal [data-field=\"focus\"]": ""
+      }
+    },
+    {
+      "target": ".msg.assistant:last-child .md",
+      "text": "Red, amber or green, the critical path, slips against the baseline, and who's over-allocated.",
+      "why": "The status you report is backed by the real schedule, not a guess.",
+      "action": null
+    }
+  ]
+}

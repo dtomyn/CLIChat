@@ -1,0 +1,97 @@
+{
+  "id": "04-update-and-tracker",
+  "title": "Update the plan and build an Excel tracker",
+  "blurb": "Apply this week's progress, see what changed, then get an Excel tracker with a Gantt chart.",
+  "minutes": 5,
+  "setup": { "demo": "crm", "onboarded": true, "access": "edit", "ado": false, "copy": [], "history": false },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": ".demo-actions [data-recipe=\"plan-update-progress\"]",
+      "text": "Click Update the plan.",
+      "why": "This guided task reads this week's progress workbook and applies it to the Microsoft Project plan.",
+      "action": { "click": ".demo-actions [data-recipe=\"plan-update-progress\"]" },
+      "until": { "text": { "selector": ".modal [data-file-select=\"progress\"]", "contains": "Weekly Progress Update - 30 Oct 2026.xlsx" } }
+    },
+    {
+      "target": ".modal [data-field=\"status\"]",
+      "text": "Lumen picked the plan and the progress workbook. We've filled in the new status date. Click Next.",
+      "why": "Guided tasks ask only for what they need, and suggest the right files from your notebook.",
+      "action": { "fill": ".modal [data-field=\"status\"]", "value": "2026-10-30" },
+      "until": { "visible": ".modal-foot .btn.grad" },
+      "suggested": {
+        ".modal [data-file-select=\"plan\"]": "Contoso CRM Migration.xml",
+        ".modal [data-file-select=\"progress\"]": "Weekly Progress Update - 30 Oct 2026.xlsx",
+        ".modal [data-field=\"status\"]": "2026-10-30"
+      }
+    },
+    {
+      "target": ".modal-foot .btn.grad",
+      "text": "Click Start.",
+      "why": "Lumen never changes the original plan. It saves an updated copy, checks the schedule again and lists every change.",
+      "action": { "click": ".modal-foot .btn.grad" },
+      "until": { "replyDone": true },
+      "suggested": {
+        ".modal [data-file-select=\"plan\"]": "Contoso CRM Migration.xml",
+        ".modal [data-file-select=\"progress\"]": "Weekly Progress Update - 30 Oct 2026.xlsx",
+        ".modal [data-field=\"status\"]": "2026-10-30"
+      }
+    },
+    {
+      "target": ".msg.assistant:last-child .md",
+      "text": "A before and after table, and how the health of the plan changed.",
+      "why": "You see what this week's progress does to the finish date before anyone asks.",
+      "action": null
+    },
+    {
+      "target": ".msg.assistant:last-child [data-diff-file]",
+      "text": "Click See changes.",
+      "why": "It shows exactly what moved, task by task, so you can check the update yourself.",
+      "action": { "click": ".msg.assistant:last-child [data-diff-file]" },
+      "until": { "visible": ".modal .diff-table" }
+    },
+    {
+      "target": ".modal-foot .btn.primary",
+      "text": "Every changed task, before and after. Click Done.",
+      "why": "Nothing in your plan changes without a record you can review.",
+      "action": { "click": ".modal-foot .btn.primary" },
+      "until": { "hidden": ".modal .diff-table" }
+    },
+    {
+      "target": "#accessPill",
+      "text": "Click the access button below the message box.",
+      "why": "This is where you choose what Lumen may do in this chat.",
+      "action": { "click": "#accessPill" },
+      "until": { "visible": ".menu .menu-item[data-i=\"3\"]" }
+    },
+    {
+      "target": ".menu .menu-item[data-i=\"3\"]",
+      "text": "Choose Create & edit files.",
+      "why": "Lumen only saves new files when you allow it, chat by chat.",
+      "action": { "click": ".menu .menu-item[data-i=\"3\"]" },
+      "until": { "text": { "selector": "#accessPill", "contains": "Can edit files" } }
+    },
+    {
+      "target": "#input",
+      "text": "We've typed the next request for you. Click Next.",
+      "why": "Follow-up requests keep the context, so you can build on the last answer in plain words.",
+      "action": { "fill": "#input", "value": "Now turn the project plan into an Excel tracker with a Gantt chart." },
+      "until": { "visible": "#sendBtn.go" }
+    },
+    {
+      "target": "#sendBtn",
+      "text": "Click Send.",
+      "why": "Lumen builds a real Excel workbook from the plan's own dates.",
+      "action": { "click": "#sendBtn" },
+      "until": { "replyDone": true },
+      "suggested": "Now turn the project plan into an Excel tracker with a Gantt chart."
+    },
+    {
+      "target": ".msg.assistant:last-child .file-card",
+      "text": "Here's the tracker, saved to your notebook, colour coded and ready for the steering committee.",
+      "why": "You get a finished file to share, not text to copy into a spreadsheet.",
+      "action": null
+    }
+  ]
+}

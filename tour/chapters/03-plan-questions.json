@@ -1,0 +1,51 @@
+{
+  "id": "03-plan-questions",
+  "title": "Ask about a project plan",
+  "blurb": "Attach a Microsoft Project plan and ask which tasks are running late.",
+  "minutes": 3,
+  "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": false },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": ".demo-banner",
+      "text": "You're in the Contoso CRM Migration demo: a Microsoft Project plan, with the budget, risks and timesheets in Excel.",
+      "why": "Practising on realistic, made-up files lets you try everything before using your own documents.",
+      "action": null
+    },
+    {
+      "target": "#input",
+      "text": "We've typed a question, then /Contoso: a slash lists the files in your notebook. Click Next.",
+      "why": "Referencing a file with a slash works just like in Microsoft 365 Copilot. The + button does the same.",
+      "action": { "fill": "#input", "value": "Which tasks are running late, and who owns them? Keep it short. /Contoso" },
+      "until": { "visible": ".mention-menu .menu-item" }
+    },
+    {
+      "target": ".mention-menu [data-mi=\"0\"]",
+      "text": "Click Contoso CRM Migration.xml to attach the plan.",
+      "why": "Lumen reads the real plan, so you don't have to copy anything out of Microsoft Project.",
+      "action": { "click": ".mention-menu [data-mi=\"0\"]" },
+      "until": { "visible": "#attachList .attach-chip" }
+    },
+    {
+      "target": "#sendBtn",
+      "text": "Click Send.",
+      "why": "Lumen opens the plan with its own document tools and works from the actual dates and owners.",
+      "action": { "click": "#sendBtn" },
+      "until": { "replyDone": true },
+      "suggested": "Which tasks are running late, and who owns them? Keep it short."
+    },
+    {
+      "target": ".msg.assistant:last-child .steps",
+      "text": "These are the steps Lumen took while it worked, such as opening the plan.",
+      "why": "You can see which files were read, so you know where every answer came from.",
+      "action": null
+    },
+    {
+      "target": ".msg.assistant:last-child .md",
+      "text": "The late tasks and who owns them, straight from the plan.",
+      "why": "A question that used to mean filtering the plan by hand now takes seconds.",
+      "action": null
+    }
+  ]
+}

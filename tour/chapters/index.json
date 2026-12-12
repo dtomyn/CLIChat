@@ -1,0 +1,13 @@
+{
+  "chapters": [
+    { "id": "01-find-your-way", "file": "01-find-your-way.json", "title": "Find your way around", "blurb": "Set Lumen up, then meet home, agents, guided tasks and your notebook.", "minutes": 3 },
+    { "id": "02-chat-and-stream", "file": "02-chat-and-stream.json", "title": "Chat and watch the answer stream", "blurb": "Ask the Requirements Coach for user stories and watch the reply arrive.", "minutes": 3 },
+    { "id": "03-plan-questions", "file": "03-plan-questions.json", "title": "Ask about a project plan", "blurb": "Attach a Microsoft Project plan and ask which tasks are running late.", "minutes": 3 },
+    { "id": "04-update-and-tracker", "file": "04-update-and-tracker.json", "title": "Update the plan and build an Excel tracker", "blurb": "Apply this week's progress, see what changed, then get an Excel tracker with a Gantt chart.", "minutes": 5 },
+    { "id": "05-guided-tasks", "file": "05-guided-tasks.json", "title": "Guided tasks and the Prompt Lab", "blurb": "Browse ready-made prompts, then run a project health check from a short form.", "minutes": 4 },
+    { "id": "06-agents", "file": "06-agents.json", "title": "Agents", "blurb": "Customize a specialist agent and export it to Microsoft 365 Copilot.", "minutes": 4 },
+    { "id": "07-azure-devops", "file": "07-azure-devops.json", "title": "Azure DevOps with approval", "blurb": "Ask about the sprint, then approve a new story before anything changes.", "minutes": 5 },
+    { "id": "08-lifecycle-run", "file": "08-lifecycle-run.json", "title": "Guided lifecycle runs", "blurb": "Triage a change request through stages, with a person approving at the gate.", "minutes": 5 },
+    { "id": "09-insights-and-scheduling", "file": "09-insights-and-scheduling.json", "title": "Insights and scheduling", "blurb": "See which agents and prompts work, and set a health check to repeat every Monday.", "minutes": 3 }
+  ]
+}

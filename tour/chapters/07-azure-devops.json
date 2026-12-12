@@ -1,0 +1,88 @@
+{
+  "id": "07-azure-devops",
+  "title": "Azure DevOps with approval",
+  "blurb": "Ask about the sprint, then approve a new story before anything changes.",
+  "minutes": 5,
+  "setup": { "demo": "aidlc", "onboarded": true, "access": "read", "ado": true, "copy": [], "history": false },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": ".rail [data-nav=\"assistants\"]",
+      "text": "Click Agents.",
+      "why": "The Backlog Helper works with Azure DevOps: sprints, work items and the team wiki.",
+      "action": { "click": ".rail [data-nav=\"assistants\"]" },
+      "until": { "hash": "#/assistants" }
+    },
+    {
+      "target": "[data-chat-with=\"backlog-helper\"]",
+      "text": "Find the Backlog Helper and click Start chat.",
+      "why": "It reads work items and wiki pages through the connection in Settings. In this demo, that's a made-up Azure DevOps project.",
+      "action": { "click": "[data-chat-with=\"backlog-helper\"]" },
+      "until": { "visible": "[data-qp=\"starter:backlog-helper:0\"]" }
+    },
+    {
+      "target": "[data-qp=\"starter:backlog-helper:0\"]",
+      "text": "Click \"How is the current sprint going?\".",
+      "why": "Suggestions show what the agent is good at.",
+      "action": { "click": "[data-qp=\"starter:backlog-helper:0\"]" },
+      "until": { "visible": "#sendBtn.go" }
+    },
+    {
+      "target": "#sendBtn",
+      "text": "Click Send.",
+      "why": "The agent reads the current sprint, so the numbers come from Azure DevOps, not from memory.",
+      "action": { "click": "#sendBtn" },
+      "until": { "replyDone": true },
+      "suggested": "How is the current sprint going?"
+    },
+    {
+      "target": ".msg.assistant:last-child .md",
+      "text": "What's done, in progress and blocked, and what needs attention, with links to each item.",
+      "why": "A sprint update in seconds, ready for stand-up.",
+      "action": null
+    },
+    {
+      "target": "#accessPill",
+      "text": "Click the access button below the message box.",
+      "why": "To propose changes, the agent needs permission to do more than read.",
+      "action": { "click": "#accessPill" },
+      "until": { "visible": ".menu .menu-item[data-i=\"3\"]" }
+    },
+    {
+      "target": ".menu .menu-item[data-i=\"3\"]",
+      "text": "Choose Create & edit files.",
+      "why": "Even then, the agent can only propose changes to Azure DevOps. You approve each one.",
+      "action": { "click": ".menu .menu-item[data-i=\"3\"]" },
+      "until": { "text": { "selector": "#accessPill", "contains": "Can edit files" } }
+    },
+    {
+      "target": "#input",
+      "text": "We've typed a request for a new story. Click Next.",
+      "why": "You ask in plain words, and the agent works out the fields.",
+      "action": { "fill": "#input", "value": "Add a story under feature #210 so citizens can download a PDF receipt after paying. Tag it FD-012, 2 story points, Sprint 5, with Given/When/Then acceptance criteria." },
+      "until": { "visible": "#sendBtn.go" }
+    },
+    {
+      "target": "#sendBtn",
+      "text": "Click Send.",
+      "why": "The agent drafts the story, with its acceptance criteria, under the right feature.",
+      "action": { "click": "#sendBtn" },
+      "until": { "replyDone": true },
+      "suggested": "Add a story under feature #210 so citizens can download a PDF receipt after paying. Tag it FD-012, 2 story points, Sprint 5, with Given/When/Then acceptance criteria."
+    },
+    {
+      "target": ".msg.assistant:last-child .approval-card [data-ap-apply]",
+      "text": "The change arrives as an approval card showing exactly what will be written. Click Apply.",
+      "why": "Nothing reaches Azure DevOps until you click Apply. Lumen first checks that nobody changed the item meanwhile.",
+      "action": { "click": ".msg.assistant:last-child .approval-card [data-ap-apply]" },
+      "until": { "visible": ".msg.assistant:last-child .approval-card .ap-result" }
+    },
+    {
+      "target": ".msg.assistant:last-child .approval-card",
+      "text": "Applied. The card shows the result and who approved it.",
+      "why": "Every change is recorded with your name, so you can always show who approved what, and when.",
+      "action": null
+    }
+  ]
+}
