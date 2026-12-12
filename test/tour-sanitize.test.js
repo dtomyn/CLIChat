@@ -1,0 +1,64 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { sanitize, findLeaks, rewriteAppHtml } = require('../scripts/tour/sanitize');
+
+const ROOT = 'C:\\Temp\\lumen-tour\\Lumen';
+const NEW_ROOT = 'C:\\Users\\Alex\\OneDrive\\Lumen';
+
+test('sanitize replaces root in both separator styles', () => {
+  const out = sanitize({ a: 'C:\\Temp\\lumen-tour\\Lumen\\x.xml', b: 'c:/temp/lumen-tour/Lumen/y' }, { root: ROOT, osUser: 'dtomy' });
+  assert.strictEqual(out.a, NEW_ROOT + '\\x.xml');
+  assert.strictEqual(out.b, NEW_ROOT + '\\y');
+});
+
+test('sanitize replaces the OS user', () => {
+  const out = sanitize({ user: 'dtomy', s: 'C:\\Users\\dtomy\\x' }, { root: ROOT, osUser: 'dtomy' });
+  assert.deepStrictEqual(out, { user: 'alex', s: 'C:\\Users\\alex\\x' });
+});
+
+test('sanitize accepts several roots (long and 8.3 short form) and recurses', () => {
+  const roots = ['C:\\Users\\dtomy\\AppData\\Local\\Temp\\lumen-tour\\Lumen', 'C:\\Users\\DTOMY~1\\AppData\\Local\\Temp\\lumen-tour\\Lumen'];
+  const out = sanitize({ list: ['C:\\Users\\DTOMY~1\\AppData\\Local\\Temp\\lumen-tour\\Lumen\\a.md', { p: 'see c:/users/dtomy/appdata/local/temp/lumen-tour/lumen/b "x"' }], n: 3, z: null }, { root: roots, osUser: 'dtomy' });
+  assert.strictEqual(out.list[0], NEW_ROOT + '\\a.md');
+  assert.strictEqual(out.list[1].p, 'see ' + NEW_ROOT + '\\b "x"');
+  assert.strictEqual(out.n, 3);
+  assert.strictEqual(out.z, null);
+});
+
+test('sanitize does not mutate its input', () => {
+  const input = { s: ROOT + '\\a' };
+  sanitize(input, { root: ROOT, osUser: 'dtomy' });
+  assert.strictEqual(input.s, ROOT + '\\a');
+});
+
+test('findLeaks reports needles', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tour-leaks-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'sub'));
+    fs.writeFileSync(path.join(dir, 'a.json'), '{"u":"RunnerAdmin"}');
+    fs.writeFileSync(path.join(dir, 'sub', 'b.txt'), 'clean');
+    assert.deepStrictEqual(findLeaks(dir, ['runneradmin']), ['a.json: runneradmin']);
+    assert.deepStrictEqual(findLeaks(dir, ['nothere']), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('rewriteAppHtml makes paths relative and inserts the tour layer', () => {
+  const html = '<html><head><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/app.css"></head><body><script src="/vendor/marked.js"></script><script type="module" src="/js/main.js"></script></body></html>';
+  const out = rewriteAppHtml(html);
+  assert.ok(out.includes('href="app.css"'));
+  assert.ok(out.includes('src="vendor/marked.js"'));
+  assert.ok(!out.includes('="/'));
+  assert.ok(out.indexOf('tour/shim.js') < out.indexOf('js/main.js'));
+  assert.ok(out.indexOf('../tour/tour.css') < out.indexOf('</head>'));
+});
+
+test('rewriteAppHtml works on the real public/index.html', () => {
+  const out = rewriteAppHtml(fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8'));
+  assert.ok(!out.includes('="/'), 'no root-absolute attribute remains');
+  assert.ok(out.includes('tour/shim.js'));
+  assert.ok(out.indexOf('tour/shim.js') < out.indexOf('js/main.js'));
+  assert.ok(out.includes('href="https://fonts.googleapis.com'), 'external links untouched');
+});
