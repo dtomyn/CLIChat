@@ -1,0 +1,85 @@
+{
+  "id": "08-lifecycle-run",
+  "title": "Guided lifecycle runs",
+  "blurb": "Triage a change request through stages, with a person approving at the gate.",
+  "minutes": 5,
+  "setup": {
+    "demo": "aidlc", "onboarded": true, "access": "edit", "ado": false,
+    "copy": [
+      { "from": "samples/workflows/change-triage/Change request CR-0142.md", "ageSeconds": 60 },
+      { "from": "tour/fixtures/Requirements - Text message reminders.md", "ageSeconds": 120 }
+    ],
+    "history": false
+  },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/runs", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": "#input",
+      "text": "We've typed a request to triage change request CR-0142, and to let it run by itself until it needs a person. Click Next.",
+      "why": "You can start a guided lifecycle run straight from a chat, in plain words.",
+      "action": { "fill": "#input", "value": "Start a run of \"Change request triage\" named \"CR-0142 text reminders\" on \"Change request CR-0142.md\", and let it run automatically until a gate." },
+      "until": { "visible": "#sendBtn.go" }
+    },
+    {
+      "target": "#sendBtn",
+      "text": "Click Send.",
+      "why": "The agent can't start anything on its own. It proposes the run, and you decide.",
+      "action": { "click": "#sendBtn" },
+      "until": { "replyDone": true },
+      "suggested": "Start a run of \"Change request triage\" named \"CR-0142 text reminders\" on \"Change request CR-0142.md\", and let it run automatically until a gate."
+    },
+    {
+      "target": ".approval-card [data-ap-apply]",
+      "text": "The proposal names the workflow, the run and the source file. Click Apply.",
+      "why": "Nothing is created until you click Apply.",
+      "action": { "click": ".approval-card [data-ap-apply]" },
+      "until": { "visible": ".approval-card .ap-links a[href^=\"#/run/\"]" }
+    },
+    {
+      "target": ".approval-card .ap-links a[href^=\"#/run/\"]",
+      "text": "Click Open the run.",
+      "why": "Each run has its own page, showing its stages and what's waiting for you.",
+      "action": { "click": ".approval-card .ap-links a[href^=\"#/run/\"]" },
+      "until": { "visible": ".flow-node[data-stage]" }
+    },
+    {
+      "target": ".run-autopilot",
+      "text": "This run moves on by itself: ready stages start, and it waits wherever a person must approve.",
+      "why": "Agents carry the routine work, and people stay at every gate.",
+      "action": null
+    },
+    {
+      "target": ".flow-node[data-stage=\"assess\"]",
+      "text": "Click Assess the change and watch it work. When it's done, it waits for your approval.",
+      "why": "You always see where the work is and what comes next.",
+      "action": { "click": ".flow-node[data-stage=\"assess\"]" },
+      "until": { "visible": "[data-run-action=\"approve\"]" }
+    },
+    {
+      "target": ".run-decision",
+      "text": "The Change Impact Analyst decided how big the change is, and says why.",
+      "why": "If you disagree, pick another choice and give your own reason. It's recorded with your name.",
+      "action": null
+    },
+    {
+      "target": ".run-facts",
+      "text": "Underneath, Lumen counts facts in the output itself, such as requirement IDs it never mentions and open questions.",
+      "why": "Facts are counted in code, not guessed by the AI, and each one points to its file and line.",
+      "action": null
+    },
+    {
+      "target": "[data-run-action=\"approve\"]",
+      "text": "Click Approve.",
+      "why": "The decision and its reason are stamped on the document, and the run moves on by itself.",
+      "action": { "click": "[data-run-action=\"approve\"]" },
+      "until": { "visible": ".flow-node[data-stage=\"arch\"].st-running, .flow-node[data-stage=\"arch\"].st-review" }
+    },
+    {
+      "target": ".flow-node[data-stage=\"arch\"]",
+      "text": "The architecture review has started by itself, because the change was judged major.",
+      "why": "The workflow's rules decide what runs next, and every step is kept in the run's record.",
+      "action": null
+    }
+  ]
+}

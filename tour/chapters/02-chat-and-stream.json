@@ -1,0 +1,58 @@
+{
+  "id": "02-chat-and-stream",
+  "title": "Chat and watch the answer stream",
+  "blurb": "Ask the Requirements Coach for user stories and watch the reply arrive.",
+  "minutes": 3,
+  "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": false },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": ".rail [data-nav=\"assistants\"]",
+      "text": "Click Agents.",
+      "why": "Each agent is a specialist. Picking the right one gets you answers in the format you need.",
+      "action": { "click": ".rail [data-nav=\"assistants\"]" },
+      "until": { "hash": "#/assistants" }
+    },
+    {
+      "target": "[data-chat-with=\"requirements-coach\"]",
+      "text": "Find the Requirements Coach and click Start chat.",
+      "why": "The Requirements Coach writes user stories with Given/When/Then acceptance criteria, like a senior business analyst would.",
+      "action": { "click": "[data-chat-with=\"requirements-coach\"]" },
+      "until": { "visible": "[data-qp=\"starter:requirements-coach:0\"]" }
+    },
+    {
+      "target": "[data-qp=\"starter:requirements-coach:0\"]",
+      "text": "Click the suggestion \"Write user stories for a self-service password reset\".",
+      "why": "Suggestions show what an agent is good at. They go into the message box, so you can change them before sending.",
+      "action": { "click": "[data-qp=\"starter:requirements-coach:0\"]" },
+      "until": { "visible": "#sendBtn.go" }
+    },
+    {
+      "target": "#accessPill",
+      "text": "Below the message box, you choose what Lumen may do: just chat, read your files, or create and edit them.",
+      "why": "You stay in control: Lumen only touches your files as far as you allow.",
+      "action": null
+    },
+    {
+      "target": "#sendBtn",
+      "text": "Click Send and watch the answer arrive.",
+      "why": "Replies stream in as they're written, with real headings and tables, so you can start reading straight away.",
+      "action": { "click": "#sendBtn" },
+      "until": { "replyDone": true },
+      "suggested": "Write user stories for a self-service password reset"
+    },
+    {
+      "target": ".msg.assistant:last-child .md",
+      "text": "User stories, acceptance criteria, and the open questions to take back to the business.",
+      "why": "A solid first draft in a format your team already uses, ready to refine rather than write from scratch.",
+      "action": null
+    },
+    {
+      "target": ".msg.assistant:last-child .msg-actions",
+      "text": "Under every reply you can copy it, try again, carry on in a new chat, export it to Word or PowerPoint, and rate it.",
+      "why": "Ratings feed the Insights page, so the team learns which agents and prompts really help.",
+      "action": null
+    }
+  ]
+}

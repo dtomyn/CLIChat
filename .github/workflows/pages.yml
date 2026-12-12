@@ -1,0 +1,78 @@
+name: Publish the tour
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Windows only: the recorded answers contain Windows paths (see scripts/build-tour.js).
+    # The runner has Microsoft Edge installed, which Playwright uses (channel: msedge).
+    runs-on: windows-latest
+    timeout-minutes: 30
+    concurrency:
+      group: tour-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    # TEMP/TMP point Node's os.tmpdir() (the build's work folder, lumen-tour) at the runner's temp folder. They are set
+    # per step because the runner context isn't available in a job's env.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the tour site
+        run: npm run tour:build
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+
+      - name: Walk every chapter
+        run: npm run test:tour
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+
+      - name: Keep the build's screenshots and test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tour-failure
+          path: |
+            ${{ runner.temp }}/lumen-tour/*.png
+            e2e/results/tour
+          if-no-files-found: ignore
+
+      # Runs on pull requests too, so the upload is tried before a merge; it only stores the site as an artifact.
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    # Only main deploys: a pull request, or a manual run from another branch, builds and uploads but never deploys.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

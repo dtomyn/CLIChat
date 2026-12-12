@@ -1,0 +1,80 @@
+{
+  "id": "06-agents",
+  "title": "Agents",
+  "blurb": "Customize a specialist agent and export it to Microsoft 365 Copilot.",
+  "minutes": 4,
+  "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": false },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": ".rail [data-nav=\"assistants\"]",
+      "text": "Click Agents.",
+      "why": "Lumen comes with specialist agents for requirements, plans, data, security and more.",
+      "action": { "click": ".rail [data-nav=\"assistants\"]" },
+      "until": { "hash": "#/assistants" }
+    },
+    {
+      "target": "#agentSearch",
+      "text": "Search by name, by what an agent does, or by skill.",
+      "why": "With dozens of agents, the right specialist is only a few letters away.",
+      "action": null
+    },
+    {
+      "target": "[data-edit-assistant=\"requirements-coach\"]",
+      "text": "On the Requirements Coach, click Customize.",
+      "why": "Any agent can be shaped to how your team works: its description, instructions and starter prompts.",
+      "action": { "click": "[data-edit-assistant=\"requirements-coach\"]" },
+      "until": { "visible": "#fSkills" }
+    },
+    {
+      "target": "#fSkills",
+      "text": "Capabilities switch on Lumen's document tools, such as reading Word, Excel and Project files.",
+      "why": "Capabilities marked Lumen only run on your computer, so you know what will carry over to Microsoft 365 Copilot.",
+      "action": null
+    },
+    {
+      "target": "#fTagline",
+      "text": "We've updated the description for you. Click Next.",
+      "why": "The preview on the right shows how the agent will look to your team.",
+      "action": { "fill": "#fTagline", "value": "User stories, acceptance criteria and process maps for the CRM rollout" },
+      "until": { "text": { "selector": "#previewPane .tagline", "contains": "for the CRM rollout" } },
+      "suggested": { "#fTagline": "User stories, acceptance criteria and process maps for the CRM rollout" }
+    },
+    {
+      "target": ".modal-foot .btn.grad",
+      "text": "Click Save changes.",
+      "why": "Lumen keeps your version of the agent and uses it in every new chat.",
+      "action": { "click": ".modal-foot .btn.grad" },
+      "until": { "hidden": "#fSkills" },
+      "suggested": { "#fTagline": "User stories, acceptance criteria and process maps for the CRM rollout" }
+    },
+    {
+      "target": "[data-assistant-menu=\"requirements-coach\"]",
+      "text": "Click the ⋯ button on the Requirements Coach.",
+      "why": "More options for each agent live here.",
+      "action": { "click": "[data-assistant-menu=\"requirements-coach\"]" },
+      "until": { "visible": ".menu .menu-item[data-i=\"4\"]" }
+    },
+    {
+      "target": ".menu .menu-item[data-i=\"4\"]",
+      "text": "Choose Export to Microsoft 365 Copilot.",
+      "why": "When your Copilot licence arrives, your agents come with you.",
+      "action": { "click": ".menu .menu-item[data-i=\"4\"]" },
+      "until": { "visible": ".modal .option-cards" }
+    },
+    {
+      "target": ".modal .option-cards",
+      "text": "Paste the agent into Agent Builder yourself, or hand IT a ready-made app package.",
+      "why": "Lumen uses the same fields as Agent Builder and lists anything that won't carry over, so there are no surprises.",
+      "action": null
+    },
+    {
+      "target": ".modal-foot .btn.primary",
+      "text": "Click Done.",
+      "why": "The export is saved in your notebook, ready whenever you need it.",
+      "action": { "click": ".modal-foot .btn.primary" },
+      "until": { "hidden": ".modal .option-cards" }
+    }
+  ]
+}

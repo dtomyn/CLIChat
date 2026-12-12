@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try Lumen in your browser</title>
+  <link rel="icon" href="app/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app/app.css">
+  <link rel="stylesheet" href="landing.css">
+</head>
+<body class="landing">
+  <main class="wrap">
+    <header>
+      <h1>Try Lumen in your browser</h1>
+      <p class="pitch">Lumen is a chat workspace that runs on your own computer, so your files stay with you. It speaks the same language as Microsoft 365 Copilot, so the agents and prompts you build can move across when you are ready.</p>
+      <p class="pitch">This tour walks you through the real Lumen screens in nine short chapters. Nothing to install and nothing leaves your browser.</p>
+      <p class="actions">
+        <a class="btn" href="https://youtu.be/6uLWQEaM1PM">Watch the film</a>
+        <a class="btn primary" href="https://github.com/dtomyn/CLIChat#start-it">Install Lumen</a>
+      </p>
+    </header>
+    <p id="narrow" class="notice" hidden>The tour works best on a computer. <a href="https://youtu.be/6uLWQEaM1PM">Watch the film instead?</a></p>
+    <ol id="cards" class="cards" aria-label="Tour chapters"></ol>
+    <footer>
+      <button id="reset" type="button" class="btn">Reset progress</button>
+    </footer>
+  </main>
+  <script type="module" src="landing.js"></script>
+</body>
+</html>

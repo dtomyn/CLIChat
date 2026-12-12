@@ -1,0 +1,93 @@
+{
+  "id": "09-insights-and-scheduling",
+  "title": "Insights and scheduling",
+  "blurb": "See which agents and prompts work, and set a health check to repeat every Monday.",
+  "minutes": 3,
+  "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": true },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": ".rail [data-nav=\"insights\"]",
+      "text": "Click Insights.",
+      "why": "See which agents and prompts are working for your team.",
+      "action": { "click": ".rail [data-nav=\"insights\"]" },
+      "until": { "visible": "#insightsBody .insights-table" }
+    },
+    {
+      "target": "#insightsBody .insights-table",
+      "text": "Chats, replies, 👍/👎 and typical reply times for each agent and prompt. The 👍/👎 ratings here are sample feedback.",
+      "why": "It shows which prompts to share and which need work, and it all stays on this computer.",
+      "action": null
+    },
+    {
+      "target": ".rail [data-nav=\"recipes\"]",
+      "text": "Now click Tasks.",
+      "why": "Any guided task can run on a schedule.",
+      "action": { "click": ".rail [data-nav=\"recipes\"]" },
+      "until": { "hash": "#/recipes" }
+    },
+    {
+      "target": ".recipe-grid [data-recipe=\"plan-health-check\"]",
+      "text": "Click Project health check.",
+      "why": "A weekly health check is a good one to put on repeat.",
+      "action": { "click": ".recipe-grid [data-recipe=\"plan-health-check\"]" },
+      "until": { "text": { "selector": ".modal [data-file-select=\"plan\"]", "contains": "Contoso CRM Migration.xml" } }
+    },
+    {
+      "target": ".modal-foot [data-a=\"2\"]",
+      "text": "The plan is already picked. Click Repeat….",
+      "why": "Instead of running it now, you choose when it should run.",
+      "action": { "click": ".modal-foot [data-a=\"2\"]" },
+      "until": { "visible": "#scheduleKind" },
+      "suggested": {
+        ".modal [data-file-select=\"plan\"]": "Contoso CRM Migration.xml",
+        ".modal [data-field=\"focus\"]": ""
+      }
+    },
+    {
+      "target": "#scheduleKind",
+      "text": "Choose Weekly.",
+      "why": "Daily, weekly, monthly, or every few minutes during a busy window such as a cutover weekend.",
+      "action": { "select": "#scheduleKind", "value": "weekly" },
+      "until": { "visible": "#scheduleDays" }
+    },
+    {
+      "target": "#scheduleDays",
+      "text": "Monday is ticked, and the time is 9:00.",
+      "why": "It runs while Lumen is open, and the result waits for you as an unread chat.",
+      "action": null
+    },
+    {
+      "target": ".modal:has(#scheduleKind) .modal-foot .btn.primary",
+      "text": "Click Save schedule.",
+      "why": "Set it once, and the health check is waiting for you every Monday morning.",
+      "action": { "click": ".modal:has(#scheduleKind) .modal-foot .btn.primary" },
+      "until": { "hidden": "#scheduleKind" },
+      "suggested": {
+        "#scheduleKind": "weekly",
+        "#scheduleTime": "09:00",
+        "#scheduleDays input[value=\"0\"]": "false",
+        "#scheduleDays input[value=\"1\"]": "true",
+        "#scheduleDays input[value=\"2\"]": "false",
+        "#scheduleDays input[value=\"3\"]": "false",
+        "#scheduleDays input[value=\"4\"]": "false",
+        "#scheduleDays input[value=\"5\"]": "false",
+        "#scheduleDays input[value=\"6\"]": "false"
+      }
+    },
+    {
+      "target": "[data-tab=\"Scheduled\"]",
+      "text": "Click the Scheduled tab.",
+      "why": "All your schedules in one place: pause one, run it now, or open its last result.",
+      "action": { "click": "[data-tab=\"Scheduled\"]" },
+      "until": { "visible": ".schedule-list .schedule-card" }
+    },
+    {
+      "target": ".schedule-list .schedule-card",
+      "text": "Your weekly health check, with its next run time.",
+      "why": "Routine checks happen on time, without anyone having to remember them.",
+      "action": null
+    }
+  ]
+}

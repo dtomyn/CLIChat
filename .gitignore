@@ -20,6 +20,9 @@ film/vo-code/
 film/out/*.mp4
 film/out/*.wav
 
+# ── Built GitHub Pages tour (npm run tour:build) ─────────
+/site/
+
 # ── Logs ────────────────────────────────────────────────────
 *.log
 npm-debug.log*

@@ -8,6 +8,8 @@ Lumen sits on top of the AI command-line tools your organization already deploys
 
 see: https://youtu.be/6uLWQEaM1PM
 
+Try it in your browser: <https://dtomyn.github.io/CLIChat/>
+
 ### Why "Lumen"?
 
 A *lumen* is the unit of light, the measure of how much useful light a source gives off. That fits what the app is for: it shines light on the documents, plans and backlogs you already have, so you can see what's in them without learning new tools. The name is also short, easy to say, and doesn't sound like jargon, which suits an app built for business users rather than developers. It sits comfortably beside "Copilot" without copying it, and the ✨ icon nods to the same idea.
@@ -230,6 +232,10 @@ Windows-only features don't work in the container: saving the Azure DevOps token
 `node --test test/*.test.js` runs the unit and tool tests.
 
 `npm run test:e2e` runs browser tests ([Playwright](https://playwright.dev), using the Microsoft Edge already installed) against a throw-away copy of Lumen on 127.0.0.1:4391. It uses a stand-in engine that calls the real plan tools but has no AI, so it checks the screens, file pickers and tool results, not the wording of a real reply. Data goes to a temporary folder, and screenshots are saved in `e2e/screenshots/`. Set `E2E_ENGINE=claude` or `E2E_ENGINE=copilot` to also run the opt-in real-engine tests (slow, and they use the real CLI).
+
+## The browser tour
+
+The tour at the link above is built from the real app by `npm run tour:build` (Windows only, about 6 minutes). It replays answers recorded from a throw-away Lumen, so it needs no server. `npm run test:tour` then walks every chapter in Microsoft Edge. [.github/workflows/pages.yml](.github/workflows/pages.yml) runs both and publishes the site to GitHub Pages. If you change a prompt or a demo file that a chapter uses, the build can fail until that answer is recorded again (see [film/](film/make_howto.py)). See [intents/74-interactive-tour.md](intents/74-interactive-tour.md).
 
 ## The explainer video
 

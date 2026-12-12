@@ -21,6 +21,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 02 | Choose the notebook folder Lumen works in | [02-choose-notebook-folder.md](02-choose-notebook-folder.md) |
 | 03 | Choose and check the AI engine | [03-choose-ai-engine.md](03-choose-ai-engine.md) |
 | 04 | Install the PM demo and the sample packs | [04-install-demo-and-samples.md](04-install-demo-and-samples.md) |
+| 74 | Try Lumen in a browser tour, with nothing to install | [74-interactive-tour.md](74-interactive-tour.md) |
 
 ### Chat
 | # | Intent | File |
