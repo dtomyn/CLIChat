@@ -752,6 +752,11 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .run-checks-failed { color:var(--warn); }
 .run-checks-failed ul { color:var(--text); }
 .run-error { color:var(--danger); }
+.run-person { margin:14px 0; padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--panel); }
+.run-person h3 { margin:0 0 6px; }
+.run-person-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; }
+.run-person-note { display:grid; gap:5px; margin-top:12px; font-size:13px; }
+.run-provided { color:var(--text-2); }
 
 /* ============ Microsoft 365 Copilot-style layer ============ */
 /* Fluent 2 shapes: 4px controls, 8px surfaces, semibold sans headings instead of the old serif. */

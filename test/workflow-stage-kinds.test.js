@@ -416,3 +416,160 @@ test('the Lumen guide describes what an output must have and what it lacks', asy
   const full = tool('lumen_get_run').run({ run: made.data.id });
   assert.deepEqual(full.stages[0].outputLacks, ['no "Scope" heading']);
 });
+
+// ------------------------------------------------------------------ Phase C: person stages
+
+const person = (id, extra = {}) => ({ id, name: `Stage ${id}`, kind: 'person', output: `${id}.md`, prompt: 'Interview the SME and save the notes.', ...extra });
+const write = (rel, text) => { const file = path.join(workspace, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
+
+test('a person stage saves without an agent; only a person stage may leave the agent out, and older stages save unchanged', async () => {
+  const pipeline = await newPipeline({ inputs: [{ id: 'release', label: 'Release' }], stages: [stage('a'), person('sme', { assistantId: 'requirements-refiner', prompt: 'Interview the SME about {{input.release}}.' })] });
+  assert.equal(pipeline.stages[1].kind, 'person');
+  assert.equal('assistantId' in pipeline.stages[1], false, 'a person stage keeps no agent');
+  assert.equal('kind' in pipeline.stages[0], false, 'an agent stage has no kind field');
+  assert.equal(pipeline.stages[0].assistantId, 'requirements-refiner');
+  const noAgent = await request('/api/pipelines', 'POST', { name: 'No agent', stages: [{ ...stage('a'), assistantId: undefined }] });
+  assert.equal(noAgent.status, 400);
+  assert.match(noAgent.data.error, /Choose an available agent for "Stage a"/);
+  const odd = await request('/api/pipelines', 'POST', { name: 'Odd', stages: [stage('a', { kind: 'robot' })] });
+  assert.equal(odd.status, 400);
+  assert.match(odd.data.error, /Choose who does "Stage a"/);
+  const noText = await request('/api/pipelines', 'POST', { name: 'No text', stages: [person('sme', { prompt: '' })] });
+  assert.equal(noText.status, 400);
+  assert.match(noText.data.error, /instructions of 1 to 8,000/);
+});
+
+test('a person stage waits for a person once its inputs are approved; its file becomes the output and the next agent stage gets it pinned', async () => {
+  const pipeline = await newPipeline({ inputs: [{ id: 'release', label: 'Release' }], stages: [stage('a'), person('sme', { requires: { headings: ['Interview'] } }), stage('b', { prompt: 'Write b from {{prev}}' })] });
+  const made = await createRun(pipeline, { inputs: { release: 'R7' } });
+  const id = made.data.id;
+  // Before its input is approved it doesn't wait for anyone, and nothing starts it.
+  assert.deepEqual(made.data.waitingForYou, []);
+  const early = await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { note: 'Done' });
+  assert.equal(early.status, 409);
+  assert.match(early.data.error, /Approve "Stage a" first/);
+  assert.equal((await request(`/api/runs/${id}/stages/a/start`, 'POST')).status, 200);
+  await runState(id, (r) => stageOf(r, 'a').status === 'review' && !stageOf(r, 'a').counting, 'a in review');
+  assert.equal((await request(`/api/runs/${id}/stages/a/approve`, 'POST', {})).status, 200);
+  const view = (await request(`/api/runs/${id}`)).data;
+  assert.deepEqual(view.waitingForYou, ['sme']);
+  // There is nothing to start: a person provides it.
+  const start = await request(`/api/runs/${id}/stages/sme/start`, 'POST');
+  assert.equal(start.status, 409);
+  assert.match(start.data.error, /A person does "Stage sme"/);
+  // Refused: no file or note, both, a file outside the project folder, a missing file.
+  assert.equal((await request(`/api/runs/${id}/stages/sme/provide`, 'POST', {})).status, 400);
+  assert.equal((await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { file: 'brief.md', note: 'x' })).status, 400);
+  const outside = path.join(temp, 'outside.md');
+  fs.writeFileSync(outside, '# Outside');
+  assert.match((await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { file: outside })).data.error, /existing file in your project folder/);
+  assert.equal((await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { file: '../outside.md' })).status, 400);
+  assert.equal((await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { file: 'notes/missing.md' })).status, 400);
+  // A Markdown file is copied as the stage's output; the stage goes to review and its facts and checks are counted.
+  const notes = '# Interview\n\nThe SME confirmed FD-1 and FD-2.\n';
+  write('notes/sme-interview.md', notes);
+  const given = await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { file: 'notes/sme-interview.md' });
+  assert.equal(given.status, 200, JSON.stringify(given.data));
+  assert.equal(stageOf(given.data, 'sme').status, 'review');
+  assert.deepEqual(given.data.waitingForYou, ['sme'], 'in review it waits for approval');
+  let run = await runState(id, (r) => stageOf(r, 'sme').facts && !stageOf(r, 'sme').counting, 'sme counted');
+  const sme = stageOf(run, 'sme');
+  assert.equal(fs.readFileSync(sme.outputPath, 'utf8'), notes);
+  assert.deepEqual({ how: sme.provided.how, by: sme.provided.by, file: sme.provided.file }, { how: 'copied', by: 'Reviewer', file: 'notes/sme-interview.md' });
+  assert.deepEqual(sme.facts.checks, []);
+  const event = readAudit(id).find((e) => e.event === 'provided');
+  assert.deepEqual({ stage: event.stage, by: event.by, how: event.detail.how, file: event.detail.file }, { stage: 'sme', by: 'Reviewer', how: 'copied', file: 'notes/sme-interview.md' });
+  assert.equal(event.detail.hash, require('../lib/server/run-audit').textHash(notes));
+  const history = (await request(`/api/runs/${id}/history`)).data;
+  assert.equal(history.events.find((e) => e.event === 'provided').text, 'Output provided from notes/sme-interview.md');
+  // Providing again while in review is refused; it is approved like any stage (stamp, kept version).
+  assert.equal((await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { note: 'Again' })).status, 409);
+  const approved = await request(`/api/runs/${id}/stages/sme/approve`, 'POST', {});
+  assert.equal(approved.status, 200, JSON.stringify(approved.data));
+  assert.match(fs.readFileSync(sme.outputPath, 'utf8'), /^> Approved by Reviewer on /);
+  // The next agent stage starts after it and gets its output pinned and named in its instructions.
+  assert.equal((await request(`/api/runs/${id}/stages/b/start`, 'POST')).status, 200);
+  run = await runState(id, (r) => stageOf(r, 'b').status === 'review', 'b in review');
+  const conv = store.conversations.get(stageOf(run, 'b').conversationId);
+  assert.ok(conv.pinned_files.includes(sme.outputPath), JSON.stringify(conv.pinned_files));
+  assert.match(prompts.findLast((p) => p.id === 'b').prompt, /Write b from "Lifecycle.{1,2}Kinds run \d+.{1,2}sme\.md"/);
+  // Sent back, it waits for a person again and can be given a note instead.
+  assert.equal((await request(`/api/runs/${id}/stages/sme/rework`, 'POST')).status, 200);
+  const back = (await request(`/api/runs/${id}`)).data;
+  assert.equal(stageOf(back, 'sme').status, 'rework');
+  assert.deepEqual(back.waitingForYou, ['sme']);
+  const done = await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { note: 'Spoke to the SME.\nNothing changed.\u0007' });
+  assert.equal(done.status, 200);
+  run = await runState(id, (r) => !stageOf(r, 'sme').counting && stageOf(r, 'sme').facts, 'sme counted again');
+  assert.match(fs.readFileSync(sme.outputPath, 'utf8'), /^# Stage sme\n\nMarked as done by Reviewer on \d{4}-[^\n]+\.\n\nSpoke to the SME\.\nNothing changed\.\n$/);
+  assert.equal(stageOf(run, 'sme').provided.how, 'note');
+  // The note lacks the required heading, so approving needs a reason.
+  const blocked = await request(`/api/runs/${id}/stages/sme/approve`, 'POST', {});
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.data.gateBlocked, true);
+  assert.equal((await request(`/api/runs/${id}/history`)).data.events.filter((e) => e.event === 'provided').at(-1).text, 'Marked as done with a note');
+});
+
+test('a Word file is read as text and a PDF is named in the output; both are pinned to the next stage', async () => {
+  const pipeline = await newPipeline({ stages: [person('signoff'), stage('b')] });
+  const made = await createRun(pipeline);
+  const id = made.data.id;
+  write('letters/sign-off.pdf', '%PDF-1.4 sign-off');
+  const given = await request(`/api/runs/${id}/stages/signoff/provide`, 'POST', { file: path.join(workspace, 'letters', 'sign-off.pdf') });
+  assert.equal(given.status, 200, JSON.stringify(given.data));
+  const out = stageOf(given.data, 'signoff').outputPath;
+  assert.match(fs.readFileSync(out, 'utf8'), /^# Stage signoff\n\nThe file for this stage is "letters\/sign-off\.pdf", provided by Reviewer on [^\n]+\.\n\nSHA-256: [0-9a-f]{64}\n$/);
+  assert.equal(stageOf(given.data, 'signoff').provided.how, 'linked');
+  await runState(id, (r) => !stageOf(r, 'signoff').counting, 'signoff counted');
+  assert.equal((await request(`/api/runs/${id}/stages/signoff/approve`, 'POST', {})).status, 200);
+  assert.equal((await request(`/api/runs/${id}/stages/b/start`, 'POST')).status, 200);
+  const run = await runState(id, (r) => stageOf(r, 'b').status === 'review', 'b in review');
+  const pinned = store.conversations.get(stageOf(run, 'b').conversationId).pinned_files;
+  assert.ok(pinned.includes(out) && pinned.includes(fs.realpathSync(path.join(workspace, 'letters', 'sign-off.pdf'))), JSON.stringify(pinned));
+  // A Word file: its text becomes the output.
+  const { toDocx } = require('../tools/md-export');
+  const docx = await toDocx('# Sign-off\n\nApproved by the sponsor.', { title: 'Sign-off' });
+  write('letters/sign-off.docx', docx.buffer);
+  const pipeline2 = await newPipeline({ stages: [person('signoff')] });
+  const made2 = await createRun(pipeline2);
+  const word = await request(`/api/runs/${made2.data.id}/stages/signoff/provide`, 'POST', { file: 'letters/sign-off.docx' });
+  assert.equal(word.status, 200, JSON.stringify(word.data));
+  assert.equal(stageOf(word.data, 'signoff').provided.how, 'converted');
+  assert.match(fs.readFileSync(stageOf(word.data, 'signoff').outputPath, 'utf8'), /Approved by the sponsor\./);
+  // A file that only claims to be Word is refused in plain words.
+  write('letters/fake.docx', 'not a zip');
+  const made3 = await createRun(pipeline2);
+  const fake = await request(`/api/runs/${made3.data.id}/stages/signoff/provide`, 'POST', { file: 'letters/fake.docx' });
+  assert.equal(fake.status, 400);
+  assert.equal(stageOf(store.runs.get(made3.data.id), 'signoff').status, 'pending');
+});
+
+test('autopilot never starts a person stage; it waits for the person, then carries on', async () => {
+  const pipeline = await newPipeline({ stages: [stage('a', { gate: false }), person('sme', { gate: false }), stage('b', { gate: false })] });
+  const made = await createRun(pipeline, { autopilot: true });
+  const id = made.data.id;
+  let run = await runState(id, (r) => stageOf(r, 'a').status === 'approved', 'a approved by autopilot');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  run = store.runs.get(id);
+  assert.equal(stageOf(run, 'sme').status, 'pending');
+  assert.equal(run.autopilotPaused, undefined);
+  const view = (await request(`/api/runs/${id}`)).data;
+  assert.deepEqual(view.waitingForYou, ['sme']);
+  assert.equal(view.autopilotBusy, undefined, 'autopilot has nothing to do meanwhile');
+  write('notes/auto.md', '# Notes\n\nAll fine.\n');
+  assert.equal((await request(`/api/runs/${id}/stages/sme/provide`, 'POST', { file: 'notes/auto.md' })).status, 200);
+  run = await runState(id, (r) => stageOf(r, 'b').status === 'approved', 'b approved by autopilot');
+  assert.equal(stageOf(run, 'sme').approvedAuto, true);
+  // The Lumen guide says who does it, and never proposes starting it.
+  const listed = tool('lumen_list_workflows').run({}).find((w) => w.id === pipeline.id);
+  assert.match(listed.stages[1].doneBy, /a person/);
+  assert.equal('agent' in listed.stages[1], false);
+  const other = await createRun(pipeline);
+  const conv = store.conversations.create({ assistantId: 'lumen', workspace });
+  process.env.LUMEN_CONVERSATION_ID = conv.id;
+  try {
+    assert.throws(() => tool('lumen_start_stage').run({ run: other.data.id, stage: 'sme' }), /A person does "Stage sme"/);
+  } finally { delete process.env.LUMEN_CONVERSATION_ID; }
+  const full = tool('lumen_get_run').run({ run: id });
+  assert.deepEqual(full.stages[1].providedBy.file, 'notes/auto.md');
+});

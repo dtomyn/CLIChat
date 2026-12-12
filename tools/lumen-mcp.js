@@ -11,6 +11,7 @@ const path = require('path');
 const { serve } = require('./mcp-stdio');
 const { conditionStages, describeWhen } = require('../lib/server/conditions');
 const { isGate, waitingForYou } = require('../lib/server/autopilot');
+const { kindOf } = require('../lib/server/stage-kinds');
 const { cleanRunName, workspaceFile } = require('../lib/server/workspace');
 const { cleanRunInputs } = require('../lib/server/run-inputs');
 const { describeRequires } = require('../lib/server/output-checks');
@@ -101,7 +102,9 @@ function workflowRows() {
     kind: 'workflow', id: p.id, name: p.name, emoji: p.emoji, builtIn: !!p.builtin,
     // Run settings asked for when a run starts; lumen_propose_run takes their values as `inputs`.
     ...(p.inputs?.length ? { runSettings: p.inputs.map((d) => ({ id: d.id, label: d.label, ...(d.required ? { required: true } : {}), ...(d.choices ? { choices: d.choices } : {}) })) } : {}),
-    stages: (p.stages || []).map((s) => ({ name: s.name, agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId, output: s.output,
+    // Who does each stage: an agent, or a person (no agent).
+    stages: (p.stages || []).map((s) => ({ name: s.name, ...(kindOf(s) === 'person' ? { doneBy: 'a person (they provide the file or mark it as done)' }
+      : { agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId }), output: s.output,
       ...(s.choices?.length ? { decides: s.choices } : {}),
       ...(s.when ? { runsOnlyWhen: describeWhen(s.when, p.stages, p.inputs) } : {}),
       ...(s.requires ? { outputMustHave: describeRequires(s.requires) } : {}) })),
@@ -138,7 +141,10 @@ function depsOf(defs, id) {
   return [...new Set([...deps, ...conditionStages(defs[i].when).filter(earlier)])];
 }
 function stageWords(run, defs, s) {
-  if (s.status === 'pending') return depsOf(defs, s.id).every((d) => ['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status)) ? 'ready to start' : 'waiting for earlier stages';
+  const kind = kindOf(defs.find((d) => d.id === s.id));
+  const ready = () => depsOf(defs, s.id).every((d) => ['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));
+  if (s.status === 'pending') return !ready() ? 'waiting for earlier stages' : kind === 'person' ? 'waiting for a person to provide its file or mark it as done' : 'ready to start';
+  if (kind === 'person' && s.status === 'rework' && ready()) return 'sent back: waiting for a person to provide its file again';
   return { running: 'running', review: 'ready for review', approved: 'approved', rework: 'needs rework', skipped: s.skippedBy === 'condition' ? 'not needed (its condition ruled it out)' : 'skipped' }[s.status] || s.status;
 }
 function autopilotWords(run) {
@@ -165,6 +171,7 @@ function runRow(run, full = false) {
       if (s.gateOverride) row.approvedAnyway = { by: s.gateOverride.by, reason: s.gateOverride.reason, blocked: s.gateOverride.blocked };
       if (s.unapprovedInputs) row.basedOnUnapprovedInputs = true;
       if (s.round > 1) row.round = s.round;
+      if (s.provided) row.providedBy = { by: s.provided.by, on: day(s.provided.at), ...(s.provided.file ? { file: s.provided.file } : { markedDoneWithANote: true }) };
       if (s.error) row.problem = s.error;
       if (['review', 'approved'].includes(s.status)) row.output = rel(s.outputPath);
     }
@@ -227,6 +234,7 @@ function proposeStageStart({ run: ref, stage, reason }) {
   const def = defs.find((d) => d.id.toLowerCase() === want) || defs.find((d) => String(d.name).toLowerCase() === want);
   const s = def && run.stages.find((x) => x.id === def.id);
   if (!s) throw friendly(`The run "${run.name}" has no stage called "${stage}". Stages: ${defs.map((d) => d.name).join(', ')}.`);
+  if (kindOf(def) === 'person') throw friendly(`A person does "${def.name}": they provide its file or mark it as done on the run page (${runLink(run)}). There is nothing to start.`);
   if (!['pending', 'rework'].includes(s.status)) throw friendly(`"${def.name}" is ${stageWords(run, defs, s)}, so it can't be started now.`);
   // Never past the approval gate: the stages it starts after must be approved or skipped first, by a person.
   const waitingOn = depsOf(defs, s.id).filter((d) => !['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));

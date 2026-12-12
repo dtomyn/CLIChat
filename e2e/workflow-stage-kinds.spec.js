@@ -118,3 +118,60 @@ test('"Output must have" is saved from the editor, a missing heading blocks appr
   await expect(page.locator('.run-override')).toContainText('Approved anyway by Priya Shah although no "Scope" heading');
   await expect(page.locator('.run-override')).toContainText('Scope is agreed in the brief.');
 });
+
+test('a person stage is made in the editor, waits for a person on the run page, and takes a chosen file or a note as its output', async ({ page, request }) => {
+  const name = `Person flow ${Date.now()}`;
+  fs.mkdirSync(path.join(PROJECT, 'notes'), { recursive: true });
+  fs.writeFileSync(path.join(PROJECT, 'notes', 'sme-notes.md'), '# SME notes\n\nThe SME confirmed the scope.\n');
+  await page.goto('/#runs');
+  await page.getByRole('button', { name: 'Create workflow' }).click();
+  const dialog = page.locator('.modal');
+  await dialog.locator('#pipelineName').fill(name);
+  const first = dialog.locator('.pipeline-stage').first();
+  await first.locator('[data-stage-field="name"]').fill('SME interview');
+  await first.locator('[data-stage-field="kind"]').selectOption('person');
+  // A person stage has no agent; its instructions are for the person.
+  await expect(dialog.locator('.pipeline-stage').first().locator('[data-stage-field="assistantId"]')).toBeHidden();
+  await expect(dialog.locator('.pipeline-stage').first()).toContainText('Instructions for the person');
+  await dialog.locator('.pipeline-stage').first().locator('[data-stage-field="prompt"]').fill('Interview the SME about {{sources}} and save your notes.');
+  await dialog.locator('.pipeline-stage').first().locator('[data-stage-field="output"]').fill('01-sme-notes.md');
+  await dialog.getByRole('button', { name: 'Add stage' }).click();
+  await dialog.locator('.pipeline-stage').first().screenshot({ path: path.join(SHOTS, 'workflow-person-stage-editor.png') });
+  await dialog.getByRole('button', { name: 'Create workflow' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const saved = (await (await request.get('/api/pipelines')).json()).find((p) => p.name === name);
+  expect(saved.stages[0].kind).toBe('person');
+  expect(saved.stages[0].assistantId).toBeUndefined();
+  expect(saved.stages[1].kind).toBeUndefined();
+
+  const run = await (await request.post('/api/runs', { data: { pipelineId: saved.id, name: `Person ${Date.now()}`, workspace: PROJECT, sources: ['settings-brief.md'] } })).json();
+  expect(run.waitingForYou).toEqual([saved.stages[0].id]);
+  await page.goto(`/#run/${run.id}`);
+  await expect(page.locator('.run-person')).toContainText('Interview the SME about "settings-brief.md" and save your notes.');
+  await expect(page.locator('#view')).toContainText('Waiting for you');
+  await expect(page.getByRole('button', { name: 'Start stage' })).toHaveCount(0);
+  await page.screenshot({ path: path.join(SHOTS, 'workflow-person-stage-waiting.png') });
+  await page.getByRole('button', { name: 'Choose the file…' }).click();
+  const picker = page.locator('.modal');
+  await picker.locator('.file-picker label', { hasText: 'sme-notes.md' }).locator('input').check();
+  await picker.getByRole('button', { name: 'Choose' }).click();
+  await expect(page.locator('.run-provided')).toContainText('Provided by Priya Shah');
+  await expect(page.locator('.run-provided')).toContainText('notes/sme-notes.md');
+  await expect(page.locator('#view')).toContainText('Status: review');
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.locator('#view')).toContainText('Approved by Priya Shah');
+  const output = fs.readFileSync(path.join(PROJECT, 'Lifecycle', run.name, '01-sme-notes.md'), 'utf8');
+  expect(output).toContain('The SME confirmed the scope.');
+  expect(output).toMatch(/^> Approved by Priya Shah on /);
+
+  // Sent back, it waits again; this time it is marked as done with a note.
+  await page.getByRole('button', { name: 'Send back' }).click();
+  await expect(page.locator('#view')).toContainText('Status: rework');
+  await page.getByRole('button', { name: 'Mark as done' }).click();
+  await expect(page.locator('.toast').last()).toContainText('Write a note');
+  await page.locator('#personNote').fill('Spoke to the SME again; nothing changed.');
+  await page.getByRole('button', { name: 'Mark as done' }).click();
+  await expect(page.locator('.run-provided')).toContainText('Marked as done by Priya Shah');
+  expect(fs.readFileSync(path.join(PROJECT, 'Lifecycle', run.name, '01-sme-notes.md'), 'utf8')).toContain('Spoke to the SME again; nothing changed.');
+  await page.screenshot({ path: path.join(SHOTS, 'workflow-person-stage-done.png') });
+});
