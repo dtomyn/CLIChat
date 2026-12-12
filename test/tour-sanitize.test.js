@@ -62,3 +62,14 @@ test('rewriteAppHtml works on the real public/index.html', () => {
   assert.ok(out.indexOf('tour/shim.js') < out.indexOf('js/main.js'));
   assert.ok(out.includes('href="https://fonts.googleapis.com'), 'external links untouched');
 });
+
+test('sanitize also cleans object keys', () => {
+  const out = sanitize({ [ROOT + '\\a.md']: 1, 'dtomy-notes': 2 }, { root: ROOT, osUser: 'dtomy' });
+  assert.deepStrictEqual(out, { [NEW_ROOT + '\\a.md']: 1, 'alex-notes': 2 });
+});
+
+test('sanitize keeps raw JSON text valid when the root is JSON-escaped', () => {
+  const text = JSON.stringify({ p: ROOT + '\\x.xml' });
+  const out = sanitize(text, { root: ROOT, osUser: 'dtomy' });
+  assert.strictEqual(JSON.parse(out).p, NEW_ROOT + '\\x.xml');
+});

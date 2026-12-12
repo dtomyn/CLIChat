@@ -12,19 +12,20 @@ function rootPattern(root) {
   return new RegExp(`${parts.join('[\\\\/]+')}((?:[\\\\/][^\\s"'<>|]*)?)`, 'gi');
 }
 
+// Accepts parsed values or raw JSON text (JSON-escaped backslashes stay escaped, so the text still parses).
 function sanitize(value, { root, osUser }) {
   const roots = (Array.isArray(root) ? root : [root]).filter(Boolean)
     // longer roots first, so a root nested inside another is never half-replaced
     .sort((a, b) => b.length - a.length).map(rootPattern);
   const userRe = osUser ? new RegExp(`\\b${esc(osUser)}\\b`, 'gi') : null;
   const str = (s) => {
-    for (const re of roots) s = s.replace(re, (_, rest) => NEW_ROOT + rest.replace(/\//g, '\\'));
+    for (const re of roots) s = s.replace(re, (m, rest) => { const out = NEW_ROOT + rest.replace(/[\\/]+/g, '\\'); return m.includes('\\\\') ? out.replace(/\\/g, '\\\\') : out; });
     return userRe ? s.replace(userRe, NEW_USER) : s;
   };
   const walk = (v) => {
     if (typeof v === 'string') return str(v);
     if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [str(k), walk(x)]));
     return v;
   };
   const out = walk(value);
