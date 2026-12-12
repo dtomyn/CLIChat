@@ -1,7 +1,7 @@
 // Lumen front-end: Agents page and agent editor.
 import { icon } from './icons.js';
 import { $, $$, api, esc, toast } from './utils.js';
-import { ACCESS, COLORS, EMOJIS, S, assistantById } from './state.js';
+import { ACCESS, COLORS, EMOJIS, S, assistantById, setAssistants } from './state.js';
 import { saveSettings } from './main.js';
 import { go, setNav } from './router.js';
 import { pinnedAgentIds, renderConvList, togglePinAgent } from './sidebar.js';
@@ -85,7 +85,10 @@ const AGENT_SORTS = {
 const agentSortKey = () => (Object.hasOwn(AGENT_SORTS, S.settings.agentSort || '') ? S.settings.agentSort : 'name');
 function sortedAgents() {
   const key = agentSortKey();
-  if (key === 'original') return [...S.assistants]; // the order they were added to Lumen, then the user's own
+  if (key === 'original') { // the order they were added to Lumen, then the user's own
+    const pos = new Map(S.assistantOrder.map((id, i) => [id, i]));
+    return [...S.assistants].sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9));
+  }
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
   const last = {}, count = {};
   for (const c of S.convs) { count[c.assistantId] = (count[c.assistantId] || 0) + 1; last[c.assistantId] = Math.max(last[c.assistantId] || 0, c.updatedAt || 0); }
@@ -122,7 +125,7 @@ function filterAgentCards() {
   const empty = $('#view .agent-search-empty'); if (empty) empty.hidden = shown > 0;
 }
 
-async function reloadAssistants() { S.assistants = (await api('/api/assistants')).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })); if (S.view === 'assistants') renderAssistantsPage(); else rerenderCurrent(); renderConvList(); }
+async function reloadAssistants() { setAssistants(await api('/api/assistants')); if (S.view === 'assistants') renderAssistantsPage(); else rerenderCurrent(); renderConvList(); }
 
 async function exportAssistant(a) {
   const r = await api(`/api/assistants/${a.id}/export`, { method: 'POST', body: { workspace: currentWorkspace() } });

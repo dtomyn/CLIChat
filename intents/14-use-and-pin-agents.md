@@ -51,7 +51,8 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 - **Sort** (`AGENT_SORTS`, `sortedAgents`): **Name (A to Z)** (the default, also when `agentSort` is missing or
   unknown), **Recently used** (latest chat with the agent), **Most used** (number of chats), **Pinned first** (the
   sidebar list, in its order), **My agents first** (agents the user created) and **Original order** (the order they
-  were added to Lumen, **Lumen** first). Usage counts come from the chats on this computer; ties and unused agents
+  were added to Lumen, **Lumen** first; the browser keeps the server's order in `S.assistantOrder` because `S.assistants`
+  itself is kept A to Z for the pickers). Usage counts come from the chats on this computer; ties and unused agents
   fall back to the name. While searching, name matches still come first within the chosen order.
 
 ## Outputs
@@ -77,6 +78,6 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 
 ## Source
 `public/js/agents.js`, `public/js/sidebar.js`, `public/js/home.js`, `public/js/composer.js` (`renderAssistantsPage`, `agentSearchText`, `filterAgentCards`, `AGENT_SORTS`, `sortedAgents`, `pinnedAgentIds`, `togglePinAgent`, `renderAgentList`, `renderHome`,
-`homeClicks`, `skillChips`, `#assistantPill` menu and `pickAgent` in `bindComposer`), `lib/server/routes/chat.js` (`PATCH /api/conversations/:id` `assistantId`), `public/index.html` (`#agentList`),
+`homeClicks`, `skillChips`, `#assistantPill` menu and `pickAgent` in `bindComposer`), `public/js/state.js` (`setAssistants`), `lib/server/routes/chat.js` (`PATCH /api/conversations/:id` `assistantId`), `public/index.html` (`#agentList`),
 `lib/server/routes/library.js`, `lib/server/chat.js` (`/api/assistants` routes, `buildSystemPrompt`, `runTurn`), `lib/store.js` (`folderCollection`: one file per agent, legacy split, seeding,
 `removed.json`, `reset`), `lib/builtin-agents.js`, `agents/<id>.json`.

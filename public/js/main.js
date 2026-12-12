@@ -1,7 +1,7 @@
 // Lumen front-end: Entry point: boot, theme, settings save, user badge, global key and drop bindings.
 import { hydrateIcons } from './icons.js';
 import { $, $$, api, esc, toast } from './utils.js';
-import { S, assistantById, isLive, provider } from './state.js';
+import { S, assistantById, isLive, provider, setAssistants } from './state.js';
 import { go, route } from './router.js';
 import { convMenu, pollSchedules, renderConvList } from './sidebar.js';
 import { closeMenu, menuEl } from './menu.js';
@@ -20,7 +20,7 @@ async function boot() {
   updateRunsBadge();
   S.schedules = schedules;
   S.skills = skills.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
-  S.settings = status.settings; S.providers = status.providers; S.assistants = assistants.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })); S.recipes = recipes; S.prompts = prompts; S.convs = convs; S.osUser = status.user;
+  S.settings = status.settings; S.providers = status.providers; setAssistants(assistants); S.recipes = recipes; S.prompts = prompts; S.convs = convs; S.osUser = status.user;
   applyTheme(S.settings.theme);
   if (innerWidth <= 860) $('#app').classList.add('collapsed'); // the chats panel overlays the page on small screens
   renderUser();
