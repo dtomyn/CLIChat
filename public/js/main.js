@@ -11,11 +11,13 @@ import { stopConv } from './streaming.js';
 import { changeFolder, closeDrawer, openDrawer } from './folder.js';
 import { openSettings } from './settings.js';
 import { openOnboarding } from './onboarding.js';
+import { pollRuns, updateRunsBadge } from './runs.js';
 
 async function boot() {
   hydrateIcons();
-  const [status, assistants, recipes, convs, prompts, skills, pipelines, runs, schedules] = await Promise.all([api('/api/status'), api('/api/assistants'), api('/api/recipes'), api('/api/conversations'), api('/api/prompts').catch(() => []), api('/api/skills'), api('/api/pipelines'), api('/api/runs'), api('/api/schedules')]);
+  const [status, assistants, recipes, convs, prompts, skills, pipelines, runs, schedules] = await Promise.all([api('/api/status'), api('/api/assistants'), api('/api/recipes'), api('/api/conversations'), api('/api/prompts').catch(() => []), api('/api/skills'), api('/api/pipelines'), api('/api/runs?summary=1'), api('/api/schedules')]);
   S.pipelines = pipelines; S.runs = runs;
+  updateRunsBadge();
   S.schedules = schedules;
   S.skills = skills.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
   S.settings = status.settings; S.providers = status.providers; S.assistants = assistants.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })); S.recipes = recipes; S.prompts = prompts; S.convs = convs; S.osUser = status.user;
@@ -27,6 +29,9 @@ async function boot() {
   route();
   window.addEventListener('hashchange', route);
   setInterval(pollSchedules, 60000);
+  // Runs move on while you do other work (autopilot), so the Lifecycle badge is refreshed every half minute.
+  setInterval(pollRuns, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollRuns(); }); // catch up when the tab comes back
   if (!S.settings.onboarded) openOnboarding();
 }
 

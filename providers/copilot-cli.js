@@ -15,7 +15,7 @@ const path = require('path');
 const os = require('os');
 const cli = require('../lib/cli-bin');
 const workiq = require('../lib/workiq');
-const { officeLabel, adoLabel, lumenLabel, savedFile, pendingChangeSet, base } = require('../lib/tool-labels');
+const { officeLabel, adoLabel, lumenLabel, savedFile, pendingChangeSet, proposalTool, base } = require('../lib/tool-labels');
 
 const LOCAL = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 const BIN = cli.resolve('copilot', process.platform === 'win32'
@@ -233,11 +233,13 @@ module.exports = {
             emit({ type: 'tool_done', id: d.toolCallId, ok: d.success !== false });
             for (const e of d.fileEdits || []) if (e?.path) emit({ type: 'file', path: e.path });
             const started = tools[d.toolCallId];
-            if (d.success !== false && ['office', 'ado'].includes(started?.mcpServerName)) {
+            const server = started?.mcpServerName;
+            if (d.success !== false && (server === 'office' || server === 'ado' || proposalTool(server, started?.mcpToolName))) {
               const text = d.result?.content || (d.result?.contents || []).map((c) => c.text || '').join('');
-              const saved = savedFile(text);
+              // Only the file tools' results become file cards; the lumen server only ever proposes.
+              const saved = server !== 'lumen' && savedFile(text);
               if (saved) emit({ type: 'file', path: saved });
-              const pending = started.mcpServerName === 'ado' && /^ado_propose_/.test(started.mcpToolName || '') && pendingChangeSet(text);
+              const pending = proposalTool(started.mcpServerName, started.mcpToolName) && pendingChangeSet(text);
               if (pending) emit({ type: 'approval', id: pending });
             }
             break;

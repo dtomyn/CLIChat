@@ -20,7 +20,7 @@ store.settings.set({ workspace: PROJECT, providerId: REAL ? REAL_ENGINES[process
 
 const project = require('../tools/project');
 const backlog = require('../tools/backlog');
-const { officeLabel } = require('../lib/tool-labels');
+const { lumenLabel, officeLabel, pendingChangeSet } = require('../lib/tool-labels');
 
 function findFile(dir, name) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -66,6 +66,19 @@ if (!REAL) registry.providers.fake = {
   async detect() { return { available: true, version: 'test' }; },
   async run(opts, emit) {
     try {
+      // "Start a run of "<workflow>" named "<name>" on "<file>"": calls the Lumen guide's real proposal tool, with the
+      // chat and project folder the tool server would get, and shows its Approve card the way a real engine's would.
+      const ask = /Start a run of "([^"]+)" named "([^"]+)" on "([^"]+)"/.exec(opts.message || '');
+      if (ask && opts.tools?.servers?.lumen) {
+        Object.assign(process.env, { LUMEN_CONVERSATION_ID: opts.tools.servers.lumen.env.LUMEN_CONVERSATION_ID, LUMEN_WORKSPACE: opts.tools.servers.lumen.env.LUMEN_WORKSPACE });
+        const input = { workflow: ask[1], name: ask[2], sources: [ask[3]] };
+        emit({ type: 'tool', id: 't1', ...lumenLabel('lumen_propose_run', input) });
+        const text = require('../tools/lumen-mcp').TOOLS.find((x) => x.name === 'lumen_propose_run').run(input);
+        emit({ type: 'tool_done', id: 't1', ok: true });
+        emit({ type: 'approval', id: pendingChangeSet(text) });
+        emit({ type: 'text', text: 'I have proposed the run. It is waiting for you to click **Apply**.' });
+        return;
+      }
       const r = await answer(opts.prompt, opts.cwd);
       if (r.tool) { emit({ type: 'tool', id: 't1', ...officeLabel(r.tool[0], r.tool[1]) }); await new Promise((s) => setTimeout(s, 150)); emit({ type: 'tool_done', id: 't1', ok: true }); }
       emit({ type: 'text', text: r.text });

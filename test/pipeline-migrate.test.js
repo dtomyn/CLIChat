@@ -67,3 +67,9 @@ test('the store applies the migration to a saved pipelines file on start-up', ()
     assert.deepEqual(p.defaultStagesSeen, ids(DEFAULTS[0]));
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });
+
+test('whole workflows are added by the store (seed and removed list), not by the stage migration', () => {
+  const r = migratePipelines([DEFAULTS[0]], DEFAULTS);
+  assert.deepEqual(r.pipelines.map((p) => p.id), ['aidlc']);
+  assert.deepEqual(r.added, []);
+});

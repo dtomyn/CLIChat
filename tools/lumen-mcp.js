@@ -1,10 +1,21 @@
 #!/usr/bin/env node
-// "lumen" MCP server: read-only questions about Lumen itself — its agents, prompts, workflows, schedules, skills
-// and how-to guides (intents/). Reads the data folder (LUMEN_DATA) directly and never writes to it.
+// "lumen" MCP server: questions about Lumen itself — its agents, prompts, workflows, lifecycle runs, schedules, skills
+// and how-to guides (intents/). Reads the data folder (LUMEN_DATA) directly. Its only writes are proposals to start a
+// lifecycle run or stage (data/lumen-pending/, lib/workflow-proposals.js): a person applies them in the chat, and only
+// Lumen's server then creates or starts anything. No tool approves, decides, sends back, skips or overrides.
+//   LUMEN_CONVERSATION_ID  the chat proposals belong to      LUMEN_WORKSPACE  the chat's project folder
+//   LUMEN_NO_PROPOSALS=1   hide the proposal tools (read-only access, scheduled runs: nobody is there to approve)
 
 const fs = require('fs');
 const path = require('path');
 const { serve } = require('./mcp-stdio');
+const { describeWhen, stageDeps } = require('../lib/server/conditions');
+const { isGate, waitingForYou } = require('../lib/server/autopilot');
+const { kindOf } = require('../lib/server/stage-kinds');
+const { cleanRunName, workspaceFile } = require('../lib/server/workspace');
+const { cleanRunInputs } = require('../lib/server/run-inputs');
+const { describeRequires } = require('../lib/server/output-checks');
+const proposals = require('../lib/workflow-proposals');
 
 const APP = path.join(__dirname, '..');
 const DATA = path.resolve(process.env.LUMEN_DATA || path.join(APP, 'data'));
@@ -89,9 +100,14 @@ function workflowRows() {
   const agents = list('assistants');
   return list('pipelines').map((p) => ({
     kind: 'workflow', id: p.id, name: p.name, emoji: p.emoji, builtIn: !!p.builtin,
-    stages: (p.stages || []).map((s) => ({ name: s.name, agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId, output: s.output,
+    // Run settings asked for when a run starts; lumen_propose_run takes their values as `inputs`.
+    ...(p.inputs?.length ? { runSettings: p.inputs.map((d) => ({ id: d.id, label: d.label, ...(d.required ? { required: true } : {}), ...(d.choices ? { choices: d.choices } : {}) })) } : {}),
+    // Who does each stage: an agent, a person (no agent), or another workflow run as a run of its own.
+    stages: (p.stages || []).map((s) => ({ name: s.name, ...(kindOf(s) === 'person' ? { doneBy: 'a person (they provide the file or mark it as done)' }
+      : kindOf(s) === 'workflow' ? { runsWorkflow: list('pipelines').find((x) => x.id === s.pipelineId)?.name || s.pipelineId } : { agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId }), output: s.output,
       ...(s.choices?.length ? { decides: s.choices } : {}),
-      ...(s.when ? { runsOnlyWhen: `${(p.stages.find((x) => x.id === s.when.stage) || {}).name || s.when.stage} decides ${(s.when.is || []).join(' or ')}` } : {}) })),
+      ...(s.when ? { runsOnlyWhen: describeWhen(s.when, p.stages, p.inputs) } : {}),
+      ...(s.requires ? { outputMustHave: describeRequires(s.requires) } : {}) })),
     _text: (p.stages || []).map((s) => `${s.name} ${s.prompt || ''} ${s.assistantId || ''}`).join(' '),
   }));
 }
@@ -110,6 +126,122 @@ function skillRows() {
     usedBy: agents.filter((a) => (a.skills || []).includes(s.id)).map((a) => a.name), _text: `${s.id} ${s.description}` }));
 }
 
+// ------------------------------------------------------------------ lifecycle runs (read from data/runs/*.json)
+const runFiles = () => { try { return fs.readdirSync(path.join(DATA, 'runs')).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(DATA, 'runs', f), null)).filter((r) => r && Array.isArray(r.stages)); } catch { return []; } };
+const runPipelineOf = (run) => run.pipelineDefinition || list('pipelines').find((p) => p.id === run.pipelineId) || { name: run.pipelineId, stages: [] };
+const runLink = (run) => `#/run/${run.id}`;
+const ON_RUN_PAGE = 'Approving, deciding, sending back and skipping stages are done by a person on the run page; give them its link.';
+function stageWords(run, defs, s) {
+  const kind = kindOf(defs.find((d) => d.id === s.id));
+  const ready = () => stageDeps(defs, s.id).every((d) => ['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));
+  if (s.status === 'pending') return !ready() ? 'waiting for earlier stages' : kind === 'person' ? 'waiting for a person to provide its file or mark it as done' : 'ready to start';
+  if (kind === 'person' && s.status === 'rework' && ready()) return 'sent back: waiting for a person to provide its file again';
+  if (kind === 'workflow' && s.status === 'running') return 'running its workflow as a run of its own';
+  return { running: 'running', review: 'ready for review', approved: 'approved', rework: 'needs rework', skipped: s.skippedBy === 'condition' ? 'not needed (its condition ruled it out)' : 'skipped' }[s.status] || s.status;
+}
+function autopilotWords(run) {
+  if (!run.autopilot) return 'off';
+  return run.autopilotPaused ? `paused: ${run.autopilotPaused.reason}` : `on (started by ${run.autopilot.by})`;
+}
+// One run as the tools report it. `full` adds decisions with reasons, facts, overrides and output paths.
+function runRow(run, full = false) {
+  const pipeline = runPipelineOf(run), defs = pipeline.stages || [];
+  const nameOf = (id) => defs.find((d) => d.id === id)?.name || id;
+  const rel = (p) => (p ? path.relative(run.workspace || '', p).split(path.sep).join('/') : '');
+  const stages = run.stages.map((s) => {
+    const row = { id: s.id, name: nameOf(s.id), status: stageWords(run, defs, s) };
+    if (s.status === 'approved') Object.assign(row, { approvedBy: s.approvedBy, approvedOn: day(s.approvedAt), ...(s.approvedAuto ? { approvedAutomatically: true } : {}), ...(s.version > 1 ? { version: s.version } : {}) });
+    if (s.decision) row.decision = s.decision;
+    if (full) {
+      const def = defs.find((d) => d.id === s.id) || {};
+      if (s.decision) Object.assign(row, { decidedBy: s.decisionBy || 'the agent', ...(s.decisionReason ? { reason: s.decisionReason } : {}) });
+      if (def.choices) row.choices = def.choices;
+      if (!isGate(def)) row.needsPersonsApproval = false;
+      if (s.facts?.values) row.facts = s.facts.values;
+      if (s.factsUncounted) row.facts = 'could not be counted';
+      if (def.requires && s.facts?.checks?.length) row.outputLacks = s.facts.checks.map((c) => c.text);
+      if (s.gateOverride) row.approvedAnyway = { by: s.gateOverride.by, reason: s.gateOverride.reason, blocked: s.gateOverride.blocked };
+      if (s.unapprovedInputs) row.basedOnUnapprovedInputs = true;
+      if (s.round > 1) row.round = s.round;
+      if (s.provided) row.providedBy = { by: s.provided.by, on: day(s.provided.at), ...(s.provided.file ? { file: s.provided.file } : { markedDoneWithANote: true }) };
+      if (s.childRunId) row.workflowRun = runLink({ id: s.childRunId });
+      if (s.error) row.problem = s.error;
+      if (['review', 'approved'].includes(s.status)) row.output = rel(s.outputPath);
+    }
+    return row;
+  });
+  const waiting = waitingForYou(run, pipeline).map(nameOf);
+  return {
+    kind: 'run', id: run.id, name: run.name, workflow: pipeline.name, created: day(run.createdAt), link: runLink(run),
+    progress: `${run.stages.filter((s) => s.status === 'approved').length} of ${run.stages.length} stages approved`,
+    runsAutomatically: autopilotWords(run), waitingForYou: waiting, stages,
+    ...(full && run.inputs && Object.keys(run.inputs).length ? { runSettings: Object.fromEntries(Object.entries(run.inputs).map(([id, v]) => [(pipeline.inputs || []).find((d) => d.id === id)?.label || id, v])) } : {}),
+    ...(full ? { folder: rel(path.dirname(run.stages[0]?.outputPath || '')), sources: (run.sources || []).map(rel), note: ON_RUN_PAGE } : {}),
+    ...(run.parentRunId ? { partOfRun: runLink({ id: run.parentRunId }) } : {}),
+    _text: [pipeline.name, ...stages.map((s) => `${s.name} ${s.status}`)].join(' '),
+  };
+}
+function findRun(ref) {
+  const want = String(ref || '').trim().toLowerCase();
+  const all = runFiles();
+  const run = all.find((r) => r.id.toLowerCase() === want) || all.find((r) => r.name.toLowerCase() === want)
+    || (want ? all.filter((r) => r.name.toLowerCase().includes(want)).sort((a, b) => b.createdAt - a.createdAt)[0] : null);
+  if (!run) throw friendly(`No lifecycle run called "${ref}". Use lumen_list_runs to find it.`);
+  return run;
+}
+
+// ------------------------------------------------------------------ proposals (a person applies them in the chat)
+const CONV = () => process.env.LUMEN_CONVERSATION_ID || '';
+const WORKSPACE = () => process.env.LUMEN_WORKSPACE || '';
+const staged = (p, what) => `Proposed (not ${what} yet). ${p.title}. The user must review it and click Apply in Lumen; nothing has been ${what}. Tell them it's waiting for their approval. ${ON_RUN_PAGE}\n{"pending": "${p.id}"}`;
+
+function proposeRun({ workflow, name, sources, autopilot, inputs, reason }) {
+  if (!CONV()) throw friendly('Runs can only be proposed inside a Lumen chat.');
+  const ws = WORKSPACE();
+  if (!ws || !fs.existsSync(ws)) throw friendly("This chat has no project folder, so a run can't be started from it.");
+  const want = String(workflow || '').trim().toLowerCase();
+  const pipeline = list('pipelines').find((p) => String(p.id).toLowerCase() === want || String(p.name || '').toLowerCase() === want);
+  if (!pipeline) throw friendly(`No workflow called "${workflow}". Workflows: ${list('pipelines').map((p) => p.name).join(', ')}.`);
+  const runName = cleanRunName(name);
+  if (!runName) throw friendly('Give the run a name (it names its folder under Lifecycle/).');
+  const files = Array.isArray(sources) ? sources.filter((p) => typeof p === 'string' && p.trim()) : [];
+  if (!files.length || files.length > 50) throw friendly('Name between 1 and 50 source files in the project folder.');
+  const missing = files.filter((p) => !workspaceFile(p, ws));
+  if (missing.length) throw friendly(`Can't find ${missing.map((p) => `"${p}"`).join(', ')} in the project folder. Use paths relative to it.`);
+  if (fs.existsSync(path.join(ws, 'Lifecycle', runName))) throw friendly(`A run folder "Lifecycle/${runName}" already exists. Choose another name.`);
+  // Run settings are checked as the run setup checks them (Apply checks them again against the workflow as it is then).
+  const settings = cleanRunInputs(pipeline.inputs, inputs);
+  if (settings.error) throw friendly(settings.error);
+  const abs = files.map((p) => path.resolve(ws, p));
+  const auto = autopilot === true;
+  const p = proposals.stage(CONV(), {
+    kind: 'run', title: `Start a "${pipeline.name}" run named "${runName}"`, reason: clip(reason, 300),
+    request: { pipelineId: pipeline.id, name: runName, workspace: ws, sources: abs, autopilot: auto, ...(Object.keys(settings.inputs).length ? { inputs: settings.inputs } : {}) },
+  });
+  return staged(p, 'created');
+}
+
+function proposeStageStart({ run: ref, stage, reason }) {
+  if (!CONV()) throw friendly('Stages can only be proposed inside a Lumen chat.');
+  const run = findRun(ref), pipeline = runPipelineOf(run), defs = pipeline.stages || [];
+  const want = String(stage || '').trim().toLowerCase();
+  const def = defs.find((d) => d.id.toLowerCase() === want) || defs.find((d) => String(d.name).toLowerCase() === want);
+  const s = def && run.stages.find((x) => x.id === def.id);
+  if (!s) throw friendly(`The run "${run.name}" has no stage called "${stage}". Stages: ${defs.map((d) => d.name).join(', ')}.`);
+  if (kindOf(def) === 'person') throw friendly(`A person does "${def.name}": they provide its file or mark it as done on the run page (${runLink(run)}). There is nothing to start.`);
+  // A stage starts in its run's project folder, so only a chat in that folder proposes starting it.
+  if (!WORKSPACE() || path.resolve(WORKSPACE()) !== path.resolve(String(run.workspace || ''))) throw friendly(`The run "${run.name}" is in the project folder ${run.workspace}, not in this chat's. Start its stages from a chat in that folder, or on the run page (${runLink(run)}).`);
+  if (!['pending', 'rework'].includes(s.status)) throw friendly(`"${def.name}" is ${stageWords(run, defs, s)}, so it can't be started now.`);
+  // Never past the approval gate: the stages it starts after must be approved or skipped first, by a person.
+  const waitingOn = stageDeps(defs, s.id).filter((d) => !['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));
+  if (waitingOn.length) throw friendly(`"${def.name}" starts after ${waitingOn.map((d) => `"${defs.find((x) => x.id === d)?.name || d}"`).join(', ')}, which ${waitingOn.length === 1 ? 'is' : 'are'} not approved yet. A person approves ${waitingOn.length === 1 ? 'it' : 'them'} on the run page (${runLink(run)}); stages are never started from chat before their inputs are approved.`);
+  const p = proposals.stage(CONV(), {
+    kind: 'stage', title: `Start "${def.name}" in the run "${run.name}"`, reason: clip(reason, 300),
+    request: { runId: run.id, stageId: s.id, workspace: run.workspace },
+  });
+  return staged(p, 'started');
+}
+
 function intents() {
   let files = [];
   try { files = fs.readdirSync(INTENTS).filter((f) => /^\d+.*\.md$/.test(f)); } catch {}
@@ -120,7 +252,7 @@ const userPart = (text) => text.split(/^##\s+Source\b/im)[0].trim();
 
 const queryProp = { query: { type: 'string', description: 'Optional words to filter by, e.g. "excel", "status report", "RAID".' }, limit: { type: 'number', description: 'Most results to return (default 50).' } };
 const TOOLS = [
-  { name: 'lumen_overview', description: 'Counts of agents, prompts, workflows, schedules and skills in this Lumen, plus the most and least used agents and prompts. Start here for broad questions.',
+  { name: 'lumen_overview', description: 'Counts of agents, prompts, workflows, lifecycle runs (and stages waiting for a person), schedules and skills in this Lumen, plus the most and least used agents and prompts. Start here for broad questions.',
     inputSchema: { type: 'object', properties: {} },
     run() {
       const a = agentRows(), all = promptRows(), p = all.filter((x) => x.type === 'guided task'), q = all.filter((x) => x.type === 'quick prompt');
@@ -129,6 +261,7 @@ const TOOLS = [
       return { agents: a.length, customAgents: a.filter((x) => !x.builtIn).length, prompts: p.length, customPrompts: p.filter((x) => !x.builtIn).length,
         quickPrompts: q.length, savedQuickPrompts: q.filter((x) => !x.builtIn).length,
         workflows: workflowRows().length, schedules: scheduleRows().length, skills: skillRows().length,
+        runs: runFiles().length, stagesWaitingForYou: runFiles().reduce((n, r) => n + waitingForYou(r, runPipelineOf(r)).length, 0),
         mostUsedAgents: top(a, 'chats'), mostUsedPrompts: top(p, 'uses'), neverUsedPrompts: p.filter((x) => !x.uses).length,
         promptCategories: [...new Set(p.map((x) => x.category).filter(Boolean))] };
     } },
@@ -155,6 +288,11 @@ const TOOLS = [
       if (!item) throw friendly(`No ${kind} called "${id}". Use lumen_list_${kind}s to find it.`);
       return item;
     } },
+  { name: 'lumen_list_runs', description: `Lifecycle runs (guided workflows being run): workflow, progress, the status of each stage, who approved what (and whether autopilot approved it automatically), whether the run runs automatically, and which stages wait for a person. Filter with query (words in the run, workflow or stage names). ${ON_RUN_PAGE}`,
+    inputSchema: { type: 'object', properties: queryProp }, run: ({ query, limit }) => filterSort(runFiles().sort((a, b) => b.createdAt - a.createdAt).map((r) => runRow(r)), query, limit) },
+  { name: 'lumen_get_run', description: `One lifecycle run in full: each stage's status, who approved it and when, decisions with their reasons and who made them, the facts Lumen counted, approvals given despite a blocking check, output files, and the run page link. ${ON_RUN_PAGE}`,
+    inputSchema: { type: 'object', properties: { run: { type: 'string', description: 'The run id or name (words of the name also work).' } }, required: ['run'] },
+    run: ({ run }) => { const { _text, ...row } = runRow(findRun(run), true); return row; } },
   { name: 'lumen_how_to', description: 'Search Lumen\'s how-to guides (what each feature does and how to use it). Returns the best matching guides.',
     inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'What the user wants to do, e.g. "schedule a prompt", "export to Copilot".' } }, required: ['topic'] },
     run({ topic }) {
@@ -170,8 +308,29 @@ const TOOLS = [
     } },
 ];
 
+// Proposals only: a person applies each one in the chat. There is deliberately no tool to approve, decide, send back,
+// skip or override; those are done on the run page.
+const PROPOSAL_TOOLS = [
+  { name: 'lumen_propose_run', description: `Propose starting a lifecycle run of a workflow on files in the project folder. Nothing is created: the person reviews the proposal in Lumen and clicks Apply, then the run appears with a link to its page. Name the workflow exactly as lumen_list_workflows lists it. Set autopilot only when the person asks for the run to run automatically until a gate. When the workflow has run settings (runSettings in lumen_list_workflows), pass their values as inputs; ask the person for a required one you don't know rather than guessing. ${ON_RUN_PAGE}`,
+    inputSchema: { type: 'object', properties: {
+      workflow: { type: 'string', description: 'The workflow id or exact name.' },
+      name: { type: 'string', description: 'The run name (names the folder Lifecycle/<name>/).' },
+      sources: { type: 'array', items: { type: 'string' }, description: 'Source files, as paths relative to the project folder.' },
+      autopilot: { type: 'boolean', description: 'Run automatically until a gate (default false).' },
+      inputs: { type: 'object', additionalProperties: { type: 'string' }, description: 'The workflow\'s run settings as { "<setting id>": "<value>" }: up to 200 characters each, one of its choices when it lists them. Required settings must be given.' },
+      reason: { type: 'string', description: 'One line on why, shown on the card.' } }, required: ['workflow', 'name', 'sources'] },
+    run: proposeRun },
+  { name: 'lumen_start_stage', description: `Propose starting one stage of a lifecycle run that is ready: the stages it starts after must already be approved or skipped. Nothing starts until the person clicks Apply. It never starts a stage before its inputs are approved. ${ON_RUN_PAGE}`,
+    inputSchema: { type: 'object', properties: {
+      run: { type: 'string', description: 'The run id or name.' },
+      stage: { type: 'string', description: 'The stage id or name.' },
+      reason: { type: 'string', description: 'One line on why, shown on the card.' } }, required: ['run', 'stage'] },
+    run: proposeStageStart },
+];
+if (process.env.LUMEN_NO_PROPOSALS !== '1') TOOLS.push(...PROPOSAL_TOOLS);
+
 if (require.main === module) {
-  serve({ name: 'lumen', instructions: 'Read-only facts about this Lumen install: its agents, prompts, workflows, schedules, skills and how-to guides.', tools: TOOLS });
+  serve({ name: 'lumen', instructions: 'Facts about this Lumen install: its agents, prompts, workflows, lifecycle runs, schedules, skills and how-to guides. Starting a run or a stage is only proposed; a person applies it.', tools: TOOLS });
 }
 
-module.exports = { TOOLS };
+module.exports = { PROPOSAL_TOOLS, TOOLS };

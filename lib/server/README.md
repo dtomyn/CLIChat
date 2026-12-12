@@ -24,13 +24,29 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | Module | What it holds |
 | --- | --- |
 | `chat.js` | `runTurn`, `running` (replies in progress), `buildSystemPrompt`, `historyPrompt`, `autoTitle` |
-| `lifecycle.js` | Pipeline validation, `reconcileRun`, `startRunTurn`, `diffFiles` |
+| `lifecycle.js` | Pipeline validation, `createRun`, `startStage`, `approveStage`, autopilot's `advance` / `advanceLater` / `nudgeAutopilot` / `autopilotBusy` / `pauseAutopilot` / `setAutopilot`, `sendBack`, `resetAttempt` (what every new attempt at a stage forgets), `reconcileRun`, `startRunTurn`, `diffFiles` |
+| `notes.js` | `addNote`: tell the AI on a chat's next turn what happened to an Approve card (stored as `adoNotes`) |
+| `workflow-decisions.js` | Apply / Discard of a chat's proposal to start a lifecycle run or stage (`decideWorkflowProposal`, `describeProposal`; staged by `lib/workflow-proposals.js`) |
+| `autopilot.js` | Autopilot's rules, free of the store: `autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING` |
 | `stage-output.js` | Approval stamp and "unapproved inputs" label in stage output files |
+| `stage-kinds.js` | Who does a stage, free of the store: `kindOf` (agent, person or workflow), `runComplete`, `finalStage` |
+| `person-stages.js` | Stages a person does: `provideStage` turns a chosen file or a "Mark as done" note into the stage's output |
+| `sub-workflows.js` | Stages that run another workflow: `startChild` (the child run), `returnToParent` (its final output back to the stage), `reopenChild` (send back), `releaseChild` (the stage stopped waiting for it), `childLock`, `familyView` (`childRuns` / `parentRun` for the API) |
+| `stage-chats.js` | Which lifecycle stage a chat belongs to: `stageOfChat` reads the chat's `lifecycle` link (stamped when the stage's chat is made; older chats once) |
+| `stage-facts.js` | Facts counted in a stage's output and inputs (`stageFacts`, `countFacts`, `findIds`, ID pattern checks), with `file:line` refs |
+| `conditions.js` | "Runs only when" conditions (decision, otherwise, fact, run setting, all/any) and gate checks: `validateWhen`, `evaluateWhen`, `conditionRulesOut`, `gateBlockers` (gate checks and failed output checks), `hasApprovalChecks`; `stageDeps` (which stages a stage starts after) |
+| `output-checks.js` | What a stage's output must have (`requires`: headings, IDs, minimum words), free of the store: `validateRequires`, `outputChecks` (pure, run with the facts), `requiresPrompt`, `describeRequires` |
+| `run-inputs.js` | Run settings a workflow asks for at run start, free of the store: `validateInputDefs`, `cleanRunInputs`, `fillInputs` (`{{input.<id>}}`), `unknownPlaceholders`, `inputMatches`, `describeInputs` |
+| `gate-override.js` | "Blocked: approve anyway with a reason" (`passGate`, `recordGate`, `clearGateOverride`) |
+| `run-audit.js` | The append-only record of each lifecycle run (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`) and kept approved versions (`keepVersion`, `versionFile`) and starting sources (`keepSources`) |
+| `run-record.js` | What is built from a run's record: History, version comparison, the run record file, the gate pack from a run |
+| `rebaseline.js` | New versions of a run: the ID comparison (`diffIds`) and impact preview (`impactOf`, pure), `planRebaseline`, `rebaselineRun` (creates "<run> v2" through `createRun`), `carryForward`, `versionsView` (`previousRun` / `nextRuns` for the API) |
 | `ado-decisions.js` | `decideChangeSet` (Apply / Discard of Azure DevOps proposals) |
 | `exports.js` | Agent drafting, VS Code kit, Microsoft 365 Copilot export, sample packs |
 | `folders.js` | Folder browser, `openPath`, `listFolder` |
-| `workspace.js` | Notebook folder resolution, `workspaceFile`, `inside`, `cleanAccess` |
+| `workspace.js` | Notebook folder resolution, `workspaceFile`, `writableFile` (no link out of the project folder), `inside`, `cleanAccess` |
 | `insights.js` | Usage numbers for the Insights page |
+| `workflow-insights.js` | The Insights page's Workflows section, free of the store: `workflowInsights` (stage times, send-back rates and causes, overrides, decisions, rounds; finished runs only, from the run records) |
 | `http-util.js` | `send`, `readBody`, `json` |
 | `state.js` | Handles set at startup (`scheduleRunner`) |
 
