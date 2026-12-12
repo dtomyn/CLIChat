@@ -55,6 +55,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Compare with v1** (History, on an approval after the first) | Line comparison of the kept version 1 and that version of the output, approval stamps left out. |
 | **Save run record** | Writes `run-record.md` and `run-record.docx` beside the run's outputs and shows them as file cards. |
 | **Build gate pack** | Enabled once every stage is approved, apart from optional and skipped ones (the tooltip names the stages still to approve). Builds a gate pack from the run; see [56](56-gate-packs.md). |
+| **Start a new version** (run page, once a stage is approved; not on a run that is a stage of another run) | Opens "Start a new version of this run": the project folder's files, with this run's sources ticked. **See the impact** shows the impact preview ("Start "<run> v2""): the IDs changed, added and removed in the sources, the IDs that depend on them, and per stage its status here, what the changes reach, and **Carry forward** (ticked) or why it can't be. **Create <run> v2** makes the new version and opens it. |
+| **Carry forward** (run page, a pending stage of a new version) | Shown when the changes don't reach the stage's approved output in the earlier version and the stages it starts after are approved, skipped or carried forward. Copies that approved output into this version for you to approve. |
 
 ## Behaviour (as implemented)
 - **Built-in workflow** `aidlc` ("Requirements to stories", from `defaults/pipelines.json`):
@@ -325,7 +327,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   action: an error is logged and the action carries on. `detail` stays small and never holds document text. Events:
   | Event | When | `detail` |
   |---|---|---|
-  | `created` | Run created | `pipeline`, `pipelineName`, `stages`, `sources` (counts), `inputs` (the run settings given, when any) |
+  | `created` | Run created | `pipeline`, `pipelineName`, `stages`, `sources` (counts), `inputs` (the run settings given, when any), `previousRun` (a new version of that run) |
   | `started` | **Start stage** / **Run again**, or autopilot (`by` the person who started it) | `round`, `unapprovedInputs`, `feedback` (a reviewer's findings to address), `auto` (started by autopilot) |
   | `override` | Started before its inputs were approved (`kind: 'start'`, `waitingFor` stage ids), or **Approve anyway** (`kind: 'gate'`, `reason`, `blocked`) | as listed |
   | `finished` | A stage's turn ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`) | `status` (`review` / `rework`), `via` (`run` / `chat`), `hash` of the output when in review, `error`, `interrupted` |
@@ -334,6 +336,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   | `sent-back` | **Send back** (`from`: the status it had) or a review loop (`loop: true`, `from` reviewer, `round` the target is now on, `findings` file, `loopLimit: 'again'` after the rounds were used up) | `cascade`: the later stages that went back with it |
   | `skipped` / `included` | A person skips or adds back a stage (`overridesCondition` when it overrides a condition), or a condition skips it or brings it back (`by: Lumen`, `condition: true`) | as listed |
   | `check` | A traceability check ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`, `outcome: 'stopped'`, `interrupted: true`) | `outcome` (`done` / `stopped` / `failed`), `hash` of the findings |
+  | `carried` | A stage of a new version took the earlier run's approved output (**Carry forward**) | `fromRun`, `fromRunName`, `version`, `approvedBy`, `approvedAt`, `auto`, `hash` of the new output |
   | `autopilot` | Turned on (`action: 'on'`, also at creation), resumed (`'resumed'`) or turned off (`'off'`) by a person, or paused by Lumen (`'paused'`, `by: Lumen`) | `action`, `reason` and `about` (the stage) when paused |
 | `exported` | **Save as Word** (`kind: 'word'`, `file`, `version`), Azure DevOps hand-off (`kind: 'azure-devops'`, `target`), **Save run record** (`kind: 'run-record'`, `file`, `hash`), **Build gate pack** (`kind: 'gate-pack'`, `file`, `ready`, `approvals`, `openItems`) | as listed |
   Hashes are SHA-256. **Count again** and opening a run aren't recorded. `readAudit(runId)` and `readAllAudits()` read
@@ -363,12 +366,61 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   with no output is listed once, as missing), overrides (approved anyway, approved without checks, built on
   unapproved inputs), moving on at a review loop's limit, and checks that block a stage in review. It writes `Lifecycle/<run>/Gate packs/<run> gate/`
   and the page shows the files as file cards, with the open items.
+- **New versions of a run** (plan 26, `lib/server/rebaseline.js`): when the source requirements change, **Start a new
+  version** on a run with at least one approved stage (409 "Approve at least one stage before starting a new version of
+  this run." otherwise; 400 on a run that is a stage of another run) makes "<run> v2", or the next number when the name
+  already ends in " v<n>" (a name whose folder exists moves on to the next number; the base is shortened to keep 80
+  characters). `POST /api/runs/<id>/rebaseline` with `{ sources, preview: true }` answers the impact preview and changes
+  nothing; with `{ sources, carry: [stage ids] }` it creates the version through `createRun` with the earlier run's copy
+  of the workflow (`definition`), its run settings, the chosen sources (1 to 50 files in the project folder, 400
+  otherwise) and `previousRunId`, stores the preview as `run.impact` (lists capped at 200), adds the new id to the
+  earlier run's `nextRunIds`, and carries forward the listed stages that can be (`{ run, carried, notCarried: [{ id,
+  why }] }`). Autopilot is off in the new version.
+  - **Source copies**: every run now keeps a copy of each Markdown, text, CSV or Word source (up to 5 MB) as it was when
+    it started, in `Lifecycle/<run>/.sources/<n>-<file>` (`run.sourceCopies`: source path → copy), so a source
+    edited in place can still be compared. For a run from before this, the files are read as they are now, and the
+    preview says "Lumen has no copy of "<file>" as it was when "<run>" started, so changes made to that file since then
+    don't show here." for each chosen source without a copy.
+  - **The ID comparison** (`diffIds`, with the ID scan of `stage-facts.js` and the workflow's ID pattern): an ID is added
+    or removed when only the new or the old sources have it, and changed when the text it stands in differs. That text
+    is, for each place it appears: its line for a list item or table row; its paragraph (the lines up to a blank line,
+    heading or item) for prose; and for a heading, the heading and the block under it. Spaces are evened out;
+    approval stamps, labels and the carried-forward note are left out.
+  - **The impact preview** (`impactOf`, pure): for each stage, in workflow order, with an approved output in the earlier
+    run (the kept copy of its current version, else its output file), the changed IDs its output mentions. A stage also
+    counts an ID that a stage it builds on (directly or through others, `stageDependents`) introduced next to a changed
+    ID: an ID new in that output (not in the sources or the outputs before it) whose line or paragraph names a changed
+    ID. "FD-02 and TD-2 depend on changed requirements." lists those. Other branches don't pass IDs on.
+  - **Carrying forward at the start**: a stage can be carried forward when it was approved in the earlier run, the
+    changes don't reach it, and every stage it starts after is carried forward too or was skipped there; otherwise the
+    preview says why ("Mentions REQ-2, so it runs again.", "Builds on "Design", which isn't carried forward. Once it is
+    approved in the new version, you can carry this stage forward there.", "Not approved in …").
+  - **Carry forward** (`carryForward`; stage action `carry`, also used at the start): only a `pending` stage of a new
+    version whose earlier stage is approved, that the stored impact doesn't reach (409 "<stage> mentions changed IDs (…),
+    so it needs to be done again."), and whose stages it starts after are approved, skipped or carried forward (in
+    review) in this version (409 otherwise). The earlier approved text, without its stamp, label or an older carried
+    note, is written to the output under "> Carried forward from an approved version: "<run>" version <n>, approved by
+    <name> on <ISO time>." and a blank line; the stage goes to `review` with `carriedFrom: { runId, version, approvedBy,
+    approvedAt, auto? }` and the earlier decision and reason (not a review loop's choice), its facts are counted, and
+    `carried` is recorded. Agent, person and workflow stages are carried the same way (no chat and no run of the other
+    workflow is made). Facts don't count the note. It needs a person's approval: autopilot never approves it ("It was
+    carried forward from an approved version, so a person approves it."), and **Approve** waits until the stages it
+    starts after are approved or skipped here (409 "Approve "<stage>" first: this stage was carried forward on top of
+    it."). Approved, the stamp goes above the note, which stays. Sent back and started or provided again, the stage loses
+    `carriedFrom`.
+  - **Run page**: under the title, "A new version of <run>. In the sources: REQ-2 changed; REQ-9 added. FD-02 depends on
+    them." and, on the earlier run, "Newer version: <run> v2" (`GET /api/runs/<id>` adds `previousRun` with the stages
+    approved there, and `nextRuns`; neither is stored). A carried stage shows "Carried forward from an approved version:
+    <run>, version 1, approved by <name> on <time>." with a link, and while in review "It still needs your approval in
+    this version". A pending stage the changes reach says "Reached by the changes: its approved output in <run> mentions
+    …, so it runs again."; one they don't reach offers **Carry forward**, or names the stages to approve first.
 - Saved built-in pipelines from before the **Test cases** stage get it once, after **Stories**; a stage the user removed is
   not added back (`lib/pipeline-migrate.js`).
 
 ## Outputs
 - `Lifecycle/<run name>/01-requirements.md` … `05-test-cases.md`, each stamped when approved.
-- `Lifecycle/<run name>/.history/<stage>-v<n>.md`, one per approval; `run-record.md` / `.docx` when saved;
+- `Lifecycle/<run name>/.sources/<n>-<file>`, a copy of each readable source as the run started;
+  `Lifecycle/<run name>/.history/<stage>-v<n>.md`, one per approval; `run-record.md` / `.docx` when saved;
   `Gate packs/<run name> gate/` when built.
 - `data/runs/<run id>.audit.jsonl`, the run's record.
 - One chat per stage and per check; the run list shows "<name> · <approved>/<stages> approved", whether the run runs
@@ -497,6 +549,20 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   project folder, and answers 409 "Close p.md in Word" when the output can't be written.
 - `test/workflow-autopilot.test.js` › at most three stages of a run run at once: waits until the facts of all five
   stages are counted before reading `waitingForYou` (a stage still counting isn't waiting for anyone yet).
+- `test/workflow-insights.test.js` (plan 26, part B): a table row's ID is its line and prose is its paragraph (added,
+  removed, changed; a stamp doesn't count); changing REQ-2 reaches the requirements, the functional design (which
+  introduces FD-02 for it) and the technical design that mentions FD-02, not the security review or the operations notes
+  that mention only FD-01, and an ID introduced on another branch doesn't travel; versions are named v2, v3, skipping
+  taken folders; through the API: nothing to version before an approval (409); a source edited in place is compared with
+  its kept copy; the preview changes nothing; the new version keeps the workflow copy, links both ways, carries forward
+  the security branch with `carriedFrom` and the note, records `carried`, refuses to carry a reached stage, approves a
+  carried stage only after the one it builds on, carries the operations notes once the functional design is approved
+  there, and a carried stage sent back and run again loses `carriedFrom`; a person stage is carried the same way.
+- `e2e/workflow-insights.spec.js` (plan 26): **Start a new version** with the source ticked, **See the impact** shows
+  "Changed: REQ-2", "FD-01 depends on changed requirements", the security review "Not reached" with **Carry forward**
+  ticked and the design "Mentions REQ-2"; **Create <run> v2** opens the new version, which says "A new version of …" and
+  shows the carried stage with its earlier approval; approving it stamps it above the note; the earlier run links to the
+  newer one.
 - `e2e/workflow-stage-kinds.spec.js` (workflow stages): the editor makes a stage that runs another workflow (no
   **Agent**, no **Decision choices**); **Start its workflow** shows "0 of 1 stages approved" and "Waiting for you there";
   **Open that run** shows "Part of the run …"; marked as done and approved there, the parent stage is in review with
@@ -554,6 +620,12 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   past a blocking check, and never runs on a schedule (a person creates the run or turns autopilot on). There are no
   notifications outside Lumen; the rail badge is the only signal. An agent can't add stages that the workflow doesn't define.
 - A chat can propose starting a run or a ready stage, never approve, decide, send back, skip or start past a gate.
+- New versions: the impact preview follows IDs, not meaning. A change that alters no ID's line or paragraph (a new
+  sentence under no ID, a renamed heading without an ID) reaches nothing, and an ID mentioned anywhere near a changed
+  one counts as affected. An ID's text includes every place it appears, so a change to a paragraph that mentions REQ-2
+  in passing marks REQ-2 as changed too. The preview is worked out once, from the earlier run's approved outputs; it isn't
+  recomputed against the new version's outputs, so **Carry forward** later still uses it. Conditions on decisions are
+  worked out afresh in the new version. Runs from before source copies were kept can't show changes made in place.
 - Single-user approval; no external sign-off or Jira sync.
 
 ## Built-in workflows
@@ -583,9 +655,9 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
 `lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING`),
 `lib/server/lifecycle.js` (`createRun`, `startStage`, `approveStage`, `advance`, `pauseAutopilot`, `setAutopilot`; route `POST /api/runs/<id>/autopilot`), `lib/server/chat.js` (stage chat replies recount facts),
-`lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `fileHash`), `lib/server/run-record.js` (`runHistory`,
+`lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `keepSources`, `fileHash`), `lib/server/rebaseline.js` (`diffIds`, `impactOf`, `planRebaseline`, `rebaselineRun`, `carryForward`, `versionName`, `versionsView`; route `POST /api/runs/<id>/rebaseline`, stage action `carry`), `lib/server/stage-output.js` (`carriedLine`, `stripCarried`), `lib/server/run-record.js` (`runHistory`,
 `compareVersions`, `runRecordMarkdown`, `gatePackManifest`, `buildRunGatePack`, `describeEvent`), `tools/ado/markup.js` (`lineDiff`),
 lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
-`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `personHTML`, `filledInstructions`, `childHTML`, `requiresEditorHTML`, `readRequires`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
+`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `personHTML`, `filledInstructions`, `childHTML`, `requiresEditorHTML`, `readRequires`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`, `versionsHTML`, `carriedHTML`, `startNewVersion`, `showImpact`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).

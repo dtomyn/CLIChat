@@ -184,3 +184,189 @@ test('GET /api/insights reads every run record once and lists workflows with fin
   for (const run of runs) fs.rmSync(path.join(dir, `${run.id}.json`));
   for (const a of audits) fs.rmSync(runAudit.auditFile(a.runId));
 });
+
+// ------------------------------------------------------------------------------------------ part B: re-baselining
+
+const rebaseline = require('../lib/server/rebaseline');
+const { autoApproveBlocker } = require('../lib/server/autopilot');
+
+const REQS = '# Requirements\n\n| ID | Requirement |\n|---|---|\n| REQ-1 | Users sign in with SSO. |\n| REQ-2 | Users reset their password by email. |\n| REQ-3 | Admins export reports. |\n';
+const REQS_V2 = REQS.replace('reset their password by email', 'reset their password by text message');
+// A workflow where Requirements feeds a functional design and a security review; the technical design and the
+// operations notes build on the functional design.
+const DEFS = [{ id: 'req' }, { id: 'fd' }, { id: 'sec', after: ['req'] }, { id: 'td', after: ['fd'] }, { id: 'ops', after: ['fd'] }];
+const OUTPUTS = {
+  req: '# Refined requirements\n\n- REQ-1: sign in with SSO\n- REQ-2: reset passwords by email\n- REQ-3: export reports\n',
+  fd: '# Functional design\n\n## FD-01 Sign in\n\nCovers REQ-1.\n\n## FD-02 Password reset\n\nCovers REQ-2 with an emailed link.\n\n## FD-03 Export\n\nCovers REQ-3.\n',
+  sec: '# Security review\n\nThe threat model covers REQ-1 and REQ-3. No findings.\n',
+  td: '# Technical design\n\n| ID | Design | Builds on |\n|---|---|---|\n| TD-1 | Token service | FD-01 |\n| TD-2 | Mail sender | FD-02 |\n| TD-3 | CSV writer | FD-03 |\n',
+  ops: '# Operations\n\nRun the token service (FD-01) with two instances.\n',
+};
+
+test('the ID comparison: a table row is its line, prose is its paragraph; added, removed and changed IDs', () => {
+  const d = rebaseline.diffIds([{ name: 'a.md', text: REQS }], [{ name: 'a.md', text: `${REQS_V2.replace('| REQ-3 | Admins export reports. |\n', '')}| REQ-4 | Audit log. |\n` }]);
+  assert.deepEqual([d.added, d.removed, d.changed], [['REQ-4'], ['REQ-3'], ['REQ-2']]);
+  const prose = (second) => [{ name: 'b.md', text: `# Notes\n\nREQ-7 allows exports.\n${second}\n\nREQ-8 is separate.\n` }];
+  const p = rebaseline.diffIds(prose('They run nightly.'), prose('They run hourly.'));
+  assert.deepEqual([p.added, p.removed, p.changed], [[], [], ['REQ-7']]);
+  // A heading's ID stands in the heading and the paragraph under it; an approval stamp at the top doesn't count.
+  const head = (body) => [{ name: 'c.md', text: `> Approved by Pat on 2026-01-01T00:00:00.000Z\n\n## FD-09 Login\n\n${body}\n` }];
+  assert.deepEqual(rebaseline.diffIds(head('Uses SSO.'), head('Uses passwords.')).changed, ['FD-09']);
+  assert.deepEqual(rebaseline.diffIds(head('Uses SSO.'), [{ name: 'c.md', text: '## FD-09 Login\n\nUses SSO.\n' }]).changed, []);
+});
+
+test('impact preview: a changed requirement reaches only the outputs that mention it, through IDs introduced next to it', () => {
+  const r = rebaseline.impactOf({
+    oldSources: [{ name: 'reqs.md', text: REQS }], newSources: [{ name: 'reqs.md', text: REQS_V2 }],
+    outputs: Object.entries(OUTPUTS).map(([stageId, text]) => ({ stageId, name: `${stageId}.md`, text })), defs: DEFS,
+  });
+  assert.deepEqual(r.changed, ['REQ-2']);
+  const of = (id) => r.stages.find((s) => s.id === id);
+  assert.deepEqual([of('req').reached, of('req').mentions], [true, ['REQ-2']]);
+  assert.deepEqual([of('fd').mentions, of('fd').introduces], [['REQ-2'], ['FD-02']]);
+  // The technical design never names REQ-2, but TD-2 builds on FD-02, which the functional design wrote for it.
+  assert.deepEqual([of('td').reached, of('td').mentions, of('td').introduces], [true, ['FD-02'], ['TD-2']]);
+  assert.equal(of('sec').reached, false);
+  assert.equal(of('ops').reached, false, 'FD-01 is unaffected');
+  assert.deepEqual(r.dependent, ['FD-02', 'TD-2']);
+  // An ID introduced on another branch doesn't travel: the security review doesn't build on the functional design.
+  const branch = rebaseline.impactOf({ oldSources: [{ name: 'r', text: REQS }], newSources: [{ name: 'r', text: REQS_V2 }], defs: DEFS,
+    outputs: [{ stageId: 'fd', name: 'fd', text: OUTPUTS.fd }, { stageId: 'sec', name: 'sec', text: 'Checked FD-02.' }] });
+  assert.equal(branch.stages.find((s) => s.id === 'sec').reached, false);
+  // Unchanged sources reach nothing.
+  assert.equal(rebaseline.impactOf({ oldSources: [{ name: 'r', text: REQS }], newSources: [{ name: 'r', text: REQS }], outputs: [{ stageId: 'req', name: 'q', text: OUTPUTS.req }], defs: DEFS }).stages[0].reached, false);
+});
+
+test('a new version is named v2, then v3, skipping names whose folder is taken', () => {
+  const ws = fs.mkdtempSync(path.join(temp, 'names-'));
+  assert.equal(rebaseline.versionName({ name: 'Portal', workspace: ws }), 'Portal v2');
+  assert.equal(rebaseline.versionName({ name: 'Portal v2', workspace: ws }), 'Portal v3');
+  fs.mkdirSync(path.join(ws, 'Lifecycle', 'Portal v3'), { recursive: true });
+  assert.equal(rebaseline.versionName({ name: 'Portal v2', workspace: ws }), 'Portal v4');
+  assert.equal(rebaseline.versionName({ name: 'x'.repeat(80), workspace: ws }), `${'x'.repeat(77)} v2`);
+});
+
+const stage = (id, extra = {}) => ({ id, name: `Stage ${id}`, assistantId: 'requirements-refiner', output: `${id}.md`, prompt: `Write ${id} from {{prev}} {{sources}}`, ...extra });
+async function runState(id, predicate) {
+  for (let i = 0; i < 300; i++) {
+    const { data } = await request(`/api/runs/${id}`);
+    if (predicate(data)) return data;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error('Timed out waiting for run');
+}
+const stageOf = (run, id) => run.stages.find((s) => s.id === id);
+const settled = (id) => (r) => stageOf(r, id).status === 'review' && !stageOf(r, id).counting;
+async function finish(runId, id) {
+  assert.equal((await request(`/api/runs/${runId}/stages/${id}/start`, 'POST', {})).status, 200);
+  await runState(runId, settled(id));
+  const approved = await request(`/api/runs/${runId}/stages/${id}/approve`, 'POST', {});
+  assert.equal(approved.status, 200, JSON.stringify(approved.data));
+}
+
+test('start a new version: impact preview, carry forward with the earlier approval, approval order and later carry', async () => {
+  for (const [id, text] of Object.entries(OUTPUTS)) queued.set(`${id}.md`, text);
+  const source = path.join(workspace, 'reqs.md');
+  fs.writeFileSync(source, REQS);
+  // The security review and its pen-test plan read the sources on their own branch; the requirements feed the designs.
+  queued.set('sec2.md', '# Pen-test plan\n\nTest the sign-in of REQ-1.\n');
+  const pipeline = (await request('/api/pipelines', 'POST', { name: 'Rebaseline flow', stages: [stage('sec'), stage('sec2'), stage('req', { after: [] }), stage('fd', { after: ['req'] }), stage('td', { after: ['fd'] }), stage('ops', { after: ['fd'] })] })).data;
+  assert.ok(pipeline.id, JSON.stringify(pipeline));
+  const v1 = (await request('/api/runs', 'POST', { pipelineId: pipeline.id, name: 'Portal', workspace, sources: [source] })).data;
+  // Nothing approved yet: there is nothing to start a new version of.
+  assert.equal((await request(`/api/runs/${v1.id}/rebaseline`, 'POST', { preview: true, sources: ['reqs.md'] })).status, 409);
+  assert.ok(v1.sourceCopies && fs.readFileSync(v1.sourceCopies[source], 'utf8') === REQS, 'the source is kept as it was');
+  for (const id of ['sec', 'sec2', 'req', 'fd', 'td', 'ops']) await finish(v1.id, id);
+
+  // The requirements file is edited in place: the kept copy shows what changed.
+  fs.writeFileSync(source, REQS_V2);
+  const preview = await request(`/api/runs/${v1.id}/rebaseline`, 'POST', { preview: true, sources: ['reqs.md'] });
+  assert.equal(preview.status, 200, JSON.stringify(preview.data));
+  const p = preview.data;
+  assert.equal(p.name, 'Portal v2');
+  assert.deepEqual([p.added, p.removed, p.changed, p.dependent], [[], [], ['REQ-2'], ['FD-02', 'TD-2']]);
+  const view = (id) => p.stages.find((s) => s.id === id);
+  assert.deepEqual(p.stages.filter((s) => s.reached).map((s) => s.id), ['req', 'fd', 'td']);
+  // The security branch doesn't mention REQ-2, so both of its stages can be carried forward now; the operations notes
+  // don't either, but they build on the functional design, which runs again.
+  assert.deepEqual(p.stages.filter((s) => s.carry).map((s) => s.id), ['sec', 'sec2']);
+  assert.match(view('ops').why, /Builds on "Stage fd"/);
+  assert.match(view('td').why, /Mentions FD-02/);
+  assert.equal(view('sec').approvedBy, 'Pat Reviewer');
+  assert.equal(p.pipeline, undefined);
+  assert.ok(!fs.existsSync(path.join(workspace, 'Lifecycle', 'Portal v2')), 'the preview changes nothing');
+
+  const made = await request(`/api/runs/${v1.id}/rebaseline`, 'POST', { sources: ['reqs.md'], carry: ['sec', 'sec2', 'td'] });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  const v2 = made.data.run;
+  assert.deepEqual([v2.name, v2.previousRunId, made.data.carried, made.data.notCarried.map((x) => x.id)], ['Portal v2', v1.id, ['sec', 'sec2'], ['td']]);
+  assert.deepEqual(v2.pipelineDefinition.stages.map((s) => s.id), ['sec', 'sec2', 'req', 'fd', 'td', 'ops']);
+  assert.deepEqual(v2.impact.changed, ['REQ-2']);
+  const before = (await request(`/api/runs/${v1.id}`)).data;
+  const sec = stageOf(v2, 'sec'), was = stageOf(before, 'sec');
+  assert.equal(sec.status, 'review');
+  assert.deepEqual(sec.carriedFrom, { runId: v1.id, version: 1, approvedBy: 'Pat Reviewer', approvedAt: was.approvedAt });
+  const text = fs.readFileSync(sec.outputPath, 'utf8');
+  assert.ok(text.startsWith(`> Carried forward from an approved version: "Portal" version 1, approved by Pat Reviewer on ${new Date(was.approvedAt).toISOString()}.\n\n`), text);
+  assert.ok(text.endsWith(OUTPUTS.sec) && !text.includes('> Approved by'), 'the approved text, without its stamp');
+  assert.deepEqual(['req', 'td', 'ops'].map((id) => stageOf(v2, id).status), ['pending', 'pending', 'pending']);
+  const carried = runAudit.readAudit(v2.id).find((e) => e.event === 'carried');
+  assert.deepEqual([carried.stage, carried.by, carried.detail.fromRun, carried.detail.version], ['sec', 'Pat Reviewer', v1.id, 1]);
+  assert.equal(runAudit.readAudit(v2.id).find((e) => e.event === 'created').detail.previousRun, v1.id);
+  // The run pages link the versions.
+  assert.deepEqual(before.nextRuns, [{ id: v2.id, name: 'Portal v2' }]);
+  const page = await runState(v2.id, (r) => settled('sec')(r) && settled('sec2')(r));
+  assert.deepEqual(page.previousRun, { id: v1.id, name: 'Portal', approved: ['sec', 'sec2', 'req', 'fd', 'td', 'ops'] });
+  assert.ok(stageOf(page, 'sec').facts, 'its facts are counted');
+  assert.ok(page.waitingForYou.includes('sec'));
+  assert.match(autoApproveBlocker({ ...page, autopilot: { by: 'Pat' } }, { ...page.pipelineDefinition, stages: page.pipelineDefinition.stages.map((d) => ({ ...d, gate: false })) }, { ...stageOf(page, 'sec'), facts: { values: {} } }).reason, /carried forward/);
+
+  // A carried-forward stage is approved after the stages it builds on.
+  const early = await request(`/api/runs/${v2.id}/stages/sec2/approve`, 'POST', {});
+  assert.equal(early.status, 409);
+  assert.match(early.data.error, /Approve "Stage sec" first/);
+  assert.equal((await request(`/api/runs/${v2.id}/stages/sec/approve`, 'POST', {})).status, 200);
+  assert.equal((await request(`/api/runs/${v2.id}/stages/sec2/approve`, 'POST', {})).status, 200);
+  const approvedText = fs.readFileSync(sec.outputPath, 'utf8');
+  assert.match(approvedText, /^> Approved by Pat Reviewer on .*\n\n> Carried forward from an approved version: "Portal" version 1/);
+  // A stage the changes reach can't be carried forward; one built on a stage that runs again can, once that is approved.
+  assert.match((await request(`/api/runs/${v2.id}/stages/td/carry`, 'POST', {})).data.error, /mentions changed IDs \(FD-02\)/);
+  assert.equal((await request(`/api/runs/${v2.id}/stages/ops/carry`, 'POST', {})).status, 409);
+  queued.set('req.md', OUTPUTS.req.replace('by email', 'by text message'));
+  await finish(v2.id, 'req');
+  await finish(v2.id, 'fd');
+  const later = await request(`/api/runs/${v2.id}/stages/ops/carry`, 'POST', {});
+  assert.equal(later.status, 200, JSON.stringify(later.data));
+  assert.equal(stageOf(later.data, 'ops').carriedFrom.runId, v1.id);
+  // History says so.
+  const history = (await request(`/api/runs/${v2.id}/history`)).data;
+  assert.ok(history.events.some((e) => e.event === 'carried' && /^Carried forward from an approved version \("Portal" version 1, approved by Pat Reviewer/.test(e.text)));
+  // Sent back and run again, a carried-forward stage is no longer marked as carried.
+  await runState(v2.id, settled('ops'));
+  assert.equal((await request(`/api/runs/${v2.id}/stages/ops/rework`, 'POST', {})).status, 200);
+  await finish(v2.id, 'ops');
+  assert.equal(stageOf((await request(`/api/runs/${v2.id}`)).data, 'ops').carriedFrom, undefined);
+
+  // A version of a version is v3.
+  const v3 = await request(`/api/runs/${v2.id}/rebaseline`, 'POST', { preview: true, sources: ['reqs.md'] });
+  assert.equal(v3.data.name, 'Portal v3');
+  // Sources must be files in the project folder.
+  assert.equal((await request(`/api/runs/${v1.id}/rebaseline`, 'POST', { preview: true, sources: ['../outside.md'] })).status, 400);
+  assert.equal((await request(`/api/runs/${v1.id}/rebaseline`, 'POST', { preview: true, sources: [] })).status, 400);
+});
+
+test('a stage a person does is carried forward the same way', async () => {
+  const source = path.join(workspace, 'person-brief.md');
+  fs.writeFileSync(source, '# Brief\n\n- REQ-1 Sign-off by the sponsor.\n');
+  const pipeline = (await request('/api/pipelines', 'POST', { name: 'Sign-off flow', stages: [{ id: 'signoff', name: 'Sponsor sign-off', kind: 'person', output: 'signoff.md', prompt: 'Get the sponsor to sign off {{sources}}' }, stage('plan')] })).data;
+  assert.ok(pipeline.id, JSON.stringify(pipeline));
+  const v1 = (await request('/api/runs', 'POST', { pipelineId: pipeline.id, name: 'Sign-off', workspace, sources: [source] })).data;
+  assert.equal((await request(`/api/runs/${v1.id}/stages/signoff/provide`, 'POST', { note: 'Signed off in the steering meeting.' })).status, 200);
+  await runState(v1.id, settled('signoff'));
+  assert.equal((await request(`/api/runs/${v1.id}/stages/signoff/approve`, 'POST', {})).status, 200);
+  const made = await request(`/api/runs/${v1.id}/rebaseline`, 'POST', { sources: ['person-brief.md'], carry: ['signoff'] });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  const signoff = stageOf(made.data.run, 'signoff');
+  assert.deepEqual([signoff.status, signoff.carriedFrom.runId, made.data.run.name], ['review', v1.id, 'Sign-off v2']);
+  assert.match(fs.readFileSync(signoff.outputPath, 'utf8'), /^> Carried forward from an approved version: "Sign-off" version 1[^\n]*\n\n# Sponsor sign-off\n\nMarked as done by Pat Reviewer/);
+});

@@ -770,6 +770,17 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .run-child { margin:14px 0; padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--panel); }
 .run-child p { margin:0 0 8px; }
 .run-parent { padding:8px 12px; border-left:3px solid var(--accent); background:var(--panel); border-radius:4px; }
+/* Versions of a run (plan 26): the link to the earlier version, carried-forward stages and the impact preview. */
+.run-versions { padding:8px 12px; border-left:3px solid var(--accent); background:var(--panel); border-radius:4px; margin:8px 0; }
+.run-versions a, .run-carried a { color:var(--accent-text); }
+.run-carried { margin:14px 0; padding:12px 14px; border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:8px; background:var(--panel); }
+.run-carried.reached { border-left-color:var(--warn); }
+.run-carried p { margin:0 0 8px; }
+.run-carried p:last-child { margin-bottom:0; }
+.run-impact ul { margin:4px 0 8px; padding-left:20px; }
+.run-impact p { margin:6px 0; }
+.run-impact-table td { font-size:13.5px; }
+.run-impact-table .pipeline-check { white-space:nowrap; }
 
 /* ============ Microsoft 365 Copilot-style layer ============ */
 /* Fluent 2 shapes: 4px controls, 8px surfaces, semibold sans headings instead of the old serif. */

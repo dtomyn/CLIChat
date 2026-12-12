@@ -37,8 +37,9 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `output-checks.js` | What a stage's output must have (`requires`: headings, IDs, minimum words), free of the store: `validateRequires`, `outputChecks` (pure, run with the facts), `requiresPrompt`, `describeRequires` |
 | `run-inputs.js` | Run settings a workflow asks for at run start, free of the store: `validateInputDefs`, `cleanRunInputs`, `fillInputs` (`{{input.<id>}}`), `unknownPlaceholders`, `inputMatches`, `describeInputs` |
 | `gate-override.js` | "Blocked: approve anyway with a reason" (`passGate`, `recordGate`, `clearGateOverride`) |
-| `run-audit.js` | The append-only record of each lifecycle run (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`) and kept approved versions (`keepVersion`, `versionFile`) |
+| `run-audit.js` | The append-only record of each lifecycle run (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`) and kept approved versions (`keepVersion`, `versionFile`) and starting sources (`keepSources`) |
 | `run-record.js` | What is built from a run's record: History, version comparison, the run record file, the gate pack from a run |
+| `rebaseline.js` | New versions of a run: the ID comparison (`diffIds`) and impact preview (`impactOf`, pure), `planRebaseline`, `rebaselineRun` (creates "<run> v2" through `createRun`), `carryForward`, `versionsView` (`previousRun` / `nextRuns` for the API) |
 | `ado-decisions.js` | `decideChangeSet` (Apply / Discard of Azure DevOps proposals) |
 | `exports.js` | Agent drafting, VS Code kit, Microsoft 365 Copilot export, sample packs |
 | `folders.js` | Folder browser, `openPath`, `listFolder` |

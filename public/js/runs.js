@@ -981,6 +981,81 @@ function autopilotHTML(run) {
   return `<div class="run-autopilot on"><span><b>Runs automatically until a gate.</b> Ready stages start by themselves; it waits for you at stages that need a person's approval.<br><span class="muted">${since}</span></span><button class="btn ghost sm" type="button" data-autopilot="off">Turn off</button></div>`;
 }
 
+// ------------------------------------------------------------------ versions of a run (plan 26, lib/server/rebaseline.js)
+
+const runLink = (r) => (r?.id ? `<a href="#/run/${esc(r.id)}">${esc(r.name || 'the earlier version')}</a>` : '');
+const idsText = (ids, max = 12) => `${ids.slice(0, max).join(', ')}${ids.length > max ? ` and ${ids.length - max} more` : ''}`;
+
+// Under the run's title: the version it is a new version of (with what changed in the sources), and newer versions.
+function versionsHTML(run) {
+  const parts = [];
+  if (run.previousRunId) {
+    const i = run.impact;
+    const changes = i ? [i.changed.length ? `${idsText(i.changed)} changed` : '', i.added.length ? `${idsText(i.added)} added` : '', i.removed.length ? `${idsText(i.removed)} removed` : ''].filter(Boolean) : [];
+    parts.push(`<p class="run-versions">A new version of ${run.previousRun?.missing ? 'a run that is no longer saved' : runLink(run.previousRun)}.${i ? ` In the sources: ${changes.length ? `${esc(changes.join('; '))}.` : 'no IDs changed.'}${i.dependent?.length ? ` ${esc(idsText(i.dependent))} ${i.dependent.length === 1 ? 'depends' : 'depend'} on them.` : ''}` : ''}</p>`);
+  }
+  if (run.nextRuns?.length) parts.push(`<p class="run-versions">Newer ${run.nextRuns.length === 1 ? 'version' : 'versions'}: ${run.nextRuns.map(runLink).join(', ')}.</p>`);
+  return parts.join('');
+}
+
+// A stage of a new version: carried forward (with the earlier approval beside it), or what the changes reach and, when
+// they don't, the Carry forward button.
+function carriedHTML(run, pipeline, stage, depsOf) {
+  const nameOf = (sid) => pipeline.stages.find((d) => d.id === sid)?.name || sid;
+  const prev = run.previousRun;
+  const c = stage.carriedFrom;
+  if (c && ['review', 'approved'].includes(stage.status)) {
+    const waiting = depsOf(stage.id).filter((s) => !['approved', 'skipped'].includes(s.status));
+    const approval = `version ${esc(c.version)}, approved ${c.auto ? `automatically (autopilot started by ${esc(c.approvedBy)})` : `by ${esc(c.approvedBy)}`}${c.approvedAt ? ` on ${esc(new Date(c.approvedAt).toLocaleString())}` : ''}`;
+    return `<div class="run-carried"><p><b>Carried forward from an approved version:</b> ${prev?.id === c.runId ? runLink(prev) : runLink({ id: c.runId, name: 'the earlier version' })}, ${approval.endsWith('.') ? approval : `${approval}.`}</p>
+      ${stage.status === 'review' ? `<p class="muted">The changes to the sources don't reach this output. It still needs your approval in this version${waiting.length ? `, once ${esc(waiting.map((s) => nameOf(s.id)).join(', '))} ${waiting.length === 1 ? 'is' : 'are'} approved here` : ''}.</p>` : ''}</div>`;
+  }
+  if (!run.impact || stage.status !== 'pending' || !(prev?.approved || []).includes(stage.id)) return '';
+  const hit = run.impact.stages?.[stage.id];
+  if (hit?.mentions?.length) return `<div class="run-carried reached"><p><b>Reached by the changes:</b> its approved output in ${runLink(prev)} mentions ${esc(idsText(hit.mentions))}, so it runs again.</p></div>`;
+  const waiting = depsOf(stage.id).filter((s) => !['approved', 'skipped'].includes(s.status) && !(s.carriedFrom && s.status === 'review'));
+  return `<div class="run-carried"><p>The changes don't reach this stage's approved output in ${runLink(prev)}. You can carry it forward instead of running it again; you still approve it here.</p>
+    ${waiting.length ? `<p class="muted">Approve ${esc(waiting.map((s) => nameOf(s.id)).join(', '))} in this version first, or carry ${waiting.length === 1 ? 'it' : 'them'} forward.</p>` : '<button class="btn soft" type="button" data-run-action="carry">Carry forward</button>'}</div>`;
+}
+
+// "Start a new version of this run": choose the updated sources, see the impact preview, choose what to carry forward.
+async function startNewVersion(run) {
+  let files;
+  try { ({ files } = await api(`/api/folder/files?workspace=${encodeURIComponent(run.workspace)}&all=1`)); } catch (e) { toast(e.message, 'alert'); return; }
+  const was = new Set((run.sources || []).map((p) => p.toLowerCase()));
+  modal({ title: 'Start a new version of this run', sub: `Choose the updated source files. Lumen then shows which approved outputs of "${run.name}" the changes reach, before anything starts.`, wide: true,
+    body: `<div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="version-source" value="${i}" ${was.has(String(f.path).toLowerCase()) ? 'checked' : ''}> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>`,
+    actions: [{ label: 'Cancel' }, { label: 'See the impact', primary: true, run: async (el) => {
+      const sources = $$('input[name="version-source"]:checked', el).map((x) => files[+x.value].path);
+      if (!sources.length) { toast('Choose the source files', 'alert'); return false; }
+      const plan = await api(`/api/runs/${encodeURIComponent(run.id)}/rebaseline`, { method: 'POST', body: { preview: true, sources } });
+      showImpact(run, sources, plan);
+    } }] });
+}
+
+function showImpact(run, sources, plan) {
+  const line = (label, ids) => (ids.length ? `<li><b>${label}:</b> ${esc(idsText(ids, 30))}</li>` : '');
+  const ids = [line('Changed', plan.changed), line('Added', plan.added), line('Removed', plan.removed)].join('');
+  const row = (s) => {
+    const was = s.status === 'approved' ? `Approved v${esc(s.version)}${s.approvedBy ? ` by ${esc(s.approvedBy)}` : ''}` : esc(s.status);
+    const reach = s.reached ? `Mentions ${esc(idsText(s.mentions))}${s.introduces.length ? `; ${esc(idsText(s.introduces))} ${s.introduces.length === 1 ? 'depends' : 'depend'} on ${s.mentions.length === 1 ? 'it' : 'them'}` : ''}` : s.status === 'approved' ? 'Not reached' : '—';
+    return `<tr><td>${esc(s.name)}</td><td>${was}</td><td>${reach}</td><td>${s.carry ? `<label class="pipeline-check"><input type="checkbox" data-carry="${esc(s.id)}" checked> Carry forward</label>` : `<span class="muted">${esc(s.why)}</span>`}</td></tr>`;
+  };
+  modal({ title: `Start "${plan.name}"`, sub: `The same workflow as "${run.name}", with the source files you chose. Worked out by Lumen from the IDs in the sources and the approved outputs.`, wide: true,
+    body: `${plan.notes.map((n) => `<p class="run-error">${esc(n)}</p>`).join('')}
+      <div class="run-impact"><p><b>In the sources</b></p>${ids ? `<ul>${ids}</ul>` : '<p class="muted">No IDs were added, removed or changed.</p>'}
+      ${plan.dependent.length ? `<p>${esc(idsText(plan.dependent, 30))} ${plan.dependent.length === 1 ? 'depends' : 'depend'} on changed requirements.</p>` : ''}</div>
+      <div class="table-wrap"><table class="insights-table run-impact-table"><thead><tr><th>Stage</th><th>In ${esc(run.name)}</th><th>What the changes reach</th><th>In the new version</th></tr></thead><tbody>${plan.stages.map(row).join('')}</tbody></table></div>
+      <p class="pipeline-help">A stage carried forward gets its approved output from "${esc(run.name)}", marked as carried forward, and waits for your approval. The other stages run again.</p>`,
+    actions: [{ label: 'Cancel' }, { label: `Create ${plan.name}`, primary: true, run: async (el) => {
+      const carry = $$('[data-carry]:checked', el).map((x) => x.dataset.carry);
+      const r = await api(`/api/runs/${encodeURIComponent(run.id)}/rebaseline`, { method: 'POST', body: { sources, carry } });
+      for (const n of r.notCarried || []) toast(n.why, 'alert');
+      toast(`${r.run.name} created${r.carried.length ? `, with ${r.carried.length} ${r.carried.length === 1 ? 'stage' : 'stages'} carried forward` : ''}`);
+      go(`run/${r.run.id}`);
+    } }] });
+}
+
 let runTimer = null;
 async function renderRun(id, selected = null) {
   clearTimeout(runTimer);
@@ -1022,6 +1097,7 @@ async function renderRun(id, selected = null) {
       .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`), ...(def.requires ? (stage.facts?.checks || []).map((c) => c.text) : [])] : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
+      ${versionsHTML(run)}
       ${run.parentRun ? (run.parentRun.replaced
         ? `<p class="run-parent">Was part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". That stage has started a newer run of this workflow since, so this run's output no longer goes back there.</p>`
         : `<p class="run-parent">Part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". When every stage here is approved or skipped, the last approved output goes back there.${run.parentRun.locked ? ` It is there now: to change it, send back "${esc(run.parentRun.stageName)}" in that run.` : ''}</p>`) : ''}
@@ -1029,7 +1105,7 @@ async function renderRun(id, selected = null) {
       ${autopilotHTML(run)}
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
       <div class="run-record-bar"><div class="run-tabs" role="tablist"><button type="button" role="tab" class="run-tab${tab === 'stages' ? ' active' : ''}" aria-selected="${tab === 'stages'}" data-run-tab="stages">Stages</button><button type="button" role="tab" class="run-tab${tab === 'history' ? ' active' : ''}" aria-selected="${tab === 'history'}" data-run-tab="history">History</button></div>
-        <div class="run-record-actions"><button class="btn soft sm" type="button" data-run-record title="Saves run-record.md and a Word copy beside the run's outputs">Save run record</button><button class="btn soft sm" type="button" data-run-gate-pack ${packWaiting.length ? `disabled title="Approve ${esc(packWaiting.map((s) => pipeline.stages.find((d) => d.id === s.id)?.name || s.id).join(', '))} first"` : 'title="Builds a gate pack from the approved outputs and the approvals Lumen recorded"'}>Build gate pack</button></div></div>
+        <div class="run-record-actions">${run.stages.some((s) => s.status === 'approved') && !run.parentRunId ? '<button class="btn soft sm" type="button" data-run-rebaseline title="When the source files change: a new version of this run, with an impact preview and the approved stages that the changes do not reach carried forward">Start a new version</button>' : ''}<button class="btn soft sm" type="button" data-run-record title="Saves run-record.md and a Word copy beside the run's outputs">Save run record</button><button class="btn soft sm" type="button" data-run-gate-pack ${packWaiting.length ? `disabled title="Approve ${esc(packWaiting.map((s) => pipeline.stages.find((d) => d.id === s.id)?.name || s.id).join(', '))} first"` : 'title="Builds a gate pack from the approved outputs and the approvals Lumen recorded"'}>Build gate pack</button></div></div>
       ${tab === 'history' ? history : `
       ${ready.length > 1 ? `<div class="run-actions"><button class="btn soft" data-start-ready>Start all ${ready.length} ready stages</button></div>` : ''}
       <h2>${esc(def.name)}</h2><p>Status: <b>${esc(stage.status)}</b>${personTurn ? ' · <span class="run-waiting">Waiting for you</span>' : ''}${stage.unapprovedInputs ? ' · Based on unapproved inputs' : ''}</p>
@@ -1037,6 +1113,7 @@ async function renderRun(id, selected = null) {
       ${stage.loopFeedback && ['pending', 'rework'].includes(stage.status) ? `<p>Sent back by ${esc(nameOf(stage.loopFeedback.from))}. Its findings are in <b>${esc(baseName(stage.loopFeedback.file))}</b>; ${isPerson ? 'address them, then provide the file again' : 'run this stage again to address them'}.</p>` : ''}
       ${isPerson ? personHTML(run, pipeline, def, stage, personTurn) : ''}
       ${isFlow ? childHTML(run, def, stage) : ''}
+      ${carriedHTML(run, pipeline, stage, depsOf)}
       ${stage.error ? `<p class="run-error">${esc(stage.error)}</p>` : ''}
       ${stage.approvedAt ? (stage.approvedAuto ? `<p class="run-auto-approved">Approved automatically on ${esc(new Date(stage.approvedAt).toLocaleString())} (autopilot started by ${esc(stage.approvedBy)})</p>` : `<p>Approved by ${esc(stage.approvedBy)} on ${esc(new Date(stage.approvedAt).toLocaleString())}</p>`) : ''}
       ${stage.status === 'review' && run.autopilotWhy?.[stage.id] ? `<p class="run-waiting">Autopilot left this stage for you: ${esc(run.autopilotWhy[stage.id])}</p>` : ''}
@@ -1066,8 +1143,9 @@ async function renderRun(id, selected = null) {
       </div></div>`;
     highlight($('#view'));
     $('#view').onclick = async (e) => {
-      const b = e.target.closest('[data-autopilot],[data-back-runs],[data-start-ready],[data-stage],[data-run-action],[data-open-chat],[data-run-file],[data-run-ado],[data-run-word],[data-run-tab],[data-run-record],[data-run-gate-pack],[data-compare-stage],[data-person-file],[data-person-done]'); if (!b) return;
+      const b = e.target.closest('[data-autopilot],[data-back-runs],[data-start-ready],[data-stage],[data-run-action],[data-open-chat],[data-run-file],[data-run-ado],[data-run-word],[data-run-tab],[data-run-record],[data-run-gate-pack],[data-compare-stage],[data-person-file],[data-person-done],[data-run-rebaseline]'); if (!b) return;
       if ('backRuns' in b.dataset) return go('runs');
+      if ('runRebaseline' in b.dataset) return startNewVersion(run);
       // A person stage: the chosen file, or "Mark as done" with the note, becomes its output (the server checks both).
       if ('personFile' in b.dataset || 'personDone' in b.dataset) {
         const provide = async (body) => {
