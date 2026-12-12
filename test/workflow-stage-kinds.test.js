@@ -35,7 +35,7 @@ registry.get = (id) => (id === 'fake' ? fake : originalGet(id));
 const server = require('../server');
 const store = require('../lib/store');
 const { readAudit } = require('../lib/server/run-audit');
-const { cleanRunInputs, fillInputs, unknownPlaceholders, validateInputDefs } = require('../lib/server/run-inputs');
+const { cleanRunInputs, describeInputs, fillInputs, inputMatches, unknownPlaceholders, validateInputDefs } = require('../lib/server/run-inputs');
 const { describeWhen, evaluateWhen, validateWhen } = require('../lib/server/conditions');
 const { TOOLS } = require('../tools/lumen-mcp');
 const tool = (name) => TOOLS.find((t) => t.name === name);
@@ -124,6 +124,20 @@ test('{{input.<id>}} is filled in; an empty setting reads "(not set)" and an und
   fillInputs(`{{input.${' '.repeat(20000)}`.repeat(5), SETTINGS, {});
   unknownPlaceholders('{{input.'.repeat(20000), SETTINGS);
   assert.ok(Date.now() - started < 200);
+});
+
+test('a setting named like an Object member (constructor, toString, valueOf) reads only the values given', () => {
+  const defs = [{ id: 'constructor', label: 'Builder', required: true }, { id: 'toString', label: 'Text' }, { id: 'valueOf', label: 'Value' }];
+  assert.deepEqual(validateInputDefs(defs).inputs, defs);
+  assert.deepEqual(cleanRunInputs(defs, { constructor: 'Acme' }), { inputs: { constructor: 'Acme' } });
+  assert.match(cleanRunInputs(defs, {}).error, /Fill in "Builder"/);
+  assert.match(cleanRunInputs(defs, undefined).error, /Fill in "Builder"/);
+  assert.equal(fillInputs('{{input.constructor}}/{{input.toString}}/{{input.valueOf}}', defs, { constructor: 'Acme' }), 'Acme/(not set)/(not set)');
+  assert.equal(fillInputs('{{input.toString}}', defs, {}), '(not set)');
+  assert.equal(describeInputs(defs, { constructor: 'Acme' }), 'Builder: Acme');
+  assert.equal(describeInputs(defs, {}), '');
+  assert.equal(inputMatches({}, 'constructor', ['function Object() { [native code] }']), false);
+  assert.equal(inputMatches({ valueOf: 'X' }, 'valueOf', ['x']), true);
 });
 
 test('a condition can test a run setting, alone or with all/any, and must name a declared setting', () => {

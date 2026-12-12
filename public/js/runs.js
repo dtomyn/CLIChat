@@ -775,7 +775,7 @@ async function startNewRun(pipelineId) {
         if (!name || !sources.length) { toast('Enter a name and choose source files', 'alert'); return false; }
         // Run settings: the server checks them again (required, choices, length).
         const inputs = Object.fromEntries($$('[data-run-input]', el).map((x) => [x.dataset.runInput, x.value.trim()]).filter(([, v]) => v));
-        const empty = (pipeline.inputs || []).find((d) => d.required && !inputs[d.id]);
+        const empty = (pipeline.inputs || []).find((d) => d.required && !Object.hasOwn(inputs, d.id));
         if (empty) { toast(`Fill in "${empty.label}"`, 'alert'); return false; }
         const run = await api('/api/runs', { method: 'POST', body: { pipelineId: pipeline.id, name, sources, workspace: S.settings.workspace, autopilot: $('#runAutopilot', el).checked, ...(pipeline.inputs?.length ? { inputs } : {}) } });
         go(`run/${run.id}`);
@@ -823,12 +823,15 @@ function factsHTML(stage, def) {
     <p class="muted">${stage.counting ? 'Counting again…' : `Counted by Lumen on ${esc(new Date(f.computedAt).toLocaleString())}${again}`}</p></div>`;
 }
 
+// A run's value for a setting. Only the run's own values count, so a setting called "constructor" reads nothing inherited.
+const inputValue = (run, id) => (run.inputs && Object.hasOwn(run.inputs, id) ? run.inputs[id] : '');
+
 // Why a stage that runs only when … isn't needed in this run.
 function notNeededHTML(def, run, nameOf, labelOf = (id) => id) {
   const parts = whenParts(def.when);
   const src = (id) => run.stages.find((s) => s.id === id);
   const one = (c) => {
-    if (isInputCond(c)) return run.inputs?.[c.input] ? `the run setting <b>${esc(labelOf(c.input))}</b> is <b>${esc(run.inputs[c.input])}</b>` : `the run setting <b>${esc(labelOf(c.input))}</b> was left empty`;
+    if (isInputCond(c)) return inputValue(run, c.input) ? `the run setting <b>${esc(labelOf(c.input))}</b> is <b>${esc(inputValue(run, c.input))}</b>` : `the run setting <b>${esc(labelOf(c.input))}</b> was left empty`;
     const s = isFactCond(c) ? src(c.of) : src(c.stage);
     if (s?.status === 'skipped') return parts.length === 1 && !isFactCond(c) ? 'that stage was skipped' : `${esc(nameOf(s.id))} was skipped`;
     if (isFactCond(c)) return `${esc(nameOf(c.of))} has ${esc(s?.facts?.values?.[c.fact] ?? 'no count of')} ${esc(FACTS[c.fact] || c.fact)}`;
@@ -928,7 +931,7 @@ async function renderRun(id, selected = null) {
     const nameOf = (sid) => pipeline.stages.find((d) => d.id === sid)?.name || sid;
     const labelOf = (key) => (pipeline.inputs || []).find((d) => d.id === key)?.label || key;
     // The run settings given when the run started (older runs and workflows without settings have none).
-    const settings = (pipeline.inputs || []).filter((d) => run.inputs?.[d.id]);
+    const settings = (pipeline.inputs || []).filter((d) => inputValue(run, d.id));
     // A review loop this stage is part of, either as the reviewer or as the stage it sends work back to.
     const loopDef = pipeline.stages.find((d) => d.loops && (d.id === stage.id || d.loops.to === stage.id));
     const loopRound = loopDef && (run.stages.find((s) => s.id === loopDef.loops.to)?.round || 1);
@@ -946,7 +949,7 @@ async function renderRun(id, selected = null) {
       .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`), ...(def.requires ? (stage.facts?.checks || []).map((c) => c.text) : [])] : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
-      ${settings.length ? `<p class="run-settings">Run settings: ${settings.map((d) => `${esc(d.label)} <b>${esc(run.inputs[d.id])}</b>`).join(' · ')}</p>` : ''}
+      ${settings.length ? `<p class="run-settings">Run settings: ${settings.map((d) => `${esc(d.label)} <b>${esc(inputValue(run, d.id))}</b>`).join(' · ')}</p>` : ''}
       ${autopilotHTML(run)}
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
       <div class="run-record-bar"><div class="run-tabs" role="tablist"><button type="button" role="tab" class="run-tab${tab === 'stages' ? ' active' : ''}" aria-selected="${tab === 'stages'}" data-run-tab="stages">Stages</button><button type="button" role="tab" class="run-tab${tab === 'history' ? ' active' : ''}" aria-selected="${tab === 'history'}" data-run-tab="history">History</button></div>
