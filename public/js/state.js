@@ -1,13 +1,19 @@
 // Lumen front-end: Shared app state and lookup helpers.
 
 const S = {
-  settings: {}, providers: [], assistants: [], recipes: [], prompts: [], convs: [], pipelines: [], runs: [], schedules: [],
+  settings: {}, providers: [], assistants: [], assistantOrder: [], recipes: [], prompts: [], convs: [], pipelines: [], runs: [], schedules: [],
   view: 'home', current: null, search: '',
   live: new Map(), // conversationId -> { ac, msg }
   draft: { text: '', attachments: [], assistantId: null, access: null },
   openSteps: new Set(), recipeTab: 'All', promptTab: '',
   editing: null, // id of the user message being edited inline
 };
+// Agents are kept A to Z for the lists and pickers; `assistantOrder` keeps the server's order (built-ins first,
+// Lumen at the top, then the user's own) for the Agents page's "Original order".
+function setAssistants(list) {
+  S.assistantOrder = list.map((a) => a.id);
+  S.assistants = [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+}
 const isLive = (conv) => !!conv && [...S.live.values()].some((l) => l.conv === conv);
 const assistantById = (id) => S.assistants.find((a) => a.id === id) || S.assistants[0] || { id: 'lumen', name: 'Lumen', emoji: '✨', color: 'violet' };
 const provider = () => S.providers.find((p) => p.id === S.settings.providerId && !p.agentOnly) || S.providers.find((p) => !p.agentOnly) || S.providers[0];
@@ -19,4 +25,4 @@ const ACCESS = {
 const COLORS = ['violet', 'teal', 'amber', 'rose', 'blue', 'green', 'slate'];
 const EMOJIS = ['✨', '🧭', '📋', '🪶', '📊', '🧠', '🚀', '🎯', '💡', '🛠️', '📈', '🧾', '🗂️', '🤝', '🔍', '🧪', '📣', '🏗️', '💬', '🌱', '⚖️', '🗓️', '🦉', '🎨'];
 
-export { ACCESS, COLORS, EMOJIS, S, assistantById, isLive, provider };
+export { ACCESS, COLORS, EMOJIS, S, assistantById, isLive, provider, setAssistants };
