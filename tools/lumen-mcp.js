@@ -173,6 +173,7 @@ function runRow(run, full = false) {
   const waiting = waitingForYou(run, pipeline).map(nameOf);
   return {
     kind: 'run', id: run.id, name: run.name, workflow: pipeline.name, created: day(run.createdAt), link: runLink(run),
+    projectFolder: run.workspace || '', ...(WORKSPACE() ? { inThisChatsProjectFolder: inChatFolder(run) } : {}),
     progress: `${run.stages.filter((s) => s.status === 'approved').length} of ${run.stages.length} stages approved`,
     runsAutomatically: autopilotWords(run), waitingForYou: waiting, stages,
     ...(full && run.inputs && Object.keys(run.inputs).length ? { runSettings: Object.fromEntries(Object.entries(run.inputs).map(([id, v]) => [(pipeline.inputs || []).find((d) => d.id === id)?.label || id, v])) } : {}),
@@ -181,11 +182,17 @@ function runRow(run, full = false) {
     _text: [pipeline.name, ...stages.map((s) => `${s.name} ${s.status}`)].join(' '),
   };
 }
+// Whether a run is in this chat's project folder.
+const inChatFolder = (run) => !!WORKSPACE() && path.resolve(String(run.workspace || '')) === path.resolve(WORKSPACE());
+// A run by id, else by name. Runs in different project folders can share a name, so a name finds a run in this chat's
+// folder first; words of a name find the newest run whose name has them.
 function findRun(ref) {
   const want = String(ref || '').trim().toLowerCase();
   const all = runFiles();
-  const run = all.find((r) => r.id.toLowerCase() === want) || all.find((r) => r.name.toLowerCase() === want)
-    || (want ? all.filter((r) => r.name.toLowerCase().includes(want)).sort((a, b) => b.createdAt - a.createdAt)[0] : null);
+  const here = all.filter(inChatFolder), elsewhere = all.filter((r) => !inChatFolder(r));
+  const named = (list) => list.find((r) => r.name.toLowerCase() === want);
+  const partly = (list) => (want ? list.filter((r) => r.name.toLowerCase().includes(want)).sort((a, b) => b.createdAt - a.createdAt)[0] : null);
+  const run = all.find((r) => r.id.toLowerCase() === want) || named(here) || named(elsewhere) || partly(here) || partly(elsewhere);
   if (!run) throw friendly(`No lifecycle run called "${ref}". Use lumen_list_runs to find it.`);
   return run;
 }

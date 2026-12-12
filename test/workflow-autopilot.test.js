@@ -161,7 +161,7 @@ test('a stage that ends in rework pauses the run, nothing else starts, and a per
   assert.ok(now.autopilot, 'autopilot stays on while paused');
   assert.equal(stageOf(now, 'a').status, 'review', 'nothing is approved while paused');
   assert.equal(stageOf(now, 'b').status, 'pending', 'nothing else starts');
-  assert.deepEqual(now.waitingForYou, ['a']);
+  assert.deepEqual(now.waitingForYou, ['a', 'x'], 'the failed stage waits for a person too');
   assert.ok(events(run, 'autopilot').some((e) => e.detail.action === 'paused' && e.by === 'Lumen'));
   // Resuming is a person's action: it approves a and starts b.
   delete behaviour.x; delete behaviour.a;
@@ -172,10 +172,16 @@ test('a stage that ends in rework pauses the run, nothing else starts, and a per
   assert.equal(stageOf(now, 'x').status, 'rework', 'a stage in rework is left for a person to run again');
   assert.deepEqual(events(run, 'autopilot').map((e) => e.detail.action), ['on', 'paused', 'resumed']);
   assert.equal(events(run, 'autopilot').at(-1).by, 'Reviewer');
-  // Sending a stage back is rework too.
+  assert.ok((await request(`/api/runs/${run.id}`)).data.waitingForYou.includes('x'), 'a failed stage still waits for a person');
+  // Sending a stage back is rework too: it pauses autopilot, and the stage waits for a person while paused.
   const sent = await go('b', 'rework');
   assert.equal(sent.status, 200);
   assert.equal(sent.data.autopilotPaused.reason, 'Stage b needs attention');
+  assert.ok(sent.data.waitingForYou.includes('b'));
+  // It didn't fail, so resuming runs it again (and approves it, since it doesn't need a person).
+  await request(`/api/runs/${run.id}/autopilot`, 'POST', { on: true });
+  now = await runState(run.id, (r) => stageOf(r, 'b').status === 'approved', 'stage b run again and approved');
+  assert.equal(stageOf(now, 'x').status, 'rework');
 });
 
 test('stages autopilot leaves for a person: no decision, a set decision, a loop choice, a blocking check, unapproved inputs', async () => {
@@ -238,6 +244,10 @@ test('a stage built on unapproved inputs is not approved automatically', () => {
   run.stages[0] = { id: 'a', status: 'review', facts: { values: {} } };
   assert.equal(autoApproveBlocker(run, pipeline, run.stages[0]).reason, '');
   assert.match(autoApproveBlocker({ ...run, autopilotPaused: { reason: 'x' } }, pipeline, run.stages[0]).reason, /paused/);
+  // A traceability check still running: autopilot waits for its findings.
+  run.stages[0] = { id: 'a', status: 'review', facts: { values: {} }, checkRunning: true };
+  assert.match(autoApproveBlocker(run, pipeline, run.stages[0]).reason, /check is still running/);
+  assert.equal(autoApproveBlocker(run, pipeline, run.stages[0]).wait, true);
 });
 
 test('at most three stages of a run run at once', async () => {

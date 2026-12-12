@@ -279,6 +279,52 @@ test('readDecision reads the Because line that follows the chosen Decision line'
   assert.equal(read(`Decision: No security review\nBecause: ${'x'.repeat(500)}`).reason.length, 300);
 });
 
+test('readDecision reads the decision however a real engine words the line', () => {
+  const choices = ['Approve', 'Approve with changes', 'Needs rework', 'Go', 'No go'];
+  const read = (text) => readDecision(text, choices);
+  // Extra words after the choice, brackets copied from the instructions, emoji and list numbers.
+  assert.equal(read('Decision: Approve - the design is complete').choice, 'Approve');
+  assert.equal(read('Decision: Approve (with minor comments)').choice, 'Approve');
+  assert.equal(read('Decision: <Needs rework>').choice, 'Needs rework');
+  assert.equal(read('Decision: [Approve]').choice, 'Approve');
+  assert.equal(read('Decision: ✅ Approve').choice, 'Approve');
+  assert.equal(read('1. Decision: No go').choice, 'No go');
+  assert.equal(read('Final decision: Approve').choice, 'Approve');
+  // The longest choice the line starts with wins; a compound word is not a choice.
+  assert.equal(read('Decision: Approve with changes, two small ones').choice, 'Approve with changes');
+  assert.equal(read('Decision: Go-live is not possible').choice, '');
+  assert.equal(read('Decision: Approved').choice, '');
+  assert.equal(read('Decisions: Approve').choice, '');
+  // A reason on the same line, and a heading with the choice on the next line.
+  assert.deepEqual(read('Decision: Approve. Because: it is fine'), { choice: 'Approve', reason: 'it is fine' });
+  assert.deepEqual(read('## Decision\n\n**Approve with changes**\nBecause: two nits.'), { choice: 'Approve with changes', reason: 'two nits.' });
+  // A verdict quoted from an earlier round, or a template in a code block, doesn't override the real decision.
+  assert.deepEqual(read('Decision: Approve\nBecause: all fixed.\n\nRound 1 said:\n> Decision: Needs rework'), { choice: 'Approve', reason: 'all fixed.' });
+  assert.equal(read('Decision: Approve\n```\nDecision: <your choice>\n```').choice, 'Approve');
+  // A decision written only as a block quote still counts.
+  assert.deepEqual(read('> **Decision:** Needs rework\n> **Because:** broken'), { choice: 'Needs rework', reason: 'broken' });
+  // Long runs of dashes or spaces are read quickly (no regular expression backtracking).
+  const started = Date.now();
+  read('-\n'.repeat(80000)); read(`Decision: Approve\n${' '.repeat(80000)}`);
+  assert.ok(Date.now() - started < 1000);
+});
+
+test('a chat reply that does not restate the decision keeps it, but autopilot leaves the stage for a person', async () => {
+  const { autoApproveBlocker } = require('../lib/server/autopilot');
+  const definition = routed();
+  definition.stages[0].gate = false;
+  const { run, state } = await triage('Decision: No security review', definition);
+  assert.equal(await chat(stageOf(state, 'triage').conversationId, 'I rewrote section 3.'), 200);
+  const after = await runState(run.id, (r) => stageOf(r, 'triage').status === 'review' && !stageOf(r, 'triage').counting);
+  assert.equal(stageOf(after, 'triage').decision, 'No security review');
+  assert.equal(stageOf(after, 'triage').decisionNotRestated, true);
+  const saved = store.runs.get(run.id);
+  assert.match(autoApproveBlocker({ ...saved, autopilot: { by: 'Reviewer', at: 1 } }, saved.pipelineDefinition, stageOf(saved, 'triage')).reason, /did not restate/);
+  // Restating it clears the mark.
+  assert.equal(await chat(stageOf(state, 'triage').conversationId, 'Checked again.\n\nDecision: No security review'), 200);
+  assert.equal(stageOf(store.runs.get(run.id), 'triage').decisionNotRestated, undefined);
+});
+
 test("the agent is asked for a reason, and it is shown in review and stamped on approval", async () => {
   const { run, state, go } = await triage('Decision: No security review\nBecause: no personal data is stored.');
   assert.match(calls.at(-1).prompt, /Because: /);

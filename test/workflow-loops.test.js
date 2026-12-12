@@ -280,3 +280,28 @@ test('the loop note goes when the author is approved, and a one-round review ask
   assert.equal(approved.status, 200);
   assert.equal(stageOf(approved.data, 'design').loopFeedback, undefined);
 });
+
+test('on autopilot, resuming after a loop runs the author again with the findings, then the reviewer', async () => {
+  const definition = loopDef();
+  definition.stages = definition.stages.slice(0, 2);
+  definition.stages[0].gate = false; // the author is approved by itself; the reviewer is a gate
+  const { run, go, finish } = await newRun(definition);
+  await finish('design');
+  await finish('review', 'Decision: Needs changes\nBecause: the design skips errors.', false);
+  assert.equal((await request(`/api/runs/${run.id}/autopilot`, 'POST', { on: true })).status, 200);
+  const looped = await go('review', 'approve');
+  assert.equal(looped.status, 200);
+  assert.ok(looped.data.autopilotPaused, 'the send-back pauses autopilot');
+  // While paused, the author waits for a person (the reviewer needs it approved first), so the Lifecycle badge counts it.
+  assert.deepEqual(looped.data.waitingForYou, ['design']);
+  const before = calls.length;
+  reply = 'Decision: Looks good\nBecause: errors are handled now.';
+  assert.equal((await request(`/api/runs/${run.id}/autopilot`, 'POST', { on: true })).status, 200);
+  const done = await runState(run.id, (r) => stageOf(r, 'review').status === 'review' && !stageOf(r, 'review').counting);
+  reply = 'Done';
+  assert.match(calls[before].prompt, /Address the findings in "Lifecycle\/Loop run \d+\/review\.md"/);
+  assert.equal(stageOf(done, 'design').status, 'approved');
+  assert.equal(stageOf(done, 'design').round, 2);
+  assert.equal(stageOf(done, 'review').decision, 'Looks good');
+  assert.deepEqual(done.waitingForYou, ['review']);
+});

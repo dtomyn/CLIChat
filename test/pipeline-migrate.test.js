@@ -45,7 +45,7 @@ test('only built-in pipelines are touched, and odd data is tolerated', () => {
   const r = migratePipelines([own, { id: 'aidlc' }, null], DEFAULTS);
   assert.equal(r.changed, false);
   assert.equal(r.pipelines[0], own);
-  assert.deepEqual(migratePipelines(undefined, DEFAULTS), { pipelines: [], changed: false, added: [] });
+  assert.deepEqual(migratePipelines(undefined, DEFAULTS), { pipelines: [], changed: false, added: [], corrected: [] });
   // A new stage goes before the next built-in stage when its predecessors are gone, and a fresh copy is just stamped.
   const r2 = migratePipelines([{ id: 'p', stages: [{ id: 'c' }] }], [{ id: 'p', stages: [{ id: 'b' }, { id: 'c' }] }]);
   assert.deepEqual(ids(r2.pipelines[0]), ['b', 'c']);
@@ -72,4 +72,29 @@ test('whole workflows are added by the store (seed and removed list), not by the
   const r = migratePipelines([DEFAULTS[0]], DEFAULTS);
   assert.deepEqual(r.pipelines.map((p) => p.id), ['aidlc']);
   assert.deepEqual(r.added, []);
+});
+
+test('built-in stages that shipped with a definition later corrected are replaced, unless the user changed them', () => {
+  const triage = DEFAULTS.find((x) => x.id === 'change-triage');
+  // Stories and Runbook as they first shipped (keys in another order: the order doesn't matter).
+  const oldStories = { output: '04-stories.md', id: 'stories', name: 'Stories', assistantId: 'story-writer', prompt: 'Write implementable stories with acceptance criteria for the change, using {{prev}}. Keep the change request and impact assessment references on every story.' };
+  const oldAssess = { ...triage.stages[0] }; // unchanged since it shipped
+  const custom = { ...triage.stages[1], prompt: 'Our own architecture review prompt.' };
+  const saved = [{ ...triage, defaultStagesSeen: ids(triage), stages: [oldAssess, custom, { ...triage.stages[2] }, oldStories, { ...triage.stages[4] }] }];
+  const r = migratePipelines(saved, DEFAULTS);
+  assert.equal(r.changed, true);
+  assert.deepEqual(r.corrected, [{ pipelineId: 'change-triage', stageId: 'stories' }]);
+  const p = r.pipelines[0];
+  assert.deepEqual(p.stages.find((x) => x.id === 'stories').after, ['assess', 'adr']);
+  assert.equal(p.stages.find((x) => x.id === 'arch').prompt, 'Our own architecture review prompt.', 'a changed stage is kept');
+  assert.equal(p.stages[0], oldAssess, 'an unchanged stage is left as it is');
+  assert.equal(migratePipelines(r.pipelines, DEFAULTS).changed, false, 'a second pass changes nothing');
+  const release = DEFAULTS.find((x) => x.id === 'release');
+  const oldRunbook = { id: 'runbook', name: 'Runbook', assistantId: 'runbook-writer', when: { stage: 'readiness', is: ['Go'] }, output: '03-runbook.md', prompt: 'Write the runbook for the release from the cutover plan in {{prev}}. Give step-by-step operating instructions, who to contact, and what to do if a step fails. Save it with save_draft_document.' };
+  const fixed = migratePipelines([{ ...release, defaultStagesSeen: ids(release), stages: release.stages.map((x) => (x.id === 'runbook' ? oldRunbook : x)) }], DEFAULTS);
+  assert.doesNotMatch(fixed.pipelines[0].stages.find((x) => x.id === 'runbook').prompt, /Save it with save_draft_document/);
+});
+
+test('no built-in prompt tells the agent to save its output with save_draft_document', () => {
+  for (const p of DEFAULTS) for (const st of p.stages) assert.doesNotMatch(st.prompt, /Save (it|them) with save_draft_document/, `${p.id}/${st.id}`);
 });

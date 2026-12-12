@@ -22,7 +22,7 @@ written to our shared backlog or wiki until I click **Apply**, and my name is re
 | **Document to publish** (file `.md,.docx,.txt`), **Wiki page path (optional)** | **Publish a document to the wiki** |
 | **Apply** | Writes this proposal to Azure DevOps. |
 | **Discard** | Closes it; nothing is written. |
-| **Apply all <n>** | Shown when a reply has more than one pending card; applies them one by one. |
+| **Apply all <n>** | Shown on an Azure DevOps card when a reply has more than one pending Azure DevOps card; applies them one by one. Not shown on Microsoft Foundry or Lifecycle cards. |
 
 ## Behaviour (as implemented)
 - **Proposal tools** (`ado_propose_*`) never call a write API: they validate against live data and stage a change

@@ -25,8 +25,10 @@ doesn't need to be added to an agent.
   and `lumen_how_to` (searches these intent guides, without their Source sections).
 - Lifecycle runs (plan 27), read from the saved runs: `lumen_list_runs` (each run's workflow, progress, each stage's
   status in plain words such as "ready to start" or "ready for review", who approved it and whether autopilot did,
-  whether the run runs automatically, "waiting for you" stages, and its link `#/run/<id>`; filter by words) and
-  `lumen_get_run` (one run by id or name: also each decision with its reason and who made it, the counted facts,
+  whether the run runs automatically, "waiting for you" stages, its project folder and whether that is this chat's
+  (`inThisChatsProjectFolder`), and its link `#/run/<id>`; filter by words) and
+  `lumen_get_run` (one run by id or name; runs in different project folders can share a name, so a name finds the run
+  in this chat's project folder first, and words of a name the newest run whose name has them, in this folder first: also each decision with its reason and who made it, the counted facts,
   approvals given despite a blocking check, what a stage's output lacks (`outputLacks`, from its output checks), output
   files relative to the project folder, its sources, and the run settings it was given). `lumen_overview`
   also counts runs and stages waiting for a person.
@@ -51,7 +53,7 @@ doesn't need to be added to an agent.
   …"). If the run changed
   meanwhile (a stage was sent back, the folder now exists, no name is set), the error shows and the card stays
   pending. **Discard** creates nothing. Either way the outcome is told to the AI on the chat's next turn. **Apply all**
-  doesn't include these cards.
+  doesn't include these cards, and isn't shown on them (only on Azure DevOps cards).
 - There is no tool to approve, decide, send back, skip or override a stage; the tool descriptions say these are done
   by a person on the run page and give its link. The tool server hides the proposal tools when the chat can't edit
   files, the turn is a scheduled prompt, or the chat is one a lifecycle stage (or its check) runs in
@@ -82,7 +84,8 @@ run "<name>"" (or "Started "<stage>" in the run "<name>"") with an **Open the ru
   validation; nothing created before Apply; Apply creates the run with the right sources and a run link, twice is
   refused, Apply all skips it; Discard; autopilot from chat; the run tools' statuses, approvers and waiting stages;
   `lumen_start_stage` refuses before the inputs are approved, and Apply refuses after a send-back and stays pending;
-  the stage card shows the run's folder, and a run in another folder is refused by the tool and by Apply;
+  the stage card shows the run's folder, and a run in another folder is refused by the tool and by Apply; a run name
+  shared by runs in two project folders finds the one in this chat's folder;
   proposals are removed with their chat) and `e2e/workflow-from-chat.spec.js` (the Approve card, Apply, and **Open the
   run**).
 
