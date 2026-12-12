@@ -501,7 +501,8 @@ async function main() {
   state.browser = null;
 
   const needles = [...new Set([osUser, ...pathForms(os.tmpdir()), ...roots].flatMap((n) => [n, n.replace(/\\/g, '\\\\'), n.replace(/\\/g, '/')]))];
-  const leaks = [...findLeaks(SITE, needles), ...(await zipLeaks(SITE, needles))];
+  // The landing page links to the public repository, whose address contains the owner's name.
+  const leaks = [...findLeaks(SITE, needles, { allow: ['github.com/dtomyn', 'dtomyn.github.io'] }), ...(await zipLeaks(SITE, needles))];
   if (leaks.length) throw new BuildError(`The site still names this computer's user or folders:\n  ${[...new Set(leaks)].join('\n  ')}`);
 
   log('\nChapter                         requests  captures  files');

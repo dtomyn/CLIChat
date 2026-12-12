@@ -33,14 +33,17 @@ function sanitize(value, { root, osUser }) {
   return out;
 }
 
-function findLeaks(siteDir, needles) {
+// `allow` lists strings (the repo owner's public GitHub address) that are removed from the text before matching.
+function findLeaks(siteDir, needles, { allow = [] } = {}) {
   const hits = [];
+  const allowRe = allow.length ? new RegExp(allow.map(esc).join('|'), 'gi') : null;
   const lower = needles.map((n) => n.toLowerCase());
   const visit = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) { visit(full); continue; }
-      const text = fs.readFileSync(full).toString('latin1').toLowerCase();
+      let text = fs.readFileSync(full).toString('latin1').toLowerCase();
+      if (allowRe) text = text.replace(allowRe, '');
       const rel = path.relative(siteDir, full).split(path.sep).join('/');
       lower.forEach((n, i) => { if (n && text.includes(n)) hits.push(`${rel}: ${needles[i]}`); });
     }

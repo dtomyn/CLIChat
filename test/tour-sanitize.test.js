@@ -45,6 +45,20 @@ test('findLeaks reports needles', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('findLeaks skips allowed strings but still reports the rest', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tour-leaks-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'a.html'), '<a href="https://GitHub.com/dtomy/CLIChat">x</a>');
+    fs.writeFileSync(path.join(dir, 'b.txt'), 'see github.com/dtomyn and C:\\Users\\dtomy\\x');
+    const allow = ['github.com/dtomyn', 'dtomyn.github.io'];
+    assert.deepStrictEqual(findLeaks(dir, ['dtomy'], { allow }), ['a.html: dtomy', 'b.txt: dtomy']);
+    fs.writeFileSync(path.join(dir, 'a.html'), '<a href="https://GitHub.com/dtomyn/CLIChat">x</a> dtomyn.github.io');
+    fs.writeFileSync(path.join(dir, 'b.txt'), 'see github.com/dtomyn');
+    assert.deepStrictEqual(findLeaks(dir, ['dtomy'], { allow }), []);
+    assert.deepStrictEqual(findLeaks(dir, ['dtomy']).length, 2);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('rewriteAppHtml makes paths relative and inserts the tour layer', () => {
   const html = '<html><head><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/app.css"></head><body><script src="/vendor/marked.js"></script><script type="module" src="/js/main.js"></script></body></html>';
   const out = rewriteAppHtml(html);
