@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "test:e2e": "playwright test",
+    "test:tour": "playwright test -c playwright.tour.config.js",
     "tour:build": "node scripts/build-tour.js",
     "tour:serve": "node scripts/tour/serve.js"
   },
