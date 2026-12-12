@@ -18,9 +18,8 @@ jobs:
     concurrency:
       group: tour-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    env:
-      TEMP: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
+    # TEMP/TMP point Node's os.tmpdir() (the build's work folder, lumen-tour) at the runner's temp folder. They are set
+    # per step because the runner context isn't available in a job's env.
     steps:
       - uses: actions/checkout@v4
 
@@ -33,9 +32,15 @@ jobs:
 
       - name: Build the tour site
         run: npm run tour:build
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
 
       - name: Walk every chapter
         run: npm run test:tour
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
 
       - name: Keep the build's screenshots and test results
         if: failure()
@@ -47,15 +52,16 @@ jobs:
             e2e/results/tour
           if-no-files-found: ignore
 
+      # Runs on pull requests too, so the upload is tried before a merge; it only stores the site as an artifact.
       - name: Upload the site
-        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
     needs: build
-    if: github.event_name != 'pull_request'
+    # Only main deploys: a pull request, or a manual run from another branch, builds and uploads but never deploys.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
