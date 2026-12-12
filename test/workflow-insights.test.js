@@ -170,6 +170,22 @@ test('a run whose file is gone counts when its record shows every stage approved
   assert.deepEqual([workflows[0].name, workflows[0].runs, runNames.g1], ['Design flow', ['g1'], 'Run (no longer saved)']);
 });
 
+test('a stage that runs another workflow is timed until that run finished; a missing run or one without an output is not timed', () => {
+  const W = { id: 'flow-w', name: 'Nested flow', stages: [{ id: 'sub', name: 'Sub', kind: 'workflow', pipelineId: 'other' }] };
+  const events = [created('w1', 0, W),
+    ev('w1', 1, 'started', 'sub', 'Pat', { round: 1, childRun: 'k1' }),
+    ev('w1', 3, 'finished', 'sub', 'Lumen', { status: 'rework', via: 'workflow', error: 'missing run', interrupted: true }),
+    ev('w1', 10, 'started', 'sub', 'Pat', { round: 1, childRun: 'k2' }),
+    ev('w1', 12, 'finished', 'sub', 'Lumen', { status: 'rework', via: 'workflow', childRun: 'k2', error: '"Other" finished without an output: every one of its stages was skipped.' }),
+    ev('w1', 20, 'started', 'sub', 'Pat', { round: 1, childRun: 'k3' }),
+    ev('w1', 27, 'finished', 'sub', 'Lumen', { status: 'review', via: 'workflow', childRun: 'k3', hash: 'h' }),
+    ev('w1', 30, 'approved', 'sub', 'Pat', { version: 1 })];
+  const flow = workflowInsights({ audits: [{ runId: 'w1', events }], runs: [runFile('w1', ['approved'], W)] }).workflows[0];
+  const sub = stageIn(flow, 'sub');
+  assert.deepEqual([sub.running.count, sub.running.median], [1, 7 * MIN]);
+  assert.deepEqual([sub.waiting.count, sub.waiting.median], [1, 3 * MIN]);
+});
+
 test('GET /api/insights reads every run record once and lists workflows with finished runs', async () => {
   const dir = path.join(store.DATA, 'runs');
   fs.mkdirSync(dir, { recursive: true });
@@ -436,9 +452,16 @@ test('a stage is not carried forward when an ID it mentions changed in a stage d
   assert.match(refused.data.error, /"Stage cc-ops" mentions FD-01, which was changed or removed in "Stage cc-design" in this version/);
   // The mail plan names only FD-02, which is the same: it can be carried forward.
   assert.equal((await request(`/api/runs/${v2.id}/stages/cc-mail/carry`, 'POST', {})).status, 200);
-  // The earlier version lists the new one even when its own list of newer versions is lost.
+  // The earlier version's list of newer versions is read, never every run. Should the list lose one, reading the newer
+  // version adds it back.
   const rec = store.runs.get(v1.id);
   delete rec.nextRunIds;
   store.runs.save(rec);
-  assert.deepEqual((await request(`/api/runs/${v1.id}`)).data.nextRuns, [{ id: v2.id, name: 'Carry check v2' }]);
+  assert.equal((await request(`/api/runs/${v1.id}`)).data.nextRuns, undefined);
+  const list = store.runs.list;
+  store.runs.list = () => { throw new Error('a run page read listed every run'); };
+  try {
+    assert.equal((await request(`/api/runs/${v2.id}`)).status, 200);
+    assert.deepEqual((await request(`/api/runs/${v1.id}`)).data.nextRuns, [{ id: v2.id, name: 'Carry check v2' }]);
+  } finally { store.runs.list = list; }
 });

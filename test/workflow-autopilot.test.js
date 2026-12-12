@@ -374,3 +374,65 @@ test('the run record, gate pack and published stamp say a stage was approved aut
   assert.ok(pack.data.openItems.some((o) => o.type === 'Approved automatically' && o.item === 'Stage a'));
   assert.ok(pack.data.approvals.some((a) => /Reviewer \(autopilot\)/.test(JSON.stringify(a))));
 });
+
+// ------------------------------------------------------------------ Final review fixes
+
+test('"Count again" lets autopilot approve a stage whose facts could not be counted', async () => {
+  const { run, go } = await newRun([stage('u', { gate: false })], { autopilot: false });
+  assert.equal((await go('u', 'start')).status, 200);
+  await runState(run.id, (r) => stageOf(r, 'u').status === 'review' && stageOf(r, 'u').facts && !stageOf(r, 'u').counting, 'stage u counted');
+  // As if counting had failed, with autopilot on: autopilot leaves the stage for a person and isn't about to act.
+  const saved = store.runs.get(run.id);
+  delete stageOf(saved, 'u').facts; stageOf(saved, 'u').factsUncounted = true;
+  saved.autopilot = { by: 'Reviewer', at: Date.now() };
+  store.runs.save(saved);
+  let now = (await request(`/api/runs/${run.id}`)).data;
+  assert.match(now.autopilotWhy.u, /couldn't count/);
+  assert.equal(now.autopilotBusy, undefined);
+  // Counting again succeeds, and autopilot approves the stage by itself (the run is read from the store here, since
+  // reading it through the API would let autopilot act too).
+  const counted = await go('u', 'facts');
+  assert.equal(counted.status, 200, JSON.stringify(counted.data));
+  let approved = null;
+  for (let i = 0; i < 300 && !approved; i++) {
+    const r = store.runs.get(run.id);
+    if (stageOf(r, 'u').status === 'approved') approved = r; else await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(approved, 'stage u approved by autopilot');
+  assert.equal(stageOf(approved, 'u').approvedAuto, true);
+  await settle();
+  now = (await request(`/api/runs/${run.id}`)).data;
+  assert.equal(now.autopilotBusy, undefined, 'nothing is left for autopilot to do');
+});
+
+test('reading a run lets autopilot act when it is about to act but nothing else would make it', async () => {
+  const { run } = await newRun([stage('n1', { gate: false })], { autopilot: false });
+  // Autopilot on, saved without the step that follows it (as when Lumen closed right after turning it on).
+  const saved = store.runs.get(run.id);
+  saved.autopilot = { by: 'Reviewer', at: Date.now() };
+  store.runs.save(saved);
+  await settle();
+  assert.equal(stageOf(store.runs.get(run.id), 'n1').status, 'pending', 'nothing moves until the run is read');
+  const view = (await request(`/api/runs/${run.id}`)).data;
+  assert.equal(view.autopilotBusy, true);
+  await runState(run.id, (r) => stageOf(r, 'n1').status === 'approved', 'stage n1 started and approved by autopilot');
+});
+
+test('the run list reads a summary of each run: no workflow copy, facts or stage details', async () => {
+  const { run } = await newRun([stage('s1'), stage('s2', { gate: false })]);
+  await runState(run.id, (r) => stageOf(r, 's1').status === 'review' && !stageOf(r, 's1').counting, 'stage s1 in review');
+  await settle();
+  const { status, data } = await request('/api/runs?summary=1');
+  assert.equal(status, 200);
+  const one = data.find((r) => r.id === run.id);
+  assert.deepEqual(Object.keys(one).sort(), ['autopilot', 'counts', 'createdAt', 'id', 'name', 'pipelineId', 'updatedAt', 'waitingForYou', 'waitingNames', 'workflow']);
+  assert.deepEqual(one.counts, { total: 2, pending: 1, running: 0, review: 1, rework: 0, approved: 0, skipped: 0 });
+  assert.deepEqual([one.waitingForYou, one.waitingNames, one.autopilot, one.workflow], [['s1'], ['Stage s1'], 'on', 'Autopilot flow']);
+  for (const r of data) assert.equal('pipelineDefinition' in r || 'stages' in r, false);
+  // The full list is still there for other readers.
+  const full = (await request('/api/runs')).data.find((r) => r.id === run.id);
+  assert.ok(full.pipelineDefinition && full.stages);
+  // Paused and off read in plain words.
+  assert.equal((await request(`/api/runs/${run.id}/stages/s1/rework`, 'POST')).status, 200);
+  assert.equal((await request('/api/runs?summary=1')).data.find((r) => r.id === run.id).autopilot, 'paused');
+});

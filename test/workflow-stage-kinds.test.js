@@ -727,6 +727,9 @@ test('a parent stage whose child run has gone needs a person, and running it aga
   const view = (await request(`/api/runs/${id}`)).data;
   assert.equal(stageOf(view, 'sub').status, 'rework');
   assert.match(stageOf(view, 'sub').error, /The run of the other workflow is missing/);
+  // When the run went missing is unknown, so the record marks the stage interrupted (Insights doesn't time it).
+  assert.ok(readAudit(id).some((e) => e.event === 'finished' && e.stage === 'sub' && e.detail.error === 'missing run' && e.detail.interrupted === true));
+  assert.ok((await request(`/api/runs/${id}/history`)).data.events.some((e) => e.text === 'Interrupted: the run of its workflow is missing'));
   const again = await request(`/api/runs/${id}/stages/sub/start`, 'POST');
   assert.equal(again.status, 200, JSON.stringify(again.data));
   const second = store.runs.get(stageOf(store.runs.get(id), 'sub').childRunId);
@@ -818,4 +821,129 @@ test('a person stage copies another stage\'s output without its stamp, refuses a
   assert.match(linked.data.error, /leads outside your project folder/);
   assert.equal(fs.readFileSync(outside, 'utf8'), 'outside\n');
   fs.rmSync(out);
+});
+
+// ------------------------------------------------------------------ Final review fixes
+
+test('a stage waiting for its workflow\'s run goes back with a stage it builds on, and can stop waiting', async () => {
+  const child = await newPipeline({ name: 'Waited child', stages: [stage('w1')] });
+  const parent = await newPipeline({ name: 'Waiting parent', stages: [stage('a'), flow('sub', child.id)] });
+  const made = await createRun(parent);
+  const id = made.data.id;
+  assert.equal((await request(`/api/runs/${id}/stages/a/start`, 'POST')).status, 200);
+  await runState(id, (r) => stageOf(r, 'a').status === 'review' && !stageOf(r, 'a').counting, 'a in review');
+  assert.equal((await request(`/api/runs/${id}/stages/a/approve`, 'POST', {})).status, 200);
+  assert.equal((await request(`/api/runs/${id}/stages/sub/start`, 'POST')).status, 200);
+  const first = stageOf(store.runs.get(id), 'sub').childRunId;
+  // The child runs automatically (as if its run had started with autopilot), so stopping it matters.
+  const kid = store.runs.get(first);
+  kid.autopilot = { by: 'Reviewer', at: Date.now() };
+  store.runs.save(kid);
+  // Sending back the stage it builds on is no longer blocked by the waiting stage: it goes back too.
+  const back = await request(`/api/runs/${id}/stages/a/rework`, 'POST');
+  assert.equal(back.status, 200, JSON.stringify(back.data));
+  const sub = stageOf(back.data, 'sub');
+  assert.deepEqual([sub.status, sub.childRunId, sub.unapprovedInputs], ['rework', first, true]);
+  const sent = readAudit(id).findLast((e) => e.event === 'sent-back');
+  assert.deepEqual([sent.stage, sent.detail.cascade, sent.detail.childRuns], ['a', ['sub'], { sub: first }]);
+  let child1 = store.runs.get(first);
+  assert.equal(child1.autopilotPaused.reason, `The run "${back.data.name}" no longer waits for this run`);
+  assert.ok(readAudit(first).some((e) => e.event === 'released' && e.detail.parentRun === id && e.detail.parentStage === 'sub'));
+  let view = (await request(`/api/runs/${first}`)).data;
+  assert.deepEqual([view.parentRun.released, view.parentRun.replaced], [true, undefined]);
+  assert.ok((await request(`/api/runs/${first}/history`)).data.events.some((e) => /no longer waits for this run/.test(e.text)));
+  assert.equal((await request('/api/runs?summary=1')).data.find((r) => r.id === first).parentRun.released, true);
+  // Run again: a new child run, and the first one shows as replaced.
+  assert.equal((await request(`/api/runs/${id}/stages/a/start`, 'POST')).status, 200);
+  await runState(id, (r) => stageOf(r, 'a').status === 'review' && !stageOf(r, 'a').counting, 'a in review again');
+  assert.equal((await request(`/api/runs/${id}/stages/a/approve`, 'POST', {})).status, 200);
+  assert.equal((await request(`/api/runs/${id}/stages/sub/start`, 'POST')).status, 200);
+  const second = stageOf(store.runs.get(id), 'sub').childRunId;
+  assert.notEqual(second, first);
+  view = (await request(`/api/runs/${first}`)).data;
+  assert.deepEqual([view.parentRun.released, view.parentRun.replaced], [undefined, true]);
+  // "Stop waiting for this run": the stage goes back for rework and keeps the run it waited for.
+  const stop = await request(`/api/runs/${id}/stages/sub/rework`, 'POST');
+  assert.equal(stop.status, 200, JSON.stringify(stop.data));
+  assert.deepEqual([stageOf(stop.data, 'sub').status, stageOf(stop.data, 'sub').childRunId], ['rework', second]);
+  assert.equal(stageOf(stop.data, 'a').status, 'approved', 'the stages it builds on stay as they are');
+  const stopped = readAudit(id).findLast((e) => e.event === 'sent-back');
+  assert.deepEqual([stopped.stage, stopped.detail.from, stopped.detail.stopped, stopped.detail.childRun], ['sub', 'running', true, second]);
+  assert.ok((await request(`/api/runs/${id}/history`)).data.events.some((e) => e.text === 'Stopped waiting for the run of its workflow'));
+  assert.ok(readAudit(second).some((e) => e.event === 'released'));
+  // The run it stopped waiting for no longer hands back, even once it is done.
+  assert.equal((await request(`/api/runs/${second}/stages/w1/start`, 'POST')).status, 200);
+  await runState(second, (r) => stageOf(r, 'w1').status === 'review' && !stageOf(r, 'w1').counting, 'w1 in review');
+  assert.equal((await request(`/api/runs/${second}/stages/w1/approve`, 'POST', {})).status, 200);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(stageOf(store.runs.get(id), 'sub').status, 'rework');
+  assert.equal((await request(`/api/runs/${second}/stages/w1/rework`, 'POST')).status, 200, 'its result is not locked by the parent');
+});
+
+test('a send-back that Word blocks changes nothing, and a stage of another workflow goes back only after the parent\'s files', async (t) => {
+  const child = await newPipeline({ name: 'Held child', stages: [stage('h1')] });
+  const parent = await newPipeline({ name: 'Held parent', stages: [flow('sub', child.id), stage('b')] });
+  const made = await createRun(parent);
+  const id = made.data.id;
+  assert.equal((await request(`/api/runs/${id}/stages/sub/start`, 'POST')).status, 200);
+  const kidId = stageOf(store.runs.get(id), 'sub').childRunId;
+  assert.equal((await request(`/api/runs/${kidId}/stages/h1/start`, 'POST')).status, 200);
+  await runState(kidId, (r) => stageOf(r, 'h1').status === 'review' && !stageOf(r, 'h1').counting, 'h1 in review');
+  assert.equal((await request(`/api/runs/${kidId}/stages/h1/approve`, 'POST', {})).status, 200);
+  await runState(id, (r) => stageOf(r, 'sub').status === 'review' && !stageOf(r, 'sub').counting, 'sub in review');
+  assert.equal((await request(`/api/runs/${id}/stages/sub/approve`, 'POST', {})).status, 200);
+  assert.equal((await request(`/api/runs/${id}/stages/b/start`, 'POST')).status, 200);
+  await runState(id, (r) => stageOf(r, 'b').status === 'review' && !stageOf(r, 'b').counting, 'b in review');
+  assert.equal((await request(`/api/runs/${id}/stages/b/approve`, 'POST', {})).status, 200);
+  const run = store.runs.get(id);
+  const subText = fs.readFileSync(stageOf(run, 'sub').outputPath, 'utf8');
+  // Word holds b's output (a read-only file stands in for it): a plain 409, and nothing changed anywhere.
+  fs.chmodSync(stageOf(run, 'b').outputPath, 0o444);
+  let held;
+  try { held = await request(`/api/runs/${id}/stages/sub/rework`, 'POST'); } finally { fs.chmodSync(stageOf(run, 'b').outputPath, 0o666); }
+  assert.equal(held.status, 409, JSON.stringify(held.data));
+  assert.equal(held.data.error, 'Close b.md in Word and try again.');
+  assert.equal(fs.readFileSync(stageOf(run, 'sub').outputPath, 'utf8'), subText, "the parent's output got its stamp back");
+  assert.match(subText, /^> Approved by Reviewer/);
+  assert.deepEqual(store.runs.get(id).stages.map((s) => s.status), ['approved', 'approved']);
+  assert.equal(stageOf(store.runs.get(kidId), 'h1').status, 'approved', "the other workflow's run wasn't sent back");
+  assert.equal(readAudit(kidId).filter((e) => e.event === 'sent-back').length, 0);
+  // Once the file is free it goes through.
+  const ok = await request(`/api/runs/${id}/stages/sub/rework`, 'POST');
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(stageOf(store.runs.get(kidId), 'h1').status, 'rework');
+  // The run record isn't written through a link that leads out of the project folder.
+  const record = path.join(path.dirname(stageOf(run, 'sub').outputPath), 'run-record.md');
+  fs.symlinkSync(temp, record, 'junction');
+  try {
+    const refused = await request(`/api/runs/${id}/record`, 'POST');
+    assert.equal(refused.status, 400);
+    assert.match(refused.data.error, /lead outside your project folder/);
+  } finally { fs.rmSync(record, { force: true }); }
+  t.diagnostic('send-back with Word holding a later output checked');
+});
+
+test('one reset for every new attempt: a send-back forgets the last attempt, and keeps a reviewer\'s findings only on the stage sent back', () => {
+  const lc = require('../lib/server/lifecycle');
+  const defs = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  const attempt = (id, status) => ({ id, status, outputPath: path.join(workspace, 'no-such-folder', `${id}.md`), conversationId: `chat-${id}`, round: 2, loopHistory: [{ at: 1 }], version: 3,
+    error: 'old', approvedBy: 'Pat', approvedAt: 1, approvedAuto: true, decision: 'Go', decisionBy: 'Pat', decisionReason: 'why', gateOverride: { reason: 'x' }, gateUnchecked: true,
+    facts: { values: {} }, factsUncounted: true, carriedFrom: { runId: 'old' }, provided: { how: 'note' }, childStageId: 'k', loopFeedback: { from: 'c', file: 'f.md' } });
+  const run = { id: 'reset-run', workspace, stages: [attempt('a', 'approved'), attempt('b', 'review'), { id: 'c', status: 'pending' }] };
+  const sent = lc.sendBack(run, defs, 'a');
+  assert.equal(sent.error, undefined);
+  assert.deepEqual(sent.cascade, ['b']);
+  const kept = ['id', 'status', 'outputPath', 'conversationId', 'round', 'loopHistory', 'version', 'error'];
+  const [a, b] = run.stages;
+  assert.deepEqual(Object.keys(a).sort(), [...kept, 'loopFeedback'].sort(), 'the stage sent back keeps its findings');
+  assert.deepEqual(Object.keys(b).sort(), [...kept, 'unapprovedInputs'].sort(), 'a stage that went back with it does not');
+  assert.deepEqual([a.status, a.error, b.status, b.unapprovedInputs], ['rework', '', 'rework', true]);
+  // The same reset is used by every new attempt.
+  const s = attempt('x', 'rework');
+  s.childRunId = 'child';
+  lc.resetAttempt(s);
+  assert.deepEqual(Object.keys(s).sort(), [...kept, 'childRunId'].sort());
+  for (const [file, call] of [['lifecycle.js', 'resetAttempt(stage)'], ['sub-workflows.js', 'lc.resetAttempt(stage)'], ['person-stages.js', 'lc.resetAttempt(stage)'], ['rebaseline.js', 'lc.resetAttempt(stage)']]) {
+    assert.ok(fs.readFileSync(path.join(__dirname, '..', 'lib', 'server', file), 'utf8').includes(call), file);
+  }
 });

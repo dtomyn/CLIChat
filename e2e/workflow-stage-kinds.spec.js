@@ -229,4 +229,15 @@ test('a stage runs another workflow as a run of its own, shows its progress, and
   await expect(page.locator('#view')).toContainText('Status: running');
   await expect(page.locator('.run-child')).toContainText('Waiting for you there: Sign-off');
   await page.screenshot({ path: path.join(SHOTS, 'workflow-sub-workflow-sent-back.png') });
+
+  // While it waits, it can stop waiting: it goes back for rework, and that run says its output no longer goes back.
+  await page.getByRole('button', { name: 'Stop waiting for this run' }).click();
+  await expect(page.locator('.modal')).toContainText('Stop waiting for this run?');
+  await page.locator('.modal').getByRole('button', { name: 'Stop waiting' }).click();
+  await expect(page.locator('#view')).toContainText('Status: rework');
+  await expect(page.locator('.run-child')).toContainText('This stage no longer waits for that run');
+  await expect(page.getByRole('button', { name: 'Start a new run of it' })).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS, 'workflow-sub-workflow-stopped.png') });
+  await page.locator('.run-child').getByRole('link', { name: 'Open that run' }).click();
+  await expect(page.locator('.run-parent')).toContainText('That stage was sent back and no longer waits for this run');
 });

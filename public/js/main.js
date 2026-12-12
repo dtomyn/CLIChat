@@ -15,7 +15,7 @@ import { pollRuns, updateRunsBadge } from './runs.js';
 
 async function boot() {
   hydrateIcons();
-  const [status, assistants, recipes, convs, prompts, skills, pipelines, runs, schedules] = await Promise.all([api('/api/status'), api('/api/assistants'), api('/api/recipes'), api('/api/conversations'), api('/api/prompts').catch(() => []), api('/api/skills'), api('/api/pipelines'), api('/api/runs'), api('/api/schedules')]);
+  const [status, assistants, recipes, convs, prompts, skills, pipelines, runs, schedules] = await Promise.all([api('/api/status'), api('/api/assistants'), api('/api/recipes'), api('/api/conversations'), api('/api/prompts').catch(() => []), api('/api/skills'), api('/api/pipelines'), api('/api/runs?summary=1'), api('/api/schedules')]);
   S.pipelines = pipelines; S.runs = runs;
   updateRunsBadge();
   S.schedules = schedules;

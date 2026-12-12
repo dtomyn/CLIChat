@@ -12,7 +12,7 @@ import { adoReady } from './connections.js';
 
 async function renderRuns() {
   S.view = 'runs'; setNav('runs');
-  try { [S.pipelines, S.runs] = await Promise.all([api('/api/pipelines'), api('/api/runs')]); }
+  try { [S.pipelines, S.runs] = await Promise.all([api('/api/pipelines'), api('/api/runs?summary=1')]); }
   catch (e) { toast(e.message, 'alert'); return; }
   if (S.view !== 'runs') return;
   $('#view').innerHTML = `<div class="page"><div class="page-inner">
@@ -26,13 +26,13 @@ async function renderRuns() {
     </article>`).join('') : '<p>No workflows yet. Create one to get started.</p>'}</div>
     <h2 class="lifecycle-runs-heading">Your runs</h2>
     <div class="lifecycle-list">${S.runs.length ? S.runs.map((r) => {
-      const skipped = r.stages.filter((s) => s.status === 'skipped').length;
-      const defs = (r.pipelineDefinition || S.pipelines.find((p) => p.id === r.pipelineId))?.stages || [];
-      const waiting = (r.waitingForYou || []).map((id) => defs.find((d) => d.id === id)?.name || id);
-      const pilot = r.autopilot ? (r.autopilotPaused ? ' · autopilot paused' : ' · runs automatically') : '';
+      // Each run as GET /api/runs?summary=1 sums it up (runSummary in lib/server/routes/runs.js).
+      const c = r.counts || {};
+      const waiting = r.waitingNames || r.waitingForYou || [];
+      const pilot = r.autopilot === 'on' ? ' · runs automatically' : r.autopilot === 'paused' ? ' · autopilot paused' : '';
       // The run of a stage that runs another workflow says which run it is part of.
-      const part = r.parentRun ? `<br><span class="muted">${r.parentRun.replaced ? 'Was part of' : 'Part of'} the run ${esc(r.parentRun.name)} (stage ${esc(r.parentRun.stageName)})</span>` : '';
-      return `<button class="starter" data-run="${esc(r.id)}"><span><b>${esc(r.name)}</b> · ${r.stages.filter((s) => s.status === 'approved').length}/${r.stages.length} approved${skipped ? ` · ${skipped} skipped` : ''}${pilot}${waiting.length ? `<br><span class="run-waiting">Waiting for you: ${esc(waiting.join(', '))}</span>` : ''}${part}</span>${icon('right')}</button>`;
+      const part = r.parentRun ? `<br><span class="muted">${r.parentRun.replaced || r.parentRun.released ? 'Was part of' : 'Part of'} the run ${esc(r.parentRun.name)} (stage ${esc(r.parentRun.stageName)})</span>` : '';
+      return `<button class="starter" data-run="${esc(r.id)}"><span><b>${esc(r.name)}</b> · ${c.approved || 0}/${c.total || 0} approved${c.skipped ? ` · ${c.skipped} skipped` : ''}${pilot}${waiting.length ? `<br><span class="run-waiting">Waiting for you: ${esc(waiting.join(', '))}</span>` : ''}${part}</span>${icon('right')}</button>`;
     }).join('') : '<p>No runs yet.</p>'}</div></div></div>`;
   updateRunsBadge();
   $('#view').onclick = (e) => {
@@ -890,8 +890,9 @@ function childHTML(run, def, stage) {
   }
   const pilot = kid.autopilot === 'on' ? ' · runs automatically' : kid.autopilot === 'paused' ? ' · autopilot paused' : '';
   return `<div class="run-child"><p>This stage runs the workflow <b>${esc(name)}</b> as the run <a href="#/run/${esc(kid.id)}">${esc(kid.name)}</a>: ${kid.approved} of ${kid.total} stages approved${kid.skipped ? `, ${kid.skipped} skipped` : ''}${pilot}.</p>
-    ${kid.waitingForYou.length ? `<p class="run-waiting">Waiting for you there: ${esc(kid.waitingForYou.join(', '))}</p>` : ''}
+    ${kid.waitingForYou.length && stage.status === 'running' ? `<p class="run-waiting">Waiting for you there: ${esc(kid.waitingForYou.join(', '))}</p>` : ''}
     ${stage.status === 'running' ? '<p class="muted">When every stage of that run is approved or skipped, its last approved output comes back here for you to review.</p>' : ''}
+    ${['pending', 'rework'].includes(stage.status) ? '<p class="muted">This stage no longer waits for that run. Running it again starts a new run of the workflow.</p>' : ''}
     <a class="btn soft sm" href="#/run/${esc(kid.id)}">Open that run</a></div>`;
 }
 
@@ -952,7 +953,8 @@ async function compareVersions(run, stageId, to, name) {
   } catch (e) { toast(e.message, 'alert'); }
 }
 
-// The Lifecycle rail badge: how many stages wait in review for a person, across runs (`waitingForYou` from GET /api/runs).
+// The Lifecycle rail badge: how many stages wait in review for a person, across runs (`waitingForYou` from
+// GET /api/runs?summary=1).
 function updateRunsBadge() {
   const el = $('#runsBadge');
   if (!el) return;
@@ -962,12 +964,12 @@ function updateRunsBadge() {
   el.closest('[data-nav]')?.setAttribute('title', n ? `Lifecycle runs (Lumen only): ${n} ${n === 1 ? 'stage waits' : 'stages wait'} for you` : 'Lifecycle runs (Lumen only)');
 }
 // Refresh the runs (and the badge) in the background; the app polls this. Nothing happens while the tab is hidden. With
-// the run list open it is redrawn when a run changed, unless a dialog is open over it.
+// the run list open it is redrawn when a run changed, unless a dialog is open over it. Only the runs' summaries are read.
 async function pollRuns() {
   if (document.hidden) return;
   try {
     const before = JSON.stringify(S.runs || []);
-    S.runs = await api('/api/runs');
+    S.runs = await api('/api/runs?summary=1');
     updateRunsBadge();
     if (S.view === 'runs' && JSON.stringify(S.runs) !== before && !document.querySelector('.modal')) renderRuns();
   } catch { /* the next poll tries again */ }
@@ -1065,7 +1067,10 @@ async function renderRun(id, selected = null) {
     if (location.hash.replace(/^#\/?/, '') !== `run/${id}`) return;
     const pipeline = run.pipelineDefinition || S.pipelines.find((p) => p.id === run.pipelineId);
     if (!pipeline) throw new Error('The pipeline definition is missing.');
-    S.runs = (S.runs || []).some((r) => r.id === run.id) ? S.runs.map((r) => (r.id === run.id ? run : r)) : [run, ...(S.runs || [])];
+    // The badge counts what this run waits for now (a run new to the list counts too); the run list reads the runs'
+    // summaries again when it opens.
+    const waits = run.waitingForYou || [];
+    S.runs = (S.runs || []).some((r) => r.id === run.id) ? S.runs.map((r) => (r.id === run.id ? { ...r, waitingForYou: waits } : r)) : [{ id: run.id, name: run.name, waitingForYou: waits }, ...(S.runs || [])];
     updateRunsBadge();
     const stage = run.stages.find((s) => s.id === selected) || run.stages.find((s) => !['approved', 'skipped'].includes(s.status)) || run.stages[run.stages.length - 1];
     const def = pipeline.stages.find((s) => s.id === stage.id);
@@ -1100,6 +1105,8 @@ async function renderRun(id, selected = null) {
       ${versionsHTML(run)}
       ${run.parentRun ? (run.parentRun.replaced
         ? `<p class="run-parent">Was part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". That stage has started a newer run of this workflow since, so this run's output no longer goes back there.</p>`
+        : run.parentRun.released
+          ? `<p class="run-parent">Was part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". That stage was sent back and no longer waits for this run, so this run's output doesn't go back there. Running the stage again there starts a new run of this workflow.</p>`
         : `<p class="run-parent">Part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". When every stage here is approved or skipped, the last approved output goes back there.${run.parentRun.locked ? ` It is there now: to change it, send back "${esc(run.parentRun.stageName)}" in that run.` : ''}</p>`) : ''}
       ${settings.length ? `<p class="run-settings">Run settings: ${settings.map((d) => `${esc(d.label)} <b>${esc(inputValue(run, d.id))}</b>`).join(' · ')}</p>` : ''}
       ${autopilotHTML(run)}
@@ -1134,6 +1141,7 @@ async function renderRun(id, selected = null) {
         ${stage.status === 'review' ? `${pipeline.gateCheck?.assistantId ? `<button class="btn soft" data-run-action="check" ${stage.checkRunning ? 'disabled' : ''}>${stage.checkRunning ? 'Checking…' : 'Traceability check'}</button>` : ''}<button class="btn primary" data-run-action="approve">${blockers.length ? 'Approve anyway…' : 'Approve'}</button>` : ''}
         ${stage.status === 'approved' ? `<button class="btn soft" data-run-word title="${def.wordTemplate ? `Uses ${esc(def.wordTemplate)}` : "Uses Lumen's built-in Word styles"}">${def.wordTemplate ? 'Save as Word (program template)' : 'Save as Word'}</button>` : ''}
         ${['review', 'approved'].includes(stage.status) ? '<button class="btn soft" data-run-action="rework">Send back</button>' : ''}
+        ${stage.status === 'running' && isFlow && stage.childRunId ? '<button class="btn soft" data-run-action="rework" data-stop-waiting title="The stage goes back for rework and that run\'s autopilot pauses. Running the stage again starts a new run of the workflow.">Stop waiting for this run</button>' : ''}
         ${stage.status === 'approved' && adoReady() ? `<button class="btn soft" data-run-ado="${stage.id === 'stories' ? 'workitems' : 'wiki'}">${icon(stage.id === 'stories' ? 'board' : 'book')}${stage.id === 'stories' ? 'Create work items in Azure DevOps' : 'Publish to the Azure DevOps wiki'}</button>` : ''}
       </div>
       ${blockers.length ? `<p class="run-blocked">Approval is blocked while the output has ${esc(blockers.join('; '))}. Fix the output and count again, or approve anyway with a reason.</p>` : ''}
@@ -1225,6 +1233,10 @@ async function renderRun(id, selected = null) {
         if (operation === 'rework' && stage.conversationId) return go(`c/${stage.conversationId}`);
         renderRun(id, stage.id);
       };
+      if ('stopWaiting' in b.dataset) {
+        return modal({ title: 'Stop waiting for this run?', sub: `${def.name} goes back for rework${run.childRuns?.[stage.id] ? `, and the run ${run.childRuns[stage.id].name} pauses its autopilot` : ''}. Its output no longer comes back here. Running the stage again starts a new run of the workflow.`,
+          actions: [{ label: 'Cancel' }, { label: 'Stop waiting', primary: true, run: async () => { try { await act(); } catch (err) { toast(err.message, 'alert'); return false; } } }] });
+      }
       if (operation === 'start' && !gateOpen(stage.id)) {
         return modal({ title: 'Use unapproved inputs?', sub: 'The output will be labelled as based on unapproved inputs.', actions: [{ label: 'Cancel' }, { label: 'Start anyway', primary: true, run: () => act(true) }] });
       }
