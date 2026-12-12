@@ -175,3 +175,58 @@ test('a person stage is made in the editor, waits for a person on the run page, 
   expect(fs.readFileSync(path.join(PROJECT, 'Lifecycle', run.name, '01-sme-notes.md'), 'utf8')).toContain('Spoke to the SME again; nothing changed.');
   await page.screenshot({ path: path.join(SHOTS, 'workflow-person-stage-done.png') });
 });
+
+test('a stage runs another workflow as a run of its own, shows its progress, and takes its final output back for review', async ({ page, request }) => {
+  const stamp = Date.now();
+  // The other workflow: one stage a person does, so no agent is needed.
+  const child = await (await request.post('/api/pipelines', { data: { name: `Sign-off pack ${stamp}`, stages: [{ id: 'signoff', name: 'Sign-off', kind: 'person', output: 'signoff.md', prompt: 'Get the sign-off.' }] } })).json();
+  const name = `Parent flow ${stamp}`;
+  await page.goto('/#runs');
+  await page.getByRole('button', { name: 'Create workflow' }).click();
+  const dialog = page.locator('.modal');
+  await dialog.locator('#pipelineName').fill(name);
+  await dialog.locator('.pipeline-stage').first().locator('[data-stage-field="name"]').fill('Sign-off');
+  await dialog.locator('.pipeline-stage').first().locator('[data-stage-field="kind"]').selectOption('workflow');
+  const first = dialog.locator('.pipeline-stage').first();
+  await expect(first.locator('[data-stage-field="assistantId"]')).toHaveCount(0);
+  await expect(first.locator('[data-stage-field="choices"]')).toHaveCount(0);
+  await first.locator('[data-stage-field="pipelineId"]').selectOption(child.id);
+  await first.locator('[data-stage-field="output"]').fill('01-signoff.md');
+  await first.screenshot({ path: path.join(SHOTS, 'workflow-sub-workflow-editor.png') });
+  await dialog.getByRole('button', { name: 'Create workflow' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const saved = (await (await request.get('/api/pipelines')).json()).find((p) => p.name === name);
+  expect(saved.stages[0]).toMatchObject({ kind: 'workflow', pipelineId: child.id });
+  expect(saved.stages[0].assistantId).toBeUndefined();
+
+  const run = await (await request.post('/api/runs', { data: { pipelineId: saved.id, name: `Parent ${stamp}`, workspace: PROJECT, sources: ['settings-brief.md'] } })).json();
+  await page.goto(`/#run/${run.id}`);
+  await expect(page.locator('.run-child')).toContainText(`This stage runs the workflow ${child.name} as a run of its own`);
+  await page.getByRole('button', { name: 'Start its workflow' }).click();
+  await expect(page.locator('.run-child')).toContainText('0 of 1 stages approved');
+  await expect(page.locator('.run-child')).toContainText('Waiting for you there: Sign-off');
+  await page.screenshot({ path: path.join(SHOTS, 'workflow-sub-workflow-running.png') });
+
+  // Its run is worked on its own page, which links back.
+  await page.locator('.run-child').getByRole('link', { name: 'Open that run' }).click();
+  await expect(page.locator('.run-parent')).toContainText(`Part of the run Parent ${stamp}, as its stage "Sign-off"`);
+  await page.locator('#personNote').fill('Signed off by the sponsor.');
+  await page.getByRole('button', { name: 'Mark as done' }).click();
+  await expect(page.locator('.run-provided')).toContainText('Marked as done by Priya Shah');
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.locator('.run-parent')).toContainText('It is there now');
+
+  // Back in the parent run, the stage is in review with the other run's output.
+  await page.locator('.run-parent').getByRole('link', { name: `Parent ${stamp}` }).click();
+  await expect(page.locator('#view')).toContainText('Status: review');
+  await expect(page.locator('.run-child')).toContainText('1 of 1 stages approved');
+  expect(fs.readFileSync(path.join(PROJECT, 'Lifecycle', run.name, '01-signoff.md'), 'utf8')).toContain('Signed off by the sponsor.');
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.locator('#view')).toContainText('Approved by Priya Shah');
+
+  // Sending it back sends the other run's last stage back; the stage waits for that run again.
+  await page.getByRole('button', { name: 'Send back' }).click();
+  await expect(page.locator('#view')).toContainText('Status: running');
+  await expect(page.locator('.run-child')).toContainText('Waiting for you there: Sign-off');
+  await page.screenshot({ path: path.join(SHOTS, 'workflow-sub-workflow-sent-back.png') });
+});

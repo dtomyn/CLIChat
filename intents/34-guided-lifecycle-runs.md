@@ -28,7 +28,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Run settings** (editor) | **Add a run setting**: a **Label**, a **Name in instructions** (used as `{{input.<name>}}`; made from the label when left empty), **Required**, and optional **Choices** (one per line). Up to 10. |
 | **Run automatically until a gate** (run setup, off by default) | Turns on autopilot for the run: ready stages start by themselves, and stages that don't need a person's approval are approved automatically. Needs your name in Settings. |
 | **Run automatically until a gate** / **Resume** / **Turn off** (run page) | Turns autopilot on for an existing run, resumes it after a pause, or turns it off. The bar says who started it and, when paused, why. |
-| **Done by** (editor, per stage) | **An agent** (the default) or **A person (they provide a file or mark it as done)**. A person stage has no **Agent** list, and its instructions read **Instructions for the person**. |
+| **Done by** (editor, per stage) | **An agent** (the default), **A person (they provide a file or mark it as done)** or **Another workflow (it runs as a run of its own)**. A person stage has no **Agent** list, and its instructions read **Instructions for the person**. A workflow stage has a **Workflow** list instead (saved workflows other than this one that don't run a workflow themselves), optional **Notes**, and no **Decision choices** or **Sends work back**. |
+| **Start its workflow** / **Open that run** (run page, workflow stage) | **Start its workflow** starts the other workflow's run (**Start a new run of it** after the stage went back with an earlier stage). The stage then shows how many of that run's stages are approved, which wait for you there, and links to it. That run's page says which run it is part of, with a link back. |
 | **Choose the file…** / **Mark as done** (run page, person stage) | Shown under **What to do** once the stages it starts after are approved or skipped. **Choose the file…** picks a file in the project folder; **Mark as done** needs a note (up to 4,000 characters). Either becomes the stage's output, and the stage goes to review. |
 | **Needs a person's approval** (editor, per stage, ticked by default) | Unticked, a run on autopilot approves the stage by itself once its output is ready (saved as `gate: false`). Ticked stages are the gates where the run waits. |
 | **Create workflow** / **Customize** / **Duplicate** | Opens the editor to configure workflow details, stage order and instructions, agents, output filenames, templates, optional stages and traceability checks. |
@@ -194,8 +195,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `gateUnchecked`. The gate pack lists a failure on a stage in review as the open item "Failed output check".
   `lumen_list_workflows` shows each stage's `outputMustHave`, and `lumen_get_run` a stage's `outputLacks`.
 - **Person stages** (plan 24, `lib/server/person-stages.js`, `lib/server/stage-kinds.js`): a stage may set `kind: 'person'`.
-  It keeps no `assistantId` (one sent is dropped; only a person stage may leave it out, and a `kind` other than `agent`
-  or `person` is refused with 400). Its instructions (1 to 8,000 characters, `{{input.x}}` checked as for any
+  It keeps no `assistantId` (one sent is dropped; only a person or workflow stage may leave it out, and a `kind` other than `agent`,
+  `person` or `workflow` is refused with 400). Its instructions (1 to 8,000 characters, `{{input.x}}` checked as for any
   stage) are shown to the person under **What to do**, with `{{sources}}`, `{{prev}}` and run settings filled in. There
   is no agent and no chat: **Start** is refused (409 "A person does "<stage>": choose its file or mark it as done on the
   run page."), autopilot never starts one, and **Start all N ready stages** leaves it out. Once the stages it starts after
@@ -214,6 +215,31 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   Later agent stages get its output pinned as with any stage, plus the chosen file itself when it was `converted` or
   `linked`. Sent back, it waits for the person again. `lumen_list_workflows` shows `doneBy` instead of `agent`,
   `lumen_get_run` shows `providedBy`, and `lumen_start_stage` refuses it.
+- **Stages that run another workflow** (plan 24, `lib/server/sub-workflows.js`): a stage may set `kind: 'workflow'` and
+  `pipelineId`. On save the workflow must exist and not be the workflow being saved, it may not run a workflow itself, a
+  workflow another workflow runs may not gain a workflow stage, and a run setting the other workflow requires must be a
+  required run setting here too (settings pass on by name); such a stage keeps no agent, its instructions may be empty,
+  it can't have decision choices, and no loop may send work to it (all 400 with plain words). Deleting a workflow another
+  workflow runs is refused (400). **Start** creates a run of the other workflow (read as it is saved at that moment)
+  through `createRun`, named "<run> - <stage>", in `Lifecycle/<run>/<stage id>/` (`-2`, `-3` … when that folder is
+  taken), with this run's source files plus the outputs of the stages it starts after, only the run settings the other
+  workflow declares, and this run's autopilot setting (its approvals then name the person who started this run's
+  autopilot). The child run stores `parentRunId`/`parentStageId`; the stage stores `childRunId`, stays `running`
+  (without holding one of the three places for stages running at once) and records `started` with `childRun`; the child
+  records `created` with `parentRun`. This run's autopilot doesn't drive the child: the child has its own page, its own
+  autopilot and its own gates. When every child stage is approved or skipped (at least one approved), the child's last
+  approved output, without its approval stamp, is written to this stage's output and the stage goes to review
+  (`finished` with `via: 'workflow'` here, `returned` in the child), its facts and output checks are counted, and it is
+  approved like any stage (`childStageId` names the child stage it came from). Sending the stage back sends the child's
+  last approved stage back too (`sent-back` in the child with `parentRun`, child autopilot paused) and the stage waits for
+  the same child run again; while its result is in review or approved here, the child's stages can't be sent back or
+  added back from the child (409 "This run's result went back to the run …"). When the stage goes back only because an
+  earlier stage did, it goes to rework and starting it again makes a new child run. A child run that has gone sends the
+  stage to rework with an error (and pauses autopilot). A child that finished while Lumen was closed hands back the
+  next time Lumen reads the parent run (the run list and the Lifecycle badge read it too). The API adds `childRuns` (per stage: id, name, workflow, counts, waiting stage names,
+  autopilot) and `parentRun` (id, name, stage, stage name, `locked`) to a run; neither is stored. The run page checks a
+  run that waits only on child runs every 5 seconds. `lumen_list_workflows` shows `runsWorkflow`, `lumen_get_run` shows
+  `workflowRun` and `partOfRun`.
 - **ID pattern**: a workflow may set `idPattern`. It must compile, be at most 200 characters (the guard against slow
   patterns) and not match empty text (400 otherwise). Workflows without one use the default.
 - **Creating a run** (`POST /api/runs`): the workflow definition is copied into the run so later edits or deletion
@@ -445,6 +471,19 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   the person**); the run page shows **What to do** with the sources filled in and "Waiting for you" and no **Start
   stage**; **Choose the file…** turns a chosen file into the output ("Provided by Priya Shah … notes/sme-notes.md"),
   which is approved with a stamp; after **Send back**, **Mark as done** needs a note and saves it as the output.
+- `test/workflow-stage-kinds.test.js` (workflow stages): a missing or unchosen workflow, one that runs a workflow, a
+  missing required setting, choices and a loop to it are refused, as are a workflow running itself, adding a workflow
+  stage to a workflow another one runs, and deleting it; starting it makes a child run in `Lifecycle/<run>/sub` with the
+  parent's sources and the approved input, only the declared settings and no autopilot; both runs record it; the parent
+  shows the child's progress and the child its parent; the parent waits until every child stage is approved, then gets
+  the final output without its stamp, counted and in review; the child is locked meanwhile; approved, the next stage gets
+  it pinned; sent back, the child's last stage goes back and the stage waits again, and the reworked output comes back
+  from the same child run; with autopilot the child runs, skips, approves and hands back, and the parent finishes; a
+  child run that has gone sends the stage to rework, and starting again uses `sub-2`.
+- `e2e/workflow-stage-kinds.spec.js` (workflow stages): the editor makes a stage that runs another workflow (no
+  **Agent**, no **Decision choices**); **Start its workflow** shows "0 of 1 stages approved" and "Waiting for you there";
+  **Open that run** shows "Part of the run …"; marked as done and approved there, the parent stage is in review with
+  that output and is approved; **Send back** puts it back to running with the child stage waiting again.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up.
@@ -480,6 +519,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   (formatting and pictures are lost; the original is pinned to later stages), and other files (PDF, workbook, picture)
   are only named in the output, so facts and output checks read the output, not the file. A person stage can be
   provided only after the stages it starts after are approved or skipped: there is no "provide anyway".
+- Workflows nest one level deep. A stage that runs another workflow can't make a decision or be the target of a loop,
+  and it can't be started before the stages it starts after are approved without the usual override. Its result is the
+  child's last approved output only; the child's other outputs stay in its own folder. Run settings pass on only by the
+  same name.
 - The run record isn't signed: it proves which text was approved by its hashes, but someone with access to the data
   folder could still edit it. Each `sent-back` event names the stages that went back with it in `cascade` rather than
   adding an event for each.
@@ -510,7 +553,9 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 `lib/server/routes/pipelines.js`, `lib/server/routes/runs.js`, `lib/server/lifecycle.js`, `lib/server/stage-output.js`, `lib/server/routes/chat.js` (`/api/pipelines`, `/api/runs`, stage actions `start`/`skip`/`include`/`approve`/`rework`/`check`/`word`/`azure-devops`,
 `decide`, `facts`), `lib/server/stage-facts.js` (`stageFacts`, `countFacts`, `findIds`, `idPatternError`, `FACTS`),
 `lib/server/output-checks.js` (`validateRequires`, `outputChecks`, `requiresPrompt`, `describeRequires`, `headingKey`),
-`lib/server/person-stages.js` (`provideStage`; route action `provide`), `lib/server/stage-kinds.js` (`kindOf`, `KINDS`),
+`lib/server/person-stages.js` (`provideStage`; route action `provide`), `lib/server/stage-kinds.js` (`kindOf`, `KINDS`,
+`runComplete`, `finalStage`), `lib/server/sub-workflows.js` (`startChild`, `returnToParent`, `reopenChild`, `childLock`,
+`familyView`, `passedInputs`),
 `lib/server/run-inputs.js` (`validateInputDefs`, `cleanRunInputs`, `fillInputs`, `unknownPlaceholders`, `inputMatches`, `describeInputs`),
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
 `lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING`),
@@ -518,6 +563,6 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 `lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `fileHash`), `lib/server/run-record.js` (`runHistory`,
 `compareVersions`, `runRecordMarkdown`, `gatePackManifest`, `buildRunGatePack`, `describeEvent`), `tools/ado/markup.js` (`lineDiff`),
 lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
-`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `personHTML`, `filledInstructions`, `requiresEditorHTML`, `readRequires`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
+`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `personHTML`, `filledInstructions`, `childHTML`, `requiresEditorHTML`, `readRequires`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).

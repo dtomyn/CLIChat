@@ -573,3 +573,161 @@ test('autopilot never starts a person stage; it waits for the person, then carri
   const full = tool('lumen_get_run').run({ run: id });
   assert.deepEqual(full.stages[1].providedBy.file, 'notes/auto.md');
 });
+
+// ------------------------------------------------------------------ Phase D: sub-workflows
+
+const flow = (id, pipelineId, extra = {}) => ({ id, name: `Stage ${id}`, kind: 'workflow', pipelineId, output: `${id}.md`, ...extra });
+
+test('a stage that runs another workflow is checked: the workflow exists, isn\'t itself, nests one level, and gets its required settings', async () => {
+  const child = await newPipeline({ name: 'Child flow', inputs: [{ id: 'release', label: 'Release', required: true }, { id: 'audience', label: 'Audience' }], stages: [stage('c1'), stage('c2')] });
+  const parent = await newPipeline({ name: 'Parent flow', inputs: [{ id: 'release', label: 'Release', required: true }, { id: 'region', label: 'Region' }], stages: [stage('a'), flow('sub', child.id)] });
+  assert.deepEqual(parent.stages[1], { id: 'sub', name: 'Stage sub', kind: 'workflow', pipelineId: child.id, output: 'sub.md', prompt: '', wordTemplate: '' });
+  const bad = async (body, pattern) => { const r = await request('/api/pipelines', 'POST', { name: 'Bad flow', ...body }); assert.equal(r.status, 400, JSON.stringify(r.data)); assert.match(r.data.error, pattern); };
+  await bad({ stages: [flow('sub', '')] }, /Choose the workflow "Stage sub" runs/);
+  await bad({ stages: [flow('sub', 'no-such-workflow')] }, /Choose the workflow "Stage sub" runs/);
+  await bad({ stages: [flow('sub', parent.id)] }, /because that workflow runs another workflow itself\. Workflows can be nested one level deep/);
+  await bad({ stages: [flow('sub', child.id)] }, /"Child flow" requires the run setting "release" \(Release\)/);
+  await bad({ inputs: [{ id: 'release', label: 'Release' }], stages: [flow('sub', child.id)] }, /requires the run setting "release"/);
+  await bad({ inputs: [{ id: 'release', label: 'R', required: true }], stages: [flow('sub', child.id, { choices: ['Go', 'Stop'] })] }, /runs another workflow, so it can't make a decision/);
+  await bad({ inputs: [{ id: 'release', label: 'R', required: true }], stages: [flow('sub', child.id), stage('rev', { choices: ['OK', 'Redo'], loops: { choice: 'Redo', to: 'sub' } })] }, /can't send work back to a stage that runs another workflow/);
+  await bad({ stages: [stage('a', { kind: 'workflow' })] }, /Choose the workflow "Stage a" runs/);
+  // A workflow can't run itself, and one that another workflow runs can't gain a workflow stage.
+  const self = await request(`/api/pipelines/${parent.id}`, 'PUT', { ...parent, stages: [stage('a'), flow('sub', parent.id)] });
+  assert.equal(self.status, 400);
+  assert.match(self.data.error, /can't run the workflow it is part of/);
+  const other = await newPipeline({ name: 'Other flow', stages: [stage('o1')] });
+  const nests = await request(`/api/pipelines/${child.id}`, 'PUT', { ...child, stages: [stage('c1'), flow('deep', other.id)] });
+  assert.equal(nests.status, 400);
+  assert.match(nests.data.error, /"Parent flow" runs this workflow as one of its stages, so this workflow can't run another workflow itself/);
+  // A workflow another one runs can't be deleted.
+  const del = await request(`/api/pipelines/${child.id}`, 'DELETE');
+  assert.equal(del.status, 400);
+  assert.match(del.data.error, /"Parent flow" runs this workflow as one of its stages/);
+  // The Lumen guide names the workflow a stage runs.
+  const listed = tool('lumen_list_workflows').run({}).find((w) => w.id === parent.id);
+  assert.equal(listed.stages[1].runsWorkflow, 'Child flow');
+});
+
+test('a sub-workflow runs as a child run with the parent\'s sources and settings, hands its final output back, and goes back with the parent stage', async () => {
+  const child = await newPipeline({ name: 'Design pack', inputs: [{ id: 'release', label: 'Release', required: true }, { id: 'audience', label: 'Audience' }], stages: [stage('c1', { prompt: 'Write c1 for {{input.release}} from {{sources}}' }), stage('c2')] });
+  const parent = await newPipeline({ name: 'Delivery', inputs: [{ id: 'release', label: 'Release', required: true }, { id: 'region', label: 'Region' }], stages: [stage('a'), flow('sub', child.id), stage('b', { prompt: 'Write b from {{prev}}' })] });
+  const made = await createRun(parent, { inputs: { release: 'R9', region: 'EU' } });
+  const id = made.data.id;
+  assert.equal((await request(`/api/runs/${id}/stages/a/start`, 'POST')).status, 200);
+  await runState(id, (r) => stageOf(r, 'a').status === 'review' && !stageOf(r, 'a').counting, 'a in review');
+  assert.equal((await request(`/api/runs/${id}/stages/a/approve`, 'POST', {})).status, 200);
+  // Starting the stage creates the child run in Lifecycle/<run>/sub/.
+  const started = await request(`/api/runs/${id}/stages/sub/start`, 'POST');
+  assert.equal(started.status, 200, JSON.stringify(started.data));
+  let run = store.runs.get(id);
+  const sub = stageOf(run, 'sub');
+  assert.equal(sub.status, 'running');
+  const kid = store.runs.get(sub.childRunId);
+  assert.equal(kid.parentRunId, id);
+  assert.equal(kid.parentStageId, 'sub');
+  assert.equal(kid.name, `${run.name} - Stage sub`);
+  assert.equal(path.dirname(stageOf(kid, 'c1').outputPath), path.join(workspace, 'Lifecycle', run.name, 'sub'));
+  assert.deepEqual(kid.sources, [path.join(workspace, 'brief.md'), stageOf(run, 'a').outputPath]);
+  assert.deepEqual(kid.inputs, { release: 'R9' }, 'only the settings the child declares pass on');
+  assert.equal(kid.autopilot, undefined, 'the parent runs without autopilot, so the child does too');
+  assert.ok(readAudit(id).some((e) => e.event === 'started' && e.stage === 'sub' && e.detail.childRun === kid.id));
+  assert.equal(readAudit(kid.id).find((e) => e.event === 'created').detail.parentRun, id);
+  // The parent page shows the child's progress; the child page names its parent; a restart doesn't interrupt the stage.
+  let view = (await request(`/api/runs/${id}`)).data;
+  assert.deepEqual({ ...view.childRuns.sub, id: undefined }, { id: undefined, name: kid.name, workflow: 'Design pack', total: 2, approved: 0, skipped: 0, waitingForYou: [], autopilot: 'off' });
+  assert.equal(stageOf(view, 'sub').status, 'running');
+  const kidView = (await request(`/api/runs/${kid.id}`)).data;
+  assert.deepEqual(kidView.parentRun, { id, name: run.name, stage: 'sub', stageName: 'Stage sub', locked: false });
+  // The child is driven on its own page.
+  for (const c of ['c1', 'c2']) {
+    assert.equal((await request(`/api/runs/${kid.id}/stages/${c}/start`, 'POST')).status, 200);
+    await runState(kid.id, (r) => stageOf(r, c).status === 'review' && !stageOf(r, c).counting, `${c} in review`);
+    if (c === 'c1') assert.match(prompts.findLast((p) => p.id === 'c1').prompt, /^Write c1 for R9 from "brief\.md", "Lifecycle.{1,2}Kinds run \d+.{1,2}a\.md"/);
+    assert.equal(stageOf((await request(`/api/runs/${id}`)).data, 'sub').status, 'running', 'the parent waits until every child stage is approved');
+    assert.equal((await request(`/api/runs/${kid.id}/stages/${c}/approve`, 'POST', {})).status, 200);
+  }
+  // Every child stage approved: the last approved output (without its stamp) goes back, and the parent stage is in review.
+  run = await runState(id, (r) => stageOf(r, 'sub').status === 'review' && !stageOf(r, 'sub').counting, 'sub back in review');
+  const out = fs.readFileSync(stageOf(run, 'sub').outputPath, 'utf8');
+  assert.equal(out, '# c2\n\nWritten by the test engine.\n');
+  assert.equal(stageOf(run, 'sub').childStageId, 'c2');
+  assert.ok(stageOf(run, 'sub').facts, 'its facts were counted');
+  assert.ok(readAudit(id).some((e) => e.event === 'finished' && e.stage === 'sub' && e.detail.via === 'workflow' && e.detail.status === 'review'));
+  assert.ok(readAudit(kid.id).some((e) => e.event === 'returned' && e.detail.parentRun === id && e.detail.from === 'c2'));
+  view = (await request(`/api/runs/${id}`)).data;
+  assert.deepEqual(view.waitingForYou, ['sub']);
+  assert.equal(view.childRuns.sub.approved, 2);
+  // While the result is with the parent, the child's stages can't be sent back from the child.
+  const locked = await request(`/api/runs/${kid.id}/stages/c2/rework`, 'POST');
+  assert.equal(locked.status, 409);
+  assert.match(locked.data.error, /This run's result went back to the run "Kinds run \d+"\. To change it, send back "Stage sub" there\./);
+  assert.equal((await request(`/api/runs/${kid.id}`)).data.parentRun.locked, true);
+  // Approved like any stage; the next stage builds on it.
+  assert.equal((await request(`/api/runs/${id}/stages/sub/approve`, 'POST', {})).status, 200);
+  assert.equal((await request(`/api/runs/${id}/stages/b/start`, 'POST')).status, 200);
+  run = await runState(id, (r) => stageOf(r, 'b').status === 'review' && !stageOf(r, 'b').counting, 'b in review');
+  assert.ok(store.conversations.get(stageOf(run, 'b').conversationId).pinned_files.includes(stageOf(run, 'sub').outputPath));
+  // Sending the parent stage back sends the child's final stage back; the parent waits for the child again.
+  const back = await request(`/api/runs/${id}/stages/sub/rework`, 'POST');
+  assert.equal(back.status, 200, JSON.stringify(back.data));
+  assert.equal(stageOf(back.data, 'sub').status, 'running');
+  assert.equal(stageOf(back.data, 'b').status, 'rework', 'the stage after it goes back with it');
+  let again = store.runs.get(kid.id);
+  assert.equal(stageOf(again, 'c2').status, 'rework');
+  assert.equal(stageOf(again, 'c1').status, 'approved');
+  assert.doesNotMatch(fs.readFileSync(stageOf(again, 'c2').outputPath, 'utf8'), /^> Approved/);
+  assert.ok(readAudit(kid.id).some((e) => e.event === 'sent-back' && e.stage === 'c2' && e.detail.parentRun === id));
+  assert.ok(readAudit(id).some((e) => e.event === 'sent-back' && e.stage === 'sub'));
+  assert.equal((await request(`/api/runs/${kid.id}`)).data.parentRun.locked, false);
+  // Reworked in the child and approved again, it comes back for review.
+  outputs.c2 = '# c2\n\nSecond version.\n';
+  assert.equal((await request(`/api/runs/${kid.id}/stages/c2/start`, 'POST')).status, 200);
+  await runState(kid.id, (r) => stageOf(r, 'c2').status === 'review' && !stageOf(r, 'c2').counting, 'c2 in review again');
+  assert.equal((await request(`/api/runs/${kid.id}/stages/c2/approve`, 'POST', {})).status, 200);
+  run = await runState(id, (r) => stageOf(r, 'sub').status === 'review', 'sub in review again');
+  assert.equal(fs.readFileSync(stageOf(run, 'sub').outputPath, 'utf8'), '# c2\n\nSecond version.\n');
+  assert.equal(stageOf(run, 'sub').childRunId, kid.id, 'the same child run');
+  delete outputs.c2;
+  const history = (await request(`/api/runs/${kid.id}/history`)).data;
+  assert.ok(history.events.some((e) => e.text === 'Finished: its final output went back to the run it is part of'));
+  assert.ok(history.events.some((e) => e.text === 'Sent back from the run it is part of'));
+  const full = tool('lumen_get_run').run({ run: kid.id });
+  assert.equal(full.partOfRun, `#/run/${id}`);
+});
+
+test('with autopilot the child run starts with it, runs to the end and hands back, and the parent carries on', async () => {
+  const child = await newPipeline({ name: 'Auto child', stages: [stage('k1', { gate: false }), stage('k2', { gate: false, optional: true, when: { fact: 'wordCount', of: 'k1', op: '>', value: 100000 } })] });
+  const parent = await newPipeline({ name: 'Auto parent', stages: [flow('sub', child.id, { gate: false }), stage('z', { gate: false })] });
+  const made = await createRun(parent, { autopilot: true });
+  const id = made.data.id;
+  const run = await runState(id, (r) => stageOf(r, 'z').status === 'approved', 'the parent to finish');
+  const kid = store.runs.get(stageOf(run, 'sub').childRunId);
+  assert.equal(kid.autopilot.by, 'Reviewer');
+  assert.deepEqual(kid.stages.map((s) => s.status), ['approved', 'skipped']);
+  assert.equal(stageOf(run, 'sub').approvedAuto, true);
+  assert.equal(stageOf(run, 'sub').childStageId, 'k1');
+  assert.equal(fs.readFileSync(stageOf(run, 'sub').outputPath, 'utf8').split('\n').slice(-3).join('\n'), '# k1\n\nWritten by the test engine.\n'.split('\n').slice(-3).join('\n'));
+  assert.equal(run.autopilotPaused, undefined);
+});
+
+test('a parent stage whose child run has gone needs a person, and running it again starts a new child run beside the old folder', async () => {
+  const child = await newPipeline({ name: 'Lost child', stages: [stage('l1')] });
+  const parent = await newPipeline({ name: 'Lost parent', stages: [flow('sub', child.id)] });
+  const made = await createRun(parent);
+  const id = made.data.id;
+  assert.equal((await request(`/api/runs/${id}/stages/sub/start`, 'POST')).status, 200);
+  const first = stageOf(store.runs.get(id), 'sub').childRunId;
+  // A child run with nothing approved yet doesn't hand anything back.
+  const { returnToParent } = require('../lib/server/sub-workflows');
+  await returnToParent(first);
+  assert.equal(stageOf(store.runs.get(id), 'sub').status, 'running');
+  fs.rmSync(path.join(process.env.LUMEN_DATA, 'runs', `${first}.json`));
+  const view = (await request(`/api/runs/${id}`)).data;
+  assert.equal(stageOf(view, 'sub').status, 'rework');
+  assert.match(stageOf(view, 'sub').error, /The run of the other workflow is missing/);
+  const again = await request(`/api/runs/${id}/stages/sub/start`, 'POST');
+  assert.equal(again.status, 200, JSON.stringify(again.data));
+  const second = store.runs.get(stageOf(store.runs.get(id), 'sub').childRunId);
+  assert.notEqual(second.id, first);
+  assert.equal(path.basename(path.dirname(second.stages[0].outputPath)), 'sub-2');
+});

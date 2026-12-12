@@ -30,7 +30,9 @@ async function renderRuns() {
       const defs = (r.pipelineDefinition || S.pipelines.find((p) => p.id === r.pipelineId))?.stages || [];
       const waiting = (r.waitingForYou || []).map((id) => defs.find((d) => d.id === id)?.name || id);
       const pilot = r.autopilot ? (r.autopilotPaused ? ' · autopilot paused' : ' · runs automatically') : '';
-      return `<button class="starter" data-run="${esc(r.id)}"><span><b>${esc(r.name)}</b> · ${r.stages.filter((s) => s.status === 'approved').length}/${r.stages.length} approved${skipped ? ` · ${skipped} skipped` : ''}${pilot}${waiting.length ? `<br><span class="run-waiting">Waiting for you: ${esc(waiting.join(', '))}</span>` : ''}</span>${icon('right')}</button>`;
+      // The run of a stage that runs another workflow says which run it is part of.
+      const part = r.parentRun ? `<br><span class="muted">Part of the run ${esc(r.parentRun.name)} (stage ${esc(r.parentRun.stageName)})</span>` : '';
+      return `<button class="starter" data-run="${esc(r.id)}"><span><b>${esc(r.name)}</b> · ${r.stages.filter((s) => s.status === 'approved').length}/${r.stages.length} approved${skipped ? ` · ${skipped} skipped` : ''}${pilot}${waiting.length ? `<br><span class="run-waiting">Waiting for you: ${esc(waiting.join(', '))}</span>` : ''}${part}</span>${icon('right')}</button>`;
     }).join('') : '<p>No runs yet.</p>'}</div></div></div>`;
   updateRunsBadge();
   $('#view').onclick = (e) => {
@@ -239,7 +241,9 @@ function flowHTML(defs, { run = null, selected = '' } = {}) {
     const label = d.name.length > 22 ? `${d.name.slice(0, 21)}…` : d.name;
     const cond = whenShort(d.when);
     const person = kindOf(d) === 'person';
-    const sub = status ? (status === 'skipped' && s.skippedBy === 'condition' ? 'not needed' : s.decision && status === 'approved' ? `approved · ${s.decision}` : person && ['pending', 'rework'].includes(status) ? `${status} · a person` : status) : cond || (d.optional ? 'optional' : person ? 'done by a person' : (d.output || ''));
+    const flow = kindOf(d) === 'workflow';
+    const kid = flow && run?.childRuns?.[d.id];
+    const sub = status ? (status === 'skipped' && s.skippedBy === 'condition' ? 'not needed' : s.decision && status === 'approved' ? `approved · ${s.decision}` : person && ['pending', 'rework'].includes(status) ? `${status} · a person` : kid && status === 'running' ? `running · ${kid.approved + kid.skipped}/${kid.total}` : status) : cond || (d.optional ? 'optional' : person ? 'done by a person' : flow ? 'another workflow' : (d.output || ''));
     return `<g class="flow-node${status ? ` st-${esc(status)}` : ''}${d.id === selected ? ' selected' : ''}${d.optional || d.when ? ' optional' : ''}" data-flow-id="${esc(d.id)}" ${run ? `data-stage="${esc(d.id)}" tabindex="0" role="button"` : ''} transform="translate(${x} ${y})">
       <title>${esc(d.name)}${d.optional ? ' (optional)' : ''}${cond ? ` (${esc(cond)})` : ''}${status ? ` · ${esc(status)}` : ''}</title>
       ${run ? '' : `<line class="flow-mark flow-mark-before" x1="${-GX / 2}" y1="-6" x2="${-GX / 2}" y2="${H + 6}"/><line class="flow-mark flow-mark-after" x1="${W + GX / 2}" y1="-6" x2="${W + GX / 2}" y2="${H + 6}"/>`}
@@ -346,13 +350,14 @@ function readRequires(el) {
   return Object.keys(r).length ? r : null;
 }
 
-// Who does a stage (mirrors lib/server/stage-kinds.js): an agent (no `kind`) or a person.
-const kindOf = (def) => (def?.kind === 'person' ? 'person' : 'agent');
+// Who does a stage (mirrors lib/server/stage-kinds.js): an agent (no `kind`), a person, or another workflow.
+const kindOf = (def) => (def?.kind === 'person' || def?.kind === 'workflow' ? def.kind : 'agent');
 
 // One-line summary shown in a collapsed stage header.
 function stageSummary(s) {
   const agent = kindOf(s) === 'agent' && S.assistants.find((a) => a.id === s.assistantId);
-  return [s.name, kindOf(s) === 'person' ? 'done by a person' : agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.gate === false && 'approved automatically under autopilot', s.choices?.length && 'makes a decision', s.when && `runs only ${whenShort(s.when) || 'on a decision'}`, s.loops && 'sends work back', s.requires && 'checks its output'].filter(Boolean).join(' · ');
+  const other = kindOf(s) === 'workflow' && S.pipelines.find((p) => p.id === s.pipelineId);
+  return [s.name, kindOf(s) === 'person' ? 'done by a person' : kindOf(s) === 'workflow' ? `runs ${other ? `"${other.name}"` : 'another workflow'}` : agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.gate === false && 'approved automatically under autopilot', s.choices?.length && 'makes a decision', s.when && `runs only ${whenShort(s.when) || 'on a decision'}`, s.loops && 'sends work back', s.requires && 'checks its output'].filter(Boolean).join(' · ');
 }
 
 // The fact, comparison and number of a fact condition (in "Runs only when" and in the checks that block approval).
@@ -472,10 +477,16 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
       <div class="pipeline-stage-head"><button class="pipeline-stage-toggle" type="button" data-toggle-stage aria-expanded="${collapsed.has(s.id) ? 'false' : 'true'}" title="Show or hide this stage's settings"><span class="pipeline-chevron" aria-hidden="true">▾</span><b>Stage ${i + 1}</b><span class="pipeline-stage-summary">${esc(stageSummary(s))}</span></button><div><button class="btn ghost sm" type="button" data-move-stage="-1" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button><button class="btn ghost sm" type="button" data-move-stage="1" ${i === pipeline.stages.length - 1 ? 'disabled' : ''} title="Move down">↓</button><button class="btn ghost sm" type="button" data-remove-stage title="Remove stage">${icon('trash')}</button></div></div>
       <div class="pipeline-stage-body">
       <label>Stage name<input class="input" data-stage-field="name" maxlength="80" value="${esc(s.name)}"></label>
-      <label>Done by<select class="select" data-stage-field="kind"><option value="agent" ${kindOf(s) === 'agent' ? 'selected' : ''}>An agent</option><option value="person" ${kindOf(s) === 'person' ? 'selected' : ''}>A person (they provide a file or mark it as done)</option></select></label>
+      <label>Done by<select class="select" data-stage-field="kind"><option value="agent" ${kindOf(s) === 'agent' ? 'selected' : ''}>An agent</option><option value="person" ${kindOf(s) === 'person' ? 'selected' : ''}>A person (they provide a file or mark it as done)</option><option value="workflow" ${kindOf(s) === 'workflow' ? 'selected' : ''}>Another workflow (it runs as a run of its own)</option></select></label>
+      ${kindOf(s) === 'workflow' ? (() => {
+        // Workflows nest one level: this one can't run itself, nor a workflow that runs another workflow.
+        const usable = S.pipelines.filter((p) => p.id !== pipeline.id && !(p.stages || []).some((x) => kindOf(x) === 'workflow'));
+        return `<label>Workflow<select class="select" data-stage-field="pipelineId">${s.pipelineId && usable.some((p) => p.id === s.pipelineId) ? '' : '<option value="">Choose a workflow</option>'}${usable.map((p) => `<option value="${esc(p.id)}" ${p.id === s.pipelineId ? 'selected' : ''}>${esc(p.emoji || '')} ${esc(p.name)}</option>`).join('')}</select></label>
+      <p class="pipeline-help">Starting this stage starts a run of that workflow in a folder of its own, with this run's source files, the outputs of the stages it starts after, and the run settings it shares by name. When every stage of that run is approved or skipped, its last approved output comes back here as this stage's output for you to review. Sending this stage back sends that run's last stage back.</p>`;
+      })() : ''}
       ${kindOf(s) === 'agent' ? `<label>Agent<select class="select" data-stage-field="assistantId">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === s.assistantId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></label>` : ''}
       <label>Output filename<input class="input" data-stage-field="output" maxlength="120" value="${esc(s.output)}" placeholder="01-deliverable.md"></label>
-      <label>${kindOf(s) === 'person' ? 'Instructions for the person' : 'Instructions'}<textarea class="input" data-stage-field="prompt" rows="3" maxlength="8000">${esc(s.prompt)}</textarea></label>
+      <label>${kindOf(s) === 'person' ? 'Instructions for the person' : kindOf(s) === 'workflow' ? 'Notes <span class="muted">(optional: the other workflow has its own instructions)</span>' : 'Instructions'}<textarea class="input" data-stage-field="prompt" rows="3" maxlength="8000">${esc(s.prompt)}</textarea></label>
       ${kindOf(s) === 'person' ? '<p class="pipeline-help">There is no agent and no chat. When the stages it starts after are approved, the run page shows these instructions and waits for a person to choose a file in the project folder or mark the stage as done with a note. Lumen saves it as this stage\'s output, and it is approved like any other stage.</p>' : ''}
       <label>Word template path <span class="muted">(optional, relative to the project folder)</span><input class="input" data-stage-field="wordTemplate" maxlength="240" value="${esc(s.wordTemplate || '')}" placeholder="Templates/Design Template.dotx"></label>
       ${i ? `<fieldset class="pipeline-after"><legend>Starts after</legend>${pipeline.stages.slice(0, i).map((p) => whenStages(s.when).includes(p.id)
@@ -485,10 +496,11 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
       <label class="pipeline-check"><input type="checkbox" data-stage-field="optional" ${s.optional ? 'checked' : ''}> Optional stage (can be skipped)</label>
       <label class="pipeline-check" title="When a run is set to run automatically until a gate, a stage that doesn't need a person's approval is approved by Lumen once its output is ready, unless a check, a missing decision or unapproved inputs need a person."><input type="checkbox" data-stage-field="gate" ${s.gate === false ? '' : 'checked'}> Needs a person's approval <span class="muted">(untick to let autopilot approve it)</span></label>
       ${requiresEditorHTML(s)}
-      <label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>
+      ${kindOf(s) === 'workflow' ? '' : `<label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>`}
       ${(() => {
-        const back = builtOn(pipeline.stages, s.id);
-        if (!back.length || !(s.choices?.length || s.loops)) return '';
+        // Work can't be sent back to a stage that runs another workflow (send that stage back by hand).
+        const back = builtOn(pipeline.stages, s.id).filter((p) => kindOf(p) !== 'workflow');
+        if (kindOf(s) === 'workflow' || !back.length || !(s.choices?.length || s.loops)) return '';
         const loop = s.loops;
         return `<fieldset class="pipeline-after pipeline-loop"><legend>Sends work back</legend>${s.choices?.length ? `<select class="select" data-loop-choice aria-label="Decision that sends work back"><option value="">Doesn't send work back</option>${s.choices.map((c) => `<option value="${esc(c)}" ${loop?.choice === c ? 'selected' : ''}>When approved as "${esc(c)}"</option>`).join('')}</select>
           <select class="select" data-loop-to aria-label="Stage to send work back to">${back.map((p) => `<option value="${esc(p.id)}" ${loop?.to === p.id ? 'selected' : ''}>Back to ${esc(p.name)}</option>`).join('')}</select>
@@ -534,18 +546,19 @@ function openPipelineEditor(existing = null, duplicate = false) {
       // Who does it: an agent keeps no `kind` (as older workflows); other kinds keep no agent.
       // A stage switched back to an agent gets the agent it had, or the first one, until one is chosen.
       ...(($('[data-stage-field="kind"]', el)?.value || 'agent') === 'agent' ? { assistantId: $('[data-stage-field="assistantId"]', el)?.value || before.find((b) => b.id === el.dataset.stageId)?.assistantId || firstAgent?.id || '' } : { kind: $('[data-stage-field="kind"]', el).value }),
+      ...($('[data-stage-field="kind"]', el)?.value === 'workflow' ? { pipelineId: $('[data-stage-field="pipelineId"]', el)?.value ?? before.find((b) => b.id === el.dataset.stageId)?.pipelineId ?? '' } : {}),
       output: $('[data-stage-field="output"]', el).value.trim(),
       prompt: $('[data-stage-field="prompt"]', el).value.trim(),
       wordTemplate: $('[data-stage-field="wordTemplate"]', el).value.trim(),
       ...($('[data-stage-field="optional"]', el).checked ? { optional: true } : {}),
       // Only "doesn't need a person" is saved; a stage without `gate` needs one.
       ...($('[data-stage-field="gate"]', el).checked ? {} : { gate: false }),
-      ...((list) => list.length ? { choices: list } : {})($('[data-stage-field="choices"]', el).value.split('\n').map((x) => x.trim()).filter(Boolean)),
+      ...((list) => list.length ? { choices: list } : {})(($('[data-stage-field="choices"]', el)?.value || '').split('\n').map((x) => x.trim()).filter(Boolean)),
       ...((when) => when ? { when } : {})(joinWhen($$('[data-cond-row]', el).map(readCondRow).filter(Boolean), $('[data-when-combine]', el)?.value)),
       ...((requires) => requires ? { requires } : {})(readRequires(el)),
       // No loop controls are shown while the stage has no choices: keep the loop it had.
       ...((choice, to, max, was) => choice ? { loops: { choice, to, max: Math.min(5, Math.max(1, Math.round(Number(max)) || (max === '' ? 3 : 1))) } } : !$('[data-loop-choice]', el) && was ? { loops: was } : {})(
-        $('[data-loop-choice]', el)?.value, $('[data-loop-to]', el)?.value, $('[data-loop-max]', el)?.value, before.find((b) => b.id === el.dataset.stageId)?.loops),
+        $('[data-loop-choice]', el)?.value, $('[data-loop-to]', el)?.value, $('[data-loop-max]', el)?.value, $('[data-stage-field="kind"]', el)?.value === 'workflow' ? null : before.find((b) => b.id === el.dataset.stageId)?.loops),
     }));
     renameChoices(pipeline.stages, before);
     // Run settings: conditions follow a setting whose name was changed.
@@ -867,6 +880,21 @@ function filledInstructions(def, run, pipeline) {
 
 // A person stage on the run page: what to do, and once the stages it starts after are approved (`open`), the controls to
 // choose the file or mark it as done. After that, who provided what.
+// A stage that runs another workflow: which workflow, and how far its run has got, with a link to it.
+function childHTML(run, def, stage) {
+  const kid = run.childRuns?.[stage.id];
+  const other = S.pipelines.find((p) => p.id === def.pipelineId);
+  const name = kid?.workflow || other?.name || 'another workflow';
+  if (!kid) {
+    return `<div class="run-child"><p>This stage runs the workflow <b>${esc(name)}</b> as a run of its own${['pending', 'rework'].includes(stage.status) ? ', with this run\'s source files and the outputs of the stages it starts after' : ''}.</p>${def.prompt ? `<p class="muted">${esc(def.prompt)}</p>` : ''}</div>`;
+  }
+  const pilot = kid.autopilot === 'on' ? ' · runs automatically' : kid.autopilot === 'paused' ? ' · autopilot paused' : '';
+  return `<div class="run-child"><p>This stage runs the workflow <b>${esc(name)}</b> as the run <a href="#/run/${esc(kid.id)}">${esc(kid.name)}</a>: ${kid.approved} of ${kid.total} stages approved${kid.skipped ? `, ${kid.skipped} skipped` : ''}${pilot}.</p>
+    ${kid.waitingForYou.length ? `<p class="run-waiting">Waiting for you there: ${esc(kid.waitingForYou.join(', '))}</p>` : ''}
+    ${stage.status === 'running' ? '<p class="muted">When every stage of that run is approved or skipped, its last approved output comes back here for you to review.</p>' : ''}
+    <a class="btn soft sm" href="#/run/${esc(kid.id)}">Open that run</a></div>`;
+}
+
 function personHTML(run, pipeline, def, stage, open) {
   const p = stage.provided;
   const when = p ? esc(new Date(p.at).toLocaleString()) : '';
@@ -971,6 +999,7 @@ async function renderRun(id, selected = null) {
     // A person does a person stage, so "Start all ready stages" leaves it out.
     const ready = run.stages.filter((s) => s.status === 'pending' && gateOpen(s.id) && kindOf(pipeline.stages.find((d) => d.id === s.id)) !== 'person');
     const isPerson = kindOf(def) === 'person';
+    const isFlow = kindOf(def) === 'workflow';
     const personTurn = isPerson && ['pending', 'rework'].includes(stage.status) && gateOpen(stage.id);
     const nameOf = (sid) => pipeline.stages.find((d) => d.id === sid)?.name || sid;
     const labelOf = (key) => (pipeline.inputs || []).find((d) => d.id === key)?.label || key;
@@ -993,6 +1022,7 @@ async function renderRun(id, selected = null) {
       .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`), ...(def.requires ? (stage.facts?.checks || []).map((c) => c.text) : [])] : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
+      ${run.parentRun ? `<p class="run-parent">Part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". When every stage here is approved or skipped, the last approved output goes back there.${run.parentRun.locked ? ` It is there now: to change it, send back "${esc(run.parentRun.stageName)}" in that run.` : ''}</p>` : ''}
       ${settings.length ? `<p class="run-settings">Run settings: ${settings.map((d) => `${esc(d.label)} <b>${esc(inputValue(run, d.id))}</b>`).join(' · ')}</p>` : ''}
       ${autopilotHTML(run)}
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
@@ -1004,6 +1034,7 @@ async function renderRun(id, selected = null) {
       ${loopDef ? `<p class="run-round">Round ${loopRound} of ${loopDef.loops.max} · review loop: ${esc(nameOf(loopDef.id))} sends work back to ${esc(nameOf(loopDef.loops.to))}</p>` : ''}
       ${stage.loopFeedback && ['pending', 'rework'].includes(stage.status) ? `<p>Sent back by ${esc(nameOf(stage.loopFeedback.from))}. Its findings are in <b>${esc(baseName(stage.loopFeedback.file))}</b>; ${isPerson ? 'address them, then provide the file again' : 'run this stage again to address them'}.</p>` : ''}
       ${isPerson ? personHTML(run, pipeline, def, stage, personTurn) : ''}
+      ${isFlow ? childHTML(run, def, stage) : ''}
       ${stage.error ? `<p class="run-error">${esc(stage.error)}</p>` : ''}
       ${stage.approvedAt ? (stage.approvedAuto ? `<p class="run-auto-approved">Approved automatically on ${esc(new Date(stage.approvedAt).toLocaleString())} (autopilot started by ${esc(stage.approvedBy)})</p>` : `<p>Approved by ${esc(stage.approvedBy)} on ${esc(new Date(stage.approvedAt).toLocaleString())}</p>`) : ''}
       ${stage.status === 'review' && run.autopilotWhy?.[stage.id] ? `<p class="run-waiting">Autopilot left this stage for you: ${esc(run.autopilotWhy[stage.id])}</p>` : ''}
@@ -1016,7 +1047,7 @@ async function renderRun(id, selected = null) {
         ${stage.decision && stage.decisionReason ? `<br><span class="run-reason"><b>Reason:</b> ${esc(stage.decisionReason)}</span>` : ''}</p>`
         : def.choices && stage.decision && stage.status !== 'running' ? `<p>Decision: <b>${esc(stage.decision)}</b> (${stage.decisionBy ? `set by ${esc(stage.decisionBy)}` : 'chosen by the agent'})${stage.decisionReason ? `<br><span class="run-reason"><b>Reason:</b> ${esc(stage.decisionReason)}</span>` : ''}</p>` : ''}
       <div class="run-actions">
-        ${['pending', 'rework'].includes(stage.status) && !isPerson ? `<button class="btn primary" data-run-action="start">${stage.status === 'rework' ? 'Run again' : 'Start stage'}</button>` : ''}
+        ${['pending', 'rework'].includes(stage.status) && !isPerson ? `<button class="btn primary" data-run-action="start">${stage.status === 'rework' ? (isFlow ? 'Start a new run of it' : 'Run again') : isFlow ? 'Start its workflow' : 'Start stage'}</button>` : ''}
         ${def.optional && ['pending', 'rework'].includes(stage.status) ? '<button class="btn soft" data-run-action="skip">Skip optional stage</button>' : ''}
         ${stage.status === 'skipped' ? '<button class="btn soft" data-run-action="include">Add this stage to the run</button>' : ''}
         ${stage.conversationId && stage.status !== 'skipped' ? `<button class="btn soft" data-open-chat="${esc(stage.conversationId)}">Open stage chat</button>` : ''}
@@ -1171,7 +1202,9 @@ async function renderRun(id, selected = null) {
       else renderRun(id, stage.id);
     };
     // Autopilot takes its next step after the page has its answer, so keep refreshing while it is about to act.
-    if (run.autopilotBusy || run.stages.some((s) => s.status === 'running' || s.checkRunning || s.counting)) runTimer = setTimeout(refresh, 2000);
+    // A stage that runs another workflow waits on that run, which takes longer: check it less often.
+    if (run.autopilotBusy || run.stages.some((s) => (s.status === 'running' && !s.childRunId) || s.checkRunning || s.counting)) runTimer = setTimeout(refresh, 2000);
+    else if (run.stages.some((s) => s.status === 'running')) runTimer = setTimeout(refresh, 5000);
   } catch (e) { toast(e.message, 'alert'); }
 }
 

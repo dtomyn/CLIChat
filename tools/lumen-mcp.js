@@ -102,9 +102,9 @@ function workflowRows() {
     kind: 'workflow', id: p.id, name: p.name, emoji: p.emoji, builtIn: !!p.builtin,
     // Run settings asked for when a run starts; lumen_propose_run takes their values as `inputs`.
     ...(p.inputs?.length ? { runSettings: p.inputs.map((d) => ({ id: d.id, label: d.label, ...(d.required ? { required: true } : {}), ...(d.choices ? { choices: d.choices } : {}) })) } : {}),
-    // Who does each stage: an agent, or a person (no agent).
+    // Who does each stage: an agent, a person (no agent), or another workflow run as a run of its own.
     stages: (p.stages || []).map((s) => ({ name: s.name, ...(kindOf(s) === 'person' ? { doneBy: 'a person (they provide the file or mark it as done)' }
-      : { agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId }), output: s.output,
+      : kindOf(s) === 'workflow' ? { runsWorkflow: list('pipelines').find((x) => x.id === s.pipelineId)?.name || s.pipelineId } : { agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId }), output: s.output,
       ...(s.choices?.length ? { decides: s.choices } : {}),
       ...(s.when ? { runsOnlyWhen: describeWhen(s.when, p.stages, p.inputs) } : {}),
       ...(s.requires ? { outputMustHave: describeRequires(s.requires) } : {}) })),
@@ -145,6 +145,7 @@ function stageWords(run, defs, s) {
   const ready = () => depsOf(defs, s.id).every((d) => ['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));
   if (s.status === 'pending') return !ready() ? 'waiting for earlier stages' : kind === 'person' ? 'waiting for a person to provide its file or mark it as done' : 'ready to start';
   if (kind === 'person' && s.status === 'rework' && ready()) return 'sent back: waiting for a person to provide its file again';
+  if (kind === 'workflow' && s.status === 'running') return 'running its workflow as a run of its own';
   return { running: 'running', review: 'ready for review', approved: 'approved', rework: 'needs rework', skipped: s.skippedBy === 'condition' ? 'not needed (its condition ruled it out)' : 'skipped' }[s.status] || s.status;
 }
 function autopilotWords(run) {
@@ -172,6 +173,7 @@ function runRow(run, full = false) {
       if (s.unapprovedInputs) row.basedOnUnapprovedInputs = true;
       if (s.round > 1) row.round = s.round;
       if (s.provided) row.providedBy = { by: s.provided.by, on: day(s.provided.at), ...(s.provided.file ? { file: s.provided.file } : { markedDoneWithANote: true }) };
+      if (s.childRunId) row.workflowRun = runLink({ id: s.childRunId });
       if (s.error) row.problem = s.error;
       if (['review', 'approved'].includes(s.status)) row.output = rel(s.outputPath);
     }
@@ -184,6 +186,7 @@ function runRow(run, full = false) {
     runsAutomatically: autopilotWords(run), waitingForYou: waiting, stages,
     ...(full && run.inputs && Object.keys(run.inputs).length ? { runSettings: Object.fromEntries(Object.entries(run.inputs).map(([id, v]) => [(pipeline.inputs || []).find((d) => d.id === id)?.label || id, v])) } : {}),
     ...(full ? { folder: rel(path.dirname(run.stages[0]?.outputPath || '')), sources: (run.sources || []).map(rel), note: ON_RUN_PAGE } : {}),
+    ...(run.parentRunId ? { partOfRun: runLink({ id: run.parentRunId }) } : {}),
     _text: [pipeline.name, ...stages.map((s) => `${s.name} ${s.status}`)].join(' '),
   };
 }
