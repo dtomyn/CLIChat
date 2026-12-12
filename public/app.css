@@ -675,6 +675,10 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .flow-edges path { fill:none; stroke:var(--border-strong); stroke-width:1.5; }
 .flow-diagram marker path { fill:var(--border-strong); }
 .flow-edge.cond path:first-child { stroke-dasharray:5 4; }
+.flow-loop path { fill:none; stroke:var(--accent, var(--border-strong)); stroke-width:1.5; stroke-dasharray:5 4; }
+.run-round { color:var(--muted); font-size:13px; }
+.pipeline-loop .select { display:inline-block; width:auto; margin:0 8px 4px 0; }
+.pipeline-loop .input[type=number] { display:inline-block; width:64px; margin:0 4px; }
 .pipeline-when .select { width:auto; }
 .run-reason { color:var(--text-2); }
 .run-decision .select { display:inline-block; width:auto; margin:0 8px; }

@@ -27,6 +27,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Decision** (list on a stage in review) | Shows the choice the stage's agent made, with the agent's reason; pick another to change it. Changing it asks "Why are you changing it?" (optional, up to 300 characters) and shows the reason being replaced. Needed before **Approve** on a stage that makes a decision. |
 | **Approve** | Approves a stage in review, and with it the stage's decision. |
 | **Send back** | Returns a stage in review or approved to `rework` and opens its chat. |
+| **Sends work back** (editor, under **Decision choices**) | Picks the decision that sends work back, the earlier stage it goes back to, and up to how many rounds (1 to 5, default 3). |
+| **Continue anyway** / **Move on** (dialog "This has been sent back N times") | Shown when approving a loop choice after the rounds are used up. |
 | **Save as Word** / **Save as Word (program template)** | On approved stages; see [36](36-save-in-program-templates.md). |
 | **Publish to the Azure DevOps wiki** / **Create work items in Azure DevOps** | On approved stages when connected; see [39](39-approve-ado-changes.md). |
 
@@ -69,6 +71,21 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   changing the decision can give their own reason (`decide` accepts `reason`, 400 over 300 characters); it replaces the
   agent's, and confirming the same choice keeps it. The reason is cleared wherever the decision is: on start, on Send back
   and on a cascaded send-back.
+- **Review loops**: a stage with choices can add `loops: { choice, to, max }` (shown in the editor as **Sends work back**).
+  `to` must be a stage the reviewer starts after, directly or through other stages (400 "\"<stage>\" can only send work back to
+  a stage it starts after."); the choice must be one the stage offers; `max` is a whole number from 1 to 5 (default 3). The
+  flow diagram draws a dashed curved arrow from the reviewer back to that stage. When a person **approves** the
+  reviewer with the loop choice, the server sends `to` back (the same send back as above, `sendBack` in
+  `lib/server/lifecycle.js`), so `to` and every started stage between it and the reviewer, the reviewer included, go to
+  `rework` and lose their stamps; the earlier approval of `to` is overwritten, not kept as an earlier version. The reviewer is not
+  stamped. The target's chat gets a note "Address the findings in "<review file>", then save the output again." and the
+  review file is pinned to it; its next **Run again** repeats that in the instructions. Nothing starts by itself. Each
+  loop adds 1 to `round` on the target (older runs have none, meaning round 1) and an entry `{ at, by, from, findings,
+  outcome }` to its `loopHistory`. Both stages show "Round N of M" on the run page. Once `round` reaches `max` the loop is
+  no longer applied by approving: the server answers 409 `loopLimit` ("This has been sent back N times. Continue anyway, or
+  move on?") unless the request carries `loop: "again"` (loops once more, outcome `sent-back-anyway`) or `loop: "move-on"`
+  (approves normally, outcome `moved-on`). Approving the reviewer with another choice works as usual, and stages on
+  other branches are unaffected. If the stages can't be sent back now (a later stage or check is running) nothing changes.
 - **Applying a decision**: only an approved decision counts. On approval, each stage whose condition the decision rules
   out becomes `skipped` (shown as "not needed", with the reason); the others stay ready to start. A stage whose
   deciding stage was skipped is not needed either. Sending the deciding stage back returns those stages to `pending`.
@@ -130,6 +147,15 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   agent's decision but never replaces one a person set; the agent's `Because:` line is read (marks removed, missing
   allowed, an earlier decision's reason ignored), shown in review and stamped as a second line on approval; a person's
   reason replaces the agent's and is cut off by Send back.
+- `test/workflow-loops.test.js`: a loop is saved (3 rounds by default) and refused when it points at a stage below, at the
+  reviewer itself, at an unknown stage or one on another branch, at a choice the stage doesn't offer, or has rounds
+  outside 1 to 5; `loopTarget` names the stage a decision sends back to; approving the loop choice sends the author back
+  to `rework` with a note naming the review file, the next run of the author is told about it, a stage on another branch
+  is untouched; another choice approves as before; after `max` rounds approval asks, and both answers are recorded; a loop that
+  can't send the stages back changes nothing.
+- `e2e/workflow-loops.spec.js`: the run page shows the loop arrow and "Round 1 of 3"; approving the reviewer sends Design
+  back ("Round 2 of 3", "Sent back by Design review"); with the rounds used up the dialog appears and **Move on** approves. The editor shows the **Sends work back** row and the arrow, and keeps
+  a changed number of rounds when saved.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up.
@@ -140,13 +166,16 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 
 ## Limits
 - A decision is one choice from a fixed list, made by the stage's agent and confirmed by a person. Conditions test only
-  that choice: they can't read a stage's output file, combine several decisions, or send a run back to an earlier stage.
+  that choice: they can't read a stage's output file or combine several decisions. Only a reviewer's loop sends a run
+  back to an earlier stage, and only when a person approves the loop choice; an agent can't loop by itself.
+- A loop keeps no earlier versions of the stage it sends back (its approval stamp is overwritten), and it can't send
+  work back across two workflows.
 - Stages never start by themselves, and an agent can't add stages that the workflow doesn't define.
 - Single-user approval; no external sign-off or Jira sync.
 
 ## Source
 `lib/server/routes/pipelines.js`, `lib/server/routes/runs.js`, `lib/server/lifecycle.js`, `lib/server/stage-output.js`, `lib/server/routes/chat.js` (`/api/pipelines`, `/api/runs`, stage actions `start`/`skip`/`include`/`approve`/`rework`/`check`/`word`/`azure-devops`,
-`decide`, `reconcileRun`, `startRunTurn`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
+`decide`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
 `public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `startNewRun`, `renderRun`, `flowHTML`), `public/index.html` (rail item **Lifecycle**),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).

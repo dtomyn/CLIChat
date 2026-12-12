@@ -73,6 +73,22 @@ function tidyConditions(stages) {
   });
 }
 
+// "Sends work back" must point at a stage this one builds on, and at a choice it still offers. As with conditions, a
+// stage whose choices were emptied keeps its loop, so saving asks for the choices back.
+function tidyLoops(stages) {
+  stages.forEach((st) => {
+    if (!st.loops) return;
+    const deps = new Map(stages.map((x) => [x.id, stageDeps(stages, x.id)]));
+    if (!upstream(deps, st.id).has(st.loops.to) || (st.choices?.length && !st.choices.includes(st.loops.choice))) delete st.loops;
+  });
+}
+
+// The stages `id` builds on, directly or through other stages, in workflow order.
+function builtOn(stages, id) {
+  const found = upstream(new Map(stages.map((x) => [x.id, stageDeps(stages, x.id)])), id);
+  return stages.filter((x) => found.has(x.id));
+}
+
 // When a stage's choices were reworded (same number of lines), conditions that named the old wording follow it.
 function renameChoices(stages, before) {
   for (const st of stages) {
@@ -81,6 +97,7 @@ function renameChoices(stages, before) {
     const renamed = new Map(old.map((c, n) => [c, st.choices[n]]).filter(([a, b]) => a !== b && !st.choices.includes(a)));
     if (!renamed.size) continue;
     for (const other of stages) if (other.when?.stage === st.id) other.when.is = (other.when.is || []).map((c) => renamed.get(c) || c);
+    if (st.loops && renamed.has(st.loops.choice)) st.loops.choice = renamed.get(st.loops.choice);
   }
 }
 
@@ -123,6 +140,16 @@ function flowHTML(defs, { run = null, selected = '' } = {}) {
   const shift = Math.max(0, PAD - Math.min(PAD, ...lanes));
   if (shift) { for (const id in pos) pos[id].y += shift; links.forEach((l) => { if (l.lane !== undefined) l.lane += shift; }); }
   height = Math.max(height + shift, ...lanes.map((y) => y + shift + PAD));
+  // A review loop curves from the reviewer back over the cards to the stage it sends work back to.
+  const loops = defs.filter((d) => d.loops && pos[d.loops.to]);
+  const loopTop = Math.min(...Object.values(pos).map((p) => p.y));
+  const loopShift = loops.length ? Math.max(0, 34 + 10 * loops.length - loopTop) : 0;
+  if (loopShift) { for (const id in pos) pos[id].y += loopShift; links.forEach((l) => { if (l.lane !== undefined) l.lane += loopShift; }); height += loopShift; }
+  const loopEdges = loops.map((d, n) => {
+    const a = pos[d.id], b = pos[d.loops.to], x1 = a.x + W / 2, x2 = b.x + W / 2, lane = Math.min(a.y, b.y) - 30 - 8 * n;
+    const names = `${d.name} → ${defs.find((x) => x.id === d.loops.to)?.name || d.loops.to}`;
+    return `<g class="flow-loop"><path d="M${x1} ${a.y} C${x1} ${lane} ${x2} ${lane} ${x2} ${b.y - 4}" marker-end="url(#flowArrow)"><title>${esc(names)}: on "${esc(d.loops.choice)}", sends work back (up to ${d.loops.max} rounds)</title></path></g>`;
+  }).join('');
   const edges = links.map(({ from, to, lane }) => {
     const d = defs.find((x) => x.id === to);
     const a = pos[from], b = pos[to], x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, mx = (x1 + x2) / 2;
@@ -150,7 +177,7 @@ function flowHTML(defs, { run = null, selected = '' } = {}) {
   }).join('');
   return `<div class="flow-diagram"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Workflow diagram">
     <defs><marker id="flowArrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs>
-    <g class="flow-edges">${edges}</g>${nodes}<path class="flow-temp" d=""/></svg></div>`;
+    <g class="flow-edges">${edges}${loopEdges}</g>${nodes}<path class="flow-temp" d=""/></svg></div>`;
 }
 
 // Drag-and-drop in the editor's diagram. `where` is 'before' or 'after' the target (in sequence) or 'with' it (side by
@@ -223,7 +250,7 @@ function orderStages(stages, deps, rank, reduce = true) {
 // One-line summary shown in a collapsed stage header.
 function stageSummary(s) {
   const agent = S.assistants.find((a) => a.id === s.assistantId);
-  return [s.name, agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.choices?.length && 'makes a decision', s.when && 'runs only on a decision'].filter(Boolean).join(' · ');
+  return [s.name, agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.choices?.length && 'makes a decision', s.when && 'runs only on a decision', s.loops && 'sends work back'].filter(Boolean).join(' · ');
 }
 
 function pipelineEditorHTML(pipeline, collapsed = new Set()) {
@@ -233,7 +260,7 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
     <p class="pipeline-help">Drag a stage onto another one: drop on its left or right edge to put it before or after, or in the middle to run alongside it. To connect two stages, drag from the dot on a stage's right edge to another stage. Click a link to remove it.</p>
     <div id="pipelineFlow">${flowHTML(pipeline.stages)}</div>
     <div class="section-label"><span>Stages, in order</span><div class="pipeline-stage-tools"><button class="btn ghost sm" type="button" data-collapse-all="${pipeline.stages.every((s) => collapsed.has(s.id)) ? '0' : '1'}">${pipeline.stages.every((s) => collapsed.has(s.id)) ? 'Expand all' : 'Collapse all'}</button><button class="btn soft sm" type="button" data-add-stage>${icon('plus')}Add stage</button></div></div>
-    <p class="pipeline-help">Use {{sources}} for the selected project files and {{prev}} for the approved outputs of the stages it starts after. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run. To let an agent choose the route, list "Decision choices" on a stage: its agent ends by picking one, you confirm or change it when you approve, and later stages can be set to run only on certain choices.</p>
+    <p class="pipeline-help">Use {{sources}} for the selected project files and {{prev}} for the approved outputs of the stages it starts after. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run. To let an agent choose the route, list "Decision choices" on a stage: its agent ends by picking one, you confirm or change it when you approve, and later stages can be set to run only on certain choices. A reviewer can also send work back: when you approve it with the choice you pick under "Sends work back", the stage it builds on goes back for another round with the reviewer's findings, up to the number of rounds you set.</p>
     <div class="pipeline-stage-list">${pipeline.stages.map((s, i) => `<section class="pipeline-stage${collapsed.has(s.id) ? ' collapsed' : ''}" data-stage-index="${i}" data-stage-id="${esc(s.id)}">
       <div class="pipeline-stage-head"><button class="pipeline-stage-toggle" type="button" data-toggle-stage aria-expanded="${collapsed.has(s.id) ? 'false' : 'true'}" title="Show or hide this stage's settings"><span class="pipeline-chevron" aria-hidden="true">▾</span><b>Stage ${i + 1}</b><span class="pipeline-stage-summary">${esc(stageSummary(s))}</span></button><div><button class="btn ghost sm" type="button" data-move-stage="-1" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button><button class="btn ghost sm" type="button" data-move-stage="1" ${i === pipeline.stages.length - 1 ? 'disabled' : ''} title="Move down">↓</button><button class="btn ghost sm" type="button" data-remove-stage title="Remove stage">${icon('trash')}</button></div></div>
       <div class="pipeline-stage-body">
@@ -253,6 +280,14 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
       })()}
       <label class="pipeline-check"><input type="checkbox" data-stage-field="optional" ${s.optional ? 'checked' : ''}> Optional stage (can be skipped)</label>
       <label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>
+      ${(() => {
+        const back = builtOn(pipeline.stages, s.id);
+        if (!back.length || !(s.choices?.length || s.loops)) return '';
+        const loop = s.loops;
+        return `<fieldset class="pipeline-after pipeline-loop"><legend>Sends work back</legend>${s.choices?.length ? `<select class="select" data-loop-choice aria-label="Decision that sends work back"><option value="">Doesn't send work back</option>${s.choices.map((c) => `<option value="${esc(c)}" ${loop?.choice === c ? 'selected' : ''}>When approved as "${esc(c)}"</option>`).join('')}</select>
+          <select class="select" data-loop-to aria-label="Stage to send work back to">${back.map((p) => `<option value="${esc(p.id)}" ${loop?.to === p.id ? 'selected' : ''}>Back to ${esc(p.name)}</option>`).join('')}</select>
+          <label class="pipeline-check">up to <input class="input" type="number" min="1" max="5" data-loop-max value="${esc(loop?.max || 3)}"> rounds</label>` : `<span class="muted">Add decision choices again, or this stage will not send work back.</span>`}</fieldset>`;
+      })()}
       </div>
     </section>`).join('')}</div>
     <section class="pipeline-gate">
@@ -294,9 +329,13 @@ function openPipelineEditor(existing = null, duplicate = false) {
         // No boxes are shown while the deciding stage's choices are empty: keep what was ticked.
         is: boxes.length || was?.stage !== stage ? boxes.filter((x) => x.checked).map((x) => x.dataset.whenIs) : [...(was.is || [])] } } : {})(
         $('[data-when-stage]', el)?.value, $$('[data-when-is]', el), before.find((b) => b.id === el.dataset.stageId)?.when),
+      // No loop controls are shown while the stage has no choices: keep the loop it had.
+      ...((choice, to, max, was) => choice ? { loops: { choice, to, max: Math.min(5, Math.max(1, Math.round(Number(max)) || 3)) } } : !$('[data-loop-choice]', el) && was ? { loops: was } : {})(
+        $('[data-loop-choice]', el)?.value, $('[data-loop-to]', el)?.value, $('[data-loop-max]', el)?.value, before.find((b) => b.id === el.dataset.stageId)?.loops),
     }));
     renameChoices(pipeline.stages, before);
     tidyConditions(pipeline.stages);
+    tidyLoops(pipeline.stages);
     // Keep the default "after the stage above" implicit, so moving a stage keeps a sequential workflow sequential.
     pipeline.stages.forEach((st, i) => {
       if (!st.after) return;
@@ -380,6 +419,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
   };
   const redraw = (wrap) => {
     tidyConditions(pipeline.stages);
+    tidyLoops(pipeline.stages);
     $('.modal-body', wrap).innerHTML = pipelineEditorHTML(pipeline, collapsed);
     bindFlowDrag(wrap);
     $('#pipelineGateEnabled', wrap).addEventListener('change', (e) => { $('#pipelineGateFields', wrap).hidden = !e.target.checked; });
@@ -429,7 +469,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
     });
     // Refresh the diagram as dependencies and names change.
     $('.pipeline-editor', wrap).addEventListener('change', (e) => {
-      if (!e.target.matches('[data-after],[data-stage-field],[data-when-stage],[data-when-is]')) return;
+      if (!e.target.matches('[data-after],[data-stage-field],[data-when-stage],[data-when-is],[data-loop-choice],[data-loop-to],[data-loop-max]')) return;
       readForm(wrap);
       // Choices and conditions change which controls other stages show, so draw the whole editor again.
       if (e.target.matches('[data-when-stage],[data-stage-field="choices"]')) return redraw(wrap);
@@ -437,7 +477,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
       const stageEl = e.target.closest('.pipeline-stage');
       if (stageEl) { const st = pipeline.stages.find((x) => x.id === stageEl.dataset.stageId); if (st) $('.pipeline-stage-summary', stageEl).textContent = stageSummary(st); }
       // "Runs only when" shares the fieldset style but has no "starts from the source files" hint.
-      const box = e.target.closest('.pipeline-after:not(.pipeline-when)');
+      const box = e.target.closest('.pipeline-after:not(.pipeline-when):not(.pipeline-loop)');
       if (box) $('.muted', box).textContent = $$('[data-after]', box).some((x) => x.checked) ? '' : 'None: starts from the source files';
     });
   };
@@ -490,16 +530,23 @@ async function renderRun(id, selected = null) {
     const ready = run.stages.filter((s) => s.status === 'pending' && gateOpen(s.id));
     const nameOf = (sid) => pipeline.stages.find((d) => d.id === sid)?.name || sid;
     const decider = def.when && run.stages.find((s) => s.id === def.when.stage);
+    // A review loop this stage is part of, either as the reviewer or as the stage it sends work back to.
+    const loopDef = pipeline.stages.find((d) => d.loops && (d.id === stage.id || d.loops.to === stage.id));
+    const loopRound = loopDef && (run.stages.find((s) => s.id === loopDef.loops.to)?.round || 1);
+    const loopHere = def.loops && stage.decision === def.loops.choice && run.stages.find((s) => s.id === def.loops.to);
+    const loopLimit = loopHere && (loopHere.round || 1) >= def.loops.max;
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
       ${ready.length > 1 ? `<div class="run-actions"><button class="btn soft" data-start-ready>Start all ${ready.length} ready stages</button></div>` : ''}
       <h2>${esc(def.name)}</h2><p>Status: <b>${esc(stage.status)}</b>${stage.unapprovedInputs ? ' · Based on unapproved inputs' : ''}</p>
+      ${loopDef ? `<p class="run-round">Round ${loopRound} of ${loopDef.loops.max} · review loop: ${esc(nameOf(loopDef.id))} sends work back to ${esc(nameOf(loopDef.loops.to))}</p>` : ''}
+      ${stage.loopFeedback && ['pending', 'rework'].includes(stage.status) ? `<p>Sent back by ${esc(nameOf(stage.loopFeedback.from))}. Its findings are in <b>${esc(baseName(stage.loopFeedback.file))}</b>; run this stage again to address them.</p>` : ''}
       ${stage.error ? `<p class="run-error">${esc(stage.error)}</p>` : ''}
       ${stage.approvedAt ? `<p>Approved by ${esc(stage.approvedBy)} on ${esc(new Date(stage.approvedAt).toLocaleString())}</p>` : ''}
       ${def.when ? `<p>Runs only when ${esc(nameOf(def.when.stage))} decides ${choiceList(def.when.is)}.${stage.skippedBy === 'condition' ? ` Not needed in this run because ${decider?.status === 'skipped' ? 'that stage was skipped' : `the decision was <b>${esc(decider?.decision || '')}</b>`}.` : ''}${stage.included ? ' You added it back to this run.' : ''}</p>` : ''}
       ${def.choices && stage.status === 'review' ? `<p class="run-decision"><label>Decision <select class="select" data-decision>${stage.decision ? '' : '<option value="">Choose…</option>'}${def.choices.map((c) => `<option value="${esc(c)}" ${c === stage.decision ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-        <span class="muted">${stage.decision ? `${stage.decisionBy ? `Set by ${esc(stage.decisionBy)}` : 'Chosen by the agent'}. Change it if you disagree; it takes effect when you approve.` : "The agent didn't state a decision. Choose one before approving."}</span>
+        <span class="muted">${stage.decision ? `${stage.decisionBy ? `Set by ${esc(stage.decisionBy)}` : 'Chosen by the agent'}. Change it if you disagree; it takes effect when you approve.${loopHere ? ` Approving sends work back to <b>${esc(nameOf(def.loops.to))}</b>${loopLimit ? ' (the rounds are used up, so you will be asked first)' : ' for another round'}.` : ''}` : "The agent didn't state a decision. Choose one before approving."}</span>
         ${stage.decision && stage.decisionReason ? `<br><span class="run-reason"><b>Reason:</b> ${esc(stage.decisionReason)}</span>` : ''}</p>`
         : def.choices && stage.decision && stage.status !== 'running' ? `<p>Decision: <b>${esc(stage.decision)}</b> (${stage.decisionBy ? `set by ${esc(stage.decisionBy)}` : 'chosen by the agent'})${stage.decisionReason ? `<br><span class="run-reason"><b>Reason:</b> ${esc(stage.decisionReason)}</span>` : ''}</p>` : ''}
       <div class="run-actions">
@@ -551,14 +598,18 @@ async function renderRun(id, selected = null) {
         return;
       }
       const operation = b.dataset.runAction;
-      const act = async (override = false) => {
-        await api(`/api/runs/${id}/stages/${stage.id}/${operation}`, { method: 'POST', body: { override } });
+      const act = async (override = false, extra = {}) => {
+        await api(`/api/runs/${id}/stages/${stage.id}/${operation}`, { method: 'POST', body: { override, ...extra } });
         if (operation === 'start' || operation === 'check') await refreshConvs();
         if (operation === 'rework' && stage.conversationId) return go(`c/${stage.conversationId}`);
         renderRun(id, stage.id);
       };
       if (operation === 'start' && !gateOpen(stage.id)) {
         return modal({ title: 'Use unapproved inputs?', sub: 'The output will be labelled as based on unapproved inputs.', actions: [{ label: 'Cancel' }, { label: 'Start anyway', primary: true, run: () => act(true) }] });
+      }
+      if (operation === 'approve' && loopLimit) {
+        return modal({ title: `This has been sent back ${loopRound - 1} ${loopRound === 2 ? 'time' : 'times'}`, sub: `Continue anyway and send work back to ${nameOf(def.loops.to)} once more, or move on and approve it as it is? Either answer is recorded.`,
+          actions: [{ label: 'Cancel' }, { label: 'Move on', run: () => act(false, { loop: 'move-on' }) }, { label: 'Continue anyway', primary: true, run: () => act(false, { loop: 'again' }) }] });
       }
       b.disabled = true;
       try { await act(); } catch (err) { toast(err.message, 'alert'); b.disabled = false; }
