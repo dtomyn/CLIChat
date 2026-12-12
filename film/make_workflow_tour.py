@@ -137,7 +137,11 @@ def start_server(mode, resume=False):
 
 
 def install_sample():
-    sample = pathlib.Path(api("POST", "/api/demo/install", {"pack": "aidlc"})["path"])
+    return prepare_change_request(pathlib.Path(api("POST", "/api/demo/install", {"pack": "aidlc"})["path"]))
+
+
+def prepare_change_request(sample):
+    """Everything the CR-0142 scenes need once the sample is installed; make_video's v4 chapter shares it."""
     shutil.copyfile(mv.ROOT / "samples" / "workflows" / "change-triage" / CR_FILE, sample / CR_FILE)
     (sample / REQS_FILE).write_text(REQS, encoding="utf-8")
     # The run setup lists files newest first, and the stage instructions name the sources in that order: keep it fixed
@@ -265,6 +269,7 @@ def triage(d):
         api("POST", f"/api/runs/{rid}/autopilot", {"on": True})
     assert get_run(rid).get("autopilot"), "the proposed run isn't on autopilot"
     d.wait(0.8)
+    d.mark("autopilot", "start")
     d.say("auto1")
     d.zoom(".run-autopilot", 1.5, 900, pad=30)
     d.wait(1.2)
@@ -275,6 +280,7 @@ def triage(d):
     d.wait_for(lambda: settled(rid, "assess", ("review", "rework")), 1500)
     if stage_of(rid, "assess")["status"] != "review":
         raise RuntimeError(f"Assess the change didn't reach review: {stage_of(rid, 'assess')}")
+    d.stamp("Assess the change request")
     if stage_of(rid, "assess").get("decision") != "Major":
         print("NOTE: CR-0142 decision was", stage_of(rid, "assess").get("decision"), flush=True)
         if DRY:
@@ -308,6 +314,7 @@ def triage(d):
     d.wait(1.0)
     d.wait_voice()
     d.unzoom(600)
+    d.mark("autopilot", "end")
     return rid
 
 
@@ -436,6 +443,7 @@ def design_run(d):
         s = stage_of(rid, "design")
     if s["status"] != "approved":
         raise RuntimeError(f"Autopilot didn't approve the design: {s.get('status')} {get_run(rid).get('autopilotWhy')} {s.get('facts', {}).get('checks')}")
+    d.stamp("Write a short functional design", 0)
     page.evaluate(mv.RERENDER_RUN)
     d.wait(0.8)
     d.say("run3")
@@ -452,9 +460,11 @@ def design_run(d):
             api("POST", f"/api/runs/{rid}/stages/review/decide", {"decision": "Needs changes"})
         else:
             raise RuntimeError(f"The review didn't ask for changes in round 1: {r.get('status')} {r.get('decision')} {r.get('decisionReason')}")
+    d.stamp("Review the functional design", 0)
     show_stage(d, "review")
     page.wait_for_selector("[data-decision]")
     d.wait(0.6)
+    d.mark("sendback", "start")
     d.say("loop1")
     d.zoom(".page-inner", 1.2, 900, pad=10)
     d.wait(0.6)
@@ -472,6 +482,7 @@ def design_run(d):
     d.wait(1.6)
     d.unzoom(600)
     d.wait_voice()
+    d.mark("sendback", "end")
 
     # Round 2: Resume; the designer addresses the findings and the reviewer accepts.
     d.say("loop3")
@@ -498,6 +509,8 @@ def design_run(d):
             api("POST", f"/api/runs/{rid}/stages/review/approve", {})
         else:
             raise RuntimeError(f"The review didn't accept round 2: {r.get('status')} {r.get('decision')} {r.get('decisionReason')}")
+    d.stamp("Write a short functional design", 1)
+    d.stamp("Review the functional design", 1)
     show_stage(d, "review")
     d.wait(0.6)
     d.zoom(".flow-diagram", 1.3, 800, pad=20)
@@ -537,6 +550,7 @@ def record_chapter(d, rid):
     d.wait(1.0)
     d.unzoom(500)
     close_modal(d)
+    d.mark("gatepack", "start")
     d.click("[data-run-gate-pack]")
     page.wait_for_selector(".modal", timeout=60000)
     d.wait(1.0)
@@ -545,6 +559,7 @@ def record_chapter(d, rid):
     d.wait(0.4)
     d.unzoom(600)
     close_modal(d)
+    d.mark("gatepack", "end")
     d.click('[data-run-tab="stages"]')
     d.wait(0.6)
 
