@@ -1,0 +1,77 @@
+/* The tour layer drawn over the real Lumen screens (tour/guide.js). Colours, radius and fonts come from app.css. */
+:root { --lt-bar-h: 40px; }
+
+/* Room for the tour bar: the app sits below it. */
+.app { height: calc(100vh - var(--lt-bar-h)); margin-top: var(--lt-bar-h); }
+.drawer, .modal-backdrop { top: var(--lt-bar-h); }
+@media (max-width: 860px) { .sidebar { top: var(--lt-bar-h); } }
+
+#lumenTour { font-family: var(--font); color: var(--text); }
+#lumenTour [hidden] { display: none !important; }
+
+/* ---------- tour bar ---------- */
+.lt-bar {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--lt-bar-h); z-index: 1002;
+  display: flex; align-items: center; gap: 14px; padding: 0 14px;
+  background: var(--panel); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-sm);
+  font-size: 13.5px; white-space: nowrap;
+}
+.lt-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lt-title b { font-weight: 600; }
+.lt-stepno { flex: none; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-weight: 600; font-size: 12.5px; }
+.lt-spacer { flex: 1; }
+.lt-narrow { display: none; color: var(--warn); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lt-narrow a, .lt-exit { color: var(--accent-text); font-weight: 600; text-decoration: none; }
+.lt-narrow a:hover, .lt-exit:hover { text-decoration: underline; }
+.lt-exit { flex: none; }
+@media (max-width: 899.98px) {
+  .lt-narrow { display: block; flex: 1 1 0; white-space: normal; font-size: 12px; line-height: 1.25; }
+  .lt-spacer { display: none; }
+  .lt-title { display: none; }
+}
+
+/* ---------- target ring (never takes a click) ---------- */
+.lt-ring {
+  position: fixed; z-index: 1000; pointer-events: none; border-radius: calc(var(--radius) + 2px);
+  border: 2px solid var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), 0 0 18px rgba(15, 108, 189, .35);
+  transition: left .15s, top .15s, width .15s, height .15s;
+}
+
+/* ---------- bubble and note ---------- */
+.lt-float {
+  position: fixed; z-index: 1001; width: 320px; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; gap: 8px;
+  transition: left .15s, top .15s;
+}
+.lt-bubble, .lt-note {
+  position: relative; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 14px;
+  box-shadow: var(--shadow-lg); padding: 14px 16px 12px; font-size: 14px; line-height: 1.5;
+}
+.lt-bubble { border-top: 3px solid var(--accent); }
+.lt-arrow {
+  position: absolute; width: 14px; height: 14px; background: var(--panel);
+  border-left: 1px solid var(--border-strong); border-top: 1px solid var(--border-strong); transform: rotate(-45deg);
+}
+.lt-float[data-side="left"] .lt-arrow { transform: rotate(135deg); }
+.lt-float[data-side="below"] .lt-arrow { transform: rotate(45deg); }
+.lt-float[data-side="above"] .lt-arrow { transform: rotate(225deg); }
+.lt-count { font-size: 12px; font-weight: 600; color: var(--accent-text); margin-bottom: 4px; }
+.lt-head { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+.lt-text { margin: 0 0 6px; font-weight: 600; }
+.lt-why { margin: 0 0 10px; color: var(--text-2); }
+.lt-note { border-left: 4px solid var(--warn); }
+.lt-note p { margin: 0 0 10px; }
+.lt-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.lt-btn {
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; border-radius: var(--radius);
+  padding: 5px 12px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--text);
+}
+.lt-btn:hover { background: var(--hover); }
+.lt-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lt-btn.lt-link { border-color: transparent; background: transparent; color: var(--accent-text); padding: 5px 8px; }
+.lt-btn.lt-link:hover { background: var(--accent-soft); }
+.lt-btn.lt-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.lt-btn.lt-primary:hover { background: var(--accent-hover); }
+.lt-btn.lt-tour { margin-right: auto; }
+.lt-end { border-top-color: var(--success); }
+.lt-end .lt-text { font-weight: 400; margin-bottom: 12px; }
