@@ -76,16 +76,16 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   a stage it starts after."); the choice must be one the stage offers; `max` is a whole number from 1 to 5 (default 3). The
   flow diagram draws a dashed curved arrow from the reviewer back to that stage. When a person **approves** the
   reviewer with the loop choice, the server sends `to` back (the same send back as above, `sendBack` in
-  `lib/server/lifecycle.js`), so `to` and every started stage between it and the reviewer, the reviewer included, go to
+  `lib/server/lifecycle.js`), so `to` and every started stage that depends on it (the reviewer included) go to
   `rework` and lose their stamps; the earlier approval of `to` is overwritten, not kept as an earlier version. The reviewer is not
   stamped. The target's chat gets a note "Address the findings in "<review file>", then save the output again." and the
   review file is pinned to it; its next **Run again** repeats that in the instructions. Nothing starts by itself. Each
   loop adds 1 to `round` on the target (older runs have none, meaning round 1) and an entry `{ at, by, from, findings,
   outcome }` to its `loopHistory`. Both stages show "Round N of M" on the run page. Once `round` reaches `max` the loop is
   no longer applied by approving: the server answers 409 `loopLimit` ("This has been sent back N times. Continue anyway, or
-  move on?") unless the request carries `loop: "again"` (loops once more, outcome `sent-back-anyway`) or `loop: "move-on"`
+  move on?"; "This review allows one round. …" when no send-back has happened yet) unless the request carries `loop: "again"` (loops once more, outcome `sent-back-anyway`) or `loop: "move-on"`
   (approves normally, outcome `moved-on`). Approving the reviewer with another choice works as usual, and stages on
-  other branches are unaffected. If the stages can't be sent back now (a later stage or check is running) nothing changes.
+  other branches are unaffected. If the stages can't be sent back now (a later stage or check is running, or `to` was skipped, 409 naming the stage) nothing changes. The target's loop note is dropped when it is approved.
 - **Applying a decision**: only an approved decision counts. On approval, each stage whose condition the decision rules
   out becomes `skipped` (shown as "not needed", with the reason); the others stay ready to start. A stage whose
   deciding stage was skipped is not needed either. Sending the deciding stage back returns those stages to `pending`.

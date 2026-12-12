@@ -44,6 +44,12 @@ test('approving the reviewer with its loop choice sends the design back for anot
   await expect(page.locator('.run-round')).toContainText('Round 1 of 3');
   await expect(page.locator('.run-decision')).toContainText('Approving sends work back to Design for another round');
   await page.screenshot({ path: path.join(SHOTS, 'workflow-loop-review.png') });
+  // Changing the decision asks why; dismissing the question leaves the saved decision showing, so Approve still does what it says.
+  await page.locator('[data-decision]').selectOption('Looks good');
+  await expect(page.locator('.modal .modal-head h2')).toHaveText('Why are you changing it?');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(page.locator('[data-decision]')).toHaveValue('Needs changes');
 
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect.poll(() => status('design')).toBe('rework');
@@ -64,10 +70,15 @@ test('once the rounds are used up the person is asked, and can move on', async (
   await expect(page.locator('#view h2')).toHaveText('Design review');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   const dialog = page.locator('.modal');
-  await expect(dialog.locator('.modal-head h2')).toContainText('This has been sent back');
+  await expect(dialog.locator('.modal-head h2')).toHaveText('This review allows one round');
   await expect(dialog).toContainText('Continue anyway');
   await dialog.screenshot({ path: path.join(SHOTS, 'workflow-loop-limit.png') });
-  await dialog.getByRole('button', { name: 'Move on' }).click();
+  // Dismissing the question leaves the reviewer in review; asking again and moving on approves it.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(await status('review')).toBe('review');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await page.locator('.modal').getByRole('button', { name: 'Move on' }).click();
   await expect.poll(() => status('review')).toBe('approved');
   expect(await status('design')).toBe('approved');
 });

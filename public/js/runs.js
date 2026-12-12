@@ -330,7 +330,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
         is: boxes.length || was?.stage !== stage ? boxes.filter((x) => x.checked).map((x) => x.dataset.whenIs) : [...(was.is || [])] } } : {})(
         $('[data-when-stage]', el)?.value, $$('[data-when-is]', el), before.find((b) => b.id === el.dataset.stageId)?.when),
       // No loop controls are shown while the stage has no choices: keep the loop it had.
-      ...((choice, to, max, was) => choice ? { loops: { choice, to, max: Math.min(5, Math.max(1, Math.round(Number(max)) || 3)) } } : !$('[data-loop-choice]', el) && was ? { loops: was } : {})(
+      ...((choice, to, max, was) => choice ? { loops: { choice, to, max: Math.min(5, Math.max(1, Math.round(Number(max)) || (max === '' ? 3 : 1))) } } : !$('[data-loop-choice]', el) && was ? { loops: was } : {})(
         $('[data-loop-choice]', el)?.value, $('[data-loop-to]', el)?.value, $('[data-loop-max]', el)?.value, before.find((b) => b.id === el.dataset.stageId)?.loops),
     }));
     renameChoices(pipeline.stages, before);
@@ -607,22 +607,30 @@ async function renderRun(id, selected = null) {
       if (operation === 'start' && !gateOpen(stage.id)) {
         return modal({ title: 'Use unapproved inputs?', sub: 'The output will be labelled as based on unapproved inputs.', actions: [{ label: 'Cancel' }, { label: 'Start anyway', primary: true, run: () => act(true) }] });
       }
-      if (operation === 'approve' && loopLimit) {
-        return modal({ title: `This has been sent back ${loopRound - 1} ${loopRound === 2 ? 'time' : 'times'}`, sub: `Continue anyway and send work back to ${nameOf(def.loops.to)} once more, or move on and approve it as it is? Either answer is recorded.`,
-          actions: [{ label: 'Cancel' }, { label: 'Move on', run: () => act(false, { loop: 'move-on' }) }, { label: 'Continue anyway', primary: true, run: () => act(false, { loop: 'again' }) }] });
-      }
+      // Asked when the rounds are used up, before approving or when the server says so (the page was out of date).
+      const askLoop = (title) => modal({ title, sub: `Continue anyway and send work back to ${nameOf(def.loops.to)} once more, or move on and approve it as it is? Either answer is recorded.`,
+        actions: [{ label: 'Cancel' }, { label: 'Move on', run: () => act(false, { loop: 'move-on' }) }, { label: 'Continue anyway', primary: true, run: () => act(false, { loop: 'again' }) }] });
+      const limitTitle = (sent) => sent ? `This has been sent back ${sent} ${sent === 1 ? 'time' : 'times'}` : 'This review allows one round';
+      if (operation === 'approve' && loopLimit) return askLoop(limitTitle(loopRound - 1));
       b.disabled = true;
-      try { await act(); } catch (err) { toast(err.message, 'alert'); b.disabled = false; }
+      try { await act(); } catch (err) {
+        b.disabled = false;
+        if (err.data?.loopLimit && def.loops) { await renderRun(id, stage.id); return askLoop(err.message.split(/\. (?=Continue)/)[0]); }
+        toast(err.message, 'alert');
+      }
     };
     $('#view').onchange = async (e) => {
       if (!e.target.matches('[data-decision]') || !e.target.value) return;
       const decision = e.target.value;
+      const select = e.target;
       const save = async (reason = '') => {
         try { await api(`/api/runs/${id}/stages/${stage.id}/decide`, { method: 'POST', body: { decision, ...(reason ? { reason } : {}) } }); } catch (err) { toast(err.message, 'alert'); return false; }
         renderRun(id, stage.id);
       };
       // Choosing a first decision just records it; changing one asks why, next to the reason it replaces.
       if (!stage.decision || decision === stage.decision) return save();
+      // The choice only counts once it is saved: however the dialog is dismissed, the list shows the saved one again.
+      select.value = stage.decision;
       modal({ title: 'Why are you changing it?', sub: `Changing the decision from "${stage.decision}" to "${decision}". Your reason is recorded with your name.`,
         body: `${stage.decisionReason ? `<p class="run-reason"><b>${stage.decisionBy ? `${esc(stage.decisionBy)}'s reason` : "The agent's reason"}:</b> ${esc(stage.decisionReason)}</p>` : ''}<label>Your reason <span class="muted">(optional)</span><textarea class="input" id="decisionReason" rows="3" maxlength="300"></textarea></label>`,
         actions: [{ label: 'Cancel', run: () => { renderRun(id, stage.id); } }, { label: 'Change decision', primary: true, run: async (el) => (await save($('#decisionReason', el).value.trim())) }] });

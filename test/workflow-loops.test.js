@@ -246,3 +246,37 @@ test('sendBack is the same send back the route uses, and refuses stages that are
   assert.equal(done.error, undefined);
   assert.equal(stageOf(done.run, 'design').status, 'rework');
 });
+
+test('a loop to a skipped stage is refused with a message that names it, and nothing changes', async () => {
+  const { run, go, finish } = await newRun({ name: 'Optional author', stages: [
+    stage('design', { optional: true }),
+    stage('review', { choices: REVIEW, loops: { choice: 'Needs changes', to: 'design' } }),
+  ] });
+  // Skipping the optional author opens the gate, so the reviewer can still run.
+  assert.equal((await go('design', 'skip')).status, 200);
+  await finish('review', 'Decision: Needs changes', false);
+  const refused = await go('review', 'approve');
+  assert.equal(refused.status, 409);
+  assert.match(refused.data.error, /"design" was skipped in this run/);
+  assert.equal(stageOf(await get(run.id), 'review').status, 'review');
+});
+
+test('the loop note goes when the author is approved, and a one-round review asks differently', async () => {
+  const { run, go, finish } = await newRun(loopDef(1));
+  await finish('design');
+  await finish('review', 'Decision: Needs changes', false);
+  const asked = await go('review', 'approve');
+  assert.equal(asked.status, 409);
+  assert.equal(asked.data.error, 'This review allows one round. Continue anyway, or move on?');
+  assert.equal((await go('review', 'approve', { loop: 'again' })).status, 200);
+  assert.ok(stageOf(await get(run.id), 'design').loopFeedback);
+  // The author fixes things in its chat instead of running again; approving it drops the stale note.
+  const conversationId = stageOf(await get(run.id), 'design').conversationId;
+  reply = 'Fixed.';
+  await (await fetch(`${base}/api/chat`, { method: 'POST', headers: { Connection: 'close', 'Content-Type': 'application/json' }, body: JSON.stringify({ conversationId, message: 'Please fix it.' }) })).text();
+  reply = 'Done';
+  await runState(run.id, (r) => stageOf(r, 'design').status === 'review');
+  const approved = await go('design', 'approve');
+  assert.equal(approved.status, 200);
+  assert.equal(stageOf(approved.data, 'design').loopFeedback, undefined);
+});
