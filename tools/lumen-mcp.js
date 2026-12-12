@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { serve } = require('./mcp-stdio');
-const { conditionStages, describeWhen } = require('../lib/server/conditions');
+const { describeWhen, stageDeps } = require('../lib/server/conditions');
 const { isGate, waitingForYou } = require('../lib/server/autopilot');
 const { kindOf } = require('../lib/server/stage-kinds');
 const { cleanRunName, workspaceFile } = require('../lib/server/workspace');
@@ -131,18 +131,9 @@ const runFiles = () => { try { return fs.readdirSync(path.join(DATA, 'runs')).fi
 const runPipelineOf = (run) => run.pipelineDefinition || list('pipelines').find((p) => p.id === run.pipelineId) || { name: run.pipelineId, stages: [] };
 const runLink = (run) => `#/run/${run.id}`;
 const ON_RUN_PAGE = 'Approving, deciding, sending back and skipping stages are done by a person on the run page; give them its link.';
-// The stages a stage starts after, as stageDeps in lib/server/lifecycle.js works them out (its `after`, else the stage
-// above, plus the stages its condition reads).
-function depsOf(defs, id) {
-  const i = defs.findIndex((d) => d.id === id);
-  if (i < 0) return [];
-  const earlier = (x) => defs.slice(0, i).some((d) => d.id === x);
-  const deps = Array.isArray(defs[i].after) ? defs[i].after.filter(earlier) : i ? [defs[i - 1].id] : [];
-  return [...new Set([...deps, ...conditionStages(defs[i].when).filter(earlier)])];
-}
 function stageWords(run, defs, s) {
   const kind = kindOf(defs.find((d) => d.id === s.id));
-  const ready = () => depsOf(defs, s.id).every((d) => ['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));
+  const ready = () => stageDeps(defs, s.id).every((d) => ['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));
   if (s.status === 'pending') return !ready() ? 'waiting for earlier stages' : kind === 'person' ? 'waiting for a person to provide its file or mark it as done' : 'ready to start';
   if (kind === 'person' && s.status === 'rework' && ready()) return 'sent back: waiting for a person to provide its file again';
   if (kind === 'workflow' && s.status === 'running') return 'running its workflow as a run of its own';
@@ -238,13 +229,15 @@ function proposeStageStart({ run: ref, stage, reason }) {
   const s = def && run.stages.find((x) => x.id === def.id);
   if (!s) throw friendly(`The run "${run.name}" has no stage called "${stage}". Stages: ${defs.map((d) => d.name).join(', ')}.`);
   if (kindOf(def) === 'person') throw friendly(`A person does "${def.name}": they provide its file or mark it as done on the run page (${runLink(run)}). There is nothing to start.`);
+  // A stage starts in its run's project folder, so only a chat in that folder proposes starting it.
+  if (!WORKSPACE() || path.resolve(WORKSPACE()) !== path.resolve(String(run.workspace || ''))) throw friendly(`The run "${run.name}" is in the project folder ${run.workspace}, not in this chat's. Start its stages from a chat in that folder, or on the run page (${runLink(run)}).`);
   if (!['pending', 'rework'].includes(s.status)) throw friendly(`"${def.name}" is ${stageWords(run, defs, s)}, so it can't be started now.`);
   // Never past the approval gate: the stages it starts after must be approved or skipped first, by a person.
-  const waitingOn = depsOf(defs, s.id).filter((d) => !['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));
+  const waitingOn = stageDeps(defs, s.id).filter((d) => !['approved', 'skipped'].includes(run.stages.find((x) => x.id === d)?.status));
   if (waitingOn.length) throw friendly(`"${def.name}" starts after ${waitingOn.map((d) => `"${defs.find((x) => x.id === d)?.name || d}"`).join(', ')}, which ${waitingOn.length === 1 ? 'is' : 'are'} not approved yet. A person approves ${waitingOn.length === 1 ? 'it' : 'them'} on the run page (${runLink(run)}); stages are never started from chat before their inputs are approved.`);
   const p = proposals.stage(CONV(), {
     kind: 'stage', title: `Start "${def.name}" in the run "${run.name}"`, reason: clip(reason, 300),
-    request: { runId: run.id, stageId: s.id },
+    request: { runId: run.id, stageId: s.id, workspace: run.workspace },
   });
   return staged(p, 'started');
 }

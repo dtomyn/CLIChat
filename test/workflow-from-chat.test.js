@@ -254,9 +254,22 @@ test("the card shows what Apply will do, from the proposal itself, and Apply sta
   const sp = proposals.stage(conv.id, { kind: 'stage', title: 'ignored', request: { runId: run.id, stageId: 'b' } });
   const stageCard = (await request(`/api/chat/${conv.id}/approvals/${sp.id}`)).data;
   assert.equal(stageCard.title, 'Start "Stage b" in the run "Payments March"');
-  assert.deepEqual(stageCard.rows.map((r) => [r.target, r.field]), [['Payments March', 'Stage'], ['Payments March', 'Agent'], ['Payments March', 'Now']]);
+  assert.deepEqual(stageCard.rows.map((r) => [r.target, r.field]), [['Payments March', 'Stage'], ['Payments March', 'Agent'], ['Payments March', 'Folder'], ['Payments March', 'Now']]);
   assert.equal(stageCard.rows[0].after, 'Stage b');
-  assert.equal(stageCard.rows[2].after, 'not started');
+  assert.equal(stageCard.rows[2].after, workspace, "the card names the run's project folder");
+  assert.equal(stageCard.rows[3].after, 'not started');
+  // A run in another project folder: the tool refuses to propose its stages, and Apply refuses a staged proposal.
+  const elsewhere = store.runs.get(run.id);
+  const saved = elsewhere.workspace;
+  elsewhere.workspace = other; store.runs.save(elsewhere);
+  try {
+    assert.throws(() => tool('lumen_start_stage').run({ run: run.id, stage: 'b' }), /not in this chat's/);
+    const applied = await request(`/api/chat/${conv.id}/approvals/${sp.id}`, 'POST');
+    assert.equal(applied.status, 409);
+    assert.match(applied.data.error, /isn't the folder of the run "Payments March"/);
+    assert.equal(stageOf(store.runs.get(run.id), 'b').status, 'pending', 'nothing started');
+    assert.equal((await request(`/api/chat/${conv.id}/approvals/${sp.id}`)).data.status, 'pending');
+  } finally { elsewhere.workspace = saved; store.runs.save(elsewhere); }
 });
 
 test('proposals belong to their chat and go when it is deleted', async () => {
@@ -265,4 +278,40 @@ test('proposals belong to their chat and go when it is deleted', async () => {
   assert.equal((await request(`/api/chat/${other.id}/approvals/${id}`, 'POST')).status, 404);
   assert.equal((await request(`/api/conversations/${conv.id}`, 'DELETE')).status, 200);
   assert.equal(fs.existsSync(path.join(store.DATA, 'lumen-pending', conv.id)), false);
+});
+
+test('a stage chat knows its stage, so a chat turn reads one run; older stage chats are linked once', async () => {
+  const made = (await request('/api/runs', 'POST', { pipelineId: pipeline.id, name: 'Linked chats', workspace, sources: [path.join(workspace, 'brief.md')] })).data;
+  assert.equal((await request(`/api/runs/${made.id}/stages/a/start`, 'POST', {})).status, 200);
+  const run = await runState(made.id, (r) => stageOf(r, 'a').status === 'review' && !stageOf(r, 'a').counting, 'stage a in review');
+  const chatId = stageOf(run, 'a').conversationId;
+  assert.deepEqual(store.conversations.get(chatId).lifecycle, { runId: run.id, stageId: 'a' });
+  // A chat made before chats were linked: linked the first time Lumen asks, once; after that no run is listed again.
+  const older = store.conversations.get(chatId);
+  delete older.lifecycle; store.conversations.save(older);
+  const modulePath = require.resolve('../lib/server/stage-chats');
+  delete require.cache[modulePath];
+  const { stageOfChat } = require('../lib/server/stage-chats');
+  try {
+    const found = stageOfChat(store.conversations.get(chatId));
+    assert.deepEqual([found.run.id, found.stage.id, found.check], [run.id, 'a', false]);
+    assert.deepEqual(store.conversations.get(chatId).lifecycle, { runId: run.id, stageId: 'a' });
+    const list = store.runs.list;
+    store.runs.list = () => { throw new Error('every run was read'); };
+    try {
+      assert.equal(stageOfChat(store.conversations.get(chatId)).stage.id, 'a');
+      assert.equal(stageOfChat(conv), null, 'an ordinary chat belongs to no stage');
+    } finally { store.runs.list = list; }
+  } finally { delete require.cache[modulePath]; }
+  // A reply in the stage's chat still puts the stage back in review, reading only its run.
+  assert.equal((await request(`/api/runs/${run.id}/stages/a/rework`, 'POST')).status, 200);
+  const list = store.runs.list;
+  let listed = 0;
+  store.runs.list = (...args) => { listed++; return list.apply(store.runs, args); };
+  try {
+    const res = await fetch(`${base}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Connection: 'close' }, body: JSON.stringify({ conversationId: chatId, message: 'Write a from {{prev}}. Save your final output as a Markdown file at "Lifecycle/Linked chats/a.md".' }) });
+    await res.text();
+  } finally { store.runs.list = list; }
+  assert.equal(listed, 0, 'no chat turn listed every run');
+  await runState(run.id, (r) => stageOf(r, 'a').status === 'review', 'stage a back in review after its chat');
 });
