@@ -261,14 +261,17 @@ test('a gate pack built from a run lists exactly the approvals in the log, with 
   assert.equal(built.status, 200, JSON.stringify(built.data));
   const current = ['design', 'build'].map((id) => eventsOf(run.id, 'approved', id).pop());
   assert.deepEqual(built.data.approvals.map((a) => ({ role: a.role, status: a.status, approver: a.approver, date: a.date })),
-    current.map((e) => ({ role: `Stage ${e.stage} approval`, status: 'Approved', approver: e.by, date: new Date(e.at).toISOString().slice(0, 10) })));
-  assert.ok(built.data.approvals.every((a) => /^Lumen run log, version \d+, approved /.test(a.source)));
+    current.map((e) => ({ role: `Stage ${e.stage} approval`, status: 'Approved', approver: e.by, date: new Date(e.detail.approvedAt).toISOString().slice(0, 10) })));
+  // The approval time in the log is the one in the stamp, to the millisecond.
+  const now = (await request(`/api/runs/${run.id}`)).data;
+  for (const e of current) assert.equal(e.detail.approvedAt, stageOf(now, e.stage).approvedAt);
+  assert.deepEqual(built.data.approvals.map((a) => a.source), current.map((e) => `Lumen run log, version ${e.detail.version}, approved ${new Date(e.detail.approvedAt).toISOString()}, SHA-256 ${e.detail.hash.slice(0, 12)}`));
   assert.match(built.data.approvals[0].source, /version 2/);
-  // The optional stage that never ran is an open item, and it doesn't stop the pack.
-  assert.ok(built.data.openItems.some((o) => o.type === 'Not approved' && o.item === 'Stage tests'));
+  // The optional stage that never ran is listed once (as missing), and it doesn't stop the pack.
+  assert.deepEqual(built.data.openItems.filter((o) => o.item === 'Stage tests').map((o) => o.type), ['Missing (optional)']);
   assert.ok(built.data.files.every((f) => fs.existsSync(f) && f.startsWith(path.join(workspace, 'Lifecycle', run.name, 'Gate packs'))));
   const index = fs.readFileSync(built.data.files[1], 'utf8');
-  for (const e of current) assert.ok(index.includes(`| ${e.by} | ${new Date(e.at).toISOString().slice(0, 10)} |`));
+  for (const e of current) assert.ok(index.includes(`| ${e.by} | ${new Date(e.detail.approvedAt).toISOString().slice(0, 10)} |`));
   const exported = eventsOf(run.id, 'exported').pop();
   assert.equal(exported.detail.kind, 'gate-pack');
   assert.equal(exported.detail.approvals, 2);
@@ -285,4 +288,52 @@ test('the gate pack only takes the exact approved output, not a stale Word copy 
   assert.equal(built.data.openItems.filter((o) => o.type === 'Newer draft').length, 0);
   const copies = fs.readdirSync(path.join(workspace, 'Lifecycle', run.name, 'Gate packs', `${run.name} gate`, 'Artefacts'));
   assert.deepEqual(copies, ['design.md']);
+});
+
+test('an output changed after approval: the pack takes the approved copy, or leaves it out when there is none', async () => {
+  const { run, finish } = await newRun({ name: 'Changed', stages: [stage('design'), stage('build')] });
+  assert.equal((await finish('design')).status, 200);
+  assert.equal((await finish('build')).status, 200);
+  const dir = path.join(workspace, 'Lifecycle', run.name);
+  // Someone edits both approved outputs outside Lumen; their stamps stay.
+  for (const id of ['design', 'build']) fs.appendFileSync(path.join(dir, `${id}.md`), '\nEdited after approval.\n');
+  fs.rmSync(path.join(dir, '.history', 'build-v1.md'));
+  const built = await request(`/api/runs/${run.id}/gate-pack`, 'POST', {});
+  assert.equal(built.status, 200, JSON.stringify(built.data));
+  assert.equal(built.data.ready, false);
+  const items = (name) => built.data.openItems.filter((o) => o.item === name);
+  // Design: the approved copy goes in the pack instead of the edited file, and the change is an open item.
+  assert.ok(items('Stage design').some((o) => o.type === 'Changed since it was approved' && /\.history\/design-v1\.md/.test(o.detail)));
+  assert.equal(built.data.approvals.find((a) => a.role === 'Stage design approval').status, 'Approved');
+  const packed = path.join(dir, 'Gate packs', `${run.name} gate`, 'Artefacts');
+  assert.deepEqual(fs.readdirSync(packed), ['design-v1.md']);
+  assert.ok(!fs.readFileSync(path.join(packed, 'design-v1.md'), 'utf8').includes('Edited after approval.'));
+  // Build: no copy is left, so its text is left out and its approval stays open.
+  assert.deepEqual(items('Stage build').map((o) => o.type).sort(), ["Approval not in the run's record", 'Changed since it was approved']);
+  assert.ok(items('Stage build approval').some((o) => o.type === 'Approval'));
+  assert.equal(built.data.approvals.find((a) => a.role === 'Stage build approval').status, 'Open');
+});
+
+test('an approval missing from the log is not replaced by an older, withdrawn one', async () => {
+  const { run, go, finish } = await newRun({ name: 'Lost line', stages: [stage('design')] });
+  assert.equal((await finish('design')).status, 200);
+  assert.equal((await go('design', 'rework')).status, 200);
+  assert.equal((await finish('design')).status, 200);
+  // The line for version 2 never reached the log.
+  const file = runAudit.auditFile(run.id);
+  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+  fs.writeFileSync(file, `${lines.filter((l) => !(JSON.parse(l).event === 'approved' && JSON.parse(l).detail.version === 2)).join('\n')}\n`);
+  const built = await request(`/api/runs/${run.id}/gate-pack`, 'POST', {});
+  assert.equal(built.status, 200, JSON.stringify(built.data));
+  assert.ok(built.data.openItems.some((o) => o.type === "Approval not in the run's record" && /version 2/.test(o.detail)));
+  assert.ok(!built.data.approvals.some((a) => /version 1/.test(a.source || '')));
+});
+
+test('a check that was running when Lumen restarted is recorded as stopped', async () => {
+  const { run } = await newRun({ name: 'Check stopped', stages: [stage('design')] });
+  const saved = store.runs.get(run.id);
+  Object.assign(saved.stages[0], { status: 'review', checkRunning: true, gateConversationId: 'gone' });
+  store.runs.save(saved);
+  await request(`/api/runs/${run.id}`);
+  assert.deepEqual(eventsOf(run.id, 'check', 'design').map((e) => [e.by, e.detail]), [['Lumen', { outcome: 'stopped', interrupted: true }]]);
 });

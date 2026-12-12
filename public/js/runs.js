@@ -911,7 +911,7 @@ async function renderRun(id, selected = null) {
         body: `${stage.decisionReason ? `<p class="run-reason"><b>${stage.decisionBy ? `${esc(stage.decisionBy)}'s reason` : "The agent's reason"}:</b> ${esc(stage.decisionReason)}</p>` : ''}<label>Your reason <span class="muted">(optional)</span><textarea class="input" id="decisionReason" rows="3" maxlength="300"></textarea></label>`,
         actions: [{ label: 'Cancel', run: () => { renderRun(id, stage.id); } }, { label: 'Change decision', primary: true, run: async (el) => (await save($('#decisionReason', el).value.trim())) }] });
     };
-    $('#view').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.flow-node[data-stage]')) { e.preventDefault(); renderRun(id, e.target.dataset.stage); } };
+    $('#view').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.flow-node[data-stage]')) { e.preventDefault(); runTabs.set(id, 'stages'); renderRun(id, e.target.dataset.stage); } };
     // Refresh while something is running, but not under an open Decision list: redrawing would close it.
     const refresh = () => {
       if (S.view !== 'run') return;

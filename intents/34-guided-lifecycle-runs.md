@@ -187,10 +187,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   | `override` | Started before its inputs were approved (`kind: 'start'`, `waitingFor` stage ids), or **Approve anyway** (`kind: 'gate'`, `reason`, `blocked`) | as listed |
   | `finished` | A stage's turn ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`) | `status` (`review` / `rework`), `via` (`run` / `chat`), `hash` of the output when in review, `error`, `interrupted` |
   | `decided` | The agent's decision (`by: agent`, only when it differs from the stage's current one) or a person's | `choice`, `reason`, `changedFrom` |
-  | `approved` | **Approve** (also **Move on**) | `version`, `hash` (of the stamped output), `decision`, `unchecked`, `loopLimit: 'move-on'` |
+  | `approved` | **Approve** (also **Move on**) | `version`, `approvedAt` (the time in the stamp), `hash` (of the stamped output), `decision`, `unchecked`, `loopLimit: 'move-on'` |
   | `sent-back` | **Send back** (`from`: the status it had) or a review loop (`loop: true`, `from` reviewer, `round` the target is now on, `findings` file, `loopLimit: 'again'` after the rounds were used up) | `cascade`: the later stages that went back with it |
   | `skipped` / `included` | A person skips or adds back a stage (`overridesCondition` when it overrides a condition), or a condition skips it or brings it back (`by: Lumen`, `condition: true`) | as listed |
-  | `check` | A traceability check ended | `outcome` (`done` / `stopped` / `failed`), `hash` of the findings |
+  | `check` | A traceability check ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`, `outcome: 'stopped'`, `interrupted: true`) | `outcome` (`done` / `stopped` / `failed`), `hash` of the findings |
   | `exported` | **Save as Word** (`kind: 'word'`, `file`, `version`), Azure DevOps hand-off (`kind: 'azure-devops'`, `target`), **Save run record** (`kind: 'run-record'`, `file`, `hash`), **Build gate pack** (`kind: 'gate-pack'`, `file`, `ready`, `approvals`, `openItems`) | as listed |
   Hashes are SHA-256. **Count again** and opening a run aren't recorded. `readAudit(runId)` and `readAllAudits()` read
   the log back (for Insights across runs). Runs from before the record have none until their next action. There is no
@@ -204,15 +204,20 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `run-record.docx` through `toDocx` (409 when Word has it open). It is computed from the log in code: a table of the
   stages (status, current approved version, approver, time, hash), every approval (also those a later Send back
   withdrew, with the kept copy), every override with its stage, person and reason, every decision with its reason,
-  every send-back, and a timeline per stage. Times are UTC. Saving it again replaces it.
+  every send-back, and a timeline per stage. Times are UTC; approval times are the stamp's, in full. Saving it again replaces it.
 - **Gate pack from a run** (`POST /api/runs/<id>/gate-pack`): 409 ("Approve "<stage>" before building the gate pack.")
   while a stage that isn't optional or skipped isn't approved. Otherwise it calls `assembleGatePack` (`tools/governance.js`)
   directly with the run folder as root: the gate is "<run> gate"; the artefacts are the outputs of the stages not
   skipped, each taken as that exact file (`exact`), optional stages not required; the approvals are each approved
-  stage's current `approved` event from the log (approver and date as Lumen recorded them, source "Lumen run log,
-  version n, approved <time>"), falling back to the output's stamp for an approval from before the log; the open items
-  are stages not approved, overrides (approved anyway, approved without checks, built on unapproved inputs), moving on
-  at a review loop's limit, and checks that block a stage in review. It writes `Lifecycle/<run>/Gate packs/<run> gate/`
+  stage's current `approved` event from the log (approver and the stamp's date as Lumen recorded them, source "Lumen run
+  log, version n, approved <time>, SHA-256 <first 12 characters>"). The current event must be for the stage's current
+  `version`; if that line never reached the log, an older approval doesn't stand in: the pack falls back to the output's
+  stamp and adds the open item "Approval not in the run's record" (as for an approval from before the log). Each
+  approved output's SHA-256 is compared with its approval: an output changed since then is replaced in the pack by the
+  copy kept in `.history/` (open item "Changed since it was approved"); with no matching copy the output is left out,
+  its approval stays open, and both open items are added. Other open items: stages not approved (an optional stage
+  with no output is listed once, as missing), overrides (approved anyway, approved without checks, built on
+  unapproved inputs), moving on at a review loop's limit, and checks that block a stage in review. It writes `Lifecycle/<run>/Gate packs/<run> gate/`
   and the page shows the files as file cards, with the open items.
 - Saved built-in pipelines from before the **Test cases** stage get it once, after **Stories**; a stage the user removed is
   not added back (`lib/pipeline-migrate.js`).
@@ -278,7 +283,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   and a person's decision, check, approval, skip, add back, Word, a send-back with its cascade); a stage a decision rules
   out is skipped by Lumen; loop send-backs and both answers at the round limit are recorded; the run record lists every
   override with its stage and person; the gate pack lists exactly the current approvals in the log with matching dates,
-  is refused until required stages are approved, and takes the exact approved output, not a stale Word copy beside it.
+  is refused until required stages are approved, and takes the exact approved output, not a stale Word copy beside it;
+  an output edited after approval is replaced by its kept copy, or left out with its approval open when there is none; a
+  missing approval line isn't replaced by an older approval; a check interrupted by a restart is recorded as stopped.
 - `e2e/workflow-record.spec.js`: the History tab shows both approvals and the send-back with the person, **Compare with
   v1** shows the added line, **Save run record** shows two file cards, and **Build gate pack** (disabled until Build is
   approved) shows three, with the approvals from the log in the index.

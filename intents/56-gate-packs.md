@@ -52,8 +52,12 @@ and what is still outstanding.
   it is now (`exact`, so a Word copy saved from an earlier approval isn't chosen instead); optional stages aren't
   required. Approvals: one per approved stage, from the run's record (`approved` events in
   `data/runs/<run>.audit.jsonl`), so the approver and date are facts Lumen recorded, not claims; the source says "Lumen
-  run log, version n, approved <time>". Open items: stages not approved, overrides, moving on at a review loop's limit,
-  and checks that still block a stage in review. Building it adds an `exported` event to the run's record.
+  run log, version n, approved <time>, SHA-256 <first 12 characters>", the time being the one in the stamp. Each approved
+  output is checked against its approval: an output changed since (different SHA-256) is replaced by the copy kept
+  when it was approved, with the open item "Changed since it was approved"; with no such copy it is left out and its
+  approval stays open. An approval missing from the record ("Approval not in the run's record") falls back to the stamp.
+  Other open items: stages not approved (an optional stage that never ran is listed once, as missing), overrides,
+  moving on at a review loop's limit, and checks that still block a stage in review. Building it adds an `exported` event to the run's record.
 - The agent says plainly whether the gate is ready, never describes an unapproved draft as approved and never records an
   approval the person has not given.
 
