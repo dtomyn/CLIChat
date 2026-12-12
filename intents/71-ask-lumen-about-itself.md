@@ -36,16 +36,19 @@ doesn't need to be added to an agent.
   settings as the run setup does (a required one missing, a value outside its choices or over 200 characters, or a name the
   workflow lacks is refused; `cleanRunInputs` in `lib/server/run-inputs.js`), checks each file is inside the project folder and that
   `Lifecycle/<name>/` doesn't exist yet. `lumen_start_stage` (run, stage by id or name) checks the stage is `pending` or
-  `rework` and that the stages it starts after are approved or skipped; otherwise it says who needs to approve what on
-  the run page. Neither creates or starts anything: each stages a proposal in `data/lumen-pending/<chat>/lp-<id>.json`
+  `rework`, that the stages it starts after are approved or skipped, and that the run is in the chat's project folder;
+  otherwise it says who needs to approve what on the run page (or that the run is in another folder). Neither creates or starts anything: each stages a proposal in `data/lumen-pending/<chat>/lp-<id>.json`
   (24 hours) and returns `{"pending": "lp-…"}`, which the engine turns into an Approve card, the same way as Azure
   DevOps changes ([39](39-approve-ado-changes.md)). The card shows the workflow, run name, folder, source files, stages,
-  each run setting ("Run setting: <label>", or "not set") and whether it runs automatically (or the stage, its agent and where it is now). Its title and rows are worked out on
+  each run setting ("Run setting: <label>", or "not set") and whether it runs automatically (or the stage, its agent, or
+  "Runs the workflow <name>" for a stage that runs another workflow, the run's folder and where the stage is now). Its title and rows are worked out on
   the server from the proposal's request, the same values Apply uses (`describeProposal`), never from text the tool wrote.
 - **Apply** (`POST /api/chat/<id>/approvals/lp-…`, `lib/server/workflow-decisions.js`) creates the run through the
   same `createRun` as the run setup (named after the person in Settings; autopilot needs that name) and, with
   autopilot, lets it advance just after answering; or starts the stage through `startStage`, never with `override`. A
-  run is created only in the chat's own project folder: a request for another folder is refused. If the run changed
+  run is created only in the chat's own project folder: a request for another folder is refused. Likewise a stage is
+  started only when its run is in the chat's project folder (409 "This chat's project folder isn't the folder of the run
+  …"). If the run changed
   meanwhile (a stage was sent back, the folder now exists, no name is set), the error shows and the card stays
   pending. **Discard** creates nothing. Either way the outcome is told to the AI on the chat's next turn. **Apply all**
   doesn't include these cards.
@@ -79,6 +82,7 @@ run "<name>"" (or "Started "<stage>" in the run "<name>"") with an **Open the ru
   validation; nothing created before Apply; Apply creates the run with the right sources and a run link, twice is
   refused, Apply all skips it; Discard; autopilot from chat; the run tools' statuses, approvers and waiting stages;
   `lumen_start_stage` refuses before the inputs are approved, and Apply refuses after a send-back and stays pending;
+  the stage card shows the run's folder, and a run in another folder is refused by the tool and by Apply;
   proposals are removed with their chat) and `e2e/workflow-from-chat.spec.js` (the Approve card, Apply, and **Open the
   run**).
 

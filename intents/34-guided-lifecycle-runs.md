@@ -47,6 +47,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Block approval while** (editor, with the traceability check) | Checks on counted facts, for **any stage's output** or one stage's; while one holds, approving needs a reason. |
 | **ID pattern** (editor) | Optional regular expression for the IDs Lumen counts (up to 200 characters); empty means `\b(BR|RR|REQ|FD|TD|US)-\d+\b`. |
 | **Send back** | Returns a stage in review or approved to `rework` and opens its chat. |
+| **Stop waiting for this run** (a stage that runs another workflow, while it waits) | Asks first, then sends the stage back for rework: its output no longer comes back from that run, and that run's autopilot pauses. Running the stage again starts a new run of the workflow. |
 | **Sends work back** (editor, under **Decision choices**) | Picks the decision that sends work back, the earlier stage it goes back to, and up to how many rounds (1 to 5, default 3). |
 | **Continue anyway** / **Move on** (dialog "This has been sent back N times") | Shown when approving a loop choice after the rounds are used up. |
 | **Save as Word** / **Save as Word (program template)** | On approved stages; see [36](36-save-in-program-templates.md). |
@@ -241,15 +242,22 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   holds leaves it waiting with "Close <file> in Word: …", and Lumen tries again the next time it reads the parent run.
   Sending the stage back sends the child's
   last approved stage back too (`sent-back` in the child with `parentRun`, child autopilot paused) and the stage waits for
-  the same child run again; while its result is in review or approved here, the child's stages can't be sent back or
+  the same child run again; this happens after this run's own files are written, so a send-back Word blocks leaves the
+  child as it was. While its result is in review or approved here, the child's stages can't be sent back or
   added back from the child (409 "This run's result went back to the run …"). When the stage goes back only because an
-  earlier stage did, it goes to rework and starting it again makes a new child run. A child run whose file is gone
+  earlier stage did, it goes to rework and starting it again makes a new child run. That includes a stage still waiting
+  for its child run: sending back a stage it builds on is not refused because of it. **Stop waiting for this run** sends
+  a waiting stage back by itself (`POST …/stages/<id>/rework` on a `running` workflow stage). Either way the stage goes to
+  `rework` and keeps `childRunId`; the child's autopilot pauses ("The run "<run>" no longer waits for this run") and the
+  child records `released` (`parentRun`, `parentStage`); this run's `sent-back` event has `stopped: true` and `childRun`
+  for the stage itself (History: "Stopped waiting for the run of its workflow"), or `childRuns` (stage id → child run id)
+  for stages that went back with it. The child no longer hands back (its result has nowhere to go) and isn't locked. A child run whose file is gone
   (`store.runs.exists`) sends the stage to rework with an error (and pauses autopilot); a file that can't be read just
   now leaves the stage waiting, and sending it back is refused until it can be read. A child that finished while Lumen was closed hands back the
   next time Lumen reads the parent run (the run list and the Lifecycle badge read it too). The API adds `childRuns` (per stage: id, name, workflow, counts, waiting stage names,
-  autopilot) and `parentRun` (id, name, stage, stage name, `locked`, and `replaced` once the parent stage has started a
-  newer child run, when the page says "Was part of the run …" and that its output no longer goes back) to a run;
-  neither is stored. The run page checks a
+  autopilot) and `parentRun` (id, name, stage, stage name, `locked`, `replaced` once the parent stage has started a
+  newer child run, and `released` while the parent stage was sent back and hasn't started a new one; either way the page
+  says "Was part of the run …" and that its output no longer goes back) to a run; neither is stored. The run page checks a
   run that waits only on child runs every 5 seconds. `lumen_list_workflows` shows `runsWorkflow`, `lumen_get_run` shows
   `workflowRun` and `partOfRun`.
 - **ID pattern**: a workflow may set `idPattern`. It must compile, be at most 200 characters (the guard against slow
@@ -282,11 +290,21 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `> Decision: <choice>. Because: <reason>.` (no `Because` part without a reason). Send back, Save as Word and publishing
   remove both lines; older one-line stamps still work.
 - **Send back**: removes the stamp; every stage that depends on it (directly or indirectly) and has started goes to `rework`, loses its stamp and is
-  labelled as based on unapproved inputs. Refused while one of those stages or checks is running. Stages on other branches are unaffected. A reply in the stage chat
-  that leaves the output in place moves the stage back to `review`.
+  labelled as based on unapproved inputs. Refused while one of those stages or checks is running (a stage that waits for
+  another workflow's run isn't working on anything here: it goes back too, see **Stages that run another workflow**).
+  Stages on other branches are unaffected. Every stage that goes back forgets its last attempt (`resetAttempt` in
+  `lib/server/lifecycle.js`, also used when a stage starts, is provided by a person, starts another workflow or is
+  carried forward): its error, decision, gate override, facts, approval, `carriedFrom`, `provided` and `childStageId`. A
+  reviewer's findings (`loopFeedback`) stay only on the stage sent back. The files are written first; if Word holds one
+  of them (or another workflow's run can't take its stage back), every file is put back as it was and the answer is 409
+  ("Close <file> in Word and try again."). A reply in the stage chat that leaves the output in place moves the stage back
+  to `review`.
 - **Chat guards**: an approved stage's chat refuses new messages ("Send this approved stage back before changing
   it."); a stage in review whose dependent stages have started refuses them too ("Send this stage back before changing
-  inputs used by later stages.").
+  inputs used by later stages."). A stage's chat is stamped `lifecycle: { runId, stageId }` when Lumen makes it (its
+  traceability check's chat also has `check: true`), so a chat turn reads that one run instead of every run
+  (`lib/server/stage-chats.js`). Stage chats from before the stamp are stamped once, the first time Lumen needs to know
+  after it starts; a chat whose stage has moved to another chat, or whose run is gone, belongs to no stage.
 - **Autopilot** (plan 22; `lib/server/autopilot.js` for the rules, `advance` in `lib/server/lifecycle.js`): a workflow
   stage may say `gate: false` (**Needs a person's approval** unticked; a missing `gate` means it needs one, so existing
   workflows are unchanged; 400 for a value that isn't true/false). A run may have `autopilot: { by, at }` (from **Run
@@ -310,11 +328,18 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   automatic approval or start fails, and when the AI engine in Settings isn't available ("Autopilot paused: <stage> needs
   attention", "… The AI engine is not available. Check Settings"). While paused nothing starts or is approved by itself;
   **Resume** is a person's action. Calls for one run queue up and read the saved run each time, so calling `advance`
-  twice starts nothing twice. Nothing calls it at start-up: after a restart the run continues only on the next change.
-  The routes (create, approve, skip, add back, autopilot on/resume) answer first and let autopilot take its step just
-  after, so an answer never waits for the engine check; the run they return has `autopilotBusy: true` while autopilot is
-  about to act, and the run page keeps refreshing until it has. The 30-second refresh of the badge skips hidden tabs,
-  catches up when the tab comes back, and redraws the run list when it is open and a run changed.
+  twice starts nothing twice. Nothing calls it at start-up: after a restart the run continues only on the next change,
+  and opening the run page counts as one.
+  The routes (create, approve, skip, add back, **Count again**, carry forward, autopilot on/resume) answer first and let
+  autopilot take its step just after, so an answer never waits for the engine check; the run they return has
+  `autopilotBusy: true` while autopilot is about to act, and the run page keeps refreshing until it has. Each
+  `GET /api/runs/<id>` while `autopilotBusy` and autopilot isn't working on the run lets it take that step too
+  (`nudgeAutopilot`), so the page never waits for a step nothing would take: a stage whose facts couldn't be counted is
+  approved by autopilot once **Count again** succeeds. The 30-second refresh of the badge reads only a summary of each
+  run (`GET /api/runs?summary=1`: id, name, workflow, stage counts by status, `waitingForYou` and `waitingNames`,
+  autopilot `on` / `paused` / `off`, `parentRun`, `createdAt`, `updatedAt`; no copy of the workflow, no facts), skips
+  hidden tabs, catches up when the tab comes back, and redraws the run list (drawn from the same summaries) when it is
+  open and a run changed. `GET /api/runs` without `summary` still returns the full runs.
   `GET /api/runs` and `GET /api/runs/<id>` add `waitingForYou` (stage ids in review that need a person: all of them
   without autopilot) and `autopilotWhy` (for a stage that doesn't need a person but was left for one, why); neither is
   stored. The run list shows "Waiting for you: <stage>, …" and "runs automatically" / "autopilot paused" on each run; the
@@ -330,10 +355,11 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   | `created` | Run created | `pipeline`, `pipelineName`, `stages`, `sources` (counts), `inputs` (the run settings given, when any), `previousRun` (a new version of that run) |
   | `started` | **Start stage** / **Run again**, or autopilot (`by` the person who started it) | `round`, `unapprovedInputs`, `feedback` (a reviewer's findings to address), `auto` (started by autopilot) |
   | `override` | Started before its inputs were approved (`kind: 'start'`, `waitingFor` stage ids), or **Approve anyway** (`kind: 'gate'`, `reason`, `blocked`) | as listed |
-  | `finished` | A stage's turn ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`) | `status` (`review` / `rework`), `via` (`run` / `chat`), `hash` of the output when in review, `error`, `interrupted` |
+  | `finished` | A stage's turn ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`), or the run of its workflow handed back or went missing (`by: Lumen`, `via: 'workflow'`; a missing run is `interrupted` too) | `status` (`review` / `rework`), `via` (`run` / `chat` / `workflow`), `hash` of the output when in review, `error`, `interrupted`, `childRun` |
   | `decided` | The agent's decision (`by: agent`, only when it differs from the stage's current one) or a person's | `choice`, `reason`, `changedFrom` |
   | `approved` | **Approve** (also **Move on**), or autopilot (`by` the person who started it) | `version`, `approvedAt` (the time in the stamp), `hash` (of the stamped output), `decision`, `unchecked`, `loopLimit: 'move-on'`, `auto` (approved automatically) |
-  | `sent-back` | **Send back** (`from`: the status it had) or a review loop (`loop: true`, `from` reviewer, `round` the target is now on, `findings` file, `loopLimit: 'again'` after the rounds were used up) | `cascade`: the later stages that went back with it |
+  | `sent-back` | **Send back** (`from`: the status it had) or a review loop (`loop: true`, `from` reviewer, `round` the target is now on, `findings` file, `loopLimit: 'again'` after the rounds were used up), or **Stop waiting for this run** (`from: 'running'`, `stopped: true`, `childRun`) | `cascade`: the later stages that went back with it; `childRuns`: those of them that stopped waiting for another workflow's run, with that run's id |
+  | `released` | In a run of another workflow's stage: that stage stopped waiting for this run (run-level, `by` the person) | `parentRun`, `parentStage` |
   | `skipped` / `included` | A person skips or adds back a stage (`overridesCondition` when it overrides a condition), or a condition skips it or brings it back (`by: Lumen`, `condition: true`) | as listed |
   | `check` | A traceability check ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`, `outcome: 'stopped'`, `interrupted: true`) | `outcome` (`done` / `stopped` / `failed`), `hash` of the findings |
   | `carried` | A stage of a new version took the earlier run's approved output (**Carry forward**) | `fromRun`, `fromRunName`, `version`, `approvedBy`, `approvedAt`, `auto`, `hash` of the new output |
@@ -577,6 +603,12 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   **Agent**, no **Decision choices**); **Start its workflow** shows "0 of 1 stages approved" and "Waiting for you there";
   **Open that run** shows "Part of the run …"; marked as done and approved there, the parent stage is in review with
   that output and is approved; **Send back** puts it back to running with the child stage waiting again.
+- `test/workflow-stage-kinds.test.js` (final review fixes): › a stage waiting for its workflow's run goes back with a
+  stage it builds on, and can stop waiting; › a send-back that Word blocks changes nothing, and a stage of another
+  workflow goes back only after the parent's files; › one reset for every new attempt.
+  `test/workflow-autopilot.test.js`: › "Count again" lets autopilot approve a stage whose facts could not be counted;
+  › reading a run lets autopilot act when it is about to act but nothing else would make it; › the run list reads a
+  summary of each run.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up.
@@ -618,6 +650,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   same name.
 - A stage that runs another workflow doesn't hold one of its run's three places for stages running at once while it
   waits; the child run has its own limit of three.
+- A run of another workflow that its stage stopped waiting for (sent back, or **Stop waiting for this run**) is kept as
+  it is, with its autopilot paused; its output never goes back, even if it is finished later. Delete its folder by hand
+  if it isn't wanted.
 - The child workflow is read as it is saved when the stage starts, not from the copy of the workflow the parent run
   keeps: an edit to it after the parent run started applies to child runs started later.
 - A person stage takes a Word file as text only and names any other file (PDF, workbook, picture) with its SHA-256
@@ -660,14 +695,14 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 `lib/server/output-checks.js` (`validateRequires`, `outputChecks`, `requiresPrompt`, `describeRequires`, `headingKey`),
 `lib/server/person-stages.js` (`provideStage`; route action `provide`), `lib/server/stage-kinds.js` (`kindOf`, `KINDS`,
 `runComplete`, `finalStage`), `lib/server/sub-workflows.js` (`startChild`, `returnToParent`, `reopenChild`, `childLock`,
-`familyView`, `passedInputs`),
+`familyView`, `parentRunView`, `releaseChild`, `passedInputs`),
 `lib/server/run-inputs.js` (`validateInputDefs`, `cleanRunInputs`, `fillInputs`, `unknownPlaceholders`, `inputMatches`, `describeInputs`),
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
 `lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING`),
-`lib/server/lifecycle.js` (`createRun`, `startStage`, `approveStage`, `advance`, `pauseAutopilot`, `setAutopilot`; route `POST /api/runs/<id>/autopilot`), `lib/server/chat.js` (stage chat replies recount facts),
+`lib/server/lifecycle.js` (`createRun`, `startStage`, `approveStage`, `advance`, `nudgeAutopilot`, `resetAttempt`, `pauseAutopilot`, `setAutopilot`; route `POST /api/runs/<id>/autopilot`), `lib/server/chat.js` (stage chat replies recount facts), `lib/server/stage-chats.js` (`stageOfChat`: a stage chat's `lifecycle` link to its run and stage), `lib/server/routes/runs.js` (`runSummary`, `GET /api/runs?summary=1`),
 `lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `keepSources`, `fileHash`), `lib/server/rebaseline.js` (`diffIds`, `impactOf`, `planRebaseline`, `rebaselineRun`, `carryForward`, `versionName`, `versionsView`; route `POST /api/runs/<id>/rebaseline`, stage action `carry`), `lib/server/stage-output.js` (`carriedLine`, `stripCarried`), `lib/server/run-record.js` (`runHistory`,
 `compareVersions`, `runRecordMarkdown`, `gatePackManifest`, `buildRunGatePack`, `describeEvent`), `tools/ado/markup.js` (`lineDiff`),
 lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
-`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `personHTML`, `filledInstructions`, `childHTML`, `requiresEditorHTML`, `readRequires`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`, `versionsHTML`, `carriedHTML`, `startNewVersion`, `showImpact`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
+`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `personHTML`, `filledInstructions`, `childHTML`, `requiresEditorHTML`, `readRequires`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`, `versionsHTML`, `carriedHTML`, `startNewVersion`, `showImpact`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs?summary=1`),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).

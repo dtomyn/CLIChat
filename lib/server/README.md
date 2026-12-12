@@ -24,14 +24,15 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | Module | What it holds |
 | --- | --- |
 | `chat.js` | `runTurn`, `running` (replies in progress), `buildSystemPrompt`, `historyPrompt`, `autoTitle` |
-| `lifecycle.js` | Pipeline validation, `createRun`, `startStage`, `approveStage`, autopilot's `advance` / `advanceLater` / `autopilotBusy` / `pauseAutopilot` / `setAutopilot`, `reconcileRun`, `startRunTurn`, `diffFiles` |
+| `lifecycle.js` | Pipeline validation, `createRun`, `startStage`, `approveStage`, autopilot's `advance` / `advanceLater` / `nudgeAutopilot` / `autopilotBusy` / `pauseAutopilot` / `setAutopilot`, `sendBack`, `resetAttempt` (what every new attempt at a stage forgets), `reconcileRun`, `startRunTurn`, `diffFiles` |
 | `notes.js` | `addNote`: tell the AI on a chat's next turn what happened to an Approve card (stored as `adoNotes`) |
 | `workflow-decisions.js` | Apply / Discard of a chat's proposal to start a lifecycle run or stage (`decideWorkflowProposal`, `describeProposal`; staged by `lib/workflow-proposals.js`) |
 | `autopilot.js` | Autopilot's rules, free of the store: `autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING` |
 | `stage-output.js` | Approval stamp and "unapproved inputs" label in stage output files |
 | `stage-kinds.js` | Who does a stage, free of the store: `kindOf` (agent, person or workflow), `runComplete`, `finalStage` |
 | `person-stages.js` | Stages a person does: `provideStage` turns a chosen file or a "Mark as done" note into the stage's output |
-| `sub-workflows.js` | Stages that run another workflow: `startChild` (the child run), `returnToParent` (its final output back to the stage), `reopenChild` (send back), `childLock`, `familyView` (`childRuns` / `parentRun` for the API) |
+| `sub-workflows.js` | Stages that run another workflow: `startChild` (the child run), `returnToParent` (its final output back to the stage), `reopenChild` (send back), `releaseChild` (the stage stopped waiting for it), `childLock`, `familyView` (`childRuns` / `parentRun` for the API) |
+| `stage-chats.js` | Which lifecycle stage a chat belongs to: `stageOfChat` reads the chat's `lifecycle` link (stamped when the stage's chat is made; older chats once) |
 | `stage-facts.js` | Facts counted in a stage's output and inputs (`stageFacts`, `countFacts`, `findIds`, ID pattern checks), with `file:line` refs |
 | `conditions.js` | "Runs only when" conditions (decision, otherwise, fact, run setting, all/any) and gate checks: `validateWhen`, `evaluateWhen`, `conditionRulesOut`, `gateBlockers` (gate checks and failed output checks), `hasApprovalChecks`; `stageDeps` (which stages a stage starts after) |
 | `output-checks.js` | What a stage's output must have (`requires`: headings, IDs, minimum words), free of the store: `validateRequires`, `outputChecks` (pure, run with the facts), `requiresPrompt`, `describeRequires` |

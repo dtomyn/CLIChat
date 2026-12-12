@@ -36,7 +36,8 @@ instructions that cause rework.
   "No workflow runs have finished yet. …". One block per workflow (its current name, else the name in the run),
   "<n> finished runs", then a table per stage (stages in the order of the newest finished run's workflow; a stage with
   nothing to show is left out):
-  - **Running**: from `started` to the next `finished` (a stage Lumen found interrupted isn't timed). **Waiting for
+  - **Running**: from `started` to the next `finished` (a stage Lumen found interrupted isn't timed, nor one whose
+    workflow's run went missing or finished without an output: `finished` with `via: 'workflow'` and an `error`). **Waiting for
     review**: from `finished` in review (or `provided` / `carried`) to `approved` or a send-back that takes it
     (directly, by cascade or by a loop); autopilot's approvals (`auto`) waited for no one and aren't timed. Each shows
     the median and the slowest (linked to that run); every round counts.
@@ -67,12 +68,17 @@ instructions that cause rework.
 - No automated test covers the chat counts of `/api/insights`.
 - A stage sent back after approval in 2 of 4 finished runs shows 50%, linked to those two runs; a workflow with no
   finished runs shows nothing (`test/workflow-insights.test.js`, on fixture logs).
+- A stage that runs another workflow is timed until that run handed back; a missing run or one without an output isn't
+  timed (`test/workflow-insights.test.js`).
 
 ## Limits
 - Covers chats on this computer only (one user's `data/` folder); there is no team-wide roll-up.
 - Workflow numbers are as good as the run records: runs started before the record existed are left out, and a run
   started before it may miss its early events. Runs still under way don't count until they finish. Times are wall-clock
   (nights and weekends included). There is no AI-written summary: every number is counted in code.
+- A stage that runs another workflow is timed as its run's whole elapsed time, from starting it to that run handing its
+  output back (every stage of that run, and the waits for its people, included). The runs of such stages are listed
+  under their own workflow, not folded into the parent's.
 
 ## Source
 `lib/server/insights.js`, `lib/server/workflow-insights.js`, `lib/server/run-audit.js` (`readAllAudits`), `lib/server/routes/core.js` (`insights`, `GET /api/insights`), `public/js/insights.js`, `public/js/chat.js`, `public/js/utils.js` (`renderInsightsPage`, `fmtDuration`, `timeAgo`),
