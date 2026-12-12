@@ -4,7 +4,7 @@ import { $, api, toast } from './utils.js';
 import { S, isLive } from './state.js';
 import { go } from './router.js';
 import { setPins, submit } from './composer.js';
-import { approvalCache, decideApproval } from './ado-approvals.js';
+import { approvalCache, batchable, decideApproval } from './ado-approvals.js';
 import { branchFrom, rateReply, rewind, saveAsPrompt, saveEdit, saveReplyMenu, setEditing } from './chat-actions.js';
 import { showDiff } from './runs.js';
 
@@ -15,7 +15,7 @@ function chatClicks(e) {
     else if (ap.dataset.apDiscard) decideApproval(ap, [ap.dataset.apDiscard], true);
     else {
       const m = S.current?.messages?.find((x) => x.id === ap.closest('[data-mid]')?.dataset.mid);
-      decideApproval(ap, (m?.approvals || []).filter((x) => approvalCache.get(x)?.status === 'pending'));
+      decideApproval(ap, (m?.approvals || []).filter((x) => batchable(approvalCache.get(x))));
     }
     return;
   }

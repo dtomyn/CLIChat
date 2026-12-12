@@ -81,6 +81,6 @@ test('MCP server answers over stdio', () => {
   const input = [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lumen_list_agents', arguments: { query: 'raid' } } }].map((m) => JSON.stringify(m)).join('\n') + '\n';
   const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', 'lumen-mcp.js')], { input, env: { ...process.env, LUMEN_DATA: DATA }, encoding: 'utf8' });
   const [list, called] = r.stdout.trim().split('\n').map((l) => JSON.parse(l)).sort((a, b) => a.id - b.id);
-  assert.equal(list.result.tools.length, 8);
+  assert.equal(list.result.tools.length, 12); // 10 read tools and the 2 proposal tools (plan 27)
   assert.match(called.result.content[0].text, /RAID Keeper/);
 });

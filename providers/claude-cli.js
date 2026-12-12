@@ -7,7 +7,7 @@ const path = require('path');
 const os = require('os');
 const cli = require('../lib/cli-bin');
 const workiq = require('../lib/workiq');
-const { officeLabel, adoLabel, lumenLabel, savedFile, pendingChangeSet } = require('../lib/tool-labels');
+const { officeLabel, adoLabel, lumenLabel, savedFile, pendingChangeSet, proposalTool } = require('../lib/tool-labels');
 
 const ACCESS_TOOLS = {
   // Plain-language access levels → the Claude Code tools they unlock.
@@ -145,12 +145,14 @@ module.exports = {
           for (const block of msg.message?.content || []) {
             if (block.type !== 'tool_result') continue;
             emit({ type: 'tool_done', id: block.tool_use_id, ok: !block.is_error });
-            // Lumen's tools report the file they saved (a file card) or a staged Azure DevOps change (an Approve card).
-            if (!block.is_error && /^mcp__(office|ado)__/.test(toolNames[block.tool_use_id] || '')) {
+            // Lumen's tools report the file they saved (a file card) or a staged proposal (an Approve card): an Azure DevOps
+            // change, or starting a lifecycle run or stage.
+            if (!block.is_error && /^mcp__(office|ado|lumen)__/.test(toolNames[block.tool_use_id] || '')) {
               const text = Array.isArray(block.content) ? block.content.map((c) => c.text || '').join('') : block.content;
               const saved = savedFile(text);
               if (saved) emit({ type: 'file', path: saved });
-              const pending = /^mcp__ado__ado_propose_/.test(toolNames[block.tool_use_id]) && pendingChangeSet(text);
+              const [, server, tool] = /^mcp__([a-z0-9]+)__(.+)$/.exec(toolNames[block.tool_use_id]) || [];
+              const pending = proposalTool(server, tool) && pendingChangeSet(text);
               if (pending) emit({ type: 'approval', id: pending });
             }
           }

@@ -12,6 +12,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   stage agent, instructions, Markdown output filename, optional Word template, optional-stage setting, and optional
   traceability check. Built-in workflows can be customized or duplicated; user-created workflows can also be deleted.
 - **Start** on a workflow opens the run setup dialog, with **Run automatically until a gate**.
+- **From a chat** (plan 27, [71](71-ask-lumen-about-itself.md)): ask where a run is up to, or ask to start a run or a ready
+  stage. The AI only proposes it; an Approve card in the chat creates the run (the same `createRun` as the run setup) or
+  starts the stage (`startStage`, never overriding the approval gate) when a person clicks **Apply**, then links to the
+  run page. Approving, deciding, sending back and skipping stay on the run page.
 - The run page (`#/run/<id>`): a flow diagram with one box per stage, coloured by status (click or Enter selects a stage), and the selected stage's actions. **Start all N ready stages** appears when more than one pending stage has its inputs approved.
 
 ## Inputs & controls
@@ -369,6 +373,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   described under **Autopilot**: it never overrides an approval gate, never answers a review loop, never approves anyway
   past a blocking check, and never runs on a schedule (a person creates the run or turns autopilot on). There are no
   notifications outside Lumen; the rail badge is the only signal. An agent can't add stages that the workflow doesn't define.
+- A chat can propose starting a run or a ready stage, never approve, decide, send back, skip or start past a gate.
 - Single-user approval; no external sign-off or Jira sync.
 
 ## Built-in workflows
