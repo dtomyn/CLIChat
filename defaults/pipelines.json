@@ -17,11 +17,11 @@
     "name": "Change request triage",
     "emoji": "🔀",
     "stages": [
-      { "id": "assess", "name": "Assess the change", "assistantId": "change-impact-analyst", "choices": ["Minor", "Major"], "output": "01-impact-assessment.md", "prompt": "Assess the change request in {{sources}}. Describe what changes, who and what is affected, the size of the effort and the main risks. Say whether the change is Minor (contained, low risk) or Major (touches the design, several teams or an interface)." },
-      { "id": "arch", "name": "Architecture review", "assistantId": "architecture-reviewer", "when": { "stage": "assess", "is": ["Major"] }, "output": "02-architecture-review.md", "prompt": "Review the change described in {{prev}} against the current architecture in {{sources}}. List the design areas affected, the risks, and the questions to settle before work starts." },
-      { "id": "adr", "name": "Decision record", "assistantId": "adr-advisor", "when": { "stage": "assess", "is": ["Major"] }, "output": "03-decision-record.md", "prompt": "Draft the architecture decision record for the change, using {{prev}}. State the context, the options, the decision proposed and its consequences, and point out any reusable assets from {{sources}}." },
+      { "id": "assess", "name": "Assess the change", "assistantId": "change-impact-analyst", "choices": ["Minor", "Major"], "output": "01-impact-assessment.md", "prompt": "Assess the change request in {{sources}}. Describe what changes, who and what is affected, the size of the effort and the main risks. Use read_document and read_spreadsheet to read the request. Say whether the change is Minor (contained, low risk) or Major (touches the design, several teams or an interface)." },
+      { "id": "arch", "name": "Architecture review", "assistantId": "architecture-reviewer", "when": { "stage": "assess", "is": ["Major"] }, "output": "02-architecture-review.md", "prompt": "Review the change described in {{prev}} against the current architecture in {{sources}}. List the design areas affected, the risks, and the questions to settle before work starts. Use check_consistency to compare against the existing decisions." },
+      { "id": "adr", "name": "Decision record", "assistantId": "adr-advisor", "when": { "stage": "assess", "is": ["Major"] }, "output": "03-decision-record.md", "prompt": "Draft the architecture decision record for the change, using {{prev}}. State the context, the options, the decision proposed and its consequences, and point out any reusable assets from {{sources}}, using index_adrs to find earlier decisions." },
       { "id": "stories", "name": "Stories", "assistantId": "story-writer", "output": "04-stories.md", "prompt": "Write implementable stories with acceptance criteria for the change, using {{prev}}. Keep the change request and impact assessment references on every story." },
-      { "id": "tests", "name": "Test cases", "assistantId": "test-designer", "optional": true, "output": "05-test-cases.md", "prompt": "Design test cases (positive, negative and boundary) from the acceptance criteria of the stories in {{prev}}. Each case traces to its story, with numbered steps and one expected result each." }
+      { "id": "tests", "name": "Test cases", "assistantId": "test-designer", "optional": true, "output": "05-test-cases.md", "prompt": "Design test cases (positive, negative and boundary) from the acceptance criteria of the stories in {{prev}}. Each case traces to its story, with numbered steps and one expected result each. Use write_test_cases to save them." }
     ]
   },
   {
@@ -29,10 +29,10 @@
     "name": "Release readiness to hypercare",
     "emoji": "🚀",
     "stages": [
-      { "id": "readiness", "name": "Readiness check", "assistantId": "release-readiness", "choices": ["Go", "No go"], "output": "01-readiness-check.md", "prompt": "Check whether the release is ready, using the checklist and evidence in {{sources}}. For each criterion say met, not met or no evidence, and cite where you found it. Recommend Go only when every must-have criterion is met." },
-      { "id": "cutover", "name": "Cutover plan", "assistantId": "cutover-coordinator", "when": { "stage": "readiness", "is": ["Go"] }, "output": "02-cutover-plan.md", "prompt": "Draft the cutover plan for the release from {{prev}}, with timed steps, owners, checkpoints and a rollback point." },
-      { "id": "runbook", "name": "Runbook", "assistantId": "runbook-writer", "when": { "stage": "readiness", "is": ["Go"] }, "output": "03-runbook.md", "prompt": "Write the runbook for the release from the cutover plan in {{prev}}. Give step-by-step operating instructions, who to contact, and what to do if a step fails." },
-      { "id": "hypercare", "name": "Hypercare plan", "assistantId": "hypercare-analyst", "when": { "stage": "readiness", "is": ["Go"] }, "output": "04-hypercare-plan.md", "prompt": "Draft the hypercare plan from {{prev}}: what to watch, for how long, who responds, how issues are triaged, and the exit criteria for closing hypercare." }
+      { "id": "readiness", "name": "Readiness check", "assistantId": "release-readiness", "choices": ["Go", "No go"], "output": "01-readiness-check.md", "prompt": "Check whether the release is ready, using the checklist and evidence in {{sources}}. For each criterion say met, not met or no evidence, and cite where you found it. Use check_readiness to test the criteria. Recommend Go only when every must-have criterion is met." },
+      { "id": "cutover", "name": "Cutover plan", "assistantId": "cutover-coordinator", "when": { "stage": "readiness", "is": ["Go"] }, "output": "02-cutover-plan.md", "prompt": "Draft the cutover plan for the release from {{prev}}, with timed steps, owners, checkpoints and a rollback point. Use cutover_status to see what is already done." },
+      { "id": "runbook", "name": "Runbook", "assistantId": "runbook-writer", "when": { "stage": "readiness", "is": ["Go"] }, "output": "03-runbook.md", "prompt": "Write the runbook for the release from the cutover plan in {{prev}}. Give step-by-step operating instructions, who to contact, and what to do if a step fails. Save it with save_draft_document." },
+      { "id": "hypercare", "name": "Hypercare plan", "assistantId": "hypercare-analyst", "when": { "stage": "readiness", "is": ["Go"] }, "output": "04-hypercare-plan.md", "prompt": "Draft the hypercare plan from {{prev}}: what to watch, for how long, who responds, how issues are triaged, and the exit criteria for closing hypercare. Use hypercare_trends and analyze_defects to size the effort." }
     ]
   },
   {
@@ -40,10 +40,10 @@
     "name": "Architecture review to decisions",
     "emoji": "🏛️",
     "stages": [
-      { "id": "review", "name": "Architecture review", "assistantId": "architecture-reviewer", "output": "01-architecture-review.md", "prompt": "Review the design in {{sources}} for fit with the architecture principles. List findings by severity, each with the part of the design it refers to." },
-      { "id": "controls", "name": "Security controls", "assistantId": "security-control-mapper", "after": [], "output": "02-security-controls.md", "prompt": "Map the design in {{sources}} to the security controls it must meet. Show each control with the design element that satisfies it, and list the controls with no evidence." },
-      { "id": "adrs", "name": "Decision records", "assistantId": "adr-advisor", "after": ["review", "controls"], "output": "03-decision-records.md", "prompt": "Draft decision records for the decisions that the architecture review and the security controls call for, using the findings in {{prev}}. Each record has context, options, decision and consequences." },
-      { "id": "gate", "name": "Gate pack", "assistantId": "gate-pack-assembler", "output": "04-gate-pack.md", "prompt": "Assemble the design gate pack from {{prev}}: a summary, the findings still open, the decisions made and the evidence that backs each one." }
+      { "id": "review", "name": "Architecture review", "assistantId": "architecture-reviewer", "output": "01-architecture-review.md", "prompt": "Review the design in {{sources}} for fit with the architecture principles. List findings by severity, each with the part of the design it refers to. Use check_consistency to compare it with existing decisions." },
+      { "id": "controls", "name": "Security controls", "assistantId": "security-control-mapper", "after": [], "output": "02-security-controls.md", "prompt": "Map the design in {{sources}} to the security controls it must meet. Show each control with the design element that satisfies it, and list the controls with no evidence. Use analyze_controls to do the mapping." },
+      { "id": "adrs", "name": "Decision records", "assistantId": "adr-advisor", "after": ["review", "controls"], "output": "03-decision-records.md", "prompt": "Draft decision records for the decisions that the architecture review and the security controls call for, using the findings in {{prev}}. Each record has context, options, decision and consequences. Use index_adrs to avoid repeating an earlier decision." },
+      { "id": "gate", "name": "Gate pack", "assistantId": "gate-pack-assembler", "after": ["review", "controls", "adrs"], "output": "04-gate-pack.md", "prompt": "Assemble the design gate pack from {{prev}}: a summary, the findings still open, the decisions made and the evidence that backs each one. Use assemble_gate_pack to build it." }
     ]
   },
   {
@@ -51,10 +51,10 @@
     "name": "Source to target",
     "emoji": "🗄️",
     "stages": [
-      { "id": "profile", "name": "Profile the data", "assistantId": "data-profiler", "output": "01-data-profile.md", "prompt": "Profile the source data in {{sources}} against its data dictionary. Report blanks, bad formats, duplicates, orphan keys, values not allowed and outliers, with the line or row for each." },
-      { "id": "mapping", "name": "Mapping", "assistantId": "mapping-analyst", "output": "02-source-to-target-mapping.md", "prompt": "Draft the source-to-target mapping from the profile in {{prev}} and the schemas in {{sources}}. For each target field give the source field, the rule and any open question. Mark fields with no match." },
-      { "id": "code", "name": "Pipeline code", "assistantId": "data-engineer", "output": "03-pipeline-code.md", "prompt": "Write the pipeline code for the mapping rows in {{prev}} that are approved. Put the code in the file, with a short note on how each rule was applied and on any row left out because it is not approved." },
-      { "id": "readiness", "name": "Pipeline readiness", "assistantId": "pipeline-readiness", "output": "04-pipeline-readiness.md", "prompt": "Check whether the pipeline in {{prev}} is ready to run, against the environments and checks in {{sources}}. List what is ready, what is missing, and what to do before the first run." }
+      { "id": "profile", "name": "Profile the data", "assistantId": "data-profiler", "output": "01-data-profile.md", "prompt": "Profile the source data in {{sources}} against its data dictionary. Report blanks, bad formats, duplicates, orphan keys, values not allowed and outliers, with the line or row for each. Use profile_data and read_schema." },
+      { "id": "mapping", "name": "Mapping", "assistantId": "mapping-analyst", "output": "02-source-to-target-mapping.md", "prompt": "Draft the source-to-target mapping from the profile in {{prev}} and the schemas in {{sources}}. For each target field give the source field, the rule and any open question. Mark fields with no match. Use compare_schemas, and write the result with write_sttm." },
+      { "id": "code", "name": "Pipeline code", "assistantId": "data-engineer", "output": "03-pipeline-code.md", "prompt": "Write the pipeline code for the mapping rows in {{prev}} that are marked as agreed. Use generate_pipeline_code, and add a short note on how each rule was applied and on any row left out because it is not agreed." },
+      { "id": "readiness", "name": "Pipeline readiness", "assistantId": "pipeline-readiness", "output": "04-pipeline-readiness.md", "prompt": "Check whether the pipeline in {{prev}} is ready to run, against the environments and checks in {{sources}}. List what is ready, what is missing, and what to do before the first run. Use lint_pipeline and compare_configs." }
     ]
   },
   {
@@ -62,9 +62,9 @@
     "name": "Change impact to training",
     "emoji": "🎓",
     "stages": [
-      { "id": "impacts", "name": "Change impacts", "assistantId": "change-impact-analyst", "output": "01-change-impacts.md", "prompt": "Assess who is affected by the change in {{sources}}, and how. Group the impacts by role and say what each group must do differently." },
-      { "id": "training", "name": "Training materials", "assistantId": "training-content", "output": "02-training-materials.md", "prompt": "Write the training materials from the impacts in {{prev}}: for each affected role, a short guide with what changes, the new steps and a few practice questions." },
-      { "id": "bilingual", "name": "Bilingual review", "assistantId": "bilingual-reviewer", "optional": true, "output": "03-bilingual-review.md", "prompt": "Review the training materials in {{prev}} for English and French consistency. List mismatches, untranslated terms and tone problems, with the suggested wording." }
+      { "id": "impacts", "name": "Change impacts", "assistantId": "change-impact-analyst", "output": "01-change-impacts.md", "prompt": "Assess who is affected by the change in {{sources}}, and how. Group the impacts by role and say what each group must do differently. Use propose_change_impacts to record each impact." },
+      { "id": "training", "name": "Training materials", "assistantId": "training-content", "output": "02-training-materials.md", "prompt": "Write the training materials from the impacts in {{prev}}: for each affected role, a short guide with what changes, the new steps and a few practice questions. Save it with save_draft_document." },
+      { "id": "bilingual", "name": "Bilingual review", "assistantId": "bilingual-reviewer", "optional": true, "output": "03-bilingual-review.md", "prompt": "Review the training materials in {{prev}} for English and French consistency. List mismatches, untranslated terms and tone problems, with the suggested wording. Use read_document to read both language versions." }
     ]
   }
 ]
