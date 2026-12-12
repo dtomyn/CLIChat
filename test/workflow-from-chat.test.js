@@ -288,14 +288,20 @@ test('a stage chat knows its stage, so a chat turn reads one run; older stage ch
   assert.deepEqual(store.conversations.get(chatId).lifecycle, { runId: run.id, stageId: 'a' });
   // A chat made before chats were linked: linked the first time Lumen asks, once; after that no run is listed again.
   const older = store.conversations.get(chatId);
-  delete older.lifecycle; store.conversations.save(older);
+  delete older.lifecycle; older.updatedAt = 1000; store.conversations.save(older, { touch: false });
+  assert.equal(store.conversations.get(chatId).updatedAt, 1000);
   const modulePath = require.resolve('../lib/server/stage-chats');
   delete require.cache[modulePath];
   const { stageOfChat } = require('../lib/server/stage-chats');
   try {
+    // A run file that can't be read just now: that pass isn't clean, so the next call looks again.
+    const get = store.runs.get;
+    store.runs.get = (id) => (id === run.id ? null : get(id));
+    try { assert.equal(stageOfChat(store.conversations.get(chatId)), null); } finally { store.runs.get = get; }
     const found = stageOfChat(store.conversations.get(chatId));
     assert.deepEqual([found.run.id, found.stage.id, found.check], [run.id, 'a', false]);
     assert.deepEqual(store.conversations.get(chatId).lifecycle, { runId: run.id, stageId: 'a' });
+    assert.equal(store.conversations.get(chatId).updatedAt, 1000, 'linking an older chat keeps its place in the sidebar');
     const list = store.runs.list;
     store.runs.list = () => { throw new Error('every run was read'); };
     try {

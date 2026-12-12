@@ -436,3 +436,13 @@ test('the run list reads a summary of each run: no workflow copy, facts or stage
   assert.equal((await request(`/api/runs/${run.id}/stages/s1/rework`, 'POST')).status, 200);
   assert.equal((await request('/api/runs?summary=1')).data.find((r) => r.id === run.id).autopilot, 'paused');
 });
+
+test('a stage whose chat is replying is not counted as autopilot about to act', () => {
+  const { autopilotBusy } = require('../lib/server/lifecycle');
+  const { running } = require('../lib/server/chat');
+  const run = { id: 'busy-check', autopilot: { by: 'Pat', at: 1 }, pipelineDefinition: { stages: [{ id: 'a', gate: false }] },
+    stages: [{ id: 'a', status: 'review', conversationId: 'replying-chat', facts: { values: {} } }] };
+  assert.equal(autopilotBusy(run), true);
+  running.set('replying-chat', new AbortController());
+  try { assert.equal(autopilotBusy(run), false); } finally { running.delete('replying-chat'); }
+});
