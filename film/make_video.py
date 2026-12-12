@@ -1,9 +1,10 @@
-"""Lumen explainer video: two personas, filmed from the real app.
+"""Lumen explainer video v4: three personas, plus Dana's "A week later: CR-0142" chapter, filmed from the real app.
 
-  python film/make_video.py --record    Replay the v2 answers and run only new requests against the real AI engine (Claude Code), saving them.
+  python film/make_video.py --record    Seed film/recordings/v4 from the v3 and workflow-tour recordings, then run only the new requests against the real AI engine (Claude Code), saving them.
   python film/make_video.py --record --resume   Same, but replay what is already recorded and only run the missing requests.
   python film/make_video.py --voice     Make the narration only (Kokoro, local) and print each line's length.
-  python film/make_video.py             Film the app (replaying the recording), then mix and encode film/out/lumen-explainer-v3.mp4.
+  python film/make_video.py             Film the app (replaying the recording), then mix and encode film/out/lumen-explainer-v4.mp4
+                                        (plus its .srt and .vtt captions, thumbnail and chapters file).
   python film/make_video.py --stills    Film, then save a contact sheet of frames instead of encoding (quick check).
 
 Needs: .venv with playwright, kokoro-onnx, soundfile, imageio-ffmpeg, numpy; Microsoft Edge; Kokoro model files in .venv/kokoro
@@ -25,13 +26,19 @@ import urllib.request
 import numpy as np
 import soundfile
 
+import filmcut
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILM = ROOT / "film"
 WORK = FILM / ".work"
 OUT = FILM / "out"
-VO = FILM / "vo"
-REC = FILM / "recordings" / "v3" / "recording.json"  # v3: refreshed for the agent picker, Samples page, workflow editor, Ask about Lumen and connections
-SEED = FILM / "recordings" / "v2"  # answers recorded for v2 are reused when the request is identical
+VO = FILM / "vo" / "v4"
+REC = FILM / "recordings" / "v4" / "recording.json"
+# --record starts from these: identical requests replay, only new ones reach the real engine.
+SEEDS = [FILM / "recordings" / "v3" / "recording.json", FILM / "recordings" / "workflow-tour" / "recording.json"]
+RERECORD = ["Which agent should I use to check our budget against actuals?"]  # asked fresh, so the answer matches today's agents
+COLD_OPEN = None  # [(mark id, speed), ...] for the montage before the title; set only by main(), so make_workflow_tour.py is unchanged
+STAMPS = None  # the loaded recording, for real-time stamps on long answers; set only by main() for a film run
 KOKORO = ROOT / ".venv" / "kokoro"
 VOICE, VOICE_SPEED, VOICE_RATE = "af_heart", 1.0, 24000
 RATE = 48000
@@ -39,7 +46,7 @@ PORT = 4395
 VIEW, DSF = (1600, 900), 1.2  # renders at 1920x1080
 WORKSPACE = WORK / "Lumen"
 DEMO = WORKSPACE / "Contoso CRM Migration (demo)"
-NAME = "lumen-explainer-v3"
+NAME = "lumen-explainer-v4"
 
 # ------------------------------------------------------------------ narration
 LINES = {
@@ -120,6 +127,20 @@ def api(method, path, body=None):
         return json.loads(r.read() or b"{}")
 
 
+def build_seed():
+    """Merge the SEEDS recordings into REC (remapping their work-folder paths to this one) and drop the RERECORD prompts."""
+    script = ("const { mergeRecordings } = require('./scripts/tour/recording.js');"
+              "const [sources, targetRoot, outFile] = JSON.parse(process.argv[1]);"
+              "console.log(JSON.stringify(mergeRecordings({ sources, targetRoot, outFile })));")
+    out = subprocess.run(["node", "-e", script, json.dumps([[str(s) for s in SEEDS], str(WORKSPACE), str(REC)])], cwd=ROOT, check=True, capture_output=True, text=True)
+    counts = json.loads(out.stdout.strip().splitlines()[-1])
+    rec = json.loads(REC.read_text(encoding="utf-8"))
+    for prompt in RERECORD:
+        rec = filmcut.drop_prompt(rec, prompt)
+    REC.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    return counts
+
+
 def start_server(mode, resume=False):
     shutil.rmtree(WORK / "data", ignore_errors=True)
     shutil.rmtree(WORKSPACE, ignore_errors=True)
@@ -128,9 +149,8 @@ def start_server(mode, resume=False):
     if mode == "record":
         REC.parent.mkdir(parents=True, exist_ok=True)
         if not resume or not REC.exists():
-            # Start from the v2 recording (SEED): identical requests replay, only new ones reach the real engine.
             shutil.rmtree(REC.parent, ignore_errors=True)
-            shutil.copytree(SEED, REC.parent)
+            print("seeded", build_seed(), flush=True)
         env["LUMEN_RECORD_RESUME"] = "1"
         env["LUMEN_RECORD"] = str(REC)
     else:
@@ -161,6 +181,23 @@ class Director:
 
     def log(self, kind, **kw):
         self.events.append({"t": time.time(), "kind": kind, **kw})
+
+    def mark(self, id, edge):
+        """Note where a stretch starts or ends, for the cold open."""
+        self.log("mark", id=id, edge=edge)
+
+    def chapter(self, title):
+        self.log("chapter", title=title)
+
+    def stamp(self, prefix, nth=0, hold=4.0):
+        """Show how long a long answer really took, from the recording. Only in the film, and only if it took 30 s or more."""
+        if not self.film or not STAMPS:
+            return
+        label = filmcut.real_label(filmcut.real_seconds(STAMPS, prefix, nth))
+        if label:
+            self.js("t => Film.badge(t)", f"⏱ {label}")
+            self.wait(hold)
+            self.js("() => Film.badge(null)")
 
     def wait(self, seconds):
         if seconds > 0:
@@ -342,6 +379,7 @@ def run_film(d):
     # Title
     d.card(f'<div class="logo rise">{LOGO}</div><h1 class="rise" style="animation-delay:.2s"><em>Lumen</em></h1>'
            f'<p class="rise" style="animation-delay:.45s">Claude-style AI for everyone at work</p>', hold=1.2)
+    d.mark("title", "start")
     d.say("intro1")
     d.wait_voice()
     d.say("intro2")
@@ -961,6 +999,7 @@ def write_srt(cues, path):
     out, i = [], 0
     for a, b, text in cues:
         text = text.replace("V S Code", "VS Code").replace("A I", "AI").replace("C R M", "CRM").replace("raid", "RAID").replace("S M S", "SMS")
+        text = text.replace("C R zero one four two", "CR-0142").replace("I Ds", "IDs").replace("I D", "ID").replace("R E Q", "REQ")
         parts = [p for p in re.split(r"(?<=[.?!])\s+", text) if p]
         total = sum(len(p) for p in parts)
         at = a
@@ -979,6 +1018,7 @@ INIT = """
 
 
 def main():
+    global COLD_OPEN, STAMPS
     ap = argparse.ArgumentParser()
     ap.add_argument("--record", action="store_true")
     ap.add_argument("--resume", action="store_true", help="with --record: keep earlier recordings and only record what is missing")
@@ -988,7 +1028,9 @@ def main():
     ap.add_argument("--refinish", action="store_true", help="re-run only the edit (trim, audio, encode) from the last film's kept frames")
     args = ap.parse_args()
 
+    cold = [("autopilot", 1.0), ("sendback", 1.0), ("gatepack", 1.0)]  # clip speeds are tuned later
     if args.refinish:
+        COLD_OPEN = cold
         make_voice()
         saved = json.loads((WORK / "events.json").read_text(encoding="utf-8"))
         frames = [tuple(f) for f in saved.get("frame_list") or []]
@@ -1013,6 +1055,9 @@ def main():
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
     mode = "record" if args.record else "film"
+    if mode == "film":
+        STAMPS = json.loads(REC.read_text(encoding="utf-8"))
+        COLD_OPEN = cold
     server = start_server(mode, args.resume)
     try:
         with sync_playwright() as p:
@@ -1082,6 +1127,10 @@ def finish(cap, events, args):
     frames = sorted(cap.frames, key=lambda f: f[1])
     (WORK / "events.json").write_text(json.dumps({"start": frames[0][1], "events": events, "frames": len(frames), "frame_list": frames}, indent=1), encoding="utf-8")
     frames, events = trim_dead_air(frames, events)
+    if COLD_OPEN:
+        frames, events = filmcut.cold_open(frames, events, COLD_OPEN, "cold", soundfile.info(str(VO / "cold.wav")).duration)
+        events.append({"kind": "chapter", "title": "A change request, start to finish", "t": frames[0][1]})
+        events.sort(key=lambda e: e["t"])
     start = frames[0][1]
     end = max(frames[-1][1], max(e["t"] for e in events)) + 0.5
     seconds = end - start
@@ -1104,13 +1153,18 @@ def finish(cap, events, args):
     wav = WORK / "mix.wav"
     cues = build_audio(events, start, seconds, wav)
     write_srt(cues, OUT / f"{NAME}.srt")
+    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(OUT / f"{NAME}.srt"), str(OUT / f"{NAME}.vtt")], check=True)
+    if any(e["kind"] == "chapter" for e in events):
+        (OUT / f"{NAME}-chapters.txt").write_text("\n".join(filmcut.chapter_lines(events, start)) + "\n", encoding="utf-8")
     final = OUT / f"{NAME}.mp4"
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-i", str(wav),
                     "-vf", "fps=30,scale=1920:1080:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-preset", "fast", "-crf", "18",
                     "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
                     "-movflags", "+faststart", "-shortest", str(final)], check=True)
-    # thumbnail from the title card
-    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-ss", "3.5", "-i", str(final), "-frames:v", "1", "-q:v", "2", str(OUT / f"{NAME}-thumbnail.jpg")], check=True)
+    # thumbnail from the title card (3.5 s in, once the logo has settled)
+    title = next((e["t"] for e in events if e["kind"] == "mark" and e.get("id") == "title"), None)
+    thumb_at = (title - start) + 3.5 if title is not None else 3.5
+    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-ss", f"{thumb_at:.2f}", "-i", str(final), "-frames:v", "1", "-q:v", "2", str(OUT / f"{NAME}-thumbnail.jpg")], check=True)
     print("wrote", final, round(final.stat().st_size / 1e6, 1), "MB", flush=True)
     if not args.keep_frames:
         shutil.rmtree(WORK / "frames", ignore_errors=True)
