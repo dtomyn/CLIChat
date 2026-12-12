@@ -208,6 +208,7 @@ class Director:
         self.page, self.film, self.lengths = page, film, lengths
         self.events = []
         self.voice_end = 0
+        self.chapters_at = {}  # narration key -> chapter title, for chapters that start inside a scene shared with make_workflow_tour.py
 
     def log(self, kind, **kw):
         self.events.append({"t": time.time(), "kind": kind, **kw})
@@ -216,8 +217,12 @@ class Director:
         """Note where a stretch starts or ends, for the cold open."""
         self.log("mark", id=id, edge=edge)
 
-    def chapter(self, title):
-        self.log("chapter", title=title)
+    def chapter(self, title, at=None):
+        """Start a YouTube chapter here, or, with `at`, when the narration line `at` starts."""
+        if at:
+            self.chapters_at[at] = title
+        else:
+            self.log("chapter", title=title)
 
     def stamp(self, prefix, nth=0, hold=4.0):
         """Show how long a long answer really took, from the recording. Only in the film, and only if it took 30 s or more."""
@@ -234,9 +239,12 @@ class Director:
             self.page.wait_for_timeout(seconds * 1000)
 
     def say(self, key):
+        title = self.chapters_at.pop(key, None)
         if not self.film:
             return
         self.wait_voice()
+        if title:
+            self.chapter(title)
         self.log("voice", id=key)
         self.voice_end = time.time() + self.lengths[key]
 
@@ -404,9 +412,12 @@ def fresh_persona(page, name, settings=None):
 
 
 def run_film(d):
+    """Film every scene; returns the CR-0142 triage run's id (record mode waits for its architecture review)."""
+    import make_workflow_tour as wt  # not at the top: it imports this module
     page = d.page
     page.evaluate("Film.hideCursor(true)")
     # Title
+    d.chapter("Why Lumen")
     d.card(f'<div class="logo rise">{LOGO}</div><h1 class="rise" style="animation-delay:.2s"><em>Lumen</em></h1>'
            f'<p class="rise" style="animation-delay:.45s">Claude-style AI for everyone at work</p>', hold=1.2)
     d.mark("title", "start")
@@ -419,6 +430,7 @@ def run_film(d):
     d.wait_voice()
 
     # Overview: greeting, agent picker in the message box, quick prompts, the rail
+    d.chapter("A tour of the home screen")
     d.zoom(".home-inner", 1.3, 1200, pad=40)
     d.say("overview2")
     d.wait(0.8)
@@ -439,6 +451,7 @@ def run_film(d):
     d.wait_voice()
 
     # ---------------- Marcus
+    d.chapter("Marcus: pick an agent, get user stories")
     d.card(persona_card(*MARCUS, "Marcus", "Business Analyst", "User stories for password reset, due Friday"))
     d.say("marcus1")
     d.wait_voice(0.4)
@@ -461,6 +474,7 @@ def run_film(d):
     d.click("#sendBtn")
     d.say("marcus3")
     d.wait_reply(before)
+    d.stamp("Write user stories for a self-service password reset")
     d.wait_voice()
     d.reveal(".msg.assistant:last-child .md h2, .msg.assistant:last-child .md h3", "start", 1.0)
     d.zoom(".msg.assistant:last-child .md", 1.3, 1100)
@@ -472,6 +486,7 @@ def run_film(d):
     d.unzoom()
 
     # Reply actions: suggested next step, retry / branch / rate, export, save as Word
+    d.chapter("Suggested next steps, reply actions and Save as Word")
     if d.exists(".msg.assistant:last-child .suggest-chips"):
         d.reveal(".msg.assistant:last-child .suggest-chips", "center", 1.0)
         d.zoom(".msg.assistant:last-child .suggest-chips", 1.6, 900, pad=40)
@@ -500,6 +515,7 @@ def run_film(d):
     d.unzoom()
 
     # Agents page: search the built-in agents, then create one from a sentence
+    d.chapter("Marcus: search agents and build your own")
     d.click('.nav-item[data-nav="assistants"]')
     d.wait(0.8)
     d.say("marcus5")
@@ -538,6 +554,7 @@ def run_film(d):
     d.third(None)
 
     # ---------------- Priya
+    d.chapter("Priya: start from a sample project")
     d.card(persona_card(*PRIYA, "Priya", "Project Manager", "Steering committee on Thursday"), persist=True)
     d.say("priya1")
     fresh_persona(page, "Priya")
@@ -564,6 +581,7 @@ def run_film(d):
     d.click("[data-close-drawer]")
 
     # Health check
+    d.chapter("Microsoft Project health check")
     d.click('.demo-actions [data-recipe="plan-health-check"]')
     d.wait(1.2)
     d.zoom('.modal [data-file-select="plan"]', 1.7, 900, pad=60)
@@ -576,6 +594,7 @@ def run_film(d):
     d.zoom(".msg.assistant:last-child", 1.5, 900, pad=40)
     d.say("priya5")
     d.wait_reply(before)
+    d.stamp("Run a health check on the project plan")
     d.unzoom(700)
     d.wait_voice()
     d.reveal(".msg.assistant:last-child .md table", "center", 1.0)
@@ -585,6 +604,7 @@ def run_film(d):
     d.unzoom()
 
     # Copy table + repeat the check every Monday
+    d.chapter("Copy a table and schedule a weekly check")
     d.say("priya_repeat")
     d.hover(".msg.assistant:last-child .md .table-wrap", 600)
     d.wait(0.3)
@@ -618,6 +638,7 @@ def run_film(d):
     d.unzoom(700)
 
     # Update the plan from the progress workbook
+    d.chapter("Update the plan from an Excel progress sheet")
     d.click("#newChatBtn")
     d.wait(0.8)
     d.click('.demo-actions [data-recipe="plan-update-progress"]')
@@ -636,6 +657,7 @@ def run_film(d):
     d.zoom(".msg.assistant:last-child .steps", 1.6, 800, pad=30)
     d.js("() => document.querySelector('.msg.assistant:last-child .steps-head')?.click()")
     d.wait_reply(before)
+    d.stamp("Update the project plan")
     d.wait_voice()
     d.unzoom(600)
     d.reveal(".msg.assistant:last-child .md table", "center", 1.0)
@@ -643,6 +665,7 @@ def run_film(d):
     d.say("priya9")
     d.wait_voice()
     d.unzoom(700)
+    d.chapter("See changes and an Excel tracker with a Gantt chart")
     d.reveal(".msg.assistant:last-child .file-cards", "center", 1.0)
     d.zoom(".msg.assistant:last-child .file-cards", 1.8, 900, pad=40)
     d.say("priya_diff")
@@ -677,6 +700,7 @@ def run_film(d):
     d.third(None)
 
     # ---------------- Dana: delivery lifecycle and traceability
+    d.chapter("Dana: the delivery lifecycle sample")
     d.card(persona_card(*DANA, "Dana", "Delivery Lead", "Requirements to stories, fully traceable"), persist=True)
     d.say("dana1")
     fresh_persona(page, "Dana", {"workspace": str(WORKSPACE), "demoInstalled": "", "demoPack": "", "access": "read"})
@@ -698,6 +722,7 @@ def run_film(d):
     d.click("[data-close-drawer]")
 
     # Traceability check on the workbook
+    d.chapter("Traceability check")
     d.click('.demo-actions [data-recipe="aidlc-trace-check"]')
     d.wait(1.2)
     d.zoom('.modal [data-file-select="trm"]', 1.7, 900, pad=60)
@@ -709,6 +734,7 @@ def run_film(d):
     d.wait(1.2)
     d.zoom(".msg.assistant:last-child", 1.5, 900, pad=40)
     d.wait_reply(before)
+    d.stamp("Run a traceability check on")
     d.unzoom(700)
     d.wait_voice()
     d.reveal(".msg.assistant:last-child .md table", "center", 1.0)
@@ -721,14 +747,20 @@ def run_film(d):
     d.click(".msg.assistant:last-child [data-rate='up']", 600)
     d.wait(0.6)
 
-    # Lifecycle: shape the workflow (fan out / fan in), then run it
+    # Lifecycle: the six built-in workflows, shape one (fan out / fan in), then run it
+    d.chapter("Shape the workflow: stages side by side")
     d.click('.nav-item[data-nav="runs"]')
     page.wait_for_selector('[data-edit-pipeline="aidlc"]')
     d.wait(0.6)
     d.say("dana5")
     d.zoom(".workflow-list", 1.4, 900, pad=30)
-    d.wait(1.2)
+    d.wait(1.0)
     d.unzoom(600)
+    for name in ("Requirements to stories", "Change request triage", "Release readiness", "Architecture review to decisions", "Source to target", "Change impact to training"):
+        d.hover(f".workflow-card:has-text('{name}')", 650)
+        d.wait(0.9)
+    d.hover('[data-copy-pipeline="aidlc"]', 600)  # "Each one is hers to copy"
+    d.wait(0.8)
     d.click('[data-edit-pipeline="aidlc"]')
     page.wait_for_selector("#pipelineFlow .flow-node")
     d.wait(0.6)
@@ -742,6 +774,7 @@ def run_film(d):
     d.unzoom(600)
     d.click('.modal-foot button:has-text("Save workflow")')
     d.wait(0.8)
+    d.chapter("Guided lifecycle run, gate check and approval")
     d.click('[data-start-pipeline="aidlc"]')
     d.page.wait_for_selector("#runName")
     d.say("dana6")
@@ -766,6 +799,7 @@ def run_film(d):
     d.wait_for(lambda: api("GET", f"/api/runs/{run_id}")["stages"][0]["status"] in ("review", "rework"), 900)
     d.js(RERENDER_RUN)  # re-render: the page's own 2 s refresh stops after any failed request
     d.page.wait_for_selector('[data-run-action="approve"]', timeout=30000)
+    d.stamp('Refine the business requirements from "Knowledge\\\\BRD')  # BRD first: it is the newer of the two sample files
     d.wait_voice()
 
     # Look at the stage chat: pinned sources and the refined requirements
@@ -793,6 +827,7 @@ def run_film(d):
     d.wait_for(lambda: not api("GET", f"/api/runs/{run_id}")["stages"][0].get("checkRunning"), 900)
     d.js(RERENDER_RUN)
     d.page.wait_for_selector(".run-findings", timeout=30000)
+    d.stamp('Check traceability between "Knowledge\\\\BRD')
     d.wait(0.6)
     d.reveal(".run-findings", "start", 1.0)
     d.zoom(".run-findings", 1.25, 1000, pad=30)
@@ -818,7 +853,34 @@ def run_film(d):
     d.unzoom(700)
     d.third(None)
 
+    # ---------------- A week later: change request CR-0142 (the scenes of make_workflow_tour.py)
+    # Its files and the "Text reminders design" workflow appear only now, so none of the scenes above show them.
+    d.chapter("A week later: change request CR-0142")
+    d.card(f'<div class="avatar rise" style="background:{DANA[1]}">{DANA[0]}</div>'
+           f'<div class="kicker rise" style="animation-delay:.15s">A week later</div>'
+           f'<h1 class="rise" style="animation-delay:.25s">Change request <em>CR-0142</em></h1>')
+    d.say("week1")
+    sample = WORKSPACE / "Online Permit Renewal (AIDLC sample)"
+    wt.prepare_change_request(sample)
+    d.wait_voice(1.0)  # keeps this chapter over YouTube's 10 s minimum (the next starts with chat1)
+    d.uncard()
+    d.third(third_html(*DANA, "Dana", "Delivery Lead"))
+    # Both chapters start inside wt.triage: at its first line, and when the run goes on autopilot.
+    d.chapter("Start a run from a chat", at="chat1")
+    d.chapter("Autopilot, decisions and counted facts", at="auto1")
+    triage_rid = wt.triage(d)
+    d.chapter("Dana's own workflow")
+    wt.editor(d)
+    d.chapter("A person stage and a review loop")
+    rid = wt.design_run(d)
+    d.chapter("The run record and gate pack")
+    wt.record_chapter(d, rid)
+    d.chapter("A new version when requirements change")
+    wt.new_version(d, rid, sample)
+    d.third(None)
+
     # Closing: insights, ask Lumen about itself, engines and connections, exports
+    d.chapter("Insights")
     d.click('.nav-item[data-nav="insights"]')
     d.page.wait_for_selector("#insightsBody table, #insightsBody .insights-empty", timeout=30000)
     d.wait(0.6)
@@ -826,6 +888,8 @@ def run_film(d):
     d.say("close0")
     d.wait_voice()
     d.unzoom(600)
+    wt.insights(d)
+    d.chapter("Ask about Lumen")
     d.click("#newChatBtn")
     d.wait(0.6)
     d.click("#assistantPill")
@@ -844,6 +908,7 @@ def run_film(d):
     d.wait_voice()
     d.wait(1.5)
     d.unzoom(600)
+    d.chapter("AI engines and connections")
     d.click("#settingsBtn")
     d.wait(0.8)
     d.zoom("#providerCards", 1.5, 1000, pad=40)
@@ -859,6 +924,7 @@ def run_film(d):
     d.wait_voice()
     d.unzoom(600)
     d.click(".modal-head [data-x]")
+    d.chapter("Export to Microsoft 365 Copilot and VS Code")
     d.click('.nav-item[data-nav="assistants"]')
     d.say("close2")
     d.wait(0.6)
@@ -871,14 +937,23 @@ def run_film(d):
     d.wait(0.6)
     d.unzoom(600)
 
-    # End card
+    # A person at every gate (the workflow film's closing card), then the end card
+    d.chapter("A person at every gate")
     page.evaluate("Film.hideCursor(true)")
+    d.card('<div class="kicker rise">Always in a person\'s hands</div><h1 class="rise" style="animation-delay:.15s;font-size:68px">Agents <em>propose</em>. Lumen <em>counts</em>. People <em>decide</em>.</h1>'
+           '<div class="pills rise" style="animation-delay:.5s"><span>✅ Gates wait for a person</span><span>💬 Chat only proposes</span><span>🧮 Facts counted in code</span>'
+           '<span>📜 Every action recorded</span><span>📦 Gate packs checked against approvals</span></div>')
+    d.say("close")
+    d.wait_voice(0.3)
     d.card(f'<div class="logo rise">{LOGO}</div><h1 class="rise" style="animation-delay:.2s"><em>Lumen</em></h1>'
            f'<p class="rise" style="animation-delay:.4s">The power of AI agents, made friendly for everyone on the team.</p>'
            f'<div class="pills rise" style="animation-delay:.7s"><span>💬 Chat-first</span><span>🧭 Agent library</span><span>📅 Microsoft Project</span><span>📗 Excel, Word &amp; PowerPoint</span>'
-           f'<span>🧬 Guided lifecycle</span><span>🔗 Traceability</span><span>🕘 Scheduled tasks</span><span>🔷 Azure DevOps · SharePoint</span><span>🔌 Claude · Copilot</span><span>🧩 Exports to VS Code &amp; M365 Copilot</span></div>')
+           f'<span>🧬 Guided lifecycle</span><span>🛫 Autopilot to the gate</span><span>🔁 Review loops</span><span>🧾 Run record &amp; gate pack</span>'
+           f'<span>🔗 Traceability</span><span>🕘 Scheduled tasks</span><span>🔷 Azure DevOps · SharePoint</span><span>🔌 Claude · Copilot</span><span>🧩 Exports to VS Code &amp; M365 Copilot</span></div>'
+           f'<p class="rise" style="animation-delay:1s;font-size:24px">Try it yourself in your browser, nothing to install · dtomyn.github.io/CLIChat</p>')
     d.say("end")
     d.wait_voice(1.6)
+    return triage_rid
 
 
 RERENDER_RUN = "() => document.querySelector('.page-inner .flow-node.selected')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))"
@@ -1107,12 +1182,15 @@ def main():
                 cap.start()
             started = time.time()
             try:
-                run_film(d)
+                triage_rid = run_film(d)
             except Exception:
                 page.screenshot(path=str(WORK / "failed.png"))  # what the screen showed when a step broke
                 raise
             if cap:
                 cap.stop()
+            if mode == "record":  # the architecture review autopilot started in the CR-0142 triage run: let it finish so it is saved
+                import make_workflow_tour as wt
+                d.wait_for(lambda: wt.stage_of(triage_rid, "arch")["status"] in ("review", "rework"), 1500)
             browser.close()
             print("errors", errors, "took", round(time.time() - started), "s", flush=True)
     finally:
