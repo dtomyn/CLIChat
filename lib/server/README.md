@@ -27,7 +27,7 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `lifecycle.js` | Pipeline validation, `createRun`, `startStage`, `approveStage`, autopilot's `advance` / `advanceLater` / `nudgeAutopilot` / `autopilotBusy` / `pauseAutopilot` / `setAutopilot`, `sendBack`, `resetAttempt` (what every new attempt at a stage forgets), `reconcileRun`, `startRunTurn`, `diffFiles` |
 | `notes.js` | `addNote`: tell the AI on a chat's next turn what happened to an Approve card (stored as `adoNotes`) |
 | `workflow-decisions.js` | Apply / Discard of a chat's proposal to start a lifecycle run or stage (`decideWorkflowProposal`, `describeProposal`; staged by `lib/workflow-proposals.js`) |
-| `autopilot.js` | Autopilot's rules, free of the store: `autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING` |
+| `autopilot.js` | Autopilot's rules, free of the store: `autoApproveBlocker`, `waitingForYou`, `waitingView`, `restartable` (which stages autopilot may start), `isGate`, `MAX_RUNNING` |
 | `stage-output.js` | Approval stamp and "unapproved inputs" label in stage output files |
 | `stage-kinds.js` | Who does a stage, free of the store: `kindOf` (agent, person or workflow), `runComplete`, `finalStage` |
 | `person-stages.js` | Stages a person does: `provideStage` turns a chosen file or a "Mark as done" note into the stage's output |

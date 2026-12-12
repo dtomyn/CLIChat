@@ -62,7 +62,7 @@ function approvalCard(id, m) {
     ${rows ? `<div class="ap-table-wrap"><table class="ap-table"><thead><tr><th>Item</th><th>Field</th>${hasBefore ? '<th>Now</th>' : ''}<th>Proposed</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
     ${diff}
     ${pending && foundry ? `<div class="ap-actions"><button class="btn primary sm" data-ap-apply="${esc(id)}">${icon('check')}Approve</button><button class="btn ghost sm" data-ap-discard="${esc(id)}">Reject</button><span class="ap-note">The agent continues only after you approve.</span></div>`
-      : pending ? `<div class="ap-actions"><button class="btn primary sm" data-ap-apply="${esc(id)}">${icon('check')}Apply</button><button class="btn ghost sm" data-ap-discard="${esc(id)}">Discard</button>${siblings.length > 1 ? `<button class="btn soft sm" data-ap-apply-all>${icon('check')}Apply all ${siblings.length}</button>` : ''}<span class="ap-note">${lumen ? (d.kind === 'run' ? 'Nothing is created until you click Apply.' : 'Nothing starts until you click Apply.') : 'Nothing changes in Azure DevOps until you click Apply.'}</span></div>` : result}
+      : pending ? `<div class="ap-actions"><button class="btn primary sm" data-ap-apply="${esc(id)}">${icon('check')}Apply</button><button class="btn ghost sm" data-ap-discard="${esc(id)}">Discard</button>${batchable(d) && siblings.length > 1 ? `<button class="btn soft sm" data-ap-apply-all>${icon('check')}Apply all ${siblings.length}</button>` : ''}<span class="ap-note">${lumen ? (d.kind === 'run' ? 'Nothing is created until you click Apply.' : 'Nothing starts until you click Apply.') : 'Nothing changes in Azure DevOps until you click Apply.'}</span></div>` : result}
   </div>`;
 }
 

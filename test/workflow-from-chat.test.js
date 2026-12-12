@@ -215,6 +215,25 @@ test('starting a stage from chat is a proposal, never past an approval gate', as
   assert.equal((await request(`/api/chat/${conv.id}/approvals/${pb}`)).data.status, 'pending');
 });
 
+test('a run name shared by runs in two project folders finds the one in this chat\'s folder', async () => {
+  const other = path.join(temp, 'other-project');
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, 'brief.md'), '# Other brief');
+  // Several runs called "Twin" elsewhere, so the list order can't put this folder's run first by chance.
+  for (let i = 0; i < 3; i++) {
+    const elsewhere = await request('/api/runs', 'POST', { pipelineId: pipeline.id, name: i ? `Twin ${i}` : 'Twin', workspace: other, sources: [path.join(other, 'brief.md')] });
+    assert.equal(elsewhere.status, 200, JSON.stringify(elsewhere.data));
+    if (i) { const r = store.runs.get(elsewhere.data.id); r.name = 'Twin'; store.runs.save(r); }
+  }
+  const mine = await request('/api/runs', 'POST', { pipelineId: pipeline.id, name: 'Twin', workspace, sources: [path.join(workspace, 'brief.md')] });
+  assert.equal(mine.status, 200);
+  assert.ok(pendingId(tool('lumen_start_stage').run({ run: 'Twin', stage: 'a' })), 'the run in this folder is found');
+  assert.equal(tool('lumen_get_run').run({ run: 'Twin' }).id, mine.data.id);
+  const rows = tool('lumen_list_runs').run({ query: 'Twin' });
+  assert.equal(rows.filter((r) => r.inThisChatsProjectFolder).length, 1);
+  assert.ok(rows.every((r) => typeof r.projectFolder === 'string' && r.projectFolder));
+});
+
 test("a stage's own chat can't propose starting runs or stages", () => {
   assert.ok(stageTurns.length > 0);
   for (const turn of stageTurns) {
@@ -308,6 +327,19 @@ test('a stage chat knows its stage, so a chat turn reads one run; older stage ch
       assert.equal(stageOfChat(store.conversations.get(chatId)).stage.id, 'a');
       assert.equal(stageOfChat(conv), null, 'an ordinary chat belongs to no stage');
     } finally { store.runs.list = list; }
+  } finally { delete require.cache[modulePath]; }
+  // A run file that stays unreadable (damaged, not locked) is tried a few times, then left: chat turns stop reading runs.
+  try {
+    const fresh = require('../lib/server/stage-chats');
+    const get = store.runs.get;
+    const reads = new Map();
+    store.runs.get = (id) => { reads.set(id, (reads.get(id) || 0) + 1); return id === run.id ? null : get(id); };
+    try {
+      for (let i = 0; i < 6; i++) fresh.stampOlderChats();
+      assert.equal(reads.get(run.id), 3, 'the damaged run is read three times, then left');
+      const others = [...reads.entries()].filter(([id]) => id !== run.id);
+      assert.ok(others.every(([, n]) => n === 1), 'runs that were read are not read again');
+    } finally { store.runs.get = get; }
   } finally { delete require.cache[modulePath]; }
   // A reply in the stage's chat still puts the stage back in review, reading only its run.
   assert.equal((await request(`/api/runs/${run.id}/stages/a/rework`, 'POST')).status, 200);

@@ -85,16 +85,24 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   by clicking it; change **Runs only when** instead. Rewording a choice (same number of lines) carries over to the
   conditions that named it; removing a choice removes it from them; emptying the choices keeps the conditions and
   saving then asks for the choices back.
-- **Making a decision**: a stage with choices is told to end its reply with `Decision: <choice>`. The last such line
-  that matches a choice (ignoring case, Markdown marks, quotes and a trailing full stop) is saved as the stage's
-  `decision`; a later reply in the stage chat can replace it. While the stage is in review the **Decision** list shows
+- **Making a decision**: a stage with choices is told to end its reply with `Decision: <choice>`. The reply's last
+  decision line is read (`readDecision`, line by line): `Decision:`, `Final decision:` or `Overall decision:`, after any
+  Markdown lead-in or list number; a `## Decision` heading or a bare `Decision:` takes its choice from the next line
+  that isn't blank. Lines in code blocks are ignored, and lines in a block quote count only when no other line states a
+  decision (an agent quoting an earlier round's verdict doesn't decide again). The line's choice is the longest choice
+  its text starts with (ignoring case, Markdown marks, quotes and leading brackets or emoji) followed by the end or a
+  character that isn't a letter or digit: "Approve - the design is complete", "<Approve>" and "✅ Approve" read as
+  "Approve", but "Approved" and "Go-live" don't match "Approve" and "Go". If the last decision line states no choice,
+  there is no decision. The choice is saved as the stage's `decision`; a later reply in the stage chat can replace it.
+  A reply in the stage chat that states no decision keeps the earlier one, marked `decisionNotRestated` (autopilot
+  then leaves the stage for a person, since the output may have changed); a reply that states one clears the mark. While the stage is in review the **Decision** list shows
   it as "Chosen by the agent", and a person can change it (`decide`, recorded as "Set by <name>"); a decision a person
   set is not replaced by later replies. Sending the stage back clears its decision, so the reworked output needs a new
   one; so does sending back a stage it starts after (directly or indirectly), since the decision was made on those inputs. A stage with choices can't be approved without a decision (400 "Choose this stage's decision before approving.").
   The run page doesn't refresh itself while the **Decision** list has focus.
 - **Reasons for decisions**: the stage is also asked to add a line `Because: <one sentence>` straight after its `Decision:`
-  line. That line (Markdown marks removed, cut to 300 characters; none is fine, and a reason that follows an earlier
-  `Decision:` line doesn't count) is saved as `decisionReason` and shown as **Reason** under the Decision list. A person
+  line. That line (the next line that isn't blank, or "Because: …" later on the decision line itself; Markdown marks
+  removed, cut to 300 characters; none is fine, and a reason that follows an earlier `Decision:` line doesn't count) is saved as `decisionReason` and shown as **Reason** under the Decision list. A person
   changing the decision can give their own reason (`decide` accepts `reason`, 400 over 300 characters); it replaces the
   agent's, and confirming the same choice keeps it. The reason is cleared wherever the decision is: on start, on Send back
   and on a cascaded send-back.
@@ -304,7 +312,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   inputs used by later stages."). A stage's chat is stamped `lifecycle: { runId, stageId }` when Lumen makes it (its
   traceability check's chat also has `check: true`), so a chat turn reads that one run instead of every run
   (`lib/server/stage-chats.js`). Stage chats from before the stamp are stamped once, the first time Lumen needs to know
-  after it starts; a chat whose stage has moved to another chat, or whose run is gone, belongs to no stage.
+  after it starts (a run file that can't be read is tried again on the next two calls, then left as damaged, so chat
+  turns don't keep reading every run); a chat whose stage has moved to another chat, or whose run is gone, belongs to no stage.
 - **Autopilot** (plan 22; `lib/server/autopilot.js` for the rules, `advance` in `lib/server/lifecycle.js`): a workflow
   stage may say `gate: false` (**Needs a person's approval** unticked; a missing `gate` means it needs one, so existing
   workflows are unchanged; 400 for a value that isn't true/false). A run may have `autopilot: { by, at }` (from **Run
@@ -316,13 +325,17 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
      (stamp, kept version, `approved` event with `by` = the person who started autopilot and `auto: true`, conditions
      applied; the stage gets `approvedAuto: true`). A stage is left for a person when it is a gate, its facts couldn't be
      counted (`factsUncounted`), a check in `blockOn` holds, it has choices and the agent stated none, a person set its
-     decision, its decision is its review loop's choice, or it was built on unapproved inputs. While its facts are being
-     counted (`counting`) it waits for them; a stage with no facts and no count under way (Lumen restarted while
+     decision, a later reply in its chat didn't restate the decision (`decisionNotRestated`), its decision is its review
+     loop's choice, or it was built on unapproved inputs. While its facts are being counted (`counting`) or its
+     traceability check is running (`checkRunning`) it waits for them; a stage with no facts and no count under way (Lumen restarted while
      counting) counts as facts that couldn't be counted. If the approval fails part-way (the output file is held open by
      another program, the run can't be saved), the output keeps no stamp, nothing is recorded as approved, the stage
      stays in review for a person and autopilot pauses ("<stage> couldn't be approved automatically: <error>");
-  2. starts each `pending` stage whose stages it starts after are approved or skipped (`startStage`, never with
-     `override`), keeping at most 3 stages of the run running.
+  2. starts each stage whose stages it starts after are approved or skipped (`startStage`, never with `override`),
+     keeping at most 3 stages of the run running: a `pending` stage, or a `rework` stage that was sent back without
+     failing (by a review loop, a person or a cascade; it has no `error`). After a review loop sends work back and a
+     person resumes autopilot, the author runs again with the findings, then the reviewer. A stage that failed (stopped,
+     no output, interrupted, an error) waits for a person to run it again.
   It pauses (`autopilotPaused: { at, reason, stage }`; `autopilot` stays) when a stage ends in `rework` (failed,
   stopped, no output, interrupted by a restart), when a person sends a stage back (also round a review loop), when an
   automatic approval or start fails, and when the AI engine in Settings isn't available ("Autopilot paused: <stage> needs
@@ -341,7 +354,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   hidden tabs, catches up when the tab comes back, and redraws the run list (drawn from the same summaries) when it is
   open and a run changed. `GET /api/runs` without `summary` still returns the full runs.
   `GET /api/runs` and `GET /api/runs/<id>` add `waitingForYou` (stage ids in review that need a person: all of them
-  without autopilot) and `autopilotWhy` (for a stage that doesn't need a person but was left for one, why); neither is
+  without autopilot; person stages that are ready; and agent stages in `rework` whose inputs are approved or skipped
+  that autopilot won't start: autopilot is off or paused, or the stage failed) and `autopilotWhy` (for a stage that doesn't need a person but was left for one, why); neither is
   stored. The run list shows "Waiting for you: <stage>, …" and "runs automatically" / "autopilot paused" on each run; the
   rail badge counts `waitingForYou` across runs. The run page shows "Approved automatically on <time> (autopilot started
   by <name>)" on such a stage, and "Autopilot left this stage for you: <why>".
@@ -424,14 +438,15 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
     that read the sources directly (those that start after no other stage, or whose prompt uses `{{sources}}`), listed as
     "REQ-9 added" / "notes.md added".
   - **Carrying forward at the start**: a stage can be carried forward when it was approved in the earlier run, the
-    changes don't reach it, and every stage it starts after is carried forward too or was skipped there; otherwise the
+    changes don't reach it, and every stage it was really built from is carried forward too (a stage skipped there is
+    looked through to the stages it builds on, as a stage's inputs are: `stageInputs`); otherwise the
     preview says why ("Reached by REQ-2, so it runs again.", "Builds on "Design", which isn't carried forward. Once it is
     approved in the new version, you can carry this stage forward there.", "Not approved in …").
   - **Carry forward** (`carryForward`; stage action `carry`, also used at the start): only a `pending` stage of a new
     version whose earlier stage is approved, that the stored impact doesn't reach (409 "<stage> is reached by the changes (…),
     so it needs to be done again."), and whose stages it starts after are approved, skipped or carried forward (in
-    review) in this version (409 otherwise). For each of those stages that was done again and approved here (not carried
-    forward), its approved output is compared with the one approved in the earlier run (the same ID comparison); when the
+    review) in this version (409 otherwise). For each stage it is really built from here (a skipped stage is looked
+    through) that was done again and approved here (not carried forward), its approved output is compared with the one approved in the earlier run (the same ID comparison); when the
     stage's earlier output mentions an ID that changed or is gone there, 409 ""<stage>" mentions FD-01, which was changed
     or removed in "<stage it starts after>" in this version, so it needs to be done again." (shown on the run page). The earlier approved text, without its stamp, label or an older carried
     note, is written to the output under "> Carried forward from an approved version: "<run>" version <n>, approved by
@@ -451,7 +466,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
     this version". A pending stage the changes reach says "Reached by the changes: its approved output in <run> is reached
     by …, so it runs again."; one they don't reach offers **Carry forward**, or names the stages to approve first.
 - Saved built-in pipelines from before the **Test cases** stage get it once, after **Stories**; a stage the user removed is
-  not added back (`lib/pipeline-migrate.js`).
+  not added back (`lib/pipeline-migrate.js`). A saved built-in stage that still matches, exactly, a definition that
+  shipped before it was corrected (`OUTDATED_STAGES`: SHA-256 of the stage with its keys sorted) is replaced by the current
+  one on start-up; a stage the user changed is kept.
 
 ## Outputs
 - `Lifecycle/<run name>/01-requirements.md` … `05-test-cases.md`, each stamped when approved.
@@ -476,8 +493,12 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   sending the deciding stage back makes a ruled-out stage wait again; a ruled-out stage can be added back, also after
   being skipped by hand in between; sending a stage back clears its decision, and sending back an earlier stage clears
   the decision of a later deciding stage built on it; a follow-up reply can restate the
-  agent's decision but never replaces one a person set; the agent's `Because:` line is read (marks removed, missing
-  allowed, an earlier decision's reason ignored), shown in review and stamped as a second line on approval; a person's
+  agent's decision but never replaces one a person set; a chat reply that doesn't restate it marks it
+  `decisionNotRestated` and autopilot leaves the stage for a person; the agent's `Because:` line is read (marks removed,
+  missing allowed, an earlier decision's reason ignored), shown in review and stamped as a second line on approval;
+  decisions are read however a real engine words the line (extra words, brackets, emoji, list numbers, "Final
+  decision", a heading, a reason on the same line), a quoted earlier verdict or a template in a code block doesn't
+  override the real one, a compound word isn't a choice, and long runs of dashes or spaces are read quickly; a person's
   reason replaces the agent's and is cut off by Send back.
 - `test/stage-facts.test.js` (fixture Markdown in `test/fixtures/stage-facts/`): a functional design that misses REQ-07
   reports it at `requirements.md:11`; FD-09 is the only new ID (a row or heading section naming an input ID traces);
@@ -505,7 +526,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   outside 1 to 5; `loopTarget` names the stage a decision sends back to; approving the loop choice sends the author back
   to `rework` with a note naming the review file, the next run of the author is told about it, a stage on another branch
   is untouched; another choice approves as before; after `max` rounds approval asks, and both answers are recorded; a loop that
-  can't send the stages back changes nothing.
+  can't send the stages back changes nothing; on autopilot the send-back pauses the run with the author waiting for a
+  person, and **Resume** runs the author again with the findings, approves it (`gate: false`) and runs the reviewer.
 - `e2e/workflow-loops.spec.js`: the run page shows the loop arrow and "Round 1 of 3"; approving the reviewer sends Design
   back ("Round 2 of 3", "Sent back by Design review"); with the rounds used up the dialog appears and **Move on** approves. The editor shows the **Sends work back** row and the arrow, and keeps
   a changed number of rounds when saved.
@@ -527,7 +549,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   "Approved automatically on … (autopilot started by …)", `approved` event with `auto`, kept version), starts stage 2 and
   stops at its review (`waitingForYou`), and after a person approves it the last stage runs and is approved; with
   autopilot off nothing starts or is approved by itself; a stage ending in rework pauses the run, nothing else starts
-  or is approved, and **Resume** carries on; Send back pauses it; a missing decision, a person's decision, a loop choice,
+  or is approved, the failed stage waits for a person (`waitingForYou`) and stays in rework after **Resume**, which
+  carries on with the rest; Send back pauses it, the stage waits for a person while paused, and **Resume** runs it again;
+  a traceability check still running makes autopilot wait; a missing decision, a person's decision, a loop choice,
   a blocking check, uncounted facts and unapproved inputs leave a stage for a person; at most 3 stages run at once;
   calling `advance` three times at once starts a stage once; an unavailable engine pauses it; turning it on needs a name;
   an interrupted stage after a restart pauses it and nothing starts; the run record, gate pack and published stamp name
@@ -593,7 +617,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   its kept copy; the preview changes nothing; the new version keeps the workflow copy, links both ways, carries forward
   the security branch with `carriedFrom` and the note, records `carried`, refuses to carry a reached stage, approves a
   carried stage only after the one it builds on, carries the operations notes once the functional design is approved
-  there, and a carried stage sent back and run again loses `carriedFrom`; a person stage is carried the same way.
+  there, and a carried stage sent back and run again loses `carriedFrom`; a person stage is carried the same way; a stage
+  built on a skipped stage isn't offered for carrying when what the skipped stage builds on runs again.
 - `e2e/workflow-insights.spec.js` (plan 26): **Start a new version** with the source ticked, **See the impact** shows
   "Changed: REQ-2", "FD-01 depends on changed requirements", the security review "Not reached" with **Carry forward**
   ticked and the design "Reached by REQ-2"; **Create <run> v2** opens the new version, which says "A new version of …" and
@@ -611,7 +636,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   summary of each run.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
-  data is tolerated; › the store applies the migration to a saved pipelines file on start-up.
+  data is tolerated; › the store applies the migration to a saved pipelines file on start-up; › built-in stages that
+  shipped with a definition later corrected are replaced, unless the user changed them; › no built-in prompt tells the
+  agent to save its output with save_draft_document.
 
 ## Decisions
 - Outputs are Markdown files in the project folder; approval is a click in Lumen recorded with name and time;
@@ -689,6 +716,20 @@ ones once on start-up (`lib/store.js`), and one the user deleted is not brought 
 Small source files to try them are in `samples/workflows/` (made by `scripts/make-workflow-samples.js`); Source to target
 uses `samples/data/`. The new workflows set no Word template because no sample template exists for their outputs.
 
+The prompts name a tool only for the input it reads, and say what to do without it: the release checklist sample is
+Markdown, so **Readiness check** reads it and runs `check_readiness` only on a workbook; **Cutover plan**,
+**Hypercare plan**, **Security controls** and **Pipeline readiness** use `cutover_status`, `hypercare_trends` /
+`analyze_defects`, `analyze_controls` and `lint_pipeline` / `compare_configs` only when a run sheet, defect export,
+control catalogue and SCTM, pipeline YAML or environment configs are there; `check_consistency` needs two or more design
+documents and `index_adrs` a folder of decision records; **Change impacts** proposes impacts with
+`propose_change_impacts` only from interview transcripts. They tell the agent not to make files just to run a tool. The
+**Runbook** and **Training materials** stages write their output file directly (`save_draft_document` never replaces a
+file, so after a send-back it would leave the old output in place). **Mapping** saves every row as Draft and says a
+person marks the agreed rows Approved in the workbook; **Pipeline code** generates code only for Approved rows and,
+with none, says so and writes none. In **Change request triage**, **Stories** starts after both **Assess the change** and
+**Decision record** (`after: ["assess", "adr"]`), so on Major it gets the impact assessment as well as the decision
+record, and on Minor the impact assessment through the skipped stages.
+
 ## Source
 `lib/server/routes/pipelines.js`, `lib/server/routes/runs.js`, `lib/server/lifecycle.js`, `lib/server/stage-output.js`, `lib/server/routes/chat.js` (`/api/pipelines`, `/api/runs`, stage actions `start`/`skip`/`include`/`approve`/`rework`/`check`/`word`/`azure-devops`,
 `decide`, `facts`), `lib/server/stage-facts.js` (`stageFacts`, `countFacts`, `findIds`, `idPatternError`, `FACTS`),
@@ -698,11 +739,11 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 `familyView`, `parentRunView`, `releaseChild`, `passedInputs`),
 `lib/server/run-inputs.js` (`validateInputDefs`, `cleanRunInputs`, `fillInputs`, `unknownPlaceholders`, `inputMatches`, `describeInputs`),
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
-`lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING`),
+`lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `restartable`, `isGate`, `MAX_RUNNING`),
 `lib/server/lifecycle.js` (`createRun`, `startStage`, `approveStage`, `advance`, `nudgeAutopilot`, `resetAttempt`, `pauseAutopilot`, `setAutopilot`; route `POST /api/runs/<id>/autopilot`), `lib/server/chat.js` (stage chat replies recount facts), `lib/server/stage-chats.js` (`stageOfChat`: a stage chat's `lifecycle` link to its run and stage), `lib/server/routes/runs.js` (`runSummary`, `GET /api/runs?summary=1`),
 `lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `keepSources`, `fileHash`), `lib/server/rebaseline.js` (`diffIds`, `impactOf`, `planRebaseline`, `rebaselineRun`, `carryForward`, `versionName`, `versionsView`; route `POST /api/runs/<id>/rebaseline`, stage action `carry`), `lib/server/stage-output.js` (`carriedLine`, `stripCarried`), `lib/server/run-record.js` (`runHistory`,
 `compareVersions`, `runRecordMarkdown`, `gatePackManifest`, `buildRunGatePack`, `describeEvent`), `tools/ado/markup.js` (`lineDiff`),
 lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
 `public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `personHTML`, `filledInstructions`, `childHTML`, `requiresEditorHTML`, `readRequires`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`, `versionsHTML`, `carriedHTML`, `startNewVersion`, `showImpact`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs?summary=1`),
-`defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
+`defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`, `OUTDATED_STAGES`, `stageHash`), `lib/store.js`
 (`runs`, `pipelines`).

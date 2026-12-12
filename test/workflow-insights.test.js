@@ -432,6 +432,27 @@ test('a stage a person does is carried forward the same way', async () => {
   assert.match(fs.readFileSync(signoff.outputPath, 'utf8'), /^> Carried forward from an approved version: "Sign-off" version 1[^\n]*\n\n# Sponsor sign-off\n\nMarked as done by Pat Reviewer/);
 });
 
+test('a stage built on a skipped stage is carried forward only when what the skipped stage builds on is', async () => {
+  // sk-a feeds an optional sk-b that was skipped, so sk-c was really built from sk-a.
+  const source = path.join(workspace, 'skip-check.md');
+  fs.writeFileSync(source, REQS);
+  queued.set('sk-a.md', '# Assessment\n\nCovers REQ-2 by email.\n');
+  queued.set('sk-c.md', '# Stories\n\n- Reset by email.\n');
+  const pipeline = (await request('/api/pipelines', 'POST', { name: 'Skip check flow', stages: [stage('sk-a', { after: [] }), stage('sk-b', { after: ['sk-a'], optional: true }), stage('sk-c', { after: ['sk-b'], prompt: 'Plan from {{prev}}' })] })).data;
+  const v1 = (await request('/api/runs', 'POST', { pipelineId: pipeline.id, name: 'Skip check', workspace, sources: [source] })).data;
+  await finish(v1.id, 'sk-a');
+  assert.equal((await request(`/api/runs/${v1.id}/stages/sk-b/skip`, 'POST', {})).status, 200);
+  await finish(v1.id, 'sk-c');
+  // REQ-2 changes, which reaches sk-a: it runs again, so sk-c (built from it through the skipped sk-b) can't be carried.
+  fs.writeFileSync(source, REQS_V2);
+  const preview = await request(`/api/runs/${v1.id}/rebaseline`, 'POST', { preview: true, sources: ['skip-check.md'] });
+  assert.equal(preview.status, 200, JSON.stringify(preview.data));
+  const view = (id) => preview.data.stages.find((x) => x.id === id);
+  assert.equal(view('sk-a').reached, true);
+  assert.equal(view('sk-c').carry, false);
+  assert.match(view('sk-c').why, /Builds on "Stage sk-a"/);
+});
+
 test('a stage is not carried forward when an ID it mentions changed in a stage done again in the new version', async () => {
   const source = path.join(workspace, 'carry-check.md');
   fs.writeFileSync(source, REQS);
