@@ -17,6 +17,23 @@ Suggested order: 01 → 02 → 03 → 04 → 05 → 06 → 07. Plans 01 to 05 do
 
 Plans 09–18 cover the AI use-case catalogue (AIThemes.pdf). Progress for all 42 use cases is tracked in [INVENTORY.md](INVENTORY.md).
 
+Plans 19–27 extend guided lifecycle workflows ([intent 34](../../intents/34-guided-lifecycle-runs.md)) beyond decisions and conditions. Each opens with the
+intent it would add, so it can become an intent file once it is built.
+
+| # | Plan | What it adds | Size | Depends on |
+|---|---|---|---|---|
+| 19 | [Review loops](19-workflow-review-loops.md) | A reviewer stage sends work back to its author with findings, for a set number of rounds | M | none |
+| 20 | [Computed conditions and gates](20-workflow-computed-conditions.md) | Route and block on facts counted in code (uncovered IDs, open questions); combined and *otherwise* conditions | L | none |
+| 21 | [Decision reasons](21-workflow-decision-reasons.md) | `Because:` line from the agent; a person's reason when they change the decision | S | none |
+| 22 | [Autopilot up to the next gate](22-workflow-autopilot.md) | Ready stages start on their own; only gate stages wait; "waiting for you" badge | M | 20 helps |
+| 23 | [Run record and gate pack](23-workflow-run-record.md) | Append-only audit log for each run, version history, run record, gate pack built from a run | M | 21 helps |
+| 24 | [Stage kinds](24-workflow-stage-kinds.md) | Run settings, output checks, person stages, sub-workflows | L | 22 helps |
+| 25 | [More built-in workflows](25-more-built-in-workflows.md) | Change triage, release, architecture, data mapping, change-to-training | M | none |
+| 26 | [Insights and re-baselining](26-workflow-insights-and-rebaseline.md) | Send-back rates and stage times across runs; v2 of a run with impact preview and carry forward | M | 23, 20 |
+| 27 | [Workflows from chat](27-workflows-from-chat.md) | Lumen agent lists runs and proposes starting runs/stages through approval cards; never approves | S–M | 22 helps |
+
+Suggested order: 21 → 19 → 20 → 23 → 22 → 25 → 27 → 24 → 26.
+
 ## Ground rules for every plan
 
 - **No new downloads.** `jszip` and `exceljs` are already in `node_modules`. If a plan seems to need a new package, stop and ask the owner first (see the owner's global CLAUDE.md).

@@ -61,7 +61,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `decision`; a later reply in the stage chat can replace it. While the stage is in review the **Decision** list shows
   it as "Chosen by the agent", and a person can change it (`decide`, recorded as "Set by <name>"); a decision a person
   set is not replaced by later replies. Sending the stage back clears its decision, so the reworked output needs a new
-  one. A stage with choices can't be approved without a decision (400 "Choose this stage's decision before approving.").
+  one; so does sending back a stage it starts after (directly or indirectly), since the decision was made on those inputs. A stage with choices can't be approved without a decision (400 "Choose this stage's decision before approving.").
   The run page doesn't refresh itself while the **Decision** list has focus.
 - **Applying a decision**: only an approved decision counts. On approval, each stage whose condition the decision rules
   out becomes `skipped` (shown as "not needed", with the reason); the others stay ready to start. A stage whose
@@ -117,7 +117,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   its decision is recorded; approving skips the stages the decision rules out and leaves the rest ready, handing the
   run to a different agent; a person can change the decision before approving; approval is refused without a decision;
   sending the deciding stage back makes a ruled-out stage wait again; a ruled-out stage can be added back, also after
-  being skipped by hand in between; sending a stage back clears its decision; a follow-up reply can restate the
+  being skipped by hand in between; sending a stage back clears its decision, and sending back an earlier stage clears
+  the decision of a later deciding stage built on it; a follow-up reply can restate the
   agent's decision but never replaces one a person set.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd

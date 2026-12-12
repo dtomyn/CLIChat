@@ -1,0 +1,147 @@
+1
+00:00:00,984 --> 00:00:03,547
+Not every piece of work needs every step.
+
+2
+00:00:03,547 --> 00:00:07,297
+A small wording change shouldn't wait for a security review.
+
+3
+00:00:07,297 --> 00:00:10,734
+A new way to upload identity photos, absolutely should.
+
+4
+00:00:10,981 --> 00:00:15,809
+Until now, a lifecycle workflow in Lumen ran the same stages every time.
+
+5
+00:00:15,809 --> 00:00:22,715
+Now a stage can make a decision, and that decision chooses which stages, and so which agents, run next.
+
+6
+00:00:23,035 --> 00:00:27,237
+Dana is the delivery lead on the Online Permit Renewal program.
+
+7
+00:00:27,237 --> 00:00:28,504
+Her rule is simple.
+
+8
+00:00:28,504 --> 00:00:34,374
+Anything that touches personal information, sign in, or payments gets a security review.
+
+9
+00:00:34,374 --> 00:00:37,243
+Everything else goes straight on to design.
+
+10
+00:00:40,259 --> 00:00:44,179
+She duplicates the built in workflow, Requirements to stories.
+
+11
+00:00:44,179 --> 00:00:49,489
+In the first stage, she adds her rule to the instructions, and two decision choices.
+
+12
+00:00:49,489 --> 00:00:52,334
+Needs security review, or no security review.
+
+13
+00:01:04,365 --> 00:01:13,517
+Then she adds a Security review stage, run by the Security Control Mapper, and sets it to run only when the requirements stage decides it needs one.
+
+14
+00:01:28,181 --> 00:01:35,400
+She moves it up beside functional design, so the two can run side by side, and has technical design wait for both.
+
+15
+00:01:35,400 --> 00:01:40,213
+In the flow, the conditional stage is dashed, with its condition underneath.
+
+16
+00:01:51,642 --> 00:01:56,655
+Her first run is Release 1, from the business requirements and the project definition.
+
+17
+00:02:13,718 --> 00:02:18,125
+The Requirements Refiner does its usual work, then makes the call.
+
+18
+00:02:18,125 --> 00:02:24,401
+Release 1 handles protected personal information, identity photos, sign in, and card payments.
+
+19
+00:02:24,401 --> 00:02:28,139
+So the last line reads: Decision, needs security review.
+
+20
+00:02:32,810 --> 00:02:35,331
+The Decision list shows the agent's choice.
+
+21
+00:02:35,331 --> 00:02:40,490
+It only counts once a person approves it, and Dana can change it first if she disagrees.
+
+22
+00:02:41,356 --> 00:02:42,928
+She agrees, and approves.
+
+23
+00:02:42,928 --> 00:02:51,916
+Now functional design and the security review are both ready, and one click starts them side by side, each with its own agent, in its own chat.
+
+24
+00:02:54,203 --> 00:02:56,400
+Next week, a small change request.
+
+25
+00:02:56,400 --> 00:03:00,342
+New wording for the confirmation page, in English and French.
+
+26
+00:03:00,342 --> 00:03:02,992
+Nothing about data, sign in, or payments.
+
+27
+00:03:17,914 --> 00:03:24,172
+This time the agent decides: no security review, because the change only touches fixed page text.
+
+28
+00:03:24,172 --> 00:03:30,431
+Dana approves, and the security review drops out of this run, marked not needed, with the reason.
+
+29
+00:03:30,431 --> 00:03:33,914
+Technical design now waits only for functional design.
+
+30
+00:03:35,544 --> 00:03:36,863
+Change your mind later?
+
+31
+00:03:36,863 --> 00:03:40,302
+Add this stage to the run brings it back, for this run only.
+
+32
+00:03:41,185 --> 00:03:43,389
+And it stays in a person's hands.
+
+33
+00:03:43,389 --> 00:03:45,860
+An agent proposes, a person confirms.
+
+34
+00:03:45,860 --> 00:03:47,530
+Nothing starts by itself.
+
+35
+00:03:47,530 --> 00:03:53,409
+Send the deciding stage back, and its decision is cleared, so the route is chosen again.
+
+36
+00:03:53,720 --> 00:03:55,306
+Lumen lifecycle workflows.
+
+37
+00:03:55,306 --> 00:03:58,904
+Let the work choose the route, with a person at every gate.

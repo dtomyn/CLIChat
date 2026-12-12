@@ -1,0 +1,33 @@
+TITLE
+Let the Work Choose the Route: AI Agent Decisions in a Delivery Lifecycle | Lumen Demo
+
+DESCRIPTION
+Not every piece of work needs every step. A small wording change shouldn't wait for a security review; a new way to upload identity photos absolutely should. Lumen's lifecycle workflows can now branch: a stage's agent makes a decision, a person confirms it, and that decision chooses which stages, and so which agents, run next.
+
+In this demo, Dana, delivery lead on the Online Permit Renewal program:
+• Duplicates the built-in "Requirements to stories" workflow and gives the Refine requirements stage two decision choices: Needs security review, or No security review
+• Adds a Security review stage (Security Control Mapper) that runs only when the requirements stage decides it needs one, side by side with functional design, with technical design waiting for both
+• Runs Release 1: the Requirements Refiner finds protected personal information, identity photos, sign-in and card payments, and ends with "Decision: Needs security review". Dana approves, and functional design and the security review start side by side
+• Runs a small change request (new confirmation page wording): the agent decides no security review, Dana approves, and the review is marked "not needed" with the reason; "Add this stage to the run" brings it back for that run only
+
+An agent proposes, a person confirms. Only an approved decision counts, nothing starts by itself, and sending the deciding stage back clears its decision.
+
+CHAPTERS
+0:00 Not every change needs every step
+0:23 Dana's rule
+0:40 Give a stage decision choices
+1:04 A stage that runs only on a decision
+1:28 Side by side, and waiting for both
+1:51 Release 1: the agent decides
+2:33 Confirm and approve
+2:42 Two stages, side by side
+2:55 A small change request
+3:20 Ruled out: not needed
+3:37 Add it back for this run
+3:43 A person at every gate
+
+ABOUT THIS VIDEO
+Everything on screen is the real Lumen app, and every AI answer is a genuine response from Claude Code, recorded once and replayed at a brisk pace. The program, people, documents and change request are fictional sample data. Narration uses a synthetic voice (Kokoro, generated locally).
+
+TAGS
+AI agents, Claude Code, GitHub Copilot, delivery lifecycle, AIDLC, workflow, conditional workflow, approval gates, human in the loop, security review, requirements, functional design, technical design, business analysis, project management, no-code AI, Microsoft 365 Copilot

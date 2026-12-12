@@ -1,0 +1,259 @@
+1
+00:00:00,986 --> 00:00:09,381
+In this guide, you'll make a lifecycle stage decide something, make another stage depend on that decision, and run the workflow both ways.
+
+2
+00:00:09,381 --> 00:00:09,989
+Six steps.
+
+3
+00:00:10,306 --> 00:00:10,887
+Step one.
+
+4
+00:00:10,887 --> 00:00:12,823
+Give a stage decision choices.
+
+5
+00:00:15,728 --> 00:00:17,109
+Start from a workflow.
+
+6
+00:00:17,109 --> 00:00:22,320
+Dana duplicates Requirements to stories, the built in workflow, and names her copy.
+
+7
+00:00:23,144 --> 00:00:25,299
+Open the stage that will decide.
+
+8
+00:00:25,299 --> 00:00:28,665
+In its instructions, tell the agent how to decide.
+
+9
+00:00:28,665 --> 00:00:37,352
+A release needs a security review when it changes how personal information, identity documents, sign in, or payments are handled.
+
+10
+00:00:37,619 --> 00:00:40,475
+Then list the decision choices, one per line.
+
+11
+00:00:40,475 --> 00:00:42,189
+Two to eight short choices.
+
+12
+00:00:42,189 --> 00:00:45,235
+The agent ends its reply by picking one of them.
+
+13
+00:00:46,278 --> 00:00:46,865
+Step two.
+
+14
+00:00:46,865 --> 00:00:49,542
+Add a stage that runs only on a decision.
+
+15
+00:00:50,457 --> 00:00:51,181
+Add a stage.
+
+16
+00:00:51,181 --> 00:00:57,219
+Name it, choose its agent, the Security Control Mapper, and give it an output file and instructions.
+
+17
+00:01:06,155 --> 00:01:11,951
+Under Runs only when, pick the deciding stage, and tick the choices that should run this one.
+
+18
+00:01:11,951 --> 00:01:13,323
+Needs security review.
+
+19
+00:01:13,578 --> 00:01:17,451
+The deciding stage is now ticked and locked under Starts after.
+
+20
+00:01:17,451 --> 00:01:21,386
+A conditional stage always waits for the decision it depends on.
+
+21
+00:01:22,244 --> 00:01:30,871
+Move it up, and untick functional design, so the security review starts straight after the requirements, side by side with functional design.
+
+22
+00:01:30,871 --> 00:01:34,297
+In the flow, it's dashed, with its condition underneath.
+
+23
+00:01:35,169 --> 00:01:38,386
+Technical design should use the security review too.
+
+24
+00:01:38,386 --> 00:01:41,665
+Tick functional design as well, so it waits for both.
+
+25
+00:01:41,665 --> 00:01:43,212
+Then create the workflow.
+
+26
+00:01:49,287 --> 00:01:49,985
+Step three.
+
+27
+00:01:49,985 --> 00:01:52,081
+Run it, and let the agent decide.
+
+28
+00:01:52,980 --> 00:01:53,697
+Start a run.
+
+29
+00:01:53,697 --> 00:01:57,822
+Release 1, from the business requirements and the project definition.
+
+30
+00:02:06,002 --> 00:02:07,410
+Start the first stage.
+
+31
+00:02:07,410 --> 00:02:10,098
+Lumen asks the agent to end with one line.
+
+32
+00:02:10,098 --> 00:02:11,762
+Decision, then its choice.
+
+33
+00:02:15,857 --> 00:02:17,908
+Here it is, in the stage chat.
+
+34
+00:02:17,908 --> 00:02:28,230
+Release 1 handles protected personal information, identity photos, sign in, and card payments, so the last line reads: Decision, needs security review.
+
+35
+00:02:32,912 --> 00:02:37,605
+Back on the run, the Decision list shows that choice, marked chosen by the agent.
+
+36
+00:02:38,478 --> 00:02:39,098
+Step four.
+
+37
+00:02:39,098 --> 00:02:40,398
+Confirm the decision.
+
+38
+00:02:41,306 --> 00:02:44,670
+A decision only counts once a person approves the stage.
+
+39
+00:02:44,670 --> 00:02:50,436
+A stage with choices can't be approved without one, and you can change it first if you disagree.
+
+40
+00:02:51,303 --> 00:02:52,243
+Dana approves.
+
+41
+00:02:52,243 --> 00:02:58,283
+The decision says the security review is needed, so it's ready, next to functional design.
+
+42
+00:02:58,283 --> 00:03:01,437
+Start all ready stages runs both, side by side.
+
+43
+00:03:03,185 --> 00:03:05,953
+Technical design waits for both approvals.
+
+44
+00:03:05,953 --> 00:03:07,931
+Nothing ever starts by itself.
+
+45
+00:03:07,931 --> 00:03:09,777
+A person starts every stage.
+
+46
+00:03:10,043 --> 00:03:10,654
+Step five.
+
+47
+00:03:10,654 --> 00:03:12,731
+When a decision rules a stage out.
+
+48
+00:03:15,514 --> 00:03:18,021
+A second run, for a small change request.
+
+49
+00:03:18,021 --> 00:03:22,362
+New confirmation page wording, in English and French, and nothing else.
+
+50
+00:03:39,212 --> 00:03:45,494
+This time the agent decides: no security review, because the change only touches fixed page text.
+
+51
+00:03:45,494 --> 00:03:51,905
+If you change a decision, Lumen records who set it, and the agent never replaces a person's choice.
+
+52
+00:03:52,768 --> 00:03:53,673
+Dana approves.
+
+53
+00:03:53,673 --> 00:04:00,789
+The security review is now not needed, with the reason, and technical design waits only for functional design.
+
+54
+00:04:04,401 --> 00:04:08,241
+To override it for this run, Add this stage to the run brings it back.
+
+55
+00:04:09,126 --> 00:04:09,714
+Step six.
+
+56
+00:04:09,714 --> 00:04:11,217
+Send the decision back.
+
+57
+00:04:13,534 --> 00:04:17,128
+If the change request grows, send the deciding stage back.
+
+58
+00:04:17,128 --> 00:04:24,563
+Its decision is cleared, and the stage it ruled out waits again, until the reworked stage decides, and someone approves.
+
+59
+00:04:24,818 --> 00:04:27,356
+The stage chat opens, ready for the rework.
+
+60
+00:04:36,506 --> 00:04:37,181
+A few tips.
+
+61
+00:04:37,181 --> 00:04:41,477
+Reword a choice in the editor, and the conditions that name it follow.
+
+62
+00:04:41,477 --> 00:04:45,282
+Clear the choices, and Lumen asks for them back when you save.
+
+63
+00:04:45,282 --> 00:04:48,964
+And a condition reads only the decision, never the document.
+
+64
+00:04:49,269 --> 00:04:50,855
+Lumen lifecycle workflows.
+
+65
+00:04:50,855 --> 00:04:54,453
+Let the work choose the route, with a person at every gate.

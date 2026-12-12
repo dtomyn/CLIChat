@@ -436,7 +436,8 @@ function openPipelineEditor(existing = null, duplicate = false) {
       $('#pipelineFlow', wrap).innerHTML = flowHTML(pipeline.stages);
       const stageEl = e.target.closest('.pipeline-stage');
       if (stageEl) { const st = pipeline.stages.find((x) => x.id === stageEl.dataset.stageId); if (st) $('.pipeline-stage-summary', stageEl).textContent = stageSummary(st); }
-      const box = e.target.closest('.pipeline-after');
+      // "Runs only when" shares the fieldset style but has no "starts from the source files" hint.
+      const box = e.target.closest('.pipeline-after:not(.pipeline-when)');
       if (box) $('.muted', box).textContent = $$('[data-after]', box).some((x) => x.checked) ? '' : 'None: starts from the source files';
     });
   };

@@ -1,0 +1,30 @@
+TITLE
+How to Add Decisions to a Lifecycle Workflow: Let an AI Agent Choose the Next Stage | Lumen How-to
+
+DESCRIPTION
+A step-by-step guide to Lumen's workflow decisions. A stage's agent ends its reply by picking one of a few choices you define, a person confirms or changes it when approving, and later stages can be set to run only on certain choices. The example: a Security review that runs only when the Requirements Refiner decides a release needs one.
+
+1. Give a stage decision choices: duplicate "Requirements to stories", tell the agent how to decide in the stage instructions, and list two to eight choices, one per line
+2. Add a stage that runs only on a decision: "Runs only when", the locked "Starts after" tick, running side by side with functional design, and technical design waiting for both
+3. Run it, and let the agent decide: Release 1 ends with "Decision: Needs security review", shown in the Decision list as chosen by the agent
+4. Confirm the decision: only an approved decision counts; approve, then start both ready stages side by side
+5. When a decision rules a stage out: a small change request, "No security review", the stage marked not needed with the reason, and "Add this stage to the run" to override for one run
+6. Send the decision back: the decision is cleared and the ruled-out stage waits again
+
+Tips: rewording a choice carries over to the conditions that name it, clearing the choices makes Lumen ask for them back when you save, and a condition reads only the decision, never the document.
+
+CHAPTERS
+0:00 What you'll build
+0:10 1. Give a stage decision choices
+0:46 2. Add a stage that runs only on a decision
+1:49 3. Run it, and let the agent decide
+2:38 4. Confirm the decision
+3:10 5. When a decision rules a stage out
+4:09 6. Send the decision back
+4:37 Tips
+
+ABOUT THIS VIDEO
+Everything on screen is the real Lumen app, and every AI answer is a genuine response from Claude Code, recorded once and replayed at a brisk pace. The program, people, documents and change request are fictional sample data. Narration uses a synthetic voice (Kokoro, generated locally).
+
+TAGS
+AI agents, how to, tutorial, Claude Code, GitHub Copilot, delivery lifecycle, AIDLC, conditional workflow, workflow editor, approval gates, human in the loop, security review, requirements, business analysis, project management, no-code AI

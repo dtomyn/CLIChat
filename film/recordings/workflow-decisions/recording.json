@@ -1,0 +1,4076 @@
+{
+ "runs": {
+  "98d83c13b08532ed": [
+   {
+    "prompt": "Refine the business requirements from \"Knowledge\\\\BRD - Online Permit Renewal v1.3.docx\", \"Knowledge\\\\PID - Online Permit Renewal v1.2.docx\". Preserve identifiers, identify gaps and assumptions, and produce reviewable requirements. A release needs a security review when it changes how personal infor",
+    "events": [
+     {
+      "type": "session",
+      "id": "1108d791-c36e-41a4-a8c4-e5173a819e23",
+      "t": 3764
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01YWXjjSyA6q4EaZVv6rArTu",
+      "icon": "file",
+      "label": "Reading BRD - Online Permit Renewal v1.3.docx",
+      "t": 5115
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01YWXjjSyA6q4EaZVv6rArTu",
+      "ok": true,
+      "t": 5148
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01Uw3PWvwm4NhtJowhkcUjUm",
+      "icon": "file",
+      "label": "Reading PID - Online Permit Renewal v1.2.docx",
+      "t": 5457
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01Uw3PWvwm4NhtJowhkcUjUm",
+      "ok": true,
+      "t": 5504
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01XpA3B9Ajb4vNMmyQHQY1ow",
+      "icon": "pen",
+      "label": "Creating 01-requirements.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
+      "writes": true,
+      "t": 73342
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01XpA3B9Ajb4vNMmyQHQY1ow",
+      "ok": true,
+      "t": 73421
+     },
+     {
+      "type": "text",
+      "text": "I've",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": " ref",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "ined the B",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "RD (",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "v1.3) and PID",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": " (v1.2) into **",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "38 dra",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "ft requirements** under",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": " the original B",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "R I",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "Ds, all marked **",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "Draft (AI)**.",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": " They're sa",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "ved in `Lifecyc",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "le\\Release 1\\01",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "-requirements.md`,",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": " ready for the",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": " Business Owner to review.",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "\n\n**What's",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": " in it",
+      "t": 81564
+     },
+     {
+      "type": "text",
+      "text": "**",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "\n- **",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "Requirements:",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "** each is one test",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "able statement with an ID like",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " B",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "R-002.3",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": ", a type, acceptance",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " criteria and a reference to",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " its source section.\n- **B",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "R-008 (pa",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "per permit by mail):**",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " kept but",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " marked Withdrawn",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": ", as",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " recorded in the BRD",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " on",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " 2026-10-15 ",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "(decision SC-14).",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "\n- **Performance and other",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " requirements without",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " a B",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "R",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "D ID:** the page",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "-",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "load, availability, volume,",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": " Protected B, Canad",
+      "t": 81565
+     },
+     {
+      "type": "text",
+      "text": "ian data cent",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "re and",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " platform-reuse requir",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "ements are",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " placed under BR-001 ",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "as",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " BR-001.6 to",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " .12.",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " Question ",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "19 asks whether they should",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " get their own parent ID inst",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "ead.\n- **Unt",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "estable w",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "ording:** \"in a timely",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " manner\" (BR-005",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": ") is",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " B",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "R-005.3, mar",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "ked *",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "Needs input* until some",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "one sets a target. \"",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "Fast, simple\"",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " from the stakeholder table",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " is list",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": "ed as a question,",
+      "t": 81566
+     },
+     {
+      "type": "text",
+      "text": " not turned into a requirement",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": ".\n\n**Conflicts",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " between the documents**\n- **",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "SMS (C",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "-01):** B",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "R-007 asks for email",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " and SMS, but the appro",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "ved PID puts SMS",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " out of scope for Release ",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "1. I follow",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "ed the PID, so",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " Release 1 is email only and",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " SMS (BR-007",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": ".4) is deferred to",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " Release 2.\n- **",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "BRD v1.3 ",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "not sh",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "own as approved (C-02",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "):** v1.2 is",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " the approved baseline.",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " Version",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " 1.3,",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " which withdra",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "ws BR-008 and sh",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "ortens the photo age to ",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": "6 months, doesn't",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " say",
+      "t": 81567
+     },
+     {
+      "type": "text",
+      "text": " it was approved.\n- **",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "Photo standard missing (",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "C-03):** the change",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " to 6 months c",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "ites an \"updated photo stand",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "ard\", but that",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " standard isn't in",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " the fol",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "der.\n\n**Main",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " gaps (",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "21 open questions in",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " total)**\n- **S",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "ign-in:** the BR",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "D doesn't mention s",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "ign-in or identity chec",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "ks.",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " Only the PID cov",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "ers them, under",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " \"reuse enterprise",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " plat",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "forms\" and \"keep ident",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "ity controls\".\n- **90",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "-day rule:** the B",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "RD doesn't say how",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " the ",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": "90 days are counted, how",
+      "t": 81568
+     },
+     {
+      "type": "text",
+      "text": " early a permit can be renew",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "ed, or what happens past ",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "90 days.\n- **",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "Enforcement holds:**",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": " it do",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "esn't say which system holds",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": " them",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": ", wh",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "ether e",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "ligibility is chec",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "ked again before subm",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "ission, or what wording applic",
+      "t": 81569
+     },
+     {
+      "type": "text",
+      "text": "ants see",
+      "t": 81604
+     },
+     {
+      "type": "text",
+      "text": ".\n- **Refunds",
+      "t": 81656
+     },
+     {
+      "type": "text",
+      "text": ":** nothing cov",
+      "t": 81708
+     },
+     {
+      "type": "text",
+      "text": "ers a paid renewal that",
+      "t": 81756
+     },
+     {
+      "type": "text",
+      "text": " an agent later refuses.",
+      "t": 81805
+     },
+     {
+      "type": "text",
+      "text": "\n- **Photos",
+      "t": 81860
+     },
+     {
+      "type": "text",
+      "text": ":** the phot",
+      "t": 81908
+     },
+     {
+      "type": "text",
+      "text": "o standard isn't prov",
+      "t": 81959
+     },
+     {
+      "type": "text",
+      "text": "ided, and n",
+      "t": 82005
+     },
+     {
+      "type": "text",
+      "text": "othing says how the photo's",
+      "t": 82056
+     },
+     {
+      "type": "text",
+      "text": " date is",
+      "t": 82105
+     },
+     {
+      "type": "text",
+      "text": " checked.\n- **Ag",
+      "t": 82156
+     },
+     {
+      "type": "text",
+      "text": "ent review",
+      "t": 82204
+     },
+     {
+      "type": "text",
+      "text": ":** it's unclear which",
+      "t": 82256
+     },
+     {
+      "type": "text",
+      "text": " \"",
+      "t": 82305
+     },
+     {
+      "type": "text",
+      "text": "automated checks\" send a",
+      "t": 82356
+     },
+     {
+      "type": "text",
+      "text": " ren",
+      "t": 82408
+     },
+     {
+      "type": "text",
+      "text": "ewal to agents.",
+      "t": 82460
+     },
+     {
+      "type": "text",
+      "text": " B",
+      "t": 82508
+     },
+     {
+      "type": "text",
+      "text": "R-004.4 assum",
+      "t": 82559
+     },
+     {
+      "type": "text",
+      "text": "es fail",
+      "t": 82604
+     },
+     {
+      "type": "text",
+      "text": "ed photos",
+      "t": 82660
+     },
+     {
+      "type": "text",
+      "text": " go to agent review;",
+      "t": 82705
+     },
+     {
+      "type": "text",
+      "text": " please",
+      "t": 82756
+     },
+     {
+      "type": "text",
+      "text": " confirm or rem",
+      "t": 82804
+     },
+     {
+      "type": "text",
+      "text": "ove it",
+      "t": 82855
+     },
+     {
+      "type": "text",
+      "text": ".\n\n**Security review:",
+      "t": 82905
+     },
+     {
+      "type": "text",
+      "text": "** Release 1 changes",
+      "t": 82957
+     },
+     {
+      "type": "text",
+      "text": " how the",
+      "t": 83008
+     },
+     {
+      "type": "text",
+      "text": " agency handles all four things",
+      "t": 83056
+     },
+     {
+      "type": "text",
+      "text": " that need",
+      "t": 83108
+     },
+     {
+      "type": "text",
+      "text": " one:\n- person",
+      "t": 83160
+     },
+     {
+      "type": "text",
+      "text": "al information class",
+      "t": 83207
+     },
+     {
+      "type": "text",
+      "text": "ed",
+      "t": 83260
+     },
+     {
+      "type": "text",
+      "text": " as",
+      "t": 83303
+     },
+     {
+      "type": "text",
+      "text": " Protected B\n- photos",
+      "t": 83360
+     },
+     {
+      "type": "text",
+      "text": " used for identification\n- applic",
+      "t": 83404
+     },
+     {
+      "type": "text",
+      "text": "ant sign-in through the en",
+      "t": 83457
+     },
+     {
+      "type": "text",
+      "text": "terprise service",
+      "t": 83505
+     },
+     {
+      "type": "text",
+      "text": "\n- online card payments",
+      "t": 83557
+     },
+     {
+      "type": "text",
+      "text": "\n\n**Suggested next step:",
+      "t": 83605
+     },
+     {
+      "type": "text",
+      "text": "** Send",
+      "t": 83656
+     },
+     {
+      "type": "text",
+      "text": " the file",
+      "t": 83708
+     },
+     {
+      "type": "text",
+      "text": " to the Business Owner,",
+      "t": 83756
+     },
+     {
+      "type": "text",
+      "text": " Licensing, for",
+      "t": 83804
+     },
+     {
+      "type": "text",
+      "text": " approval, star",
+      "t": 83852
+     },
+     {
+      "type": "text",
+      "text": "ting with C-01,",
+      "t": 83904
+     },
+     {
+      "type": "text",
+      "text": " C-02 and the",
+      "t": 83960
+     },
+     {
+      "type": "text",
+      "text": " e",
+      "t": 84003
+     },
+     {
+      "type": "text",
+      "text": "ligibility quest",
+      "t": 84051
+     },
+     {
+      "type": "text",
+      "text": "ions (quest",
+      "t": 84105
+     },
+     {
+      "type": "text",
+      "text": "ions 4 to 8).",
+      "t": 84154
+     },
+     {
+      "type": "text",
+      "text": "\n\nDecision: Needs",
+      "t": 84204
+     },
+     {
+      "type": "text",
+      "text": " security review",
+      "t": 84257
+     },
+     {
+      "type": "usage",
+      "costUsd": 0.622699,
+      "durationMs": 83012,
+      "t": 86700
+     }
+    ],
+    "files": {
+     "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md": "397045fd6748a8b7-01-requirements.md"
+    }
+   }
+  ],
+  "c0b6ae61ab7d17e7": [
+   {
+    "prompt": "Refine the business requirements from \"Knowledge\\\\CR-014 - Confirmation page wording.md\". Preserve identifiers, identify gaps and assumptions, and produce reviewable requirements. A release needs a security review when it changes how personal information, identity documents, sign-in or payments are ",
+    "events": [
+     {
+      "type": "session",
+      "id": "4e1613f0-f781-452b-a6c1-91c4a8491506",
+      "t": 838
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01XUqasbzwpoUT3A1siRjP9K",
+      "icon": "file",
+      "label": "Reading CR-014 - Confirmation page wording.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Knowledge\\CR-014 - Confirmation page wording.md",
+      "t": 3308
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01XUqasbzwpoUT3A1siRjP9K",
+      "ok": true,
+      "t": 3395
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01Vs4xbt6iPDxLxu65Yp6UtE",
+      "icon": "search",
+      "label": "Looking through your files",
+      "t": 4597
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01Vs4xbt6iPDxLxu65Yp6UtE",
+      "ok": true,
+      "t": 4679
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01RhKTUtFYPip3h1ZzezzyDT",
+      "icon": "file",
+      "label": "Reading BRD - Online Permit Renewal v1.3.docx",
+      "t": 5822
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01RhKTUtFYPip3h1ZzezzyDT",
+      "ok": true,
+      "t": 5840
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01WeHcHv21wEFQV2fMotwFSB",
+      "icon": "file",
+      "label": "Reading PID - Online Permit Renewal v1.2.docx",
+      "t": 6174
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01WeHcHv21wEFQV2fMotwFSB",
+      "ok": true,
+      "t": 6190
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01Kki8LsJcgRUb9S6dXDScXt",
+      "icon": "search",
+      "label": "Searching for “(?i)confirmation|business days|valid whi”",
+      "t": 10528
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01Kki8LsJcgRUb9S6dXDScXt",
+      "ok": true,
+      "t": 10675
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01STjai89Y2mvqK1HKn1hgWD",
+      "icon": "search",
+      "label": "Looking through your files",
+      "t": 10774
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01STjai89Y2mvqK1HKn1hgWD",
+      "ok": true,
+      "t": 10857
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01RdJohWV8Qvjheqgt2mYvkC",
+      "icon": "search",
+      "label": "Searching for “BR-006|BR-007\\.|BR-001\\.|BR-003\\.”",
+      "t": 13180
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01RdJohWV8Qvjheqgt2mYvkC",
+      "ok": true,
+      "t": 13286
+     },
+     {
+      "type": "text",
+      "text": "I",
+      "t": 17015
+     },
+     {
+      "type": "text",
+      "text": "'ve read C",
+      "t": 17015
+     },
+     {
+      "type": "text",
+      "text": "R-014, the BRD",
+      "t": 17016
+     },
+     {
+      "type": "text",
+      "text": ", the PID and the existing",
+      "t": 17016
+     },
+     {
+      "type": "text",
+      "text": " Release 1 requirements",
+      "t": 17016
+     },
+     {
+      "type": "text",
+      "text": ". Now I'm writing",
+      "t": 17016
+     },
+     {
+      "type": "text",
+      "text": " the refined requirements file",
+      "t": 17016
+     },
+     {
+      "type": "text",
+      "text": ".",
+      "t": 17017
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01SAa4o57qG44Q4vNdWwCnFG",
+      "icon": "pen",
+      "label": "Creating 01-requirements.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-014 wording\\01-requirements.md",
+      "writes": true,
+      "t": 49376
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01SAa4o57qG44Q4vNdWwCnFG",
+      "ok": true,
+      "t": 49434
+     },
+     {
+      "type": "text",
+      "text": "\n\n",
+      "t": 56594
+     },
+     {
+      "type": "text",
+      "text": "I",
+      "t": 56594
+     },
+     {
+      "type": "text",
+      "text": "'ve",
+      "t": 56594
+     },
+     {
+      "type": "text",
+      "text": " written",
+      "t": 56594
+     },
+     {
+      "type": "text",
+      "text": " the refined requirements for C",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": "R-014 and saved them",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": " to **Lifecycle",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": "\\CR-014 wording",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": "\\01-requirements.md",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": "**. They are",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": " marked Draft (AI",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": ") until",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": " the Business Owner approves",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": " them.\n\n**The",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": " requ",
+      "t": 56595
+     },
+     {
+      "type": "text",
+      "text": "irements**",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": " (no",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": " existing IDs chang",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": "ed; the new ",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": "ones take the next free numbers",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": ")\n\n| Req ID |",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": " What it says",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": " |\n|---|---|",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": "\n| BR-001.13 ",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": "| New",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": " heading: \"Thank you",
+      "t": 56596
+     },
+     {
+      "type": "text",
+      "text": ". Your renewal request is",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": " complete.\" |\n| BR",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": "-001.14 | A \"",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": "What happens next\" paragra",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": "ph saying processing takes up",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": " to 10 business days |",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": "\n| BR-001.15 ",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": "| The",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": " paragraph says the current perm",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": "it stays valid during",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": " processing. **",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": "On",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": " hold until",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": " a",
+      "t": 56597
+     },
+     {
+      "type": "text",
+      "text": " question is answered (",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": "see first",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": " issue below",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": ")** |\n| BR-",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": "006.3 | The help link",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": " re",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": "ads \"Renewal help\"",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": " instead of \"Click here\",",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": " to meet WCAG ",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": "2.1 AA |",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": "\n| BR-006.4",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": " | All new text",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": " is in English and French, with",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": " Communications approving both |",
+      "t": 56598
+     },
+     {
+      "type": "text",
+      "text": "\n\nThe existing requirements B",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": "R-006.1 (",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": "acc",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": "essibility) and BR-",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": "006.2 (English and French",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": ") are reused as",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": " they are.",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": "\n\n**Issues that need an",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": " owner's decision**\n-",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": " **The permit-validity s",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": "entence is w",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": "rong for some applicants.",
+      "t": 56599
+     },
+     {
+      "type": "text",
+      "text": "** People",
+      "t": 56600
+     },
+     {
+      "type": "text",
+      "text": " can renew a permit that exp",
+      "t": 56600
+     },
+     {
+      "type": "text",
+      "text": "ired up to 90 days ",
+      "t": 56600
+     },
+     {
+      "type": "text",
+      "text": "ago (BRD B",
+      "t": 56600
+     },
+     {
+      "type": "text",
+      "text": "R-002). For them",
+      "t": 56600
+     },
+     {
+      "type": "text",
+      "text": ",",
+      "t": 56600
+     },
+     {
+      "type": "text",
+      "text": " \"",
+      "t": 56600
+     },
+     {
+      "type": "text",
+      "text": "your",
+      "t": 56601
+     },
+     {
+      "type": "text",
+      "text": " current permit stays valid\"",
+      "t": 56601
+     },
+     {
+      "type": "text",
+      "text": " is",
+      "t": 56601
+     },
+     {
+      "type": "text",
+      "text": "n't true. Showing it",
+      "t": 56601
+     },
+     {
+      "type": "text",
+      "text": " only to some",
+      "t": 56601
+     },
+     {
+      "type": "text",
+      "text": " applicants would m",
+      "t": 56601
+     },
+     {
+      "type": "text",
+      "text": "ean changing the page based",
+      "t": 56602
+     },
+     {
+      "type": "text",
+      "text": " on who is vi",
+      "t": 56602
+     },
+     {
+      "type": "text",
+      "text": "ewing it,",
+      "t": 56602
+     },
+     {
+      "type": "text",
+      "text": " and",
+      "t": 56602
+     },
+     {
+      "type": "text",
+      "text": " C",
+      "t": 56602
+     },
+     {
+      "type": "text",
+      "text": "R-014 allows only f",
+      "t": 56602
+     },
+     {
+      "type": "text",
+      "text": "ixed page",
+      "t": 56602
+     },
+     {
+      "type": "text",
+      "text": " text.\n- **\"Compl",
+      "t": 56603
+     },
+     {
+      "type": "text",
+      "text": "ete\" may be read as \"appro",
+      "t": 56603
+     },
+     {
+      "type": "text",
+      "text": "ved\".** Renewals can",
+      "t": 56603
+     },
+     {
+      "type": "text",
+      "text": " still go to agent review or be",
+      "t": 56603
+     },
+     {
+      "type": "text",
+      "text": " refused.\n- **\"",
+      "t": 56603
+     },
+     {
+      "type": "text",
+      "text": "Up to 10 business days\"",
+      "t": 56603
+     },
+     {
+      "type": "text",
+      "text": " only",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": " app",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": "ears in CR-014.**",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": " No other",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": " program document gives this fig",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": "ure, and it s",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": "its next to the PID target",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": " of under 2 business days on",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": " average.\n- **There",
+      "t": 56604
+     },
+     {
+      "type": "text",
+      "text": "'s",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": " no French text.** CR-",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": "014 asks for English",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": " and French but only",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": " g",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": "ives the",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": " English.\n- **The parent",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": " requ",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": "irement isn't clear.",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": "** CR-014 only",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": " ref",
+      "t": 56605
+     },
+     {
+      "type": "text",
+      "text": "ers to BR-006, but",
+      "t": 56606
+     },
+     {
+      "type": "text",
+      "text": " I also lin",
+      "t": 56606
+     },
+     {
+      "type": "text",
+      "text": "ked the heading and paragra",
+      "t": 56606
+     },
+     {
+      "type": "text",
+      "text": "ph to BR-001.",
+      "t": 56606
+     },
+     {
+      "type": "text",
+      "text": " Please confirm.\n\n**",
+      "t": 56606
+     },
+     {
+      "type": "text",
+      "text": "Security review:",
+      "t": 56606
+     },
+     {
+      "type": "text",
+      "text": "** none",
+      "t": 56606
+     },
+     {
+      "type": "text",
+      "text": " need",
+      "t": 56606
+     },
+     {
+      "type": "text",
+      "text": "ed. CR-014 says",
+      "t": 56607
+     },
+     {
+      "type": "text",
+      "text": " it does",
+      "t": 56607
+     },
+     {
+      "type": "text",
+      "text": " not change personal information, phot",
+      "t": 56607
+     },
+     {
+      "type": "text",
+      "text": "o upload, sign-in",
+      "t": 56607
+     },
+     {
+      "type": "text",
+      "text": " or",
+      "t": 56607
+     },
+     {
+      "type": "text",
+      "text": " payments, and only",
+      "t": 56607
+     },
+     {
+      "type": "text",
+      "text": " changes fixed page text.",
+      "t": 56607
+     },
+     {
+      "type": "text",
+      "text": " If f",
+      "t": 56607
+     },
+     {
+      "type": "text",
+      "text": "ixing the validity s",
+      "t": 56608
+     },
+     {
+      "type": "text",
+      "text": "entence means the",
+      "t": 56608
+     },
+     {
+      "type": "text",
+      "text": " page has",
+      "t": 56608
+     },
+     {
+      "type": "text",
+      "text": " to read the appl",
+      "t": 56608
+     },
+     {
+      "type": "text",
+      "text": "icant's permit expiry",
+      "t": 56632
+     },
+     {
+      "type": "text",
+      "text": " date, that should",
+      "t": 56691
+     },
+     {
+      "type": "text",
+      "text": " be checked again.\n\n**",
+      "t": 56733
+     },
+     {
+      "type": "text",
+      "text": "Suggested next step:**",
+      "t": 56787
+     },
+     {
+      "type": "text",
+      "text": " Send the perm",
+      "t": 56836
+     },
+     {
+      "type": "text",
+      "text": "it-validity question and",
+      "t": 56882
+     },
+     {
+      "type": "text",
+      "text": " the French",
+      "t": 56941
+     },
+     {
+      "type": "text",
+      "text": " wording request to the Business",
+      "t": 56989
+     },
+     {
+      "type": "text",
+      "text": " Owner and Communications before funct",
+      "t": 57031
+     },
+     {
+      "type": "text",
+      "text": "ional design starts.\n\nDec",
+      "t": 57090
+     },
+     {
+      "type": "text",
+      "text": "ision: No security review",
+      "t": 57133
+     },
+     {
+      "type": "usage",
+      "costUsd": 0.37705479999999997,
+      "durationMs": 57740,
+      "t": 59755
+     }
+    ],
+    "files": {
+     "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-014 wording\\01-requirements.md": "f79ec557b235864d-01-requirements.md"
+    }
+   }
+  ],
+  "946a4530e5ec420d": [
+   {
+    "prompt": "Review the refined requirements in \"Lifecycle\\\\Release 1\\\\01-requirements.md\" for security and privacy: the personal information involved, the threats, and the controls the design must include.\n\nSave your final output as a Markdown file at \"Lifecycle\\\\Release 1\\\\02-security-review.md\".",
+    "events": [
+     {
+      "type": "session",
+      "id": "dd650543-122f-4372-a8ef-ba3fe09e7a82",
+      "t": 1110
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01LeM9bXgseDDX97av1qCMxt",
+      "icon": "file",
+      "label": "Reading 01-requirements.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
+      "t": 4294
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01LeM9bXgseDDX97av1qCMxt",
+      "ok": true,
+      "t": 4360
+     },
+     {
+      "type": "tool",
+      "id": "toolu_018aisUwZ6kDPQpmocoLSYAJ",
+      "icon": "search",
+      "label": "Looking for documents, workbooks and plans",
+      "t": 4392
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_018aisUwZ6kDPQpmocoLSYAJ",
+      "ok": true,
+      "t": 4428
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01XW56FHGC7KcMEZCZF67bjX",
+      "icon": "file",
+      "label": "Reading BRD - Online Permit Renewal v1.3.docx",
+      "t": 6027
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01XW56FHGC7KcMEZCZF67bjX",
+      "ok": true,
+      "t": 6042
+     },
+     {
+      "type": "tool",
+      "id": "toolu_016gmkJyZA41PTpMscGm4Z1w",
+      "icon": "file",
+      "label": "Reading PID - Online Permit Renewal v1.2.docx",
+      "t": 6480
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_016gmkJyZA41PTpMscGm4Z1w",
+      "ok": true,
+      "t": 6489
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01XPPkFmuJam2DMwgYA5hUZj",
+      "icon": "file",
+      "label": "Reading Solution Blueprint - Permit Renewal.md",
+      "t": 6933
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01XPPkFmuJam2DMwgYA5hUZj",
+      "ok": true,
+      "t": 6945
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01AZBSvgpEnYKNuCvxDjxPot",
+      "icon": "file",
+      "label": "Reading Technical Design - Permit Renewal.md",
+      "t": 7431
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01AZBSvgpEnYKNuCvxDjxPot",
+      "ok": true,
+      "t": 7442
+     },
+     {
+      "type": "tool",
+      "id": "toolu_015V9chtbKTCjRVC1YFHYDnh",
+      "icon": "sheet",
+      "label": "Reading Data Model - Permit Renewal.xlsx",
+      "t": 7733
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_015V9chtbKTCjRVC1YFHYDnh",
+      "ok": true,
+      "t": 7787
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01Cff2bhUVNtGia8Sy5Rq589",
+      "icon": "file",
+      "label": "Reading ADR-002-photo-validation-in-the-portal.md",
+      "t": 9374
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01Cff2bhUVNtGia8Sy5Rq589",
+      "ok": true,
+      "t": 9385
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01YZJEpSf6K2fnJ8hStqgQPT",
+      "icon": "file",
+      "label": "Reading ADR-003-photo-validation-service.md",
+      "t": 9830
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01YZJEpSf6K2fnJ8hStqgQPT",
+      "ok": true,
+      "t": 9843
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01AMQCNcSGkjBfBzxBFvpDnu",
+      "icon": "file",
+      "label": "Reading ICD - Case API (draft).md",
+      "t": 10273
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01AMQCNcSGkjBfBzxBFvpDnu",
+      "ok": true,
+      "t": 10295
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01GMZDDpTDuCRGyt5jBtp6qE",
+      "icon": "file",
+      "label": "Reading permit-renewal-api.yaml",
+      "t": 10680
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01GMZDDpTDuCRGyt5jBtp6qE",
+      "ok": true,
+      "t": 10699
+     },
+     {
+      "type": "tool",
+      "id": "toolu_0174WYcYur61jjmR1W4wBeLe",
+      "icon": "file",
+      "label": "Reading API Standards.md",
+      "t": 11025
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_0174WYcYur61jjmR1W4wBeLe",
+      "ok": true,
+      "t": 11040
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01WC3EZtqXjm8XbrqQPTzVW9",
+      "icon": "file",
+      "label": "Reading CR-014 - Confirmation page wording.md",
+      "t": 11375
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01WC3EZtqXjm8XbrqQPTzVW9",
+      "ok": true,
+      "t": 11390
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01B1mzPuMdq8SngKeGaLMBvy",
+      "icon": "sheet",
+      "label": "Reading Technical Inventory.xlsx",
+      "t": 13672
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01B1mzPuMdq8SngKeGaLMBvy",
+      "ok": true,
+      "t": 13699
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01KXpjYUFEZw4cKrzMYkUKfc",
+      "icon": "sheet",
+      "label": "Reading Reusable assets.xlsx",
+      "t": 14073
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01KXpjYUFEZw4cKrzMYkUKfc",
+      "ok": true,
+      "t": 14100
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01Bz5M8aTijXGcPdQW9x6asv",
+      "icon": "file",
+      "label": "Reading Ways of Working - Delivery.md",
+      "t": 14379
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01Bz5M8aTijXGcPdQW9x6asv",
+      "ok": true,
+      "t": 14404
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01JCbNy6ZAv39g3j3gVH9QQz",
+      "icon": "pen",
+      "label": "Creating 02-security-review.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\02-security-review.md",
+      "writes": true,
+      "t": 119451
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01JCbNy6ZAv39g3j3gVH9QQz",
+      "ok": true,
+      "t": 119524
+     },
+     {
+      "type": "text",
+      "text": "I",
+      "t": 125833
+     },
+     {
+      "type": "text",
+      "text": "'ve fin",
+      "t": 125833
+     },
+     {
+      "type": "text",
+      "text": "ished the security and privacy review",
+      "t": 125833
+     },
+     {
+      "type": "text",
+      "text": " of",
+      "t": 125833
+     },
+     {
+      "type": "text",
+      "text": " the refined requirements and sa",
+      "t": 125833
+     },
+     {
+      "type": "text",
+      "text": "ved it to **",
+      "t": 125833
+     },
+     {
+      "type": "text",
+      "text": "Lifecycle\\Release",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": " 1\\02-security-review",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": ".md**. It's label",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": "led Draft (AI)",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": " for the",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": " Security Assessor and the",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": " Design Authority to review.",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": " I did",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": "n't mark any control as",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": " Implemented.\n\nThe requ",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": "irements cover data",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": " classification, ke",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": "eping data in Canada,",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": " enterprise sign-in",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": ", the h",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": "osted payment page and kee",
+      "t": 125834
+     },
+     {
+      "type": "text",
+      "text": "ping hold details from",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " applicants. They say",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " nothing about audit logging",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": ", how",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " long data is kept, protec",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "ting uploaded files, contro",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "l",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "ling what agents can see and",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " do, checking that",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " payment conf",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "irmations really come from the pay",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "ment gateway, or a",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " privacy notice.\n\n**",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "What's in the review:",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "**\n- **Personal information",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": ":",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "** 11 items.",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " The most sensitive are the",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " applicant photo and",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " the",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " enforcement-",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": "hold status,",
+      "t": 125835
+     },
+     {
+      "type": "text",
+      "text": " and",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " nothing sets a retention",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " period for any of them (OQ",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "-20).\n- **",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "Threats:** 18, r",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "ated High",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": ", Medium or",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " Low. The High ones are",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " someone claiming another person's",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " permit, reading other",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " appl",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "icants' renewals, fin",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "ding out who",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " has an enforcement hold",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": ", get",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "ting around the photo checks,",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " and fa",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "ked payment confirmations.",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "\n- **Controls the",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " design must include:** 23 ",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "security requirements (SR-",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "01 to SR-23),",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " each with what",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": " the program docum",
+      "t": 125836
+     },
+     {
+      "type": "text",
+      "text": "ents c",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "over today. Only one",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " is fully covered: no",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " card data is kept in",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " our systems. The",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " rest are partial,",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " need input, or the",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " docum",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "ents disagree.\n- **",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "10 new security",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " questions** (SQ-",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "01 to SQ-10",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "), each with a suggested ow",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "ner.\n\n**Design",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " problems to fix before functional",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " design starts:**\n1.",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " **The",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " Technical Design still u",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "ses the repl",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "aced photo-checking dec",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "ision.** The",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": " approved Technical Design (",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "v1.1) follows ",
+      "t": 125837
+     },
+     {
+      "type": "text",
+      "text": "ADR-002, where",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " photos are only",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " checked in the browser and",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " the",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " checks can be bypassed",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": ". ADR-003 repl",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": "aced it with checks on the",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " server.\n2. **The design",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " collects a mailing address no",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " requirement as",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": "ks for.** It builds a",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " new address lookup, but pa",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": "per permits by mail were with",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": "drawn, and an en",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": "terprise address lookup already",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " exists.\n3. **The",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " ren",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": "ewal API doesn't check",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " wh",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": "ose permit it",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " is.** It",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": " acc",
+      "t": 125838
+     },
+     {
+      "type": "text",
+      "text": "epts a permit number typ",
+      "t": 125879
+     },
+     {
+      "type": "text",
+      "text": "ed in the",
+      "t": 125925
+     },
+     {
+      "type": "text",
+      "text": " browser and uses ren",
+      "t": 125977
+     },
+     {
+      "type": "text",
+      "text": "ewal IDs that are",
+      "t": 126029
+     },
+     {
+      "type": "text",
+      "text": " easy to guess.",
+      "t": 126076
+     },
+     {
+      "type": "text",
+      "text": " Nothing conf",
+      "t": 126126
+     },
+     {
+      "type": "text",
+      "text": "irms the renewal belong",
+      "t": 126176
+     },
+     {
+      "type": "text",
+      "text": "s to the signed-in person",
+      "t": 126233
+     },
+     {
+      "type": "text",
+      "text": ".\n4. **The e",
+      "t": 126277
+     },
+     {
+      "type": "text",
+      "text": "ligibility response",
+      "t": 126327
+     },
+     {
+      "type": "text",
+      "text": " tells the brow",
+      "t": 126381
+     },
+     {
+      "type": "text",
+      "text": "ser a",
+      "t": 126426
+     },
+     {
+      "type": "text",
+      "text": " hold exists**",
+      "t": 126483
+     },
+     {
+      "type": "text",
+      "text": " (`ACTIVE",
+      "t": 126533
+     },
+     {
+      "type": "text",
+      "text": "_HOLD`). With",
+      "t": 126582
+     },
+     {
+      "type": "text",
+      "text": " problem 3, a signed",
+      "t": 126626
+     },
+     {
+      "type": "text",
+      "text": "-in user could try",
+      "t": 126682
+     },
+     {
+      "type": "text",
+      "text": " other people's permit numbers",
+      "t": 126732
+     },
+     {
+      "type": "text",
+      "text": " to find out who has an",
+      "t": 126782
+     },
+     {
+      "type": "text",
+      "text": " enforcement hold.",
+      "t": 126832
+     },
+     {
+      "type": "text",
+      "text": "\n5. **There",
+      "t": 126882
+     },
+     {
+      "type": "text",
+      "text": "'s no def",
+      "t": 126931
+     },
+     {
+      "type": "text",
+      "text": "ined way",
+      "t": 126979
+     },
+     {
+      "type": "text",
+      "text": " to link",
+      "t": 127030
+     },
+     {
+      "type": "text",
+      "text": " a signed-in person",
+      "t": 127081
+     },
+     {
+      "type": "text",
+      "text": " to their permit** (OQ",
+      "t": 127129
+     },
+     {
+      "type": "text",
+      "text": "-01),",
+      "t": 127194
+     },
+     {
+      "type": "text",
+      "text": " and every other access control depends on",
+      "t": 127230
+     },
+     {
+      "type": "text",
+      "text": " it.\n\n**Needs your",
+      "t": 127278
+     },
+     {
+      "type": "text",
+      "text": " att",
+      "t": 127330
+     },
+     {
+      "type": "text",
+      "text": "ention:**\n- **No control",
+      "t": 127380
+     },
+     {
+      "type": "text",
+      "text": " catalogue or security",
+      "t": 127428
+     },
+     {
+      "type": "text",
+      "text": " contro",
+      "t": 127483
+     },
+     {
+      "type": "text",
+      "text": "ls matrix in your project fol",
+      "t": 127530
+     },
+     {
+      "type": "text",
+      "text": "der.** The controls are",
+      "t": 127577
+     },
+     {
+      "type": "text",
+      "text": " written as plain-",
+      "t": 127628
+     },
+     {
+      "type": "text",
+      "text": "language requirements and",
+      "t": 127679
+     },
+     {
+      "type": "text",
+      "text": " can't be mapped to the",
+      "t": 127726
+     },
+     {
+      "type": "text",
+      "text": " program's control IDs until",
+      "t": 127777
+     },
+     {
+      "type": "text",
+      "text": " the catalogue is added.",
+      "t": 127828
+     },
+     {
+      "type": "text",
+      "text": "\n- **The requirements file",
+      "t": 127876
+     },
+     {
+      "type": "text",
+      "text": " cont",
+      "t": 127926
+     },
+     {
+      "type": "text",
+      "text": "radicts itself.** It",
+      "t": 127977
+     },
+     {
+      "type": "text",
+      "text": " has your",
+      "t": 128024
+     },
+     {
+      "type": "text",
+      "text": " approval stamp, but its",
+      "t": 128076
+     },
+     {
+      "type": "text",
+      "text": " status line still says \"Draft",
+      "t": 128127
+     },
+     {
+      "type": "text",
+      "text": " (AI)",
+      "t": 128185
+     },
+     {
+      "type": "text",
+      "text": "… Not yet approved\".",
+      "t": 128234
+     },
+     {
+      "type": "text",
+      "text": " Please",
+      "t": 128277
+     },
+     {
+      "type": "text",
+      "text": " confirm which is right",
+      "t": 128342
+     },
+     {
+      "type": "text",
+      "text": ".\n\n**Suggested next",
+      "t": 128383
+     },
+     {
+      "type": "text",
+      "text": " step:** Add the program's",
+      "t": 128429
+     },
+     {
+      "type": "text",
+      "text": " control catalogue to your project",
+      "t": 128484
+     },
+     {
+      "type": "text",
+      "text": " folder so I can map SR",
+      "t": 128531
+     },
+     {
+      "type": "text",
+      "text": "-01 to SR-23",
+      "t": 128582
+     },
+     {
+      "type": "text",
+      "text": " to its",
+      "t": 128634
+     },
+     {
+      "type": "text",
+      "text": " controls and propose the mat",
+      "t": 128678
+     },
+     {
+      "type": "text",
+      "text": "rix rows.",
+      "t": 128727
+     },
+     {
+      "type": "usage",
+      "costUsd": 0.6974552,
+      "durationMs": 129376,
+      "t": 131933
+     }
+    ],
+    "files": {
+     "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\02-security-review.md": "d11d8644aea4e5db-02-security-review.md"
+    }
+   }
+  ],
+  "79b965e98528d64f": [
+   {
+    "prompt": "Draft the functional design from the requirements in \"Lifecycle\\\\Release 1\\\\01-requirements.md\", tracing design decisions back to requirements.\n\nSave your final output as a Markdown file at \"Lifecycle\\\\Release 1\\\\02-functional-design.md\".",
+    "events": [
+     {
+      "type": "session",
+      "id": "8b3310a6-f4ce-4418-8ae0-d63a08d2bb23",
+      "t": 1098
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01LowwKiiDiyEGybvwXfnC1Y",
+      "icon": "file",
+      "label": "Reading 01-requirements.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
+      "t": 4337
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01LowwKiiDiyEGybvwXfnC1Y",
+      "ok": true,
+      "t": 4410
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01N1hy7STwFFdVQCcsgKxQtT",
+      "icon": "search",
+      "label": "Looking for documents, workbooks and plans",
+      "t": 4412
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01N1hy7STwFFdVQCcsgKxQtT",
+      "ok": true,
+      "t": 4441
+     },
+     {
+      "type": "tool",
+      "id": "toolu_013ix3dWYjTwRKWEpQtCxeAo",
+      "icon": "file",
+      "label": "Reading Solution Blueprint - Permit Renewal.md",
+      "t": 6499
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_013ix3dWYjTwRKWEpQtCxeAo",
+      "ok": true,
+      "t": 6511
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01LLC9ZKwrWthtaJgiiPmpPv",
+      "icon": "sheet",
+      "label": "Reading Data Model - Permit Renewal.xlsx",
+      "t": 6952
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01LLC9ZKwrWthtaJgiiPmpPv",
+      "ok": true,
+      "t": 7011
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01BDHE8zTWWxkA3mBcRLB1Z9",
+      "icon": "file",
+      "label": "Reading CR-014 - Confirmation page wording.md",
+      "t": 7404
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01BDHE8zTWWxkA3mBcRLB1Z9",
+      "ok": true,
+      "t": 7415
+     },
+     {
+      "type": "tool",
+      "id": "toolu_017Zt9VAj4AHoDPLCwrcgMP2",
+      "icon": "file",
+      "label": "Reading Ways of Working - Delivery.md",
+      "t": 7852
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_017Zt9VAj4AHoDPLCwrcgMP2",
+      "ok": true,
+      "t": 7869
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01FWaQhPJmamx6dmuXq2udTQ",
+      "icon": "file",
+      "label": "Reading ADR-001-eligibility-rules-in-case-management.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Architecture\\ADRs\\ADR-001-eligibility-rules-in-case-management.md",
+      "t": 8609
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01FWaQhPJmamx6dmuXq2udTQ",
+      "ok": true,
+      "t": 8670
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01JZ9cufB6gb7A2DtyZzcmfZ",
+      "icon": "file",
+      "label": "Reading ADR-002-photo-validation-in-the-portal.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Architecture\\ADRs\\ADR-002-photo-validation-in-the-portal.md",
+      "t": 9358
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01JZ9cufB6gb7A2DtyZzcmfZ",
+      "ok": true,
+      "t": 9397
+     },
+     {
+      "type": "tool",
+      "id": "toolu_018LPu61yNaMf5xdGxNQnziK",
+      "icon": "file",
+      "label": "Reading ADR-003-photo-validation-service.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Architecture\\ADRs\\ADR-003-photo-validation-service.md",
+      "t": 10009
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_018LPu61yNaMf5xdGxNQnziK",
+      "ok": true,
+      "t": 10050
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01TnzVJ3U18cqzooVQY43fnH",
+      "icon": "file",
+      "label": "Reading Technical Design - Permit Renewal.md",
+      "t": 17933
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01TnzVJ3U18cqzooVQY43fnH",
+      "ok": true,
+      "t": 17944
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01K9jUqNEyYuKVD4oxdca1CG",
+      "icon": "file",
+      "label": "Reading ICD - Case API (draft).md",
+      "t": 18334
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01K9jUqNEyYuKVD4oxdca1CG",
+      "ok": true,
+      "t": 18346
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01K7f3Atn7McQGjLYvLCwTru",
+      "icon": "file",
+      "label": "Reading Interface Catalogue v1.1.md",
+      "t": 18684
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01K7f3Atn7McQGjLYvLCwTru",
+      "ok": true,
+      "t": 18694
+     },
+     {
+      "type": "tool",
+      "id": "toolu_019nwUkcrZ1nWP8kAiks45u7",
+      "icon": "pen",
+      "label": "Creating 02-functional-design.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\02-functional-design.md",
+      "writes": true,
+      "t": 230515
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_019nwUkcrZ1nWP8kAiks45u7",
+      "ok": true,
+      "t": 230573
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01RCQHwme1czUveqXAhPqQqp",
+      "icon": "pen",
+      "label": "Updating 02-functional-design.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\02-functional-design.md",
+      "writes": true,
+      "t": 232969
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01RCQHwme1czUveqXAhPqQqp",
+      "ok": true,
+      "t": 233010
+     },
+     {
+      "type": "text",
+      "text": "I've sa",
+      "t": 239668
+     },
+     {
+      "type": "text",
+      "text": "ved the functional design for",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": " Release 1 to **`",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": "Lifecycle\\",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": "Release 1\\02-functional",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": "-design.md`**. It",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": " has 26 design elements (",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": "FD-001 to FD",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": "-026), each",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": " marked *Draft (A",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": "I)* until",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": " the Functional Lead appro",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": "ves it.",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": " Nineteen of them can",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": "'t be finished yet because they",
+      "t": 239669
+     },
+     {
+      "type": "text",
+      "text": " dep",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": "end on open quest",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": "ions.\n\n##",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": " What's",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": " in it\n\n| Area |",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": " Elements |\n|---|---",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": "|\n| Applicant journ",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": "ey and",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": " screens | FD-001 ",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": "to FD-003,",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": " FD-007,",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": " FD-008, FD-",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": "010, FD-013 |",
+      "t": 239670
+     },
+     {
+      "type": "text",
+      "text": "\n| Eligibility,",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " photo, fee and payment",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " rules | FD-005,",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " FD-006, FD-",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "009, FD-011, F",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "D-012 |\n|",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " Stat",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "uses, submission and the",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " agent queue | FD-",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "004, FD-014 ",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "to FD-017 |",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "\n| Emails (submitted",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": ", approved, refused) |",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " FD-018 to FD",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "-021 |\n| B",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "ilingual and accessibility",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " beh",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "aviour | FD-022",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": ", FD-023 |",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": "\n| Data,",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " Finance reconciliation,",
+      "t": 239671
+     },
+     {
+      "type": "text",
+      "text": " roles | FD-024 ",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "to FD-026 |",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "\n\nEvery element l",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "ists the requirement",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": " IDs it realises. A",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": " coverage table maps each requ",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "irement back to its elements:",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "\n- **Cov",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "ered:** every in-scope",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": " functional, rule and data requ",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "irement has at least one element.",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "\n- **Left to",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": " technical design:** six",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": " performance, availability, volume",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": ", data-residency and interface",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": " requirements, which have no scre",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "en beh",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "aviour to design.\n-",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": " **Not designed:** S",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "MS (mo",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": "ved to Release 2) and",
+      "t": 239672
+     },
+     {
+      "type": "text",
+      "text": " paper permit by mail (",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "withdrawn).\n\nThe",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " design is",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " based",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " on the Solution Blue",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "print, the data model and the",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " accepted architecture decision",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " records,",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " with citations thro",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "ughout.\n\n## What need",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "s your attention\n\n1. **",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "No ren",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "ewal reaches the agent",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " queue y",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "et.** Two things",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " are und",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "ecided:\n   - wh",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "ether a renewal with",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " a fail",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": "ed photo can go to an",
+      "t": 239673
+     },
+     {
+      "type": "text",
+      "text": " agent (DQ-07",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": ");\n   - whether ren",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "ewals that pass every check are",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " approved automatically (DQ",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "-08).",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "\n\n   Until both",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " are answ",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "ered, agent review (",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "BR-005, a \"",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "Must\") has no working path.",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "\n2. **The design",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " s",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "ources disagree in",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " places",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "**",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " (X-01 to X-",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "07):\n   - The data model",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " proposes ren",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "ewing up",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " to 90 days *",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "before* expiry, which",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " the requirements leave open.",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " I didn't adopt it",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": ".\n   - The technical design",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": " still foll",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "ows ",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "ADR-002, which ",
+      "t": 239674
+     },
+     {
+      "type": "text",
+      "text": "ADR-003 has repla",
+      "t": 239675
+     },
+     {
+      "type": "text",
+      "text": "ced.\n   - The",
+      "t": 239675
+     },
+     {
+      "type": "text",
+      "text": " technical design adds a",
+      "t": 239675
+     },
+     {
+      "type": "text",
+      "text": " mailing-address lookup",
+      "t": 239675
+     },
+     {
+      "type": "text",
+      "text": " that no requirement asks for",
+      "t": 239675
+     },
+     {
+      "type": "text",
+      "text": ".\n   -",
+      "t": 239709
+     },
+     {
+      "type": "text",
+      "text": " Change request CR-014 is",
+      "t": 239758
+     },
+     {
+      "type": "text",
+      "text": "n't approved,",
+      "t": 239811
+     },
+     {
+      "type": "text",
+      "text": " so its conf",
+      "t": 239862
+     },
+     {
+      "type": "text",
+      "text": "irmation-",
+      "t": 239911
+     },
+     {
+      "type": "text",
+      "text": "page wording isn't built in",
+      "t": 239962
+     },
+     {
+      "type": "text",
+      "text": ".\n3. **The requir",
+      "t": 240014
+     },
+     {
+      "type": "text",
+      "text": "ements file may",
+      "t": 240062
+     },
+     {
+      "type": "text",
+      "text": " not be fully approved.",
+      "t": 240114
+     },
+     {
+      "type": "text",
+      "text": "** It has your approval stam",
+      "t": 240165
+     },
+     {
+      "type": "text",
+      "text": "p, but its text",
+      "t": 240214
+     },
+     {
+      "type": "text",
+      "text": " still says \"Draft (A",
+      "t": 240267
+     },
+     {
+      "type": "text",
+      "text": "I)\".",
+      "t": 240310
+     },
+     {
+      "type": "text",
+      "text": " It also as",
+      "t": 240358
+     },
+     {
+      "type": "text",
+      "text": "ked for",
+      "t": 240411
+     },
+     {
+      "type": "text",
+      "text": " O",
+      "t": 240458
+     },
+     {
+      "type": "text",
+      "text": "Q-01 and OQ",
+      "t": 240511
+     },
+     {
+      "type": "text",
+      "text": "-04 to OQ",
+      "t": 240563
+     },
+     {
+      "type": "text",
+      "text": "-08 to be answered before",
+      "t": 240611
+     },
+     {
+      "type": "text",
+      "text": " design",
+      "t": 240662
+     },
+     {
+      "type": "text",
+      "text": " started, and they are still open.",
+      "t": 240715
+     },
+     {
+      "type": "text",
+      "text": " I car",
+      "t": 240763
+     },
+     {
+      "type": "text",
+      "text": "ried them into",
+      "t": 240814
+     },
+     {
+      "type": "text",
+      "text": " the ",
+      "t": 240859
+     },
+     {
+      "type": "text",
+      "text": "19 design questions (DQ",
+      "t": 240914
+     },
+     {
+      "type": "text",
+      "text": "-01 to DQ",
+      "t": 240966
+     },
+     {
+      "type": "text",
+      "text": "-19) rather than guess",
+      "t": 241010
+     },
+     {
+      "type": "text",
+      "text": " the",
+      "t": 241059
+     },
+     {
+      "type": "text",
+      "text": " answers.\n4. **I",
+      "t": 241110
+     },
+     {
+      "type": "text",
+      "text": " made nine assumptions (",
+      "t": 241158
+     },
+     {
+      "type": "text",
+      "text": "A-01 to A-09",
+      "t": 241215
+     },
+     {
+      "type": "text",
+      "text": ") that need confirming.**",
+      "t": 241262
+     },
+     {
+      "type": "text",
+      "text": " For",
+      "t": 241315
+     },
+     {
+      "type": "text",
+      "text": " example, a confirmed pay",
+      "t": 241362
+     },
+     {
+      "type": "text",
+      "text": "ment completes the submission, so",
+      "t": 241411
+     },
+     {
+      "type": "text",
+      "text": " a",
+      "t": 241459
+     },
+     {
+      "type": "text",
+      "text": " renewal can't",
+      "t": 241515
+     },
+     {
+      "type": "text",
+      "text": " end",
+      "t": 241559
+     },
+     {
+      "type": "text",
+      "text": " up paid but never submitted",
+      "t": 241609
+     },
+     {
+      "type": "text",
+      "text": ". The file also ",
+      "t": 241659
+     },
+     {
+      "type": "text",
+      "text": "ends with a **Needs human",
+      "t": 241710
+     },
+     {
+      "type": "text",
+      "text": " review** list.\n\n**Su",
+      "t": 241759
+     },
+     {
+      "type": "text",
+      "text": "ggested next step:** Send",
+      "t": 241811
+     },
+     {
+      "type": "text",
+      "text": " D",
+      "t": 241863
+     },
+     {
+      "type": "text",
+      "text": "Q-07 and DQ",
+      "t": 241914
+     },
+     {
+      "type": "text",
+      "text": "-08 to the Business",
+      "t": 241963
+     },
+     {
+      "type": "text",
+      "text": " Owner, Licensing",
+      "t": 242015
+     },
+     {
+      "type": "text",
+      "text": ", because ag",
+      "t": 242059
+     },
+     {
+      "type": "text",
+      "text": "ent review can",
+      "t": 242115
+     },
+     {
+      "type": "text",
+      "text": "'t work until they're answered.",
+      "t": 242158
+     },
+     {
+      "type": "usage",
+      "costUsd": 1.0880028000000002,
+      "durationMs": 242185,
+      "t": 244759
+     }
+    ],
+    "files": {
+     "C:\\DevSource\\CLIChat\\film\\.work-workflow\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\02-functional-design.md": "6f2a09e4887ca811-02-functional-design.md"
+    }
+   }
+  ]
+ },
+ "completes": {}
+}
