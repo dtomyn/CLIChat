@@ -731,3 +731,89 @@ test('a parent stage whose child run has gone needs a person, and running it aga
   assert.notEqual(second.id, first);
   assert.equal(path.basename(path.dirname(second.stages[0].outputPath)), 'sub-2');
 });
+
+// ------------------------------------------------------------------ Review fixes (set E2)
+
+test('a child run whose stages were all ruled out hands back nothing: the parent stage goes back for rework with a reason', async () => {
+  const child = await newPipeline({ name: 'UK only', inputs: [{ id: 'region', label: 'Region', choices: ['EU', 'UK'] }], stages: [stage('u1', { when: { input: 'region', is: ['UK'] } }), stage('u2', { when: { input: 'region', is: ['UK'] } })] });
+  const parent = await newPipeline({ name: 'Regional', inputs: [{ id: 'region', label: 'Region', choices: ['EU', 'UK'] }], stages: [flow('sub', child.id)] });
+  const made = await createRun(parent, { inputs: { region: 'EU' } });
+  assert.equal((await request(`/api/runs/${made.data.id}/stages/sub/start`, 'POST')).status, 200);
+  const run = await runState(made.data.id, (r) => stageOf(r, 'sub').status !== 'running', 'the parent stage to stop waiting');
+  const kid = store.runs.get(stageOf(run, 'sub').childRunId);
+  assert.deepEqual(kid.stages.map((s) => s.status), ['skipped', 'skipped']);
+  assert.equal(stageOf(run, 'sub').status, 'rework');
+  assert.equal(stageOf(run, 'sub').error, `"${kid.name}" finished without an output: every one of its stages was skipped.`);
+  assert.ok(readAudit(run.id).some((e) => e.event === 'finished' && e.stage === 'sub' && e.detail.status === 'rework' && e.detail.childRun === kid.id));
+});
+
+test('a child run file that can\'t be read just now is not a missing run; a replaced child run no longer claims its parent', async () => {
+  const child = await newPipeline({ name: 'Read child', stages: [stage('r1')] });
+  const parent = await newPipeline({ name: 'Read parent', stages: [flow('sub', child.id)] });
+  const made = await createRun(parent);
+  const id = made.data.id;
+  assert.equal((await request(`/api/runs/${id}/stages/sub/start`, 'POST')).status, 200);
+  const first = stageOf(store.runs.get(id), 'sub').childRunId;
+  const file = path.join(process.env.LUMEN_DATA, 'runs', `${first}.json`);
+  const saved = fs.readFileSync(file);
+  fs.writeFileSync(file, '{ half written');
+  assert.equal(stageOf((await request(`/api/runs/${id}`)).data, 'sub').status, 'running', 'a run file that is there is not a missing run');
+  // Sending the stage back while the child's file can't be read is refused, not taken as a missing run.
+  const inReview = store.runs.get(id);
+  stageOf(inReview, 'sub').status = 'review';
+  store.runs.save(inReview);
+  const back = await request(`/api/runs/${id}/stages/sub/rework`, 'POST');
+  assert.equal(back.status, 409);
+  assert.match(back.data.error, /couldn't read the run of the other workflow just now/);
+  fs.writeFileSync(file, saved);
+  assert.equal(stageOf(store.runs.get(id), 'sub').status, 'review');
+  assert.equal((await request(`/api/runs/${first}`)).data.parentRun.replaced, undefined);
+  // The stage went back (as when an earlier stage was sent back) and was started again: a newer child run replaces it.
+  const run = store.runs.get(id);
+  stageOf(run, 'sub').status = 'rework';
+  store.runs.save(run);
+  assert.equal((await request(`/api/runs/${id}/stages/sub/start`, 'POST')).status, 200);
+  const second = stageOf(store.runs.get(id), 'sub').childRunId;
+  assert.notEqual(second, first);
+  assert.equal((await request(`/api/runs/${first}`)).data.parentRun.replaced, true);
+  assert.equal((await request(`/api/runs/${second}`)).data.parentRun.replaced, undefined);
+  assert.match((await request(`/api/runs/${first}`)).data.parentRun.name, /^Kinds run \d+$/);
+});
+
+test('a person stage copies another stage\'s output without its stamp, refuses an output that leads outside the project, and says when Word holds it', async (t) => {
+  const pipeline = await newPipeline({ name: 'Person fixes', stages: [person('p')] });
+  const made = await createRun(pipeline);
+  const id = made.data.id;
+  const run = store.runs.get(id);
+  const out = stageOf(run, 'p').outputPath;
+  // An approved output from elsewhere carries "> Approved by …": that stamp isn't this stage's.
+  write('approved-elsewhere.md', '> Approved by Someone on 2026-01-01T00:00:00.000Z\n\n# Elsewhere\n\nBody text.\n');
+  const ok = await request(`/api/runs/${id}/stages/p/provide`, 'POST', { file: 'approved-elsewhere.md' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(fs.readFileSync(out, 'utf8'), '# Elsewhere\n\nBody text.\n');
+  assert.equal((await request(`/api/runs/${id}/stages/p/rework`, 'POST')).status, 200);
+  // Word holds the output (a read-only file stands in for it): a plain answer, not a failure.
+  fs.chmodSync(out, 0o444);
+  const busy = await request(`/api/runs/${id}/stages/p/provide`, 'POST', { note: 'Done.' });
+  fs.chmodSync(out, 0o666);
+  assert.equal(busy.status, 409, JSON.stringify(busy.data));
+  assert.equal(busy.data.error, 'Close p.md in Word and try again.');
+  assert.equal(stageOf(store.runs.get(id), 'p').status, 'rework');
+  // An output that is a link leading out of the project folder is refused (writing would follow it).
+  const outside = path.join(temp, 'outside.md');
+  fs.writeFileSync(outside, 'outside\n');
+  fs.rmSync(out);
+  // A junction (no extra rights needed on Windows) to a folder outside the project, where the output should be.
+  fs.symlinkSync(temp, out, 'junction');
+  const junction = await request(`/api/runs/${id}/stages/p/provide`, 'POST', { note: 'Done.' });
+  assert.equal(junction.status, 400);
+  assert.match(junction.data.error, /leads outside your project folder/);
+  fs.rmSync(out, { recursive: false, force: true });
+  assert.ok(fs.existsSync(outside), 'removing the junction left the folder it pointed to');
+  try { fs.symlinkSync(outside, out, 'file'); } catch (e) { t.diagnostic(`symbolic links need more rights here (${e.code}): skipped`); return; }
+  const linked = await request(`/api/runs/${id}/stages/p/provide`, 'POST', { note: 'Done.' });
+  assert.equal(linked.status, 400);
+  assert.match(linked.data.error, /leads outside your project folder/);
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'outside\n');
+  fs.rmSync(out);
+});

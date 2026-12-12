@@ -42,7 +42,7 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `ado-decisions.js` | `decideChangeSet` (Apply / Discard of Azure DevOps proposals) |
 | `exports.js` | Agent drafting, VS Code kit, Microsoft 365 Copilot export, sample packs |
 | `folders.js` | Folder browser, `openPath`, `listFolder` |
-| `workspace.js` | Notebook folder resolution, `workspaceFile`, `inside`, `cleanAccess` |
+| `workspace.js` | Notebook folder resolution, `workspaceFile`, `writableFile` (no link out of the project folder), `inside`, `cleanAccess` |
 | `insights.js` | Usage numbers for the Insights page |
 | `http-util.js` | `send`, `readBody`, `json` |
 | `state.js` | Handles set at startup (`scheduleRunner`) |

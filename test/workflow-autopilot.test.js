@@ -250,7 +250,8 @@ test('at most three stages of a run run at once', async () => {
     for (let i = 0; i < 400; i++) {
       const { data } = await request(`/api/runs/${run.id}`);
       most = Math.max(most, data.stages.filter((s) => s.status === 'running').length);
-      if (data.stages.every((s) => s.status === 'review')) return data;
+      // A stage in review whose facts are still being counted isn't waiting for anyone yet: wait for the counts too.
+      if (data.stages.every((s) => s.status === 'review' && !s.counting)) return data;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     throw new Error('Timed out');

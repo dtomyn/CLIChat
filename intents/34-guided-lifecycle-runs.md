@@ -204,10 +204,13 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   on the run page). `POST /api/runs/<id>/stages/<sid>/provide` takes exactly one of `{ file }` (a path inside the project
   folder, checked with `workspaceFile`, up to 25 MB) or `{ note }` (control characters removed, up to 4,000 characters);
   400 otherwise, 409 before its inputs are approved ("Approve "<stage>" first.") or once it has an output. The file
-  becomes the stage's Markdown output (`stage.provided.how`): a Markdown or text file is copied as it is (`copied`), the
+  becomes the stage's Markdown output (`stage.provided.how`): a Markdown or text file is copied, without an approval
+  stamp it carries from another stage (`copied`), the
   output file itself is kept (`in-place`), a Word file's text is written (`converted`; a file that isn't really Word is
   refused in plain words), and anything else is named with its SHA-256 (`linked`). A note writes "# <stage>", "Marked as
-  done by <name> on <ISO time>." and the note (`note`). The stage then goes to review as an agent stage does: its facts
+  done by <name> on <ISO time>." and the note (`note`). An output file that is a link or junction leading out of the
+  project folder is refused (400), and one Word holds gives 409 "Close <file> in Word and try again.". The stage then
+  goes to review as an agent stage does: its facts
   and output checks are counted, it is labelled when built on unapproved inputs, and it is approved, decided, sent back
   and kept as versions like any stage (with `gate: false` and autopilot on, autopilot approves it once provided). The
   `provided` event records who, how, the chosen file and its hash (or the note's hash) and the output's hash; History
@@ -227,17 +230,24 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   autopilot). The child run stores `parentRunId`/`parentStageId`; the stage stores `childRunId`, stays `running`
   (without holding one of the three places for stages running at once) and records `started` with `childRun`; the child
   records `created` with `parentRun`. This run's autopilot doesn't drive the child: the child has its own page, its own
-  autopilot and its own gates. When every child stage is approved or skipped (at least one approved), the child's last
+  autopilot and its own gates. When every child stage is approved or skipped, the child's last
   approved output, without its approval stamp, is written to this stage's output and the stage goes to review
   (`finished` with `via: 'workflow'` here, `returned` in the child), its facts and output checks are counted, and it is
-  approved like any stage (`childStageId` names the child stage it came from). Sending the stage back sends the child's
+  approved like any stage (`childStageId` names the child stage it came from). A child whose stages were all skipped
+  (conditions ruled them out) has no output: the stage goes to rework with "<child> finished without an output: every
+  one of its stages was skipped.". An output file that leads out of the project folder sends it to rework too; one Word
+  holds leaves it waiting with "Close <file> in Word: …", and Lumen tries again the next time it reads the parent run.
+  Sending the stage back sends the child's
   last approved stage back too (`sent-back` in the child with `parentRun`, child autopilot paused) and the stage waits for
   the same child run again; while its result is in review or approved here, the child's stages can't be sent back or
   added back from the child (409 "This run's result went back to the run …"). When the stage goes back only because an
-  earlier stage did, it goes to rework and starting it again makes a new child run. A child run that has gone sends the
-  stage to rework with an error (and pauses autopilot). A child that finished while Lumen was closed hands back the
+  earlier stage did, it goes to rework and starting it again makes a new child run. A child run whose file is gone
+  (`store.runs.exists`) sends the stage to rework with an error (and pauses autopilot); a file that can't be read just
+  now leaves the stage waiting, and sending it back is refused until it can be read. A child that finished while Lumen was closed hands back the
   next time Lumen reads the parent run (the run list and the Lifecycle badge read it too). The API adds `childRuns` (per stage: id, name, workflow, counts, waiting stage names,
-  autopilot) and `parentRun` (id, name, stage, stage name, `locked`) to a run; neither is stored. The run page checks a
+  autopilot) and `parentRun` (id, name, stage, stage name, `locked`, and `replaced` once the parent stage has started a
+  newer child run, when the page says "Was part of the run …" and that its output no longer goes back) to a run;
+  neither is stored. The run page checks a
   run that waits only on child runs every 5 seconds. `lumen_list_workflows` shows `runsWorkflow`, `lumen_get_run` shows
   `workflowRun` and `partOfRun`.
 - **ID pattern**: a workflow may set `idPattern`. It must compile, be at most 200 characters (the guard against slow
@@ -480,6 +490,13 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   it pinned; sent back, the child's last stage goes back and the stage waits again, and the reworked output comes back
   from the same child run; with autopilot the child runs, skips, approves and hands back, and the parent finishes; a
   child run that has gone sends the stage to rework, and starting again uses `sub-2`.
+- `test/workflow-stage-kinds.test.js` (review fixes): a child whose stages a run setting all ruled out sends the parent
+  stage to rework with a reason; a child run file that can't be read is not a missing run, and sending the stage back
+  then is refused; a child run replaced by a newer one says so (`replaced`); a person stage copies another stage's
+  approved output without its stamp, refuses an output junction (or link, where links can be made) leading outside the
+  project folder, and answers 409 "Close p.md in Word" when the output can't be written.
+- `test/workflow-autopilot.test.js` › at most three stages of a run run at once: waits until the facts of all five
+  stages are counted before reading `waitingForYou` (a stage still counting isn't waiting for anyone yet).
 - `e2e/workflow-stage-kinds.spec.js` (workflow stages): the editor makes a stage that runs another workflow (no
   **Agent**, no **Decision choices**); **Start its workflow** shows "0 of 1 stages approved" and "Waiting for you there";
   **Open that run** shows "Part of the run …"; marked as done and approved there, the parent stage is in review with
@@ -523,6 +540,12 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   and it can't be started before the stages it starts after are approved without the usual override. Its result is the
   child's last approved output only; the child's other outputs stay in its own folder. Run settings pass on only by the
   same name.
+- A stage that runs another workflow doesn't hold one of its run's three places for stages running at once while it
+  waits; the child run has its own limit of three.
+- The child workflow is read as it is saved when the stage starts, not from the copy of the workflow the parent run
+  keeps: an edit to it after the parent run started applies to child runs started later.
+- A person stage takes a Word file as text only and names any other file (PDF, workbook, picture) with its SHA-256
+  rather than reading it.
 - The run record isn't signed: it proves which text was approved by its hashes, but someone with access to the data
   folder could still edit it. Each `sent-back` event names the stages that went back with it in `cascade` rather than
   adding an event for each.

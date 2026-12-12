@@ -31,7 +31,7 @@ async function renderRuns() {
       const waiting = (r.waitingForYou || []).map((id) => defs.find((d) => d.id === id)?.name || id);
       const pilot = r.autopilot ? (r.autopilotPaused ? ' · autopilot paused' : ' · runs automatically') : '';
       // The run of a stage that runs another workflow says which run it is part of.
-      const part = r.parentRun ? `<br><span class="muted">Part of the run ${esc(r.parentRun.name)} (stage ${esc(r.parentRun.stageName)})</span>` : '';
+      const part = r.parentRun ? `<br><span class="muted">${r.parentRun.replaced ? 'Was part of' : 'Part of'} the run ${esc(r.parentRun.name)} (stage ${esc(r.parentRun.stageName)})</span>` : '';
       return `<button class="starter" data-run="${esc(r.id)}"><span><b>${esc(r.name)}</b> · ${r.stages.filter((s) => s.status === 'approved').length}/${r.stages.length} approved${skipped ? ` · ${skipped} skipped` : ''}${pilot}${waiting.length ? `<br><span class="run-waiting">Waiting for you: ${esc(waiting.join(', '))}</span>` : ''}${part}</span>${icon('right')}</button>`;
     }).join('') : '<p>No runs yet.</p>'}</div></div></div>`;
   updateRunsBadge();
@@ -1022,7 +1022,9 @@ async function renderRun(id, selected = null) {
       .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`), ...(def.requires ? (stage.facts?.checks || []).map((c) => c.text) : [])] : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
-      ${run.parentRun ? `<p class="run-parent">Part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". When every stage here is approved or skipped, the last approved output goes back there.${run.parentRun.locked ? ` It is there now: to change it, send back "${esc(run.parentRun.stageName)}" in that run.` : ''}</p>` : ''}
+      ${run.parentRun ? (run.parentRun.replaced
+        ? `<p class="run-parent">Was part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". That stage has started a newer run of this workflow since, so this run's output no longer goes back there.</p>`
+        : `<p class="run-parent">Part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". When every stage here is approved or skipped, the last approved output goes back there.${run.parentRun.locked ? ` It is there now: to change it, send back "${esc(run.parentRun.stageName)}" in that run.` : ''}</p>`) : ''}
       ${settings.length ? `<p class="run-settings">Run settings: ${settings.map((d) => `${esc(d.label)} <b>${esc(inputValue(run, d.id))}</b>`).join(' · ')}</p>` : ''}
       ${autopilotHTML(run)}
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
