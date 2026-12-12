@@ -157,10 +157,14 @@ export function startGuide(chapter, opts = {}) {
   const content = root.querySelector('.lt-content');
   const noteEl = root.querySelector('.lt-note');
 
-  // The tour's own clicks stay with the tour: the focus stays where it was, and the app's document listeners
-  // (menus that close on an outside click, the "/" list that closes on blur) never see them.
+  // The tour's own clicks stay with the tour: the focus stays where it was (clicking anywhere on the bubble, a note or
+  // the bar, links aside), and the app's document listeners (menus that close on an outside click, the "/" list that
+  // closes on blur) never see them.
   for (const type of ['pointerdown', 'mousedown']) {
-    root.addEventListener(type, (e) => { if (e.target.closest('button')) e.preventDefault(); e.stopPropagation(); });
+    root.addEventListener(type, (e) => {
+      if (type === 'mousedown' && !e.target.closest('a, input, textarea, select')) e.preventDefault();
+      e.stopPropagation();
+    });
   }
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-lt]');
@@ -189,6 +193,7 @@ export function startGuide(chapter, opts = {}) {
       startModals: queryAll('.modal-backdrop').length,
       drawerOpen: !!query('#filesDrawer.open'),
       actionSeen: false,
+      skippedAt: 0, // when Skip last did the action (it waits a moment for the result before it can be used again)
       servedAtStart: served,
       // An `until` that already holds when the step begins only counts once the step's own action has been seen
       // (chapter 4 switches to "Can edit files" when it's already on).
@@ -263,6 +268,9 @@ export function startGuide(chapter, opts = {}) {
     const kind = name === 'SUGGESTED_ONLY' ? 'string' : name === 'SUGGESTED_VALUES' ? 'object' : null;
     const suggestion = kind ? suggestionFor(kind, step) : null;
     note = { name, suggestion };
+    // The action just tried was answered with a note, so it didn't happen: Skip can do it again, and an `until` that
+    // already held still waits for the action.
+    if (ctx && !finished) { ctx.actionSeen = false; ctx.skippedAt = 0; }
     const label = name === 'SUGGESTED_ONLY' ? 'Use the suggested question' : 'Use the suggested values';
     noteEl.innerHTML = `
       <p>${esc(NOTES[name])}</p>
@@ -295,13 +303,24 @@ export function startGuide(chapter, opts = {}) {
   function useSuggestion() {
     const s = note?.suggestion;
     hideNote();
+    if (ctx && !finished) { ctx.actionSeen = false; ctx.skippedAt = 0; }
+    putBackSuggestion(s, true);
+    if (!finished) showView(reached);
+  }
+
+  // Puts a suggested question in the message box, or suggested values in their fields, where they differ.
+  function putBackSuggestion(s, always = false) {
     if (typeof s === 'string') {
       const input = query('#input');
-      if (input) { input.focus({ preventScroll: true }); setValue(input, s); }
+      if (input && (always || input.value.trim() !== s.trim())) { input.focus({ preventScroll: true }); setValue(input, s); }
     } else if (s && typeof s === 'object') {
-      for (const [sel, v] of Object.entries(s)) { const el = query(sel); if (el) setField(el, v); }
+      for (const [sel, v] of Object.entries(s)) {
+        const el = query(sel);
+        if (!el) continue;
+        const now = el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') ? String(el.checked) : el.value;
+        if (always || now !== v) setField(el, v);
+      }
     }
-    if (!finished) showView(reached);
   }
 
   // ---------- placement ----------
@@ -505,12 +524,16 @@ export function startGuide(chapter, opts = {}) {
         return;
       }
       if (a.upload) return complete(); // the demo can't take files; the step's result is already captured
-      if (ctx.actionSeen) return; // already done: waiting for its result
+      // Not while the step's reply is still arriving, nor straight after a Skip (its result may still be on its way).
+      if (open > 0 || Date.now() - ctx.skippedAt < 2000) return;
       const sel = a.click || a.on || a.select;
       let el = firstVisible(sel) || query(sel);
       if (!el) { api.backToTour(); await sleep(600); el = firstVisible(sel) || query(sel); }
       if (!el) return;
+      // The step's question or form values go back first, in case the evaluator changed them (a note said so).
+      putBackSuggestion(step.suggested);
       ctx.actionSeen = true;
+      ctx.skippedAt = Date.now();
       if (a.click) clickLike(el);
       else if (a.press) pressKey(el, a.press);
       else if (a.select) chooseOption(el, a.value);

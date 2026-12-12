@@ -169,8 +169,8 @@ window.fetch = async function tourFetch(input, init) {
   const req = input instanceof Request ? input : null;
   let url;
   try { url = new URL(req ? req.url : String(input), location.href); } catch { return realFetch(input, init); }
-  const at = url.pathname.indexOf('/api/');
-  if (at < 0) return realFetch(input, init);
+  const at = url.origin === location.origin ? url.pathname.indexOf('/api/') : -1;
+  if (at < 0) return realFetch(input, init); // fonts, the chapter files, other sites
   const method = String(init?.method || req?.method || 'GET').toUpperCase();
   let body = init && 'body' in init ? bodyOf(init.body) : null;
   if (body === null && req && req.body && method !== 'GET' && method !== 'HEAD') body = await req.clone().text();
