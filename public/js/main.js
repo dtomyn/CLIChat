@@ -31,6 +31,7 @@ async function boot() {
   setInterval(pollSchedules, 60000);
   // Runs move on while you do other work (autopilot), so the Lifecycle badge is refreshed every half minute.
   setInterval(pollRuns, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollRuns(); }); // catch up when the tab comes back
   if (!S.settings.onboarded) openOnboarding();
 }
 

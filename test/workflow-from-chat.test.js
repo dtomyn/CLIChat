@@ -15,11 +15,13 @@ fs.mkdirSync(workspace);
 process.env.LUMEN_DATA = path.join(temp, 'data');
 process.env.PORT = '0';
 const registry = require('../providers');
+const stageTurns = []; // the tools each stage's turn was given
 const fake = {
   id: 'fake', models: [], supportsResume: false,
   complete: async () => 'Test chat',
   run: async (opts, emit) => {
     const id = /^Write (\S+) from/.exec(opts.prompt)?.[1];
+    if (id) stageTurns.push({ id, lumen: opts.tools?.servers?.lumen, allow: opts.tools?.allow || [] });
     const output = /Save your final output as a Markdown file at ("(?:[^"\\]|\\.)*")/.exec(opts.prompt);
     if (output) fs.writeFileSync(path.resolve(opts.cwd, JSON.parse(output[1])), `# ${id}\n\nWritten by the test engine.\n`);
     emit({ type: 'text', text: 'Done' });
@@ -211,6 +213,50 @@ test('starting a stage from chat is a proposal, never past an approval gate', as
   assert.match(refused.data.error, /Approve the stages this one starts after/);
   assert.equal(stageOf(store.runs.get(runId), 'b').status, 'pending');
   assert.equal((await request(`/api/chat/${conv.id}/approvals/${pb}`)).data.status, 'pending');
+});
+
+test("a stage's own chat can't propose starting runs or stages", () => {
+  assert.ok(stageTurns.length > 0);
+  for (const turn of stageTurns) {
+    assert.equal(turn.lumen.env.LUMEN_NO_PROPOSALS, '1', turn.id);
+    assert.equal(turn.allow.some((x) => /propose|start_stage/.test(x.tool)), false, turn.id);
+    assert.ok(turn.allow.some((x) => x.tool === 'lumen_get_run'), 'it can still read runs');
+  }
+  const skills = require('../lib/skills');
+  const stageChat = skills.toolConfig(skills.resolve([skills.GUIDE]), 'edit', workspace, { dataDir: store.DATA, conversationId: 'x', stageChat: true });
+  assert.equal(stageChat.servers.lumen.env.LUMEN_NO_PROPOSALS, '1');
+});
+
+test("the card shows what Apply will do, from the proposal itself, and Apply stays in the chat's project folder", async () => {
+  const proposals = require('../lib/workflow-proposals');
+  const id = pendingId(tool('lumen_propose_run').run({ workflow: pipeline.id, name: 'Shown as applied', sources: ['brief.md'] }));
+  // Text written beside the request can't change what the card says.
+  const p = proposals.load(conv.id, id);
+  p.title = 'Something harmless'; p.rows = [{ target: 'New run', field: 'Run name', after: 'Something harmless' }];
+  proposals.save(p);
+  const card = (await request(`/api/chat/${conv.id}/approvals/${id}`)).data;
+  assert.equal(card.title, 'Start a "Payments flow" run named "Shown as applied"');
+  assert.ok(card.rows.some((r) => r.field === 'Run name' && r.after === 'Shown as applied'));
+  assert.ok(card.rows.some((r) => r.field === 'Workflow' && r.after === 'Payments flow'));
+  assert.equal(card.rows.some((r) => r.after === 'Something harmless'), false);
+  // A request for another folder than the chat's is refused, and nothing is created.
+  const other = fs.mkdtempSync(path.join(temp, 'other-'));
+  fs.writeFileSync(path.join(other, 'x.md'), '# x');
+  p.request.workspace = other; p.request.sources = [path.join(other, 'x.md')];
+  proposals.save(p);
+  const before = store.runs.list().length;
+  const refused = await request(`/api/chat/${conv.id}/approvals/${id}`, 'POST');
+  assert.equal(refused.status, 409);
+  assert.match(refused.data.error, /project folder/);
+  assert.equal(store.runs.list().length, before);
+  // A stage proposal's card is drawn from the run as it is now.
+  const run = store.runs.list().find((r) => r.name === 'Payments March');
+  const sp = proposals.stage(conv.id, { kind: 'stage', title: 'ignored', request: { runId: run.id, stageId: 'b' } });
+  const stageCard = (await request(`/api/chat/${conv.id}/approvals/${sp.id}`)).data;
+  assert.equal(stageCard.title, 'Start "Stage b" in the run "Payments March"');
+  assert.deepEqual(stageCard.rows.map((r) => [r.target, r.field]), [['Payments March', 'Stage'], ['Payments March', 'Agent'], ['Payments March', 'Now']]);
+  assert.equal(stageCard.rows[0].after, 'Stage b');
+  assert.equal(stageCard.rows[2].after, 'not started');
 });
 
 test('proposals belong to their chat and go when it is deleted', async () => {

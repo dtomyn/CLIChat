@@ -25,7 +25,11 @@ const fake = {
     const how = behaviour[id] || {};
     if (how.delay) await new Promise((resolve) => setTimeout(resolve, how.delay));
     const output = /Save your final output as a Markdown file at ("(?:[^"\\]|\\.)*")/.exec(opts.prompt);
-    if (output && !how.fail) fs.writeFileSync(path.resolve(opts.cwd, JSON.parse(output[1])), `# ${id}\n\nWritten by the test engine.\n`);
+    if (output && !how.fail) {
+      const file = path.resolve(opts.cwd, JSON.parse(output[1]));
+      fs.writeFileSync(file, `# ${id}\n\nWritten by the test engine.\n`);
+      if (how.readOnly) fs.chmodSync(file, 0o444); // as if another program held the file
+    }
     emit({ type: 'text', text: how.reply || 'Done' });
   },
 };
@@ -91,8 +95,10 @@ test('a stage can be marked as not needing a person; the default is a gate', asy
 test('with autopilot on, it runs stage 1, approves it automatically, starts stage 2 and stops at its review', async () => {
   const { run, go } = await newRun([stage('a', { gate: false }), stage('b'), stage('c', { gate: false })]);
   assert.deepEqual(run.autopilot.by, 'Reviewer');
-  // The first stage started by itself when the run was created.
-  assert.equal(stageOf(run, 'a').status, 'running');
+  // The answer comes first and says autopilot is about to act; then the first stage starts by itself.
+  assert.equal(stageOf(run, 'a').status, 'pending');
+  assert.equal(run.autopilotBusy, true);
+  await runState(run.id, (r) => stageOf(r, 'a').status !== 'pending', 'stage a to start');
   let now = await runState(run.id, (r) => stageOf(r, 'b').status === 'review', 'stage b in review');
   assert.deepEqual(statuses(now), { a: 'approved', b: 'review', c: 'pending' });
   const a = stageOf(now, 'a');
@@ -224,6 +230,11 @@ test('a stage built on unapproved inputs is not approved automatically', () => {
   assert.deepEqual(waitingForYou(run, pipeline), ['b']);
   run.stages[0] = { id: 'a', status: 'review', factsUncounted: true };
   assert.match(autoApproveBlocker(run, pipeline, run.stages[0]).reason, /couldn't count/);
+  // Lumen restarted while counting: no mark, no facts. Nothing will count them by itself, so a person decides.
+  run.stages[0] = { id: 'a', status: 'review' };
+  assert.match(autoApproveBlocker(run, pipeline, run.stages[0]).reason, /couldn't count/);
+  assert.equal(autoApproveBlocker(run, pipeline, run.stages[0]).wait, undefined);
+  assert.deepEqual(waitingForYou(run, pipeline), ['a', 'b']);
   run.stages[0] = { id: 'a', status: 'review', facts: { values: {} } };
   assert.equal(autoApproveBlocker(run, pipeline, run.stages[0]).reason, '');
   assert.match(autoApproveBlocker({ ...run, autopilotPaused: { reason: 'x' } }, pipeline, run.stages[0]).reason, /paused/);
@@ -232,7 +243,8 @@ test('a stage built on unapproved inputs is not approved automatically', () => {
 test('at most three stages of a run run at once', async () => {
   for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) behaviour[id] = { delay: 120 };
   const { run } = await newRun(['p1', 'p2', 'p3', 'p4', 'p5'].map((id) => stage(id, { after: [] })));
-  assert.equal(run.stages.filter((s) => s.status === 'running').length, 3);
+  const first = await runState(run.id, (r) => r.stages.some((s) => s.status === 'running'), 'the first stages to start');
+  assert.equal(first.stages.filter((s) => s.status === 'running').length, 3);
   let most = 0;
   const done = await (async () => {
     for (let i = 0; i < 400; i++) {
@@ -247,6 +259,44 @@ test('at most three stages of a run run at once', async () => {
   assert.equal(events(run, 'started').length, 5, 'the rest started as the first ones finished');
   assert.deepEqual(done.waitingForYou.length, 5);
   for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) delete behaviour[id];
+});
+
+test('an automatic approval that fails pauses autopilot and leaves no stamp on the stage in review', async () => {
+  // The output can't be written (read-only, as when Word or OneDrive holds it): the stamp fails.
+  behaviour.ro = { readOnly: true };
+  const { run, go } = await newRun([stage('ro', { gate: false })]);
+  let now = await runState(run.id, (r) => r.autopilotPaused, 'autopilot to pause');
+  delete behaviour.ro;
+  const ro = stageOf(now, 'ro');
+  assert.equal(ro.status, 'review');
+  assert.match(now.autopilotPaused.reason, /^Stage ro couldn't be approved automatically: /);
+  assert.equal(now.autopilotPaused.stage, 'ro');
+  assert.doesNotMatch(fs.readFileSync(ro.outputPath, 'utf8'), /Approved/);
+  assert.equal(events(run, 'approved').length, 0);
+  assert.deepEqual(now.waitingForYou, ['ro'], 'a person is waited for');
+  fs.chmodSync(ro.outputPath, 0o644);
+  assert.equal((await go('ro', 'approve')).status, 200, 'a person can approve it once the file is free');
+
+  // The stamp is written but saving the run then fails: the output goes back to how it was.
+  const { run: second } = await newRun([stage('sv', { gate: false })], { autopilot: false });
+  assert.equal((await request(`/api/runs/${second.id}/stages/sv/start`, 'POST')).status, 200);
+  await runState(second.id, (r) => stageOf(r, 'sv').status === 'review' && stageOf(r, 'sv').facts, 'stage sv counted');
+  const save = store.runs.save;
+  let thrown = 0;
+  store.runs.save = (r) => {
+    if (r.id === second.id && stageOf(r, 'sv').status === 'approved' && !thrown++) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+    return save(r);
+  };
+  try {
+    assert.equal((await request(`/api/runs/${second.id}/autopilot`, 'POST', { on: true })).status, 200);
+    now = await runState(second.id, (r) => r.autopilotPaused, 'autopilot to pause');
+  } finally { store.runs.save = save; }
+  assert.equal(thrown, 1);
+  const sv = stageOf(now, 'sv');
+  assert.equal(sv.status, 'review');
+  assert.match(now.autopilotPaused.reason, /couldn't be approved automatically: EBUSY/);
+  assert.equal(fs.readFileSync(sv.outputPath, 'utf8'), '# sv\n\nWritten by the test engine.\n', 'the stamp was taken off again');
+  assert.equal(events(second, 'approved').length, 0);
 });
 
 test('advance is safe to call twice: a stage is started once', async () => {
@@ -269,8 +319,10 @@ test('autopilot pauses when the engine is not available, and needs a name to tur
   try {
     const on = await request(`/api/runs/${run.id}/autopilot`, 'POST', { on: true });
     assert.equal(on.status, 200);
-    assert.match(on.data.autopilotPaused.reason, /AI engine is not available/);
-    assert.equal(stageOf(on.data, 'a').status, 'pending');
+    const paused = await runState(run.id, (r) => r.autopilotPaused, 'autopilot to pause');
+    assert.match(paused.autopilotPaused.reason, /AI engine is not available/);
+    assert.equal(stageOf(paused, 'a').status, 'pending');
+    assert.equal(paused.autopilotBusy, undefined, 'a paused run is not about to act');
   } finally { store.settings.set({ providerId: 'fake' }); }
   const off = await request(`/api/runs/${run.id}/autopilot`, 'POST', { on: false });
   assert.equal(off.data.autopilot, undefined);

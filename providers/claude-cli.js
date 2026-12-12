@@ -147,11 +147,12 @@ module.exports = {
             emit({ type: 'tool_done', id: block.tool_use_id, ok: !block.is_error });
             // Lumen's tools report the file they saved (a file card) or a staged proposal (an Approve card): an Azure DevOps
             // change, or starting a lifecycle run or stage.
-            if (!block.is_error && /^mcp__(office|ado|lumen)__/.test(toolNames[block.tool_use_id] || '')) {
+            const [, server, tool] = /^mcp__([a-z0-9]+)__(.+)$/.exec(toolNames[block.tool_use_id] || '') || [];
+            if (!block.is_error && (server === 'office' || server === 'ado' || proposalTool(server, tool))) {
               const text = Array.isArray(block.content) ? block.content.map((c) => c.text || '').join('') : block.content;
-              const saved = savedFile(text);
+              // Only the file tools' results become file cards; the lumen server only ever proposes.
+              const saved = server !== 'lumen' && savedFile(text);
               if (saved) emit({ type: 'file', path: saved });
-              const [, server, tool] = /^mcp__([a-z0-9]+)__(.+)$/.exec(toolNames[block.tool_use_id]) || [];
               const pending = proposalTool(server, tool) && pendingChangeSet(text);
               if (pending) emit({ type: 'approval', id: pending });
             }

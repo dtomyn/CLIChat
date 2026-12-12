@@ -758,9 +758,16 @@ function updateRunsBadge() {
   el.textContent = n > 99 ? '99+' : String(n);
   el.closest('[data-nav]')?.setAttribute('title', n ? `Lifecycle runs (Lumen only): ${n} ${n === 1 ? 'stage waits' : 'stages wait'} for you` : 'Lifecycle runs (Lumen only)');
 }
-// Refresh the runs (and the badge) in the background; the app polls this.
+// Refresh the runs (and the badge) in the background; the app polls this. Nothing happens while the tab is hidden. With
+// the run list open it is redrawn when a run changed, unless a dialog is open over it.
 async function pollRuns() {
-  try { S.runs = await api('/api/runs'); updateRunsBadge(); } catch { /* the next poll tries again */ }
+  if (document.hidden) return;
+  try {
+    const before = JSON.stringify(S.runs || []);
+    S.runs = await api('/api/runs');
+    updateRunsBadge();
+    if (S.view === 'runs' && JSON.stringify(S.runs) !== before && !document.querySelector('.modal')) renderRuns();
+  } catch { /* the next poll tries again */ }
 }
 
 // "Run automatically until a gate" on the run page: on, paused (with why) or off, and the buttons to change it.
@@ -962,7 +969,8 @@ async function renderRun(id, selected = null) {
       if (document.activeElement?.matches?.('[data-decision]')) runTimer = setTimeout(refresh, 2000);
       else renderRun(id, stage.id);
     };
-    if (run.stages.some((s) => s.status === 'running' || s.checkRunning || s.counting)) runTimer = setTimeout(refresh, 2000);
+    // Autopilot takes its next step after the page has its answer, so keep refreshing while it is about to act.
+    if (run.autopilotBusy || run.stages.some((s) => s.status === 'running' || s.checkRunning || s.counting)) runTimer = setTimeout(refresh, 2000);
   } catch (e) { toast(e.message, 'alert'); }
 }
 

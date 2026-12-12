@@ -196,7 +196,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
      applied; the stage gets `approvedAuto: true`). A stage is left for a person when it is a gate, its facts couldn't be
      counted (`factsUncounted`), a check in `blockOn` holds, it has choices and the agent stated none, a person set its
      decision, its decision is its review loop's choice, or it was built on unapproved inputs. While its facts are being
-     counted it waits for them;
+     counted (`counting`) it waits for them; a stage with no facts and no count under way (Lumen restarted while
+     counting) counts as facts that couldn't be counted. If the approval fails part-way (the output file is held open by
+     another program, the run can't be saved), the output keeps no stamp, nothing is recorded as approved, the stage
+     stays in review for a person and autopilot pauses ("<stage> couldn't be approved automatically: <error>");
   2. starts each `pending` stage whose stages it starts after are approved or skipped (`startStage`, never with
      `override`), keeping at most 3 stages of the run running.
   It pauses (`autopilotPaused: { at, reason, stage }`; `autopilot` stays) when a stage ends in `rework` (failed,
@@ -205,6 +208,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   attention", "… The AI engine is not available. Check Settings"). While paused nothing starts or is approved by itself;
   **Resume** is a person's action. Calls for one run queue up and read the saved run each time, so calling `advance`
   twice starts nothing twice. Nothing calls it at start-up: after a restart the run continues only on the next change.
+  The routes (create, approve, skip, add back, autopilot on/resume) answer first and let autopilot take its step just
+  after, so an answer never waits for the engine check; the run they return has `autopilotBusy: true` while autopilot is
+  about to act, and the run page keeps refreshing until it has. The 30-second refresh of the badge skips hidden tabs,
+  catches up when the tab comes back, and redraws the run list when it is open and a run changed.
   `GET /api/runs` and `GET /api/runs/<id>` add `waitingForYou` (stage ids in review that need a person: all of them
   without autopilot) and `autopilotWhy` (for a stage that doesn't need a person but was left for one, why); neither is
   stored. The run list shows "Waiting for you: <stage>, …" and "runs automatically" / "autopilot paused" on each run; the

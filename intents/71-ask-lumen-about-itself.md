@@ -37,16 +37,20 @@ doesn't need to be added to an agent.
   the run page. Neither creates or starts anything: each stages a proposal in `data/lumen-pending/<chat>/lp-<id>.json`
   (24 hours) and returns `{"pending": "lp-…"}`, which the engine turns into an Approve card, the same way as Azure
   DevOps changes ([39](39-approve-ado-changes.md)). The card shows the workflow, run name, folder, source files, stages
-  and whether it runs automatically (or the stage, its agent and where it is now).
+  and whether it runs automatically (or the stage, its agent and where it is now). Its title and rows are worked out on
+  the server from the proposal's request, the same values Apply uses (`describeProposal`), never from text the tool wrote.
 - **Apply** (`POST /api/chat/<id>/approvals/lp-…`, `lib/server/workflow-decisions.js`) creates the run through the
   same `createRun` as the run setup (named after the person in Settings; autopilot needs that name) and, with
-  autopilot, lets it advance; or starts the stage through `startStage`, never with `override`. If the run changed
+  autopilot, lets it advance just after answering; or starts the stage through `startStage`, never with `override`. A
+  run is created only in the chat's own project folder: a request for another folder is refused. If the run changed
   meanwhile (a stage was sent back, the folder now exists, no name is set), the error shows and the card stays
   pending. **Discard** creates nothing. Either way the outcome is told to the AI on the chat's next turn. **Apply all**
   doesn't include these cards.
 - There is no tool to approve, decide, send back, skip or override a stage; the tool descriptions say these are done
   by a person on the run page and give its link. The tool server hides the proposal tools when the chat can't edit
-  files or the turn is a scheduled prompt (`LUMEN_NO_PROPOSALS=1`), and scheduled prompts filter them out as well.
+  files, the turn is a scheduled prompt, or the chat is one a lifecycle stage (or its check) runs in
+  (`LUMEN_NO_PROPOSALS=1`); those turns filter them out of the allowed tools as well. Only the `office` and `ado`
+  tools' results become file cards.
 - Usage (number of chats per agent, runs per prompt, last used) is counted from saved chats. A prompt counts as
   used when it was started from the prompt gallery or by a schedule.
 - Word filters require every word to match, and matches in the name rank first.

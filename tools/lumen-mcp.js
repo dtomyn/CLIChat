@@ -203,18 +203,9 @@ function proposeRun({ workflow, name, sources, autopilot, reason }) {
   if (fs.existsSync(path.join(ws, 'Lifecycle', runName))) throw friendly(`A run folder "Lifecycle/${runName}" already exists. Choose another name.`);
   const abs = files.map((p) => path.resolve(ws, p));
   const auto = autopilot === true;
-  const rel = (p) => path.relative(ws, p).split(path.sep).join('/');
   const p = proposals.stage(CONV(), {
     kind: 'run', title: `Start a "${pipeline.name}" run named "${runName}"`, reason: clip(reason, 300),
     request: { pipelineId: pipeline.id, name: runName, workspace: ws, sources: abs, autopilot: auto },
-    rows: [
-      { target: 'New run', field: 'Workflow', after: pipeline.name },
-      { target: 'New run', field: 'Run name', after: runName },
-      { target: 'New run', field: 'Folder', after: `Lifecycle/${runName}` },
-      { target: 'New run', field: 'Source files', after: abs.map(rel).join(', ') },
-      { target: 'New run', field: 'Stages', after: (pipeline.stages || []).map((s) => s.name).join(' → ') },
-      { target: 'New run', field: 'Run automatically until a gate', after: auto ? `Yes: stages start by themselves; ${(pipeline.stages || []).filter((s) => !isGate(s)).length} of ${(pipeline.stages || []).length} can be approved automatically` : 'No: you start each stage' },
-    ],
   });
   return staged(p, 'created');
 }
@@ -233,11 +224,6 @@ function proposeStageStart({ run: ref, stage, reason }) {
   const p = proposals.stage(CONV(), {
     kind: 'stage', title: `Start "${def.name}" in the run "${run.name}"`, reason: clip(reason, 300),
     request: { runId: run.id, stageId: s.id },
-    rows: [
-      { target: run.name, field: 'Stage', after: def.name },
-      { target: run.name, field: 'Agent', after: list('assistants').find((a) => a.id === def.assistantId)?.name || def.assistantId },
-      { target: run.name, field: 'Now', after: stageWords(run, defs, s) },
-    ],
   });
   return staged(p, 'started');
 }
