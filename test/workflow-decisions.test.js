@@ -14,13 +14,15 @@ const registry = require('../providers');
 const calls = [];
 // What the stand-in engine says after writing its output; tests set it to make the agent decide.
 let reply = 'Done';
+// What the stand-in engine writes, by output filename; tests set it to give a stage something to count.
+const outputs = {};
 const fake = {
   id: 'fake', models: [], supportsResume: false,
   complete: async () => 'Test chat',
   run: async (opts, emit) => {
     calls.push(opts);
     const output = /Save your final output as a Markdown file at ("(?:[^"\\]|\\.)*")/.exec(opts.prompt);
-    if (output) fs.writeFileSync(path.resolve(opts.cwd, JSON.parse(output[1])), '# Test output\n');
+    if (output) { const file = path.resolve(opts.cwd, JSON.parse(output[1])); fs.writeFileSync(file, outputs[path.basename(file)] ?? '# Test output\n'); }
     emit({ type: 'text', text: reply });
   },
 };
@@ -334,4 +336,180 @@ test('sending back, or restarting, clears the reason along with the decision; a 
   // Stage state from before reasons existed still reads fine.
   const old = stageOf((await request(`/api/runs/${run.id}`)).data, 'triage');
   assert.equal(typeof old.decision, 'string');
+});
+
+// ---- conditions and gates from computed facts (plan 20)
+
+const FACT_FIXTURES = path.join(__dirname, 'fixtures', 'stage-facts');
+const REQUIREMENTS_MD = fs.readFileSync(path.join(FACT_FIXTURES, 'requirements.md'), 'utf8');
+const DESIGN_MD = fs.readFileSync(path.join(FACT_FIXTURES, 'functional-design.md'), 'utf8');
+const COVERED_MD = `${DESIGN_MD}\nExpired permits are refused (REQ-07).\n`;
+const UNCOVERED = { fact: 'uncoveredIds', of: 'design', op: '>', value: 0 };
+// reqs → design; "fix" runs only when the design leaves requirements uncovered.
+const counted = (extra = {}) => ({ name: 'Counted', stages: [stage('reqs'), stage('design'), stage('fix', { when: UNCOVERED })], ...extra });
+const ready = (id) => (r) => stageOf(r, id).status === 'review' && !stageOf(r, id).counting;
+
+// Runs reqs (approved) and design (left in review, facts counted) with the design output given.
+async function designed(design, definition = counted()) {
+  outputs['reqs.md'] = REQUIREMENTS_MD;
+  outputs['design.md'] = design;
+  const made = await newRun(definition);
+  assert.equal((await made.go('reqs', 'start')).status, 200);
+  await runState(made.run.id, ready('reqs'));
+  assert.equal((await made.go('reqs', 'approve')).status, 200);
+  assert.equal((await made.go('design', 'start')).status, 200);
+  const state = await runState(made.run.id, ready('design'));
+  delete outputs['reqs.md']; delete outputs['design.md'];
+  return { ...made, state };
+}
+
+test('a design that misses REQ-07 shows it under Facts with the file and line where the inputs have it', async () => {
+  const { state } = await designed(DESIGN_MD);
+  const facts = stageOf(state, 'design').facts;
+  assert.equal(facts.values.uncoveredIds, 1);
+  // The requirements were approved, so their file starts with the two-line stamp: REQ-07 is on line 13 of it.
+  const reqs = path.relative(workspace, stageOf(state, 'reqs').outputPath).split(path.sep).join('/');
+  assert.deepEqual(facts.refs.uncoveredIds, [{ id: 'REQ-07', at: [`${reqs}:13`] }]);
+  assert.equal(facts.values.newIds, 1);
+  assert.equal(facts.values.openQuestions, 3);
+  assert.equal(typeof facts.computedAt, 'number');
+});
+
+test('a stage set to run when uncoveredIds > 0 is skipped once the design covers everything and is approved', async () => {
+  const covered = await designed(COVERED_MD);
+  assert.equal(stageOf(covered.state, 'design').facts.values.uncoveredIds, 0);
+  assert.equal(stageOf(covered.state, 'fix').status, 'pending');
+  const approved = await covered.go('design', 'approve');
+  assert.equal(approved.status, 200);
+  assert.equal(stageOf(approved.data, 'fix').status, 'skipped');
+  assert.equal(stageOf(approved.data, 'fix').skippedBy, 'condition');
+  // Sending the design back makes the stage wait again.
+  assert.equal(stageOf((await covered.go('design', 'rework')).data, 'fix').status, 'pending');
+
+  const missing = await designed(DESIGN_MD);
+  const kept = await missing.go('design', 'approve');
+  assert.equal(stageOf(kept.data, 'fix').status, 'pending');
+  assert.equal((await missing.go('fix', 'start')).status, 200);
+  await runState(missing.run.id, ready('fix'));
+});
+
+test('a blocked gate needs a reason to approve anyway; the reason and name are stored and cleared by Send back', async () => {
+  // The design as an agent would save it: without a stamp, so approving adds two lines at the top.
+  const { run, state, go } = await designed(DESIGN_MD.replace(/^> Approved by .*\r?\n\r?\n/, ''), counted({ gateCheck: { blockOn: [{ fact: 'uncoveredIds', op: '>', value: 0 }] } }));
+  assert.match(stageOf(state, 'design').facts.refs.openQuestions[0].at, /design\.md:19$/);
+  // reqs had no inputs with IDs it missed, so the gate let it through without a reason.
+  assert.equal(stageOf(state, 'reqs').gateOverride, undefined);
+  const refused = await go('design', 'approve');
+  assert.equal(refused.status, 409);
+  assert.equal(refused.data.gateBlocked, true);
+  assert.match(refused.data.error, /more than 0 IDs from the inputs that the output never mentions \(now 1\)/);
+  assert.equal(refused.data.blockers[0].actual, 1);
+  assert.equal((await go('design', 'approve', { overrideReason: 'x'.repeat(301) })).status, 400);
+  assert.equal(stageOf((await request(`/api/runs/${run.id}`)).data, 'design').status, 'review');
+  const approved = await go('design', 'approve', { overrideReason: '  REQ-07 moves to release 2.  ' });
+  assert.equal(approved.status, 200);
+  const override = stageOf(approved.data, 'design').gateOverride;
+  assert.equal(override.by, 'Reviewer');
+  assert.equal(override.reason, 'REQ-07 moves to release 2.');
+  assert.equal(typeof override.at, 'number');
+  assert.deepEqual(override.blocked, ['more than 0 IDs from the inputs that the output never mentions (now 1)']);
+  // The stamp moved the output's lines down by two, and its facts point at the same lines still.
+  const moved = stageOf(approved.data, 'design').facts.refs.openQuestions[0].at;
+  assert.match(moved, /design\.md:21$/);
+  assert.match(fs.readFileSync(stageOf(approved.data, 'design').outputPath, 'utf8').split(/\r?\n/)[20], /TBD/);
+  const back = await go('design', 'rework');
+  assert.equal(stageOf(back.data, 'design').gateOverride, undefined);
+});
+
+test('approving and "Count again" count the output as it is now', async () => {
+  const { run, state, go } = await designed(DESIGN_MD, counted({ gateCheck: { blockOn: [UNCOVERED] } }));
+  const file = stageOf(state, 'design').outputPath;
+  fs.writeFileSync(file, COVERED_MD);
+  const recounted = await go('design', 'facts');
+  assert.equal(recounted.status, 200);
+  assert.equal(stageOf(recounted.data, 'design').facts.values.uncoveredIds, 0);
+  // Approving recounts too: a file changed back after the last count is blocked again.
+  fs.writeFileSync(file, DESIGN_MD);
+  assert.equal((await go('design', 'approve')).status, 409);
+  fs.writeFileSync(file, COVERED_MD);
+  const approved = await go('design', 'approve');
+  assert.equal(approved.status, 200);
+  assert.equal(stageOf(approved.data, 'design').gateOverride, undefined);
+  assert.equal((await go('design', 'facts')).status, 409); // only a stage in review is recounted
+  assert.ok(run.id);
+});
+
+test('a reply in the stage chat counts the facts again', async () => {
+  const { run, state } = await designed(DESIGN_MD);
+  // The stand-in engine saves the output again (the replayed history asks it to), now covering REQ-07.
+  outputs['design.md'] = COVERED_MD;
+  assert.equal(await chat(stageOf(state, 'design').conversationId, 'Added REQ-07.'), 200);
+  delete outputs['design.md'];
+  const after = await runState(run.id, (r) => stageOf(r, 'design').facts?.values.uncoveredIds === 0);
+  assert.equal(stageOf(after, 'design').status, 'review');
+});
+
+test('an otherwise route runs when the decision is none of the choices other stages run on', async () => {
+  const definition = routed();
+  definition.stages.push(stage('fallback', { when: { stage: 'triage', otherwise: true } }));
+  const created = await request('/api/pipelines', 'POST', definition);
+  assert.deepEqual(created.data.stages[3].when, { stage: 'triage', otherwise: true });
+  const none = await triage('Decision: No security review', definition);
+  const approved = await none.go('triage', 'approve');
+  assert.equal(stageOf(approved.data, 'security').status, 'skipped');
+  assert.equal(stageOf(approved.data, 'fallback').status, 'pending');
+  const needs = await triage('Decision: Needs security review', definition);
+  const other = await needs.go('triage', 'approve');
+  assert.equal(stageOf(other.data, 'security').status, 'pending');
+  assert.equal(stageOf(other.data, 'fallback').status, 'skipped');
+});
+
+test('combined conditions are saved, and a stage runs after every stage its condition reads', async () => {
+  const definition = { name: 'Combined', stages: [
+    stage('triage', { choices: CHOICES }),
+    stage('design', { after: [] }),
+    stage('fix', { after: [], when: { any: [{ stage: 'triage', is: ['Needs security review'] }, UNCOVERED] } }),
+  ] };
+  const created = await request('/api/pipelines', 'POST', definition);
+  assert.equal(created.status, 200);
+  assert.equal(created.data.stages[2].when.any.length, 2);
+  const { stageDeps } = require('../lib/server/lifecycle');
+  assert.deepEqual(stageDeps(created.data.stages, 'fix'), ['triage', 'design']);
+  const bad = await request('/api/pipelines', 'POST', { name: 'Bad', stages: [stage('a'), stage('b', { when: { fact: 'pages', of: 'a', op: '>', value: 0 } })] });
+  assert.equal(bad.status, 400);
+  assert.match(bad.data.error, /Choose a fact/);
+});
+
+test('a workflow may set its own ID pattern; a broken one is refused; older workflows save unchanged', async () => {
+  const own = await request('/api/pipelines', 'POST', { ...counted(), idPattern: '\\bCR-\\d+\\b' });
+  assert.equal(own.status, 200);
+  assert.equal(own.data.idPattern, '\\bCR-\\d+\\b');
+  for (const idPattern of ['(CR-', 'a*', 'x'.repeat(201), 42]) assert.equal((await request('/api/pipelines', 'POST', { ...counted(), idPattern })).status, 400);
+  // A workflow from before this plan: no ID pattern, the agent check as its whole gate.
+  const old = await request('/api/pipelines', 'POST', { ...routed(), gateCheck: { assistantId: 'traceability-analyst', prompt: 'Check it.' } });
+  assert.equal(old.status, 200);
+  assert.equal('idPattern' in old.data, false);
+  assert.deepEqual(old.data.gateCheck, { assistantId: 'traceability-analyst', prompt: 'Check it.' });
+  assert.deepEqual(old.data.stages[1].when, { stage: 'triage', is: ['Needs security review'] });
+  // A gate of blocking checks only has no agent check, and an empty gate is no gate.
+  const blocking = await request('/api/pipelines', 'POST', { ...counted(), gateCheck: { blockOn: [{ fact: 'newIds', op: '>', value: 0 }] } });
+  assert.deepEqual(blocking.data.gateCheck, { blockOn: [{ fact: 'newIds', op: '>', value: 0 }] });
+  assert.equal((await request('/api/pipelines', 'POST', { ...counted(), gateCheck: { blockOn: [] } })).data.gateCheck, null);
+  assert.equal((await request('/api/pipelines', 'POST', { ...counted(), gateCheck: {} })).status, 400);
+});
+
+test('when the facts cannot be counted the stage still goes to review, keeps no facts, and can be approved', async () => {
+  const made = await newRun(counted());
+  // A pattern that slipped past validation (here written straight into the run) makes counting throw.
+  const saved = store.runs.get(made.run.id);
+  saved.pipelineDefinition.idPattern = '(';
+  store.runs.save(saved);
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    assert.equal((await made.go('reqs', 'start')).status, 200);
+    const state = await runState(made.run.id, ready('reqs'));
+    assert.equal(stageOf(state, 'reqs').facts, undefined);
+    assert.equal((await made.go('reqs', 'approve')).status, 200);
+  } finally { console.error = logged; }
 });

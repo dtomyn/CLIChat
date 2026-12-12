@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { serve } = require('./mcp-stdio');
+const { describeWhen } = require('../lib/server/conditions');
 
 const APP = path.join(__dirname, '..');
 const DATA = path.resolve(process.env.LUMEN_DATA || path.join(APP, 'data'));
@@ -91,7 +92,7 @@ function workflowRows() {
     kind: 'workflow', id: p.id, name: p.name, emoji: p.emoji, builtIn: !!p.builtin,
     stages: (p.stages || []).map((s) => ({ name: s.name, agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId, output: s.output,
       ...(s.choices?.length ? { decides: s.choices } : {}),
-      ...(s.when ? { runsOnlyWhen: `${(p.stages.find((x) => x.id === s.when.stage) || {}).name || s.when.stage} decides ${(s.when.is || []).join(' or ')}` } : {}) })),
+      ...(s.when ? { runsOnlyWhen: describeWhen(s.when, p.stages) } : {}) })),
     _text: (p.stages || []).map((s) => `${s.name} ${s.prompt || ''} ${s.assistantId || ''}`).join(' '),
   }));
 }
