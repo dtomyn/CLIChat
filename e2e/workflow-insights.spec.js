@@ -97,7 +97,7 @@ test('start a new version of a run: impact preview, carry forward and approve', 
   await expect(security).toContainText('Not reached');
   await expect(security.locator('[data-carry]')).toBeChecked();
   const design = preview.locator('tr', { hasText: 'Design' });
-  await expect(design).toContainText('Mentions REQ-2; FD-01 depends on it');
+  await expect(design).toContainText('Reached by REQ-2; FD-01 depends on it');
   await expect(design.locator('[data-carry]')).toHaveCount(0);
   await preview.screenshot({ path: path.join(SHOTS, 'workflow-rebaseline-preview.png') });
   await page.getByRole('button', { name: `Create ${name} v2` }).click();
@@ -118,7 +118,7 @@ test('start a new version of a run: impact preview, carry forward and approve', 
 
   // The design is reached by the change, so it runs again; the earlier version links to the new one.
   await page.locator('.flow-node', { hasText: 'Design' }).click();
-  await expect(page.locator('.run-carried.reached')).toContainText('mentions REQ-2, so it runs again');
+  await expect(page.locator('.run-carried.reached')).toContainText('is reached by REQ-2, so it runs again');
   await page.locator('.run-versions a').first().click();
   await expect(page.locator('h1')).toHaveText(name);
   await expect(page.locator('.run-versions')).toContainText(`Newer version: ${name} v2`);

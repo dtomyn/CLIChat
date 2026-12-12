@@ -376,29 +376,38 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   otherwise) and `previousRunId`, stores the preview as `run.impact` (lists capped at 200), adds the new id to the
   earlier run's `nextRunIds`, and carries forward the listed stages that can be (`{ run, carried, notCarried: [{ id,
   why }] }`). Autopilot is off in the new version.
-  - **Source copies**: every run now keeps a copy of each Markdown, text, CSV or Word source (up to 5 MB) as it was when
-    it started, in `Lifecycle/<run>/.sources/<n>-<file>` (`run.sourceCopies`: source path → copy), so a source
-    edited in place can still be compared. For a run from before this, the files are read as they are now, and the
-    preview says "Lumen has no copy of "<file>" as it was when "<run>" started, so changes made to that file since then
+  - **Source copies**: every run now keeps a copy of each Markdown, text, CSV or Word source (up to 5 MB each, and 25 MB
+    for the run: once that is reached the rest aren't copied) as it was when it started, in
+    `Lifecycle/<run>/.sources/<n>-<file>` (`run.sourceCopies`: source path → copy), so a source edited in place can
+    still be compared. The run of a stage that runs another workflow keeps no copies. For a run from before this, or a
+    source that wasn't copied, the files are read as they are now, and the preview says "Lumen has no copy of "<file>" as it was when "<run>" started, so changes made to that file since then
     don't show here." for each chosen source without a copy.
   - **The ID comparison** (`diffIds`, with the ID scan of `stage-facts.js` and the workflow's ID pattern): an ID is added
     or removed when only the new or the old sources have it, and changed when the text it stands in differs. That text
     is, for each place it appears: its line for a list item or table row; its paragraph (the lines up to a blank line,
-    heading or item) for prose; and for a heading, the heading and the block under it. Spaces are evened out;
-    approval stamps, labels and the carried-forward note are left out.
+    heading or item) for prose; and for a heading, its whole section (every line up to the next heading of the same or
+    a higher level, deeper headings included; one pass over the document). The places are taken by document name, so
+    choosing the same files in another order is not a change. Spaces are evened out; approval stamps, labels and the
+    carried-forward note are left out.
   - **The impact preview** (`impactOf`, pure): for each stage, in workflow order, with an approved output in the earlier
     run (the kept copy of its current version, else its output file), the changed IDs its output mentions. A stage also
     counts an ID that a stage it builds on (directly or through others, `stageDependents`) introduced next to a changed
     ID: an ID new in that output (not in the sources or the outputs before it) whose line or paragraph names a changed
-    ID. "FD-02 and TD-2 depend on changed requirements." lists those. Other branches don't pass IDs on.
+    ID. "FD-02 and TD-2 depend on changed requirements." lists those. Other branches don't pass IDs on. An added ID or
+    a chosen source file the earlier run didn't start from can't be named by an earlier output, so it reaches the stages
+    that read the sources directly (those that start after no other stage, or whose prompt uses `{{sources}}`), listed as
+    "REQ-9 added" / "notes.md added".
   - **Carrying forward at the start**: a stage can be carried forward when it was approved in the earlier run, the
     changes don't reach it, and every stage it starts after is carried forward too or was skipped there; otherwise the
-    preview says why ("Mentions REQ-2, so it runs again.", "Builds on "Design", which isn't carried forward. Once it is
+    preview says why ("Reached by REQ-2, so it runs again.", "Builds on "Design", which isn't carried forward. Once it is
     approved in the new version, you can carry this stage forward there.", "Not approved in …").
   - **Carry forward** (`carryForward`; stage action `carry`, also used at the start): only a `pending` stage of a new
-    version whose earlier stage is approved, that the stored impact doesn't reach (409 "<stage> mentions changed IDs (…),
+    version whose earlier stage is approved, that the stored impact doesn't reach (409 "<stage> is reached by the changes (…),
     so it needs to be done again."), and whose stages it starts after are approved, skipped or carried forward (in
-    review) in this version (409 otherwise). The earlier approved text, without its stamp, label or an older carried
+    review) in this version (409 otherwise). For each of those stages that was done again and approved here (not carried
+    forward), its approved output is compared with the one approved in the earlier run (the same ID comparison); when the
+    stage's earlier output mentions an ID that changed or is gone there, 409 ""<stage>" mentions FD-01, which was changed
+    or removed in "<stage it starts after>" in this version, so it needs to be done again." (shown on the run page). The earlier approved text, without its stamp, label or an older carried
     note, is written to the output under "> Carried forward from an approved version: "<run>" version <n>, approved by
     <name> on <ISO time>." and a blank line; the stage goes to `review` with `carriedFrom: { runId, version, approvedBy,
     approvedAt, auto? }` and the earlier decision and reason (not a review loop's choice), its facts are counted, and
@@ -410,10 +419,11 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
     `carriedFrom`.
   - **Run page**: under the title, "A new version of <run>. In the sources: REQ-2 changed; REQ-9 added. FD-02 depends on
     them." and, on the earlier run, "Newer version: <run> v2" (`GET /api/runs/<id>` adds `previousRun` with the stages
-    approved there, and `nextRuns`; neither is stored). A carried stage shows "Carried forward from an approved version:
+    approved there, and `nextRuns`: the run's `nextRunIds`, then any other run whose `previousRunId` is this run; neither
+    is stored). A carried stage shows "Carried forward from an approved version:
     <run>, version 1, approved by <name> on <time>." with a link, and while in review "It still needs your approval in
-    this version". A pending stage the changes reach says "Reached by the changes: its approved output in <run> mentions
-    …, so it runs again."; one they don't reach offers **Carry forward**, or names the stages to approve first.
+    this version". A pending stage the changes reach says "Reached by the changes: its approved output in <run> is reached
+    by …, so it runs again."; one they don't reach offers **Carry forward**, or names the stages to approve first.
 - Saved built-in pipelines from before the **Test cases** stage get it once, after **Stories**; a stage the user removed is
   not added back (`lib/pipeline-migrate.js`).
 
@@ -560,7 +570,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   there, and a carried stage sent back and run again loses `carriedFrom`; a person stage is carried the same way.
 - `e2e/workflow-insights.spec.js` (plan 26): **Start a new version** with the source ticked, **See the impact** shows
   "Changed: REQ-2", "FD-01 depends on changed requirements", the security review "Not reached" with **Carry forward**
-  ticked and the design "Mentions REQ-2"; **Create <run> v2** opens the new version, which says "A new version of …" and
+  ticked and the design "Reached by REQ-2"; **Create <run> v2** opens the new version, which says "A new version of …" and
   shows the carried stage with its earlier approval; approving it stamps it above the note; the earlier run links to the
   newer one.
 - `e2e/workflow-stage-kinds.spec.js` (workflow stages): the editor makes a stage that runs another workflow (no

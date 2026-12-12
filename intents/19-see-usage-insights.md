@@ -28,7 +28,8 @@ instructions that cause rework.
   not double-count runs or ratings; a branch still counts as a chat for its agent.
 - Agents or prompts that no longer exist show as **Deleted assistant** / **Deleted prompt** with 🗑️.
 - **Workflows** (plan 26, `lib/server/workflow-insights.js`): worked out in code from the record of every lifecycle run
-  (`readAllAudits()`, one read of each `data/runs/<id>.audit.jsonl` per visit; see
+  (`readAllAudits()`, one pass over each `data/runs/<id>.audit.jsonl` per visit; a record is parsed again only when its
+  file's time or size changed, kept in memory until then; see
   [34](34-guided-lifecycle-runs.md)), never by the AI. Only **finished** runs count: every stage approved or skipped
   (from the saved run; for a run whose file is gone, from its record). Runs from before the record existed have no log
   and add nothing. A workflow with no finished runs isn't listed at all (no zeros); with none anywhere the section says
@@ -49,7 +50,7 @@ instructions that cause rework.
   - **Overrides**: "Started before approval <n> times" (`override` kind `start`) and "Approved anyway <n> times"
     (kind `gate`), or "none".
   - **<stage> decisions**: how often each choice was approved (a loop choice counts when it sent work back), and "a
-    person changed the agent's choice <n> of <m>" (`decided` by a person with `changedFrom` straight after the agent's).
+    person changed the agent's choice <n> of <m> agent decisions" (`decided` by a person with `changedFrom` straight after the agent's).
   `GET /api/insights` adds `workflows` (per workflow: `id`, `name`, `emoji`, `runs`, `stages` with `running`,
   `waiting`, `sentBack`, `decisions`, `rounds`, and `overrides`, each carrying run ids) and `runNames` (run id → name).
 - Empty states: "No chats yet.", "No prompts have been run yet.", "No 👎 yet. When someone marks a reply as not

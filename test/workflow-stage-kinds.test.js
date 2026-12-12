@@ -625,6 +625,8 @@ test('a sub-workflow runs as a child run with the parent\'s sources and settings
   const kid = store.runs.get(sub.childRunId);
   assert.equal(kid.parentRunId, id);
   assert.equal(kid.parentStageId, 'sub');
+  assert.equal(kid.sourceCopies, undefined, 'a child run keeps no copies of its sources');
+  assert.ok(!fs.existsSync(path.join(workspace, 'Lifecycle', run.name, 'sub', '.sources')));
   assert.equal(kid.name, `${run.name} - Stage sub`);
   assert.equal(path.dirname(stageOf(kid, 'c1').outputPath), path.join(workspace, 'Lifecycle', run.name, 'sub'));
   assert.deepEqual(kid.sources, [path.join(workspace, 'brief.md'), stageOf(run, 'a').outputPath]);

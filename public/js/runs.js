@@ -1012,7 +1012,7 @@ function carriedHTML(run, pipeline, stage, depsOf) {
   }
   if (!run.impact || stage.status !== 'pending' || !(prev?.approved || []).includes(stage.id)) return '';
   const hit = run.impact.stages?.[stage.id];
-  if (hit?.mentions?.length) return `<div class="run-carried reached"><p><b>Reached by the changes:</b> its approved output in ${runLink(prev)} mentions ${esc(idsText(hit.mentions))}, so it runs again.</p></div>`;
+  if (hit?.mentions?.length) return `<div class="run-carried reached"><p><b>Reached by the changes:</b> its approved output in ${runLink(prev)} is reached by ${esc(idsText(hit.mentions))}, so it runs again.</p></div>`;
   const waiting = depsOf(stage.id).filter((s) => !['approved', 'skipped'].includes(s.status) && !(s.carriedFrom && s.status === 'review'));
   return `<div class="run-carried"><p>The changes don't reach this stage's approved output in ${runLink(prev)}. You can carry it forward instead of running it again; you still approve it here.</p>
     ${waiting.length ? `<p class="muted">Approve ${esc(waiting.map((s) => nameOf(s.id)).join(', '))} in this version first, or carry ${waiting.length === 1 ? 'it' : 'them'} forward.</p>` : '<button class="btn soft" type="button" data-run-action="carry">Carry forward</button>'}</div>`;
@@ -1038,7 +1038,7 @@ function showImpact(run, sources, plan) {
   const ids = [line('Changed', plan.changed), line('Added', plan.added), line('Removed', plan.removed)].join('');
   const row = (s) => {
     const was = s.status === 'approved' ? `Approved v${esc(s.version)}${s.approvedBy ? ` by ${esc(s.approvedBy)}` : ''}` : esc(s.status);
-    const reach = s.reached ? `Mentions ${esc(idsText(s.mentions))}${s.introduces.length ? `; ${esc(idsText(s.introduces))} ${s.introduces.length === 1 ? 'depends' : 'depend'} on ${s.mentions.length === 1 ? 'it' : 'them'}` : ''}` : s.status === 'approved' ? 'Not reached' : '—';
+    const reach = s.reached ? `Reached by ${esc(idsText(s.mentions))}${s.introduces.length ? `; ${esc(idsText(s.introduces))} ${s.introduces.length === 1 ? 'depends' : 'depend'} on ${s.mentions.length === 1 ? 'it' : 'them'}` : ''}` : s.status === 'approved' ? 'Not reached' : '—';
     return `<tr><td>${esc(s.name)}</td><td>${was}</td><td>${reach}</td><td>${s.carry ? `<label class="pipeline-check"><input type="checkbox" data-carry="${esc(s.id)}" checked> Carry forward</label>` : `<span class="muted">${esc(s.why)}</span>`}</td></tr>`;
   };
   modal({ title: `Start "${plan.name}"`, sub: `The same workflow as "${run.name}", with the source files you chose. Worked out by Lumen from the IDs in the sources and the approved outputs.`, wide: true,

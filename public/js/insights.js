@@ -45,7 +45,7 @@ function workflowsHTML(d) {
       ${w.stages.map((s) => `<tr><td>${esc(s.name)}</td><td class="num">${time(s.running)}</td><td class="num">${time(s.waiting)}</td>${sent(s.sentBack)}<td class="num">${rounds(s.rounds)}</td></tr>`).join('')}
       </tbody></table></div>
       <p class="insights-line"><b>Overrides:</b> ${o.start.count || o.gate.count ? `${runsLink(`Started before approval ${plural(o.start.count, 'time')}`, o.start.runs)} · ${runsLink(`Approved anyway ${plural(o.gate.count, 'time')}`, o.gate.runs)}` : 'none'}</p>
-      ${decided.map((s) => `<p class="insights-line"><b>${esc(s.name)} decisions:</b> ${s.decisions.choices.map((c) => runsLink(`${esc(c.choice)} ${c.count}`, c.runs)).join(' · ') || 'none approved'}${s.decisions.agent ? ` · a person changed the agent's choice ${runsLink(`${s.decisions.changed.count} of ${s.decisions.agent}`, s.decisions.changed.runs)}` : ''}</p>`).join('')}
+      ${decided.map((s) => `<p class="insights-line"><b>${esc(s.name)} decisions:</b> ${s.decisions.choices.map((c) => runsLink(`${esc(c.choice)} ${c.count}`, c.runs)).join(' · ') || 'none approved'}${s.decisions.agent ? ` · a person changed the agent's choice ${runsLink(`${s.decisions.changed.count} of ${plural(s.decisions.agent, 'agent decision')}`, s.decisions.changed.runs)}` : ''}</p>`).join('')}
     </div>`;
   }).join('');
 }

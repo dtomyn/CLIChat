@@ -237,6 +237,51 @@ test('impact preview: a changed requirement reaches only the outputs that mentio
   assert.equal(rebaseline.impactOf({ oldSources: [{ name: 'r', text: REQS }], newSources: [{ name: 'r', text: REQS }], outputs: [{ stageId: 'req', name: 'q', text: OUTPUTS.req }], defs: DEFS }).stages[0].reached, false);
 });
 
+test('a heading stands in its whole section, up to the next heading of the same or a higher level', () => {
+  const doc = (detail) => [{ name: 'fd.md', text: `# Design\n\n## FD-01 Sign in\n\nUses SSO.\n\n### Details\n\n${detail}\n\n## FD-02 Reset\n\nBy email.\n` }];
+  // A change deep in the section (under a lower heading, past the first paragraph) changes the heading's ID only.
+  const d = rebaseline.diffIds(doc('Tokens last an hour.'), doc('Tokens last a day.'));
+  assert.deepEqual([d.added, d.removed, d.changed], [[], [], ['FD-01']]);
+  // The next heading of the same level ends the section; a long document stays linear (no time-out on many headings).
+  const many = Array.from({ length: 3000 }, (_, i) => `## REQ-${i + 1}\n\nText ${i}.\n\n### Note\n\nMore.\n`).join('\n');
+  const t = Date.now();
+  assert.deepEqual(rebaseline.diffIds([{ name: 'm', text: many }], [{ name: 'm', text: many.replace('Text 7.', 'Text seven.') }]).changed, ['REQ-8']);
+  assert.ok(Date.now() - t < 2000, 'linear in the document');
+});
+
+test('the same sources chosen in another order are not a change', () => {
+  const a = { name: 'a.md', text: '- REQ-1 Sign in with SSO.\n' }, b = { name: 'b.md', text: '- REQ-1 is also in the security brief.\n' };
+  assert.deepEqual(rebaseline.diffIds([a, b], [b, a]).changed, []);
+  assert.deepEqual(rebaseline.diffIds([a, b], [b, { ...a, text: '- REQ-1 Sign in with passwords.\n' }]).changed, ['REQ-1']);
+});
+
+test('an added ID or source file reaches the stages that read the sources directly', () => {
+  const defs = [{ id: 'req', prompt: 'Refine {{sources}}' }, { id: 'fd', after: ['req'], prompt: 'Design from {{prev}}' }, { id: 'sec', after: ['req'], prompt: 'Review {{prev}} against {{sources}}' }];
+  const outputs = [{ stageId: 'req', name: 'req', text: OUTPUTS.req }, { stageId: 'fd', name: 'fd', text: OUTPUTS.fd }, { stageId: 'sec', name: 'sec', text: OUTPUTS.sec }];
+  const r = rebaseline.impactOf({ oldSources: [{ name: 'r', text: REQS }], newSources: [{ name: 'r', text: `${REQS}| REQ-9 | Audit log. |\n` }], outputs, defs });
+  const of = (id) => r.stages.find((s) => s.id === id);
+  assert.deepEqual(r.added, ['REQ-9']);
+  assert.deepEqual([of('req').reached, of('req').mentions], [true, ['REQ-9 added']]);
+  assert.deepEqual([of('sec').reached, of('sec').mentions], [true, ['REQ-9 added']], 'its prompt reads the sources');
+  assert.equal(of('fd').reached, false, 'it builds on the requirements only');
+  // A whole new source file (even one with no new IDs) reaches them the same way.
+  const f = rebaseline.impactOf({ oldSources: [{ name: 'r', text: REQS }], newSources: [{ name: 'r', text: REQS }, { name: 'notes.md', text: 'Background.\n' }], outputs, defs, addedFiles: ['notes.md'] });
+  assert.deepEqual(f.stages.filter((s) => s.reached).map((s) => [s.id, s.mentions]), [['req', ['notes.md added']], ['sec', ['notes.md added']]]);
+});
+
+test('the Insights page parses a run record again only when its file changed', () => {
+  const runId = 'cache-check';
+  const file = runAudit.auditFile(runId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ at: 1, run: runId, stage: null, event: 'created', by: 'Pat', detail: {} })}\n`);
+  const first = runAudit.readAllAudits().find((a) => a.runId === runId).events;
+  assert.equal(runAudit.readAllAudits().find((a) => a.runId === runId).events, first, 'unchanged: the same parsed events');
+  fs.appendFileSync(file, `${JSON.stringify({ at: 2, run: runId, stage: 's', event: 'started', by: 'Pat', detail: {} })}\n`);
+  assert.equal(runAudit.readAllAudits().find((a) => a.runId === runId).events.length, 2);
+  fs.rmSync(file);
+  assert.equal(runAudit.readAllAudits().some((a) => a.runId === runId), false);
+});
+
 test('a new version is named v2, then v3, skipping names whose folder is taken', () => {
   const ws = fs.mkdtempSync(path.join(temp, 'names-'));
   assert.equal(rebaseline.versionName({ name: 'Portal', workspace: ws }), 'Portal v2');
@@ -291,7 +336,7 @@ test('start a new version: impact preview, carry forward with the earlier approv
   // don't either, but they build on the functional design, which runs again.
   assert.deepEqual(p.stages.filter((s) => s.carry).map((s) => s.id), ['sec', 'sec2']);
   assert.match(view('ops').why, /Builds on "Stage fd"/);
-  assert.match(view('td').why, /Mentions FD-02/);
+  assert.match(view('td').why, /Reached by FD-02/);
   assert.equal(view('sec').approvedBy, 'Pat Reviewer');
   assert.equal(p.pipeline, undefined);
   assert.ok(!fs.existsSync(path.join(workspace, 'Lifecycle', 'Portal v2')), 'the preview changes nothing');
@@ -330,7 +375,7 @@ test('start a new version: impact preview, carry forward with the earlier approv
   const approvedText = fs.readFileSync(sec.outputPath, 'utf8');
   assert.match(approvedText, /^> Approved by Pat Reviewer on .*\n\n> Carried forward from an approved version: "Portal" version 1/);
   // A stage the changes reach can't be carried forward; one built on a stage that runs again can, once that is approved.
-  assert.match((await request(`/api/runs/${v2.id}/stages/td/carry`, 'POST', {})).data.error, /mentions changed IDs \(FD-02\)/);
+  assert.match((await request(`/api/runs/${v2.id}/stages/td/carry`, 'POST', {})).data.error, /is reached by the changes \(FD-02\)/);
   assert.equal((await request(`/api/runs/${v2.id}/stages/ops/carry`, 'POST', {})).status, 409);
   queued.set('req.md', OUTPUTS.req.replace('by email', 'by text message'));
   await finish(v2.id, 'req');
@@ -369,4 +414,31 @@ test('a stage a person does is carried forward the same way', async () => {
   const signoff = stageOf(made.data.run, 'signoff');
   assert.deepEqual([signoff.status, signoff.carriedFrom.runId, made.data.run.name], ['review', v1.id, 'Sign-off v2']);
   assert.match(fs.readFileSync(signoff.outputPath, 'utf8'), /^> Carried forward from an approved version: "Sign-off" version 1[^\n]*\n\n# Sponsor sign-off\n\nMarked as done by Pat Reviewer/);
+});
+
+test('a stage is not carried forward when an ID it mentions changed in a stage done again in the new version', async () => {
+  const source = path.join(workspace, 'carry-check.md');
+  fs.writeFileSync(source, REQS);
+  queued.set('cc-design.md', '# Design\n\n## FD-01 Sign in\n\nCovers REQ-1.\n\n## FD-02 Reset\n\nCovers REQ-2.\n');
+  queued.set('cc-ops.md', '# Operations\n\n- Run the token service (FD-01) twice.\n');
+  queued.set('cc-mail.md', '# Mail\n\n- Send the FD-02 links from the mail service.\n');
+  const pipeline = (await request('/api/pipelines', 'POST', { name: 'Carry check flow', stages: [stage('cc-design', { after: [] }), stage('cc-ops', { after: ['cc-design'], prompt: 'Plan from {{prev}}' }), stage('cc-mail', { after: ['cc-design'], prompt: 'Plan from {{prev}}' })] })).data;
+  const v1 = (await request('/api/runs', 'POST', { pipelineId: pipeline.id, name: 'Carry check', workspace, sources: [source] })).data;
+  for (const id of ['cc-design', 'cc-ops', 'cc-mail']) await finish(v1.id, id);
+  const made = await request(`/api/runs/${v1.id}/rebaseline`, 'POST', { sources: ['carry-check.md'], carry: [] });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  const v2 = made.data.run;
+  // The design is done again in the new version, and FD-01 changes there.
+  queued.set('cc-design.md', '# Design\n\n## FD-01 Sign in\n\nCovers REQ-1 with passwords.\n\n## FD-02 Reset\n\nCovers REQ-2.\n');
+  await finish(v2.id, 'cc-design');
+  const refused = await request(`/api/runs/${v2.id}/stages/cc-ops/carry`, 'POST', {});
+  assert.equal(refused.status, 409);
+  assert.match(refused.data.error, /"Stage cc-ops" mentions FD-01, which was changed or removed in "Stage cc-design" in this version/);
+  // The mail plan names only FD-02, which is the same: it can be carried forward.
+  assert.equal((await request(`/api/runs/${v2.id}/stages/cc-mail/carry`, 'POST', {})).status, 200);
+  // The earlier version lists the new one even when its own list of newer versions is lost.
+  const rec = store.runs.get(v1.id);
+  delete rec.nextRunIds;
+  store.runs.save(rec);
+  assert.deepEqual((await request(`/api/runs/${v1.id}`)).data.nextRuns, [{ id: v2.id, name: 'Carry check v2' }]);
 });
