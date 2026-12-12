@@ -84,3 +84,54 @@ test('GET with other query falls back to same path', async () => {
   const r = createReplayer({ captures: [cap(0, 'GET', '/api/files', ['a'], { query: 'dir=x' })] });
   assert.deepStrictEqual(r.answer({ method: 'GET', url: '/api/files?dir=y' }, 1).body, ['a']);
 });
+
+// The build tags reads made after step i is done with i + 0.5; the shim asks with (step - 0.5) until the step's action
+// has happened. So a read before an action shows the app as it was before it, and after it as it was after it.
+const halfSteps = () => ({ captures: [
+  cap(-0.5, 'GET', '/api/runs', []), // the app starting
+  cap(1, 'POST', '/api/chat', [{ type: 'text' }], { type: 'ndjson', body: { message: 'Start a run' } }),
+  cap(1.5, 'GET', '/api/runs', []), // visited after the chat, before Apply
+  cap(2, 'POST', '/api/chat/c1/approvals/a1', { ok: true }), // Apply
+  cap(2, 'GET', '/api/runs', [{ id: 'r1', status: 'new' }]), // read while Apply's result shows
+  cap(2.5, 'GET', '/api/runs', [{ id: 'r1', status: 'running' }]), // visited after Apply
+] });
+const runs = (r, at) => r.answer({ method: 'GET', url: '/api/runs' }, at).body;
+
+test('half steps: reads before an action show the state before it', async () => {
+  const { createReplayer } = await import('../tour/lib/replayer.js');
+  const r = createReplayer(halfSteps());
+  assert.deepStrictEqual(runs(r, -0.5), [], 'before step 0 the app as it started');
+  assert.deepStrictEqual(runs(r, 1.5), [], 'step 2 (index 2) before Apply: no run yet');
+  assert.deepStrictEqual(runs(r, 2), [{ id: 'r1', status: 'new' }], 'step 2 once Apply happened');
+  assert.deepStrictEqual(runs(r, 2.5), [{ id: 'r1', status: 'running' }], 'step 3 before its action: after Apply');
+  assert.deepStrictEqual(runs(r, 9), [{ id: 'r1', status: 'running' }], 'the latest capture sticks');
+  assert.strictEqual(r.answer({ method: 'GET', url: '/api/runs' }, -1).note, 'NOT_IN_DEMO', 'nothing before the start');
+});
+
+test('half steps: a change uses the step being done even before its action is seen', async () => {
+  const { createReplayer } = await import('../tour/lib/replayer.js');
+  const r = createReplayer(halfSteps());
+  // Asked at 1.5 (step 2 before its action): the approval is step 2's own change, so it is answered, with its step.
+  const apply = r.answer({ method: 'POST', url: '/api/chat/c1/approvals/a1' }, 1.5);
+  assert.strictEqual(apply.kind, 'json');
+  assert.strictEqual(apply.step, 2);
+  // A later step's change is still a note before its time.
+  assert.strictEqual(r.answer({ method: 'POST', url: '/api/chat/c1/approvals/a1' }, 0.5).kind, 'note');
+  const chat = r.answer({ method: 'POST', url: '/api/chat', body: { message: 'Start a run' } }, 0.5);
+  assert.strictEqual(chat.kind, 'ndjson');
+  assert.strictEqual(chat.step, 1);
+  // Reads never look ahead: at 0.5 there is only the start.
+  assert.deepStrictEqual(runs(r, 0.5), []);
+});
+
+test('half steps: changed form values still get the suggested-values note', async () => {
+  const { createReplayer } = await import('../tour/lib/replayer.js');
+  const r = createReplayer({ captures: [cap(7, 'POST', '/api/schedules', { id: 's1' }, { body: { every: 'week' } }), cap(7.5, 'GET', '/api/schedules', [{ id: 's1' }])] });
+  for (const at of [6.5, 7]) {
+    assert.strictEqual(r.answer({ method: 'POST', url: '/api/schedules', body: { every: 'week' } }, at).kind, 'json', `at ${at}`);
+    assert.strictEqual(r.answer({ method: 'POST', url: '/api/schedules', body: { every: 'day' } }, at).note, 'SUGGESTED_VALUES', `at ${at}`);
+  }
+  assert.strictEqual(r.answer({ method: 'POST', url: '/api/schedules', body: { every: 'day' } }, 5.5).note, 'NOT_IN_DEMO');
+  assert.strictEqual(r.answer({ method: 'GET', url: '/api/schedules' }, 6.5).note, 'NOT_IN_DEMO', 'no schedule before Save');
+  assert.deepStrictEqual(r.answer({ method: 'GET', url: '/api/schedules' }, 7.5).body, [{ id: 's1' }]);
+});

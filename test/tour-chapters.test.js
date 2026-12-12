@@ -66,6 +66,9 @@ test('validator rejects shapes the walker and the guide do not know', async () =
   assert.notDeepStrictEqual(broken((c) => { c.steps[0].action = { fill: '.modal [data-field="status"]', value: 'x' }; }), [], 'a form fill needs suggested values');
   assert.notDeepStrictEqual(broken((c) => { c.steps[0].text = 'Your session starts here.'; }), [], 'forbidden word');
   assert.notDeepStrictEqual(broken((c) => { c.roam.push('settings'); }), []);
+  // The tour page can't move the app off home once it has routed, so every chapter starts there.
+  assert.notDeepStrictEqual(broken((c) => { c.start = '#/assistants'; }), [], 'a start other than home');
+  assert.notDeepStrictEqual(broken((c) => { delete c.start; }), [], 'no start');
   assert.notDeepStrictEqual(broken((c) => { c.steps[0].nxt = 1; }), [], 'unknown step field');
   assert.deepStrictEqual(broken((c) => {
     c.steps[0] = { target: '.modal [data-field="status"]', text: 'Filled in.', why: 'Saves typing.', action: { fill: '.modal [data-field="status"]', value: '2026-10-30' }, until: { visible: '.modal' }, suggested: { '.modal [data-field="status"]': '2026-10-30' } };

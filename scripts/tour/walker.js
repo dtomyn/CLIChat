@@ -77,10 +77,14 @@ async function waitUntil(page, until, before, timeout = STEP_TIMEOUT) {
   throw new Error(`Unknown until: ${JSON.stringify(until)}`);
 }
 
+// The element an action acts on: the first visible match, as the guide picks it (tour/guide.js firstVisible), so the two
+// never act on different elements when a selector matches a hidden copy first.
+const visibleFirst = (page, selector) => page.locator(selector).filter({ visible: true }).first();
+
 // Puts a value in a field. A value with "/" is typed key by key, as the evaluator would type it, so the message box's
 // "/" file list opens the way it does for them rather than depending on how a programmatic fill is seen.
 async function fillField(page, selector, value) {
-  const field = page.locator(selector).first();
+  const field = visibleFirst(page, selector);
   if (!value.includes('/')) return field.fill(value);
   await field.fill('');
   await field.focus();
@@ -92,16 +96,20 @@ async function fillField(page, selector, value) {
  * it points at is showing.
  * @param {import('@playwright/test').Page} page
  * @param {object} step a step from tour/chapters/NN-<slug>.json
+ * @param {{ beforeAction?: () => void }} [hooks] beforeAction runs once the target shows, just before the action
+ *   (the capture build tags what follows as the step's own requests).
  */
-async function performStep(page, step) {
+async function performStep(page, step, { beforeAction } = {}) {
   const a = step.action;
   if (!a || !a.upload) await anyVisible(page, step.target, TARGET_TIMEOUT);
   if (!a) return;
   const before = step.until?.replyDone ? await assistantCount(page) : 0;
-  if (a.click) await page.locator(a.click).first().click();
+  if (beforeAction) beforeAction();
+  if (a.click) await visibleFirst(page, a.click).click();
   else if (a.fill) await fillField(page, a.fill, a.value);
-  else if (a.press) await page.locator(a.on).first().press(a.press);
-  else if (a.select) await page.locator(a.select).first().selectOption(a.value);
+  else if (a.press) await visibleFirst(page, a.on).press(a.press);
+  else if (a.select) await visibleFirst(page, a.select).selectOption(a.value);
+  // A file input is usually hidden, and the guide doesn't do uploads (Skip moves on), so the first match it is.
   else if (a.upload) await page.locator(a.upload).first().setInputFiles(path.resolve(REPO, a.file));
   else throw new Error(`Unknown action: ${JSON.stringify(a)}`);
   await waitUntil(page, step.until, before);

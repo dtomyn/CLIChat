@@ -87,3 +87,47 @@ test('sanitize keeps raw JSON text valid when the root is JSON-escaped', () => {
   const out = sanitize(text, { root: ROOT, osUser: 'dtomy' });
   assert.strictEqual(JSON.parse(out).p, NEW_ROOT + '\\x.xml');
 });
+
+// The checkout's folder (C:\DevSource\CLIChat here, D:\a\CLIChat\CLIChat on the build runner) reads as an installed Lumen.
+const INSTALL = 'C:\\Users\\Alex\\Lumen';
+const repoRoots = (...paths) => paths.map((p) => ({ path: p, to: INSTALL }));
+
+test('sanitize replaces each root with its own replacement', () => {
+  const root = [ROOT, ...repoRoots('C:\\DevSource\\CLIChat', 'D:\\a\\CLIChat\\CLIChat')];
+  const out = sanitize({
+    notebook: ROOT + '\\plan.xml',
+    skill: 'C:\\DevSource\\CLIChat\\skills\\excel\\SKILL.md',
+    ci: 'd:/a/CLIChat/CLIChat/skills/excel/SKILL.md',
+    both: `see ${ROOT}\\a and C:\\DevSource\\CLIChat\\agents\\b.json`,
+    url: 'https://github.com/dtomyn/CLIChat',
+  }, { root, osUser: 'dtomy' });
+  assert.deepStrictEqual(out, {
+    notebook: NEW_ROOT + '\\plan.xml',
+    skill: INSTALL + '\\skills\\excel\\SKILL.md',
+    ci: INSTALL + '\\skills\\excel\\SKILL.md',
+    both: `see ${NEW_ROOT}\\a and ${INSTALL}\\agents\\b.json`,
+    url: 'https://github.com/dtomyn/CLIChat', // the public repository's address is not a folder
+  });
+  // JSON-escaped text stays valid with a per-root replacement too.
+  const text = sanitize(JSON.stringify({ p: 'C:\\DevSource\\CLIChat\\x' }), { root, osUser: 'dtomy' });
+  assert.strictEqual(JSON.parse(text).p, INSTALL + '\\x');
+});
+
+test('sanitize puts a nested root first whatever its replacement', () => {
+  const root = [...repoRoots('C:\\Work'), { path: 'C:\\Work\\Inner', to: 'X:\\Other' }];
+  assert.strictEqual(sanitize('C:\\Work\\Inner\\a', { root }), 'X:\\Other\\a');
+  assert.strictEqual(sanitize('C:\\Work\\b', { root }), INSTALL + '\\b');
+});
+
+test('findLeaks finds the checkout folder in every form, and the repository address is still allowed', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tour-leaks-'));
+  try {
+    const repo = 'C:\\DevSource\\CLIChat';
+    const needles = [repo, repo.replace(/\\/g, '\\\\'), repo.replace(/\\/g, '/')];
+    const allow = ['github.com/dtomyn', 'dtomyn.github.io'];
+    fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify({ p: repo + '\\skills\\x' }));
+    fs.writeFileSync(path.join(dir, 'b.txt'), 'c:/devsource/clichat/agents');
+    fs.writeFileSync(path.join(dir, 'c.html'), '<a href="https://github.com/dtomyn/CLIChat">x</a> https://dtomyn.github.io/CLIChat/');
+    assert.deepStrictEqual(findLeaks(dir, needles, { allow }).sort(), ['a.json: C:\\\\DevSource\\\\CLIChat', 'b.txt: C:/DevSource/CLIChat']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

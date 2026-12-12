@@ -13,13 +13,15 @@ function rootPattern(root) {
 }
 
 // Accepts parsed values or raw JSON text (JSON-escaped backslashes stay escaped, so the text still parses).
+// `root` is a folder or a list of them; each is a path (replaced by NEW_ROOT) or { path, to } (replaced by `to`).
 function sanitize(value, { root, osUser }) {
   const roots = (Array.isArray(root) ? root : [root]).filter(Boolean)
+    .map((r) => (typeof r === 'string' ? { path: r, to: NEW_ROOT } : r)).filter((r) => r.path)
     // longer roots first, so a root nested inside another is never half-replaced
-    .sort((a, b) => b.length - a.length).map(rootPattern);
+    .sort((a, b) => b.path.length - a.path.length).map((r) => ({ re: rootPattern(r.path), to: r.to }));
   const userRe = osUser ? new RegExp(`\\b${esc(osUser)}\\b`, 'gi') : null;
   const str = (s) => {
-    for (const re of roots) s = s.replace(re, (m, rest) => { const out = NEW_ROOT + rest.replace(/[\\/]+/g, '\\'); return m.includes('\\\\') ? out.replace(/\\/g, '\\\\') : out; });
+    for (const { re, to } of roots) s = s.replace(re, (m, rest) => { const out = to + rest.replace(/[\\/]+/g, '\\'); return m.includes('\\\\') ? out.replace(/\\/g, '\\\\') : out; });
     return userRe ? s.replace(userRe, NEW_USER) : s;
   };
   const walk = (v) => {

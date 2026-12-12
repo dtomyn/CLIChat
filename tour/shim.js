@@ -17,9 +17,10 @@ let replayer = null;
 let data = null;
 let shownOnComputer = false;
 
-// Captures are tagged with the 0-based index of the step being done (0 also covers the app starting); the guide
-// counts steps from 1, so the step being done is progress() - 1.
-const captureStep = () => (guide ? guide.progress() - 1 : 0);
+// The guide counts steps from 1, the captures from 0, so the step being done is progress() - 1. Until its action has
+// happened, reads are answered as the app was before it: half a step back (tour/lib/replayer.js explains the tags).
+const stepBeingDone = () => (guide ? guide.progress() - 1 : 0);
+const captureStep = () => (guide ? stepBeingDone() - (guide.actionSeen() ? 0 : 0.5) : -0.5);
 
 const lumenTour = {
   chapter: param,
@@ -59,7 +60,8 @@ const ready = /^\d\d$/.test(param) ? (async () => {
   replayer = createReplayer(data);
   replayer.reset();
   lumenTour.id = chapter.id;
-  if (chapter.start && chapter.start !== '#/') history.replaceState(null, '', location.pathname + location.search + chapter.start);
+  // Every chapter starts at home ("#/", which validateChapter in tour/lib/chapters.js requires): the app has already
+  // routed by now, so another start page couldn't be set from here.
   const next = index.chapters[position];
   guide = startGuide(chapter, {
     position,
@@ -150,8 +152,12 @@ async function answer({ method, path, search, body, signal }) {
   // One reply at a time, as in the app: a second send while a reply streams never uses up a capture.
   if (method === 'POST' && path === '/api/chat' && guide && guide.repliesOpen() > 0) return noteResponse('SUGGESTED_ONLY', path);
 
-  const a = replayer.answer({ method, url: path + search, body }, captureStep());
+  const at = captureStep();
+  const a = replayer.answer({ method, url: path + search, body }, at);
   if (a.kind === 'note') return noteResponse(a.note, path);
+  // A change answered from the step's own captures is that step's action, however it was done (Enter instead of a
+  // click on Send): from now on reads show the app after it.
+  if (method !== 'GET' && a.step === Math.ceil(at)) guide?.changeAnswered();
   if (a.kind === 'ndjson') {
     return new Response(trackedStream(a.events || [], signal), { status: a.status, headers: { 'Content-Type': 'application/x-ndjson' } });
   }

@@ -14,9 +14,11 @@
 //     copy        [{ from, ageSeconds }]: repo files copied into the notebook folder under the same file name, with their
 //                 modified time set ageSeconds ago (file lists sort newest first, and prompts name files in that order).
 //     history     true: chats, prompt runs and 👍/👎 are built first, so Insights has something to show.
-//   start     the app hash the chapter opens at: "#/" is home, others as the app's router uses them ("#/assistants").
-//   roam      pages captured after every step, so roaming shows the app as it is at the current step: app hashes, or
-//             the pseudo-routes "#settings" (opened by clicking #settingsBtn) and "#notebook" (clicking #filesNavBtn).
+//   start     always "#/" (home). The tour page (tour/shim.js) loads before the app routes and can't move it elsewhere,
+//             so a chapter that should begin on another page gets there with its first steps.
+//   roam      pages captured before step 1 and after every step, so roaming shows the app as it is at the current step
+//             (before the step's action, as it was before it): app hashes, or the pseudo-routes "#settings" (opened by
+//             clicking #settingsBtn) and "#notebook" (clicking #filesNavBtn).
 //   steps     [STEP, ...], in order.
 //
 // STEP  { target, text, why, action, until?, suggested? }
@@ -161,7 +163,7 @@ export function validateChapter(ch) {
   checkText(err, 'blurb', ch.blurb);
   if (!(Number.isInteger(ch.minutes) && ch.minutes > 0)) err('minutes must be a whole number above 0');
   checkSetup(err, ch.setup);
-  if (!isAppRoute(ch.start)) err('start must be an app hash such as "#/"');
+  if (ch.start !== '#/') err('start must be "#/" (home): chapters always open at home');
   if (!Array.isArray(ch.roam)) err('roam must be a list');
   else ch.roam.forEach((r, i) => { if (!isAppRoute(r) && !PSEUDO_ROUTES.includes(r)) err(`roam[${i}] must be an app hash such as "#/assistants", "#settings" or "#notebook"`); });
   if (!Array.isArray(ch.steps) || !ch.steps.length) err('steps must be a non-empty list');

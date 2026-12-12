@@ -262,6 +262,54 @@ test.describe('out of order', () => {
   });
 });
 
+// Before a step's action, every page (and the app's own refreshes) shows the app as it was before it; after the
+// action, as it is after it. A direct fetch asks exactly what the app's own refresh asks (main.js polls runs and
+// schedules).
+const fetchJson = (page, url) => page.evaluate((u) => fetch(u).then((r) => r.json()), url);
+
+test.describe('before and after an action', () => {
+  test('a run shows on Lifecycle only after Apply', async ({ page }) => {
+    const { def } = byNn('08');
+    const applyAt = def.steps.findIndex((s) => s.action?.click === '.approval-card [data-ap-apply]');
+    expect(applyAt, 'chapter 8 has an Apply step').toBeGreaterThan(0);
+    const errors = collectErrors(page);
+    await openChapter(page, '08');
+    await walk(page, def, { to: applyAt });
+    await expectBubbleOn(page, def, applyAt);
+
+    const runs = page.locator('#view .lifecycle-list');
+    await openRoute(page, '#/runs');
+    await expect(runs).toBeVisible();
+    await expect(runs).not.toContainText('CR-0142');
+    expect((await fetchJson(page, '/api/runs?summary=1')).map((r) => r.name), 'the half-minute refresh before Apply').toEqual([]);
+    await backToTour(page).click();
+    await expectBubbleOn(page, def, applyAt);
+
+    await performStep(page, def.steps[applyAt]);
+    await expect.poll(() => progress(page), { timeout: 30000 }).toBe(applyAt + 2);
+    await openRoute(page, '#/runs');
+    await expect(runs).toContainText('CR-0142 text reminders');
+    expect((await fetchJson(page, '/api/runs?summary=1')).map((r) => r.name)).toContain('CR-0142 text reminders');
+    expect(await notesOf(page)).toEqual([]);
+    expect(errors.page).toEqual([]);
+  });
+
+  test('a schedule exists only after Save', async ({ page }) => {
+    const { def } = byNn('09');
+    const saveAt = def.steps.findIndex((s) => s.action?.click?.includes('#scheduleKind'));
+    expect(saveAt, 'chapter 9 has a Save schedule step').toBeGreaterThan(0);
+    await openChapter(page, '09');
+    await walk(page, def, { to: saveAt });
+    await expectBubbleOn(page, def, saveAt);
+    expect(await fetchJson(page, '/api/schedules'), 'no schedule before Save').toEqual([]);
+
+    await performStep(page, def.steps[saveAt]);
+    await expect.poll(() => progress(page), { timeout: 30000 }).toBe(saveAt + 2);
+    expect((await fetchJson(page, '/api/schedules')).map((s) => s.recipeId)).toEqual(['plan-health-check']);
+    expect(await notesOf(page)).toEqual([]);
+  });
+});
+
 test.describe('without storage', () => {
   test('works without storage', async ({ page }) => {
     await page.addInitScript(() => {

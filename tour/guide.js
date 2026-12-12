@@ -109,9 +109,11 @@ function untilTrue(until) {
  * Starts the guide for one chapter.
  * @param {object} chapter  the chapter definition (tour/chapters/NN-<slug>.json)
  * @param {object} opts     { position, total, nextHref, onNote(note) }
- * @returns {{ progress(): number, showNote(note, step?), next(), back(), skip(), exit(), backToTour(),
- *            replyServed(), replyEnded(), repliesOpen(): number }}
+ * @returns {{ progress(): number, actionSeen(): boolean, changeAnswered(), showNote(note, step?), next(), back(), skip(),
+ *            exit(), backToTour(), replyServed(), replyEnded(), repliesOpen(): number }}
  *   progress() is the number of the step the evaluator has reached (1 on load; steps + 1 once the chapter is done).
+ *   actionSeen() says whether that step's action has happened, so tour/shim.js answers reads with the app as it was
+ *   before the action until then (tour/lib/replayer.js).
  */
 export function startGuide(chapter, opts = {}) {
   const steps = chapter.steps;
@@ -192,7 +194,8 @@ export function startGuide(chapter, opts = {}) {
       startHash: hashNow(),
       startModals: queryAll('.modal-backdrop').length,
       drawerOpen: !!query('#filesDrawer.open'),
-      actionSeen: false,
+      actionSeen: false, // the step's action was seen (a note unsees it: the attempt didn't happen)
+      changed: false, // a change the step itself makes was answered (from then on the app is past the action for good)
       skippedAt: 0, // when Skip last did the action (it waits a moment for the result before it can be used again)
       servedAtStart: served,
       // An `until` that already holds when the step begins only counts once the step's own action has been seen
@@ -454,10 +457,10 @@ export function startGuide(chapter, opts = {}) {
       if (served > ctx.servedAtStart && open === 0 && replyOnScreenDone()) complete();
       return;
     }
-    if (untilTrue(step.until) && (!ctx.untilAtStart || ctx.actionSeen)) complete();
+    if (untilTrue(step.until) && (!ctx.untilAtStart || ctx.actionSeen || ctx.changed)) complete();
   }
 
-  // Seeing the step's own action (for an `until` that already held when the step began).
+  // Seeing the step's own action (for an `until` that already held when the step began, and for actionSeen()).
   function sawAction(e) {
     if (finished || !ctx || root.contains(e.target)) return;
     const a = steps[reached].action;
@@ -467,11 +470,13 @@ export function startGuide(chapter, opts = {}) {
     try {
       if (a.click && (e.type === 'pointerdown' || e.type === 'mousedown' || e.type === 'click') && t.closest(a.click)) ctx.actionSeen = true;
       if (a.press && e.type === 'keydown' && e.key === a.press && t.closest(a.on)) ctx.actionSeen = true;
-      if (a.select && e.type === 'change' && t.closest(a.select)) ctx.actionSeen = true;
+      if (a.select && (e.type === 'input' || e.type === 'change') && t.closest(a.select)) ctx.actionSeen = true;
     } catch { /* a selector the browser can't read */ }
     if (ctx.actionSeen) setTimeout(tick, 0);
   }
-  for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'change']) document.addEventListener(type, sawAction, true);
+  // Capture phase: the guide sees the action before the app's own handler runs, so the requests that handler makes are
+  // already answered as after the action (actionSeen below).
+  for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'input', 'change']) document.addEventListener(type, sawAction, true);
 
   const observer = new MutationObserver((records) => {
     if (records.every((r) => root.contains(r.target))) return;
@@ -486,6 +491,19 @@ export function startGuide(chapter, opts = {}) {
   // ---------- actions ----------
   const api = {
     progress: () => (finished ? n + 1 : reached + 1),
+    // An explanation has no action; a typing step counts once the value starts going in; otherwise the action was
+    // seen (clicked, pressed, chosen or done by Skip) and no note has said it didn't happen, or its change was answered.
+    actionSeen() {
+      if (finished || !ctx) return finished;
+      const a = steps[reached].action;
+      return !a || ctx.actionSeen || ctx.changed || (!!a.fill && ctx.filling !== null);
+    },
+    // tour/shim.js answered a change from this step's own captures (a Send by Enter instead of a click counts too).
+    changeAnswered() {
+      if (finished || !ctx) return;
+      ctx.changed = true;
+      schedule();
+    },
     showNote,
     next() {
       if (finished) return;

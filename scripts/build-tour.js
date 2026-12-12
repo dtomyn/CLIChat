@@ -1,6 +1,9 @@
 // Builds the static GitHub Pages tour (site/): starts a throw-away Lumen that replays the film recordings, walks each
 // chapter in tour/chapters/ in Edge, saves every /api/ response tagged with the step it happened at, then assembles the
 // app's own files, the tour layer and the captured data into site/.
+// Tags (tour/lib/replayer.js explains how they are read back), counting steps from 0: -0.5 while the app starts and the
+// pages are visited before step 0; i from step i's action until its result shows and the page settles; i + 0.5 while
+// the pages are visited after step i (the chapter's page keeps polling meanwhile, under the same tag).
 // Usage: node scripts/build-tour.js [--chapter 03]
 // Windows only: the recorded prompts contain Windows paths, and replay matches prompts exactly.
 const fs = require('fs');
@@ -36,6 +39,8 @@ const HISTORY = [
 ];
 const ADO = { orgUrl: 'https://dev.azure.com/contoso', project: 'Permit Renewal', team: 'Permit Renewal Team', wikis: ['Permit-Renewal.wiki'], auth: 'pat' };
 const ADO_TEST_PAT = 'tourdemotoken0000000000000000000000000000000000'; // made up; the stand-in (ADO_MOCK) ignores it
+// The checkout's own folder shows in some answers (the built-in skills' files); it reads as an installed Lumen instead.
+const INSTALL_ROOT = 'C:\\Users\\Alex\\Lumen';
 
 const log = (...a) => console.log(...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -131,10 +136,18 @@ async function setup(ch, chatBodies) {
   }
 }
 
-function missingMessage(id, step, prompt, detail) {
+function missingMessage(id, where, prompt, detail) {
   const p = String(prompt).replace(/\s+/g, ' ').trim().slice(0, 160);
   const extra = detail && !/^No recording/.test(detail) ? ` (${detail})` : '';
-  return `Chapter ${id}, step ${step}: no recorded answer for "${p}"${extra}. Re-record it with LUMEN_RECORD (see film/make_howto.py).`;
+  return `Chapter ${id}, ${where}: no recorded answer for "${p}"${extra}. Re-record it with LUMEN_RECORD (see film/make_howto.py).`;
+}
+
+// Where in the chapter a tag is, for messages: "setup", "the start", "step 3" or "after step 3" (counting from 1).
+const SETUP = null;
+function whereAt(tag) {
+  if (tag === SETUP) return 'setup';
+  if (tag < 0) return 'the start';
+  return Number.isInteger(tag) ? `step ${tag + 1}` : `after step ${Math.floor(tag) + 1}`;
 }
 
 // ---------- capture ----------
@@ -158,7 +171,7 @@ async function fetchWithRetry(route, rec, id) {
 async function captureChapter(ch, browser, chatBodies) {
   const captures = [];
   const pending = new Set();
-  let tag = -1; // -1 while the chapter is set up through the API, then the step index
+  let tag = SETUP; // while the chapter is set up through the API; then the tags described at the top of this file
   let failure = null;
   let rejectFailure;
   const failed = new Promise((_, reject) => { rejectFailure = reject; });
@@ -168,12 +181,12 @@ async function captureChapter(ch, browser, chatBodies) {
 
   const onLog = (s) => {
     const m = /\[replay\] no recording for (\w+):\r?\n([\s\S]*)/.exec(s);
-    if (m) fail(missingMessage(ch.id, tag < 0 ? 'setup' : tag + 1, m[2], ''));
+    if (m) fail(missingMessage(ch.id, whereAt(tag), m[2], ''));
   };
   await startServer(onLog);
   await setup(ch, chatBodies);
   if (failure) throw failure;
-  tag = 0; // requests while the app starts belong to step 0
+  tag = -0.5; // the app starting, before step 0's action
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const pageErrors = [];
@@ -192,7 +205,7 @@ async function captureChapter(ch, browser, chatBodies) {
         rec.failed = true;
         await route.abort().catch(() => {});
         const pageGone = (() => { try { return req.frame().page().isClosed(); } catch { return true; } })();
-        if (!closing && !pageGone) fail(`Chapter ${ch.id}, step ${step + 1}: Lumen didn't answer ${rec.method} ${rec.path}: ${e.message.split('\n')[0]}`);
+        if (!closing && !pageGone) fail(`Chapter ${ch.id}, ${whereAt(step)}: Lumen didn't answer ${rec.method} ${rec.path}: ${e.message.split('\n')[0]}`);
         return;
       }
       const buf = await res.body();
@@ -203,7 +216,7 @@ async function captureChapter(ch, browser, chatBodies) {
         rec.type = 'ndjson';
         rec.response = parseNdjson(text);
         const err = rec.response.find((e) => e && e.type === 'error');
-        if (err) fail(missingMessage(ch.id, step + 1, (body && body.message) || '', err.message));
+        if (err) fail(missingMessage(ch.id, whereAt(step), (body && body.message) || '', err.message));
         if (rec.method === 'POST' && url.pathname === '/api/chat' && rec.status === 200 && body && typeof body === 'object' && !chatBodies.has(ch.id.slice(0, 2))) {
           chatBodies.set(ch.id.slice(0, 2), body);
         }
@@ -218,40 +231,57 @@ async function captureChapter(ch, browser, chatBodies) {
 
   const page = await context.newPage();
   track(page);
-  page.on('pageerror', (e) => pageErrors.push(`step ${tag + 1}: ${e.message}`));
+  page.on('pageerror', (e) => pageErrors.push(`${whereAt(tag)}: ${e.message}`));
   const race = (p) => Promise.race([p, failed]);
+
+  // Roam in a second tab, so the chapter's own page keeps exactly the state the step left it in (open dialogs, a
+  // half-typed message, a chosen tab). The welcome dialog can't be dismissed, so there is no roaming behind it.
+  // `after`: the 0-based step just done, or -1 for the start. Returns how many pages were visited.
+  async function roamAll(after) {
+    if (await page.locator('#obBody').count()) return 0;
+    const label = after < 0 ? 'before step 1' : `after step ${after + 1}`;
+    let roamed = 0;
+    const roam = await context.newPage();
+    track(roam);
+    roam.on('pageerror', (e) => pageErrors.push(`roam ${label}: ${e.message}`));
+    let where = 'the start page';
+    // The chapter page's own chat or run too: "Back to the tour" after roaming opens it again by its address, which
+    // reads it from the server (the chapter page itself only ever had it in memory).
+    const own = await page.evaluate(() => location.hash).catch(() => '');
+    const routes = /^#\/(c|run)\/[\w-]+$/.test(own) && !ch.roam.includes(own) ? [...ch.roam, own] : ch.roam;
+    try {
+      await race(bootRoam(roam));
+      for (const r of routes) { where = r; await race(openRoute(roam, r)); roamed++; }
+    } catch (e) {
+      if (failure) throw failure;
+      const shot = path.join(WORK, `${ch.id}-roam-${after < 0 ? 'before-step1' : `after-step${after + 1}`}.png`);
+      await roam.screenshot({ path: shot }).catch(() => {});
+      throw new BuildError(`Chapter ${ch.id}, roaming to ${where} ${label}: ${e.message.split('\n')[0]}\nScreenshot: ${shot}`);
+    } finally { await roam.close().catch(() => {}); }
+    return roamed;
+  }
+
   try {
     await race(page.goto(BASE_URL + '/' + ch.start));
     await race(settle(page));
+    const roamedFirst = await roamAll(-1); // still -0.5: what roaming shows before step 1's action
+    if (failure) throw failure;
+    log(`  start            ok${roamedFirst ? `, roamed ${roamedFirst} pages` : ''}  (${captures.length} requests so far)`);
     for (const [i, step] of ch.steps.entries()) {
-      tag = i;
+      // Until the action, the page is still as it was after the step before (tag (i - 1) + 0.5).
       const what = step.action ? Object.keys(step.action)[0] : 'explain';
-      try { await race(performStep(page, step)); }
+      try { await race(performStep(page, step, { beforeAction: () => { tag = i; } })); }
       catch (e) {
         if (failure) throw failure;
         await page.screenshot({ path: path.join(WORK, `${ch.id}-step${i + 1}.png`) }).catch(() => {});
         throw new BuildError(`Chapter ${ch.id}, step ${i + 1} (${what} ${step.target}): ${e.message.split('\n')[0]}\nScreenshot: ${path.join(WORK, `${ch.id}-step${i + 1}.png`)}`);
       }
+      tag = i; // an explanation step has no action, so this is where it starts
       await race(settle(page));
       if (failure) throw failure;
-      // Roam in a second tab, so the chapter's own page keeps exactly the state the step left it in (open dialogs,
-      // a half-typed message, a chosen tab). The welcome dialog can't be dismissed, so there is no roaming behind it.
-      let roamed = 0;
-      if (!(await page.locator('#obBody').count())) {
-        const roam = await context.newPage();
-        track(roam);
-        roam.on('pageerror', (e) => pageErrors.push(`roam after step ${i + 1}: ${e.message}`));
-        let where = 'the start page';
-        try {
-          await race(bootRoam(roam));
-          for (const r of ch.roam) { where = r; await race(openRoute(roam, r)); roamed++; }
-        } catch (e) {
-          if (failure) throw failure;
-          const shot = path.join(WORK, `${ch.id}-roam-after-step${i + 1}.png`);
-          await roam.screenshot({ path: shot }).catch(() => {});
-          throw new BuildError(`Chapter ${ch.id}, roaming to ${where} after step ${i + 1}: ${e.message.split('\n')[0]}\nScreenshot: ${shot}`);
-        } finally { await roam.close().catch(() => {}); }
-      }
+      tag = i + 0.5;
+      const roamed = await roamAll(i);
+      if (failure) throw failure;
       log(`  step ${String(i + 1).padStart(2)}/${ch.steps.length} ${what.padEnd(7)} ok${roamed ? `, roamed ${roamed} pages` : ''}  (${captures.length} requests so far)`);
     }
     await race(settle(page));
@@ -471,8 +501,9 @@ async function main() {
   fs.mkdirSync(ROOT, { recursive: true });
   fs.mkdirSync(DATA, { recursive: true });
   const roots = [...pathForms(ROOT), ...pathForms(DATA)];
+  const repoRoots = pathForms(path.resolve(REPO));
   const osUser = os.userInfo().username;
-  const opts = { root: roots, osUser };
+  const opts = { root: [...roots, ...repoRoots.map((p) => ({ path: p, to: INSTALL_ROOT }))], osUser };
 
   if (!only) fs.rmSync(SITE, { recursive: true, force: true });
   fs.mkdirSync(path.join(SITE, 'data'), { recursive: true });
@@ -500,7 +531,7 @@ async function main() {
   await state.browser.close();
   state.browser = null;
 
-  const needles = [...new Set([osUser, ...pathForms(os.tmpdir()), ...roots].flatMap((n) => [n, n.replace(/\\/g, '\\\\'), n.replace(/\\/g, '/')]))];
+  const needles = [...new Set([osUser, ...pathForms(os.tmpdir()), ...roots, ...repoRoots].flatMap((n) => [n, n.replace(/\\/g, '\\\\'), n.replace(/\\/g, '/')]))];
   // The landing page links to the public repository, whose address contains the owner's name.
   const leaks = [...findLeaks(SITE, needles, { allow: ['github.com/dtomyn', 'dtomyn.github.io'] }), ...(await zipLeaks(SITE, needles))];
   if (leaks.length) throw new BuildError(`The site still names this computer's user or folders:\n  ${[...new Set(leaks)].join('\n  ')}`);
