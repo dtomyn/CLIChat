@@ -1,0 +1,64 @@
+name: Publish the tour
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Windows only: the recorded answers contain Windows paths (see scripts/build-tour.js).
+    # The runner has Microsoft Edge installed, which Playwright uses (channel: msedge).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the tour site
+        run: npm run tour:build
+
+      - name: Walk every chapter
+        run: npm run test:tour
+
+      - name: Keep the build's screenshots and test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tour-failure
+          path: |
+            ${{ runner.temp }}/lumen-tour/*.png
+            e2e/results/tour
+          if-no-files-found: ignore
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
