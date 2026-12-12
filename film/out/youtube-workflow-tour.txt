@@ -1,5 +1,5 @@
 TITLE
-Lifecycle Workflows That Do More of the Carrying: Autopilot, Review Loops and a Full Run Record | Lumen Demo
+AI Delivery Workflows: Autopilot, Review Loops and a Full Run Record | Lumen Demo
 
 DESCRIPTION
 Lumen's lifecycle workflows take work from one AI agent to the next, with a person approving every hand-off. They now carry more of the load, explain their decisions, and keep a record an auditor would be happy with. This demo follows one change request from triage to a new version.
