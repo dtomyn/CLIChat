@@ -30,7 +30,8 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `autopilot.js` | Autopilot's rules, free of the store: `autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING` |
 | `stage-output.js` | Approval stamp and "unapproved inputs" label in stage output files |
 | `stage-facts.js` | Facts counted in a stage's output and inputs (`stageFacts`, `countFacts`, `findIds`, ID pattern checks), with `file:line` refs |
-| `conditions.js` | "Runs only when" conditions (decision, otherwise, fact, all/any) and gate checks: `validateWhen`, `evaluateWhen`, `conditionRulesOut`, `gateBlockers` |
+| `conditions.js` | "Runs only when" conditions (decision, otherwise, fact, run setting, all/any) and gate checks: `validateWhen`, `evaluateWhen`, `conditionRulesOut`, `gateBlockers` |
+| `run-inputs.js` | Run settings a workflow asks for at run start, free of the store: `validateInputDefs`, `cleanRunInputs`, `fillInputs` (`{{input.<id>}}`), `unknownPlaceholders`, `inputMatches`, `describeInputs` |
 | `gate-override.js` | "Blocked: approve anyway with a reason" (`passGate`, `recordGate`, `clearGateOverride`) |
 | `run-audit.js` | The append-only record of each lifecycle run (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`) and kept approved versions (`keepVersion`, `versionFile`) |
 | `run-record.js` | What is built from a run's record: History, version comparison, the run record file, the gate pack from a run |

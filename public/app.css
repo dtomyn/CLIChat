@@ -739,6 +739,13 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .pipeline-cond .select { display:inline-block; width:auto; }
 .pipeline-cond .input[type=number] { display:inline-block; width:80px; }
 .pipeline-block { margin-top:12px; }
+.pipeline-inputs .pipeline-help { margin:0; width:100%; }
+.pipeline-input-row { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto auto; gap:8px 10px; align-items:end; width:100%; padding-bottom:8px; border-bottom:1px dashed var(--border); }
+.pipeline-input-choices, .pipeline-input-hint { grid-column:1 / -1; }
+.pipeline-cond .pipeline-cond-values { display:inline-block; width:auto; min-width:220px; }
+.run-inputs { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
+.run-inputs label { display:grid; gap:5px; font-size:13px; }
+.run-settings { color:var(--text-2); font-size:13px; margin-top:-4px; }
 .run-error { color:var(--danger); }
 
 /* ============ Microsoft 365 Copilot-style layer ============ */

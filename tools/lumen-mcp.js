@@ -12,6 +12,7 @@ const { serve } = require('./mcp-stdio');
 const { conditionStages, describeWhen } = require('../lib/server/conditions');
 const { isGate, waitingForYou } = require('../lib/server/autopilot');
 const { cleanRunName, workspaceFile } = require('../lib/server/workspace');
+const { cleanRunInputs } = require('../lib/server/run-inputs');
 const proposals = require('../lib/workflow-proposals');
 
 const APP = path.join(__dirname, '..');
@@ -97,9 +98,11 @@ function workflowRows() {
   const agents = list('assistants');
   return list('pipelines').map((p) => ({
     kind: 'workflow', id: p.id, name: p.name, emoji: p.emoji, builtIn: !!p.builtin,
+    // Run settings asked for when a run starts; lumen_propose_run takes their values as `inputs`.
+    ...(p.inputs?.length ? { runSettings: p.inputs.map((d) => ({ id: d.id, label: d.label, ...(d.required ? { required: true } : {}), ...(d.choices ? { choices: d.choices } : {}) })) } : {}),
     stages: (p.stages || []).map((s) => ({ name: s.name, agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId, output: s.output,
       ...(s.choices?.length ? { decides: s.choices } : {}),
-      ...(s.when ? { runsOnlyWhen: describeWhen(s.when, p.stages) } : {}) })),
+      ...(s.when ? { runsOnlyWhen: describeWhen(s.when, p.stages, p.inputs) } : {}) })),
     _text: (p.stages || []).map((s) => `${s.name} ${s.prompt || ''} ${s.assistantId || ''}`).join(' '),
   }));
 }
@@ -169,6 +172,7 @@ function runRow(run, full = false) {
     kind: 'run', id: run.id, name: run.name, workflow: pipeline.name, created: day(run.createdAt), link: runLink(run),
     progress: `${run.stages.filter((s) => s.status === 'approved').length} of ${run.stages.length} stages approved`,
     runsAutomatically: autopilotWords(run), waitingForYou: waiting, stages,
+    ...(full && run.inputs && Object.keys(run.inputs).length ? { runSettings: Object.fromEntries(Object.entries(run.inputs).map(([id, v]) => [(pipeline.inputs || []).find((d) => d.id === id)?.label || id, v])) } : {}),
     ...(full ? { folder: rel(path.dirname(run.stages[0]?.outputPath || '')), sources: (run.sources || []).map(rel), note: ON_RUN_PAGE } : {}),
     _text: [pipeline.name, ...stages.map((s) => `${s.name} ${s.status}`)].join(' '),
   };
@@ -187,7 +191,7 @@ const CONV = () => process.env.LUMEN_CONVERSATION_ID || '';
 const WORKSPACE = () => process.env.LUMEN_WORKSPACE || '';
 const staged = (p, what) => `Proposed (not ${what} yet). ${p.title}. The user must review it and click Apply in Lumen; nothing has been ${what}. Tell them it's waiting for their approval. ${ON_RUN_PAGE}\n{"pending": "${p.id}"}`;
 
-function proposeRun({ workflow, name, sources, autopilot, reason }) {
+function proposeRun({ workflow, name, sources, autopilot, inputs, reason }) {
   if (!CONV()) throw friendly('Runs can only be proposed inside a Lumen chat.');
   const ws = WORKSPACE();
   if (!ws || !fs.existsSync(ws)) throw friendly("This chat has no project folder, so a run can't be started from it.");
@@ -201,11 +205,14 @@ function proposeRun({ workflow, name, sources, autopilot, reason }) {
   const missing = files.filter((p) => !workspaceFile(p, ws));
   if (missing.length) throw friendly(`Can't find ${missing.map((p) => `"${p}"`).join(', ')} in the project folder. Use paths relative to it.`);
   if (fs.existsSync(path.join(ws, 'Lifecycle', runName))) throw friendly(`A run folder "Lifecycle/${runName}" already exists. Choose another name.`);
+  // Run settings are checked as the run setup checks them (Apply checks them again against the workflow as it is then).
+  const settings = cleanRunInputs(pipeline.inputs, inputs);
+  if (settings.error) throw friendly(settings.error);
   const abs = files.map((p) => path.resolve(ws, p));
   const auto = autopilot === true;
   const p = proposals.stage(CONV(), {
     kind: 'run', title: `Start a "${pipeline.name}" run named "${runName}"`, reason: clip(reason, 300),
-    request: { pipelineId: pipeline.id, name: runName, workspace: ws, sources: abs, autopilot: auto },
+    request: { pipelineId: pipeline.id, name: runName, workspace: ws, sources: abs, autopilot: auto, ...(Object.keys(settings.inputs).length ? { inputs: settings.inputs } : {}) },
   });
   return staged(p, 'created');
 }
@@ -297,12 +304,13 @@ const TOOLS = [
 // Proposals only: a person applies each one in the chat. There is deliberately no tool to approve, decide, send back,
 // skip or override; those are done on the run page.
 const PROPOSAL_TOOLS = [
-  { name: 'lumen_propose_run', description: `Propose starting a lifecycle run of a workflow on files in the project folder. Nothing is created: the person reviews the proposal in Lumen and clicks Apply, then the run appears with a link to its page. Name the workflow exactly as lumen_list_workflows lists it. Set autopilot only when the person asks for the run to run automatically until a gate. ${ON_RUN_PAGE}`,
+  { name: 'lumen_propose_run', description: `Propose starting a lifecycle run of a workflow on files in the project folder. Nothing is created: the person reviews the proposal in Lumen and clicks Apply, then the run appears with a link to its page. Name the workflow exactly as lumen_list_workflows lists it. Set autopilot only when the person asks for the run to run automatically until a gate. When the workflow has run settings (runSettings in lumen_list_workflows), pass their values as inputs; ask the person for a required one you don't know rather than guessing. ${ON_RUN_PAGE}`,
     inputSchema: { type: 'object', properties: {
       workflow: { type: 'string', description: 'The workflow id or exact name.' },
       name: { type: 'string', description: 'The run name (names the folder Lifecycle/<name>/).' },
       sources: { type: 'array', items: { type: 'string' }, description: 'Source files, as paths relative to the project folder.' },
       autopilot: { type: 'boolean', description: 'Run automatically until a gate (default false).' },
+      inputs: { type: 'object', additionalProperties: { type: 'string' }, description: 'The workflow\'s run settings as { "<setting id>": "<value>" }: up to 200 characters each, one of its choices when it lists them. Required settings must be given.' },
       reason: { type: 'string', description: 'One line on why, shown on the card.' } }, required: ['workflow', 'name', 'sources'] },
     run: proposeRun },
   { name: 'lumen_start_stage', description: `Propose starting one stage of a lifecycle run that is ready: the stages it starts after must already be approved or skipped. Nothing starts until the person clicks Apply. It never starts a stage before its inputs are approved. ${ON_RUN_PAGE}`,

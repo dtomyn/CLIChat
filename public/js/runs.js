@@ -20,7 +20,7 @@ async function renderRuns() {
       <button class="btn primary" data-new-pipeline>${icon('plus')}Create workflow</button></div>
     <h2>Workflows</h2>
     <div class="workflow-list">${S.pipelines.length ? S.pipelines.map((p) => `<article class="workflow-card">
-      <div class="workflow-info"><span class="workflow-emoji">${esc(p.emoji || '🔄')}</span><div><h3>${esc(p.name)}</h3><p>${p.stages.length} ${p.stages.length === 1 ? 'stage' : 'stages'}${p.gateCheck?.assistantId ? ' · traceability check' : ''}${p.gateCheck?.blockOn?.length ? ' · approval checks' : ''}</p></div></div>
+      <div class="workflow-info"><span class="workflow-emoji">${esc(p.emoji || '🔄')}</span><div><h3>${esc(p.name)}</h3><p>${p.stages.length} ${p.stages.length === 1 ? 'stage' : 'stages'}${p.inputs?.length ? ` · ${p.inputs.length} run ${p.inputs.length === 1 ? 'setting' : 'settings'}` : ''}${p.gateCheck?.assistantId ? ' · traceability check' : ''}${p.gateCheck?.blockOn?.length ? ' · approval checks' : ''}</p></div></div>
       <div class="workflow-actions"><button class="btn primary sm" data-start-pipeline="${esc(p.id)}">Start</button><button class="btn soft sm" data-edit-pipeline="${esc(p.id)}">${icon('edit')}Customize</button>
       <button class="btn ghost sm" data-copy-pipeline="${esc(p.id)}">${icon('copy')}Duplicate</button>${p.builtin ? '' : `<button class="btn ghost sm" data-delete-pipeline="${esc(p.id)}" title="Delete workflow">${icon('trash')}</button>`}</div>
     </article>`).join('') : '<p>No workflows yet. Create one to get started.</p>'}</div>
@@ -63,6 +63,9 @@ const FACT_SHORT = { uncoveredIds: 'uncovered IDs', newIds: 'new IDs', openQuest
 const OPS = { '>': 'more than', '=': 'exactly', '<': 'fewer than' };
 const COND_MAX = 8;
 const isFactCond = (c) => !!c && typeof c === 'object' && 'fact' in c;
+// A condition on a run setting ({ input, is }): a value given when the run started (lib/server/run-inputs.js).
+const isInputCond = (c) => !!c && typeof c === 'object' && 'input' in c;
+const INPUTS_MAX = 10;
 const whenKind = (w) => (Array.isArray(w?.all) ? 'all' : Array.isArray(w?.any) ? 'any' : '');
 const whenParts = (w) => (!w ? [] : whenKind(w) ? w[whenKind(w)] : [w]);
 // The stages a condition reads: the deciding stages, and the stages whose facts it counts.
@@ -94,12 +97,17 @@ function ownDeps(defs, id) {
 // "Runs only when" must point at a stage above, and only at choices it still offers. A deciding stage whose choices
 // were emptied keeps the conditions that point at it, so clearing the box by mistake doesn't lose them; saving then
 // asks for the choices back.
-// A condition that counts facts must point at a stage above too.
-function tidyConditions(stages) {
+// A condition that counts facts must point at a stage above too. A condition on a run setting must name a setting the
+// workflow still has, and only values among its choices when it lists them.
+function tidyConditions(stages, inputs = []) {
   stages.forEach((st, i) => {
     if (!st.when) return;
     const above = stages.slice(0, i);
-    const kept = whenParts(st.when).filter((c) => above.some((p) => p.id === (isFactCond(c) ? c.of : c.stage))).map((c) => {
+    const kept = whenParts(st.when).filter((c) => (isInputCond(c) ? inputs.some((d) => d.id === c.input) : above.some((p) => p.id === (isFactCond(c) ? c.of : c.stage)))).map((c) => {
+      if (isInputCond(c)) {
+        const def = inputs.find((d) => d.id === c.input);
+        return def.choices?.length ? { ...c, is: (c.is || []).map((x) => def.choices.find((ch) => ch.toLowerCase() === String(x).toLowerCase())).filter(Boolean) } : c;
+      }
       if (isFactCond(c) || c.otherwise) return c;
       const decider = above.find((p) => p.id === c.stage);
       return decider.choices?.length ? { ...c, is: [...new Set((c.is || []).filter((x) => decider.choices.includes(x)))] } : c;
@@ -155,13 +163,14 @@ function whenShort(when) {
   if (parts.length > 1) return `if ${whenKind(when) === 'any' ? 'any' : 'all'} of ${parts.length}`;
   const c = parts[0];
   if (!c) return '';
+  if (isInputCond(c)) return `if ${c.input} is ${(c.is || []).join(' / ')}`;
   if (isFactCond(c)) return `if ${FACT_SHORT[c.fact] || c.fact} ${c.op} ${c.value}`;
   return c.otherwise ? 'if anything else' : c.is?.length ? `if ${c.is.join(' / ')}` : '';
 }
 
-// A condition in plain words (HTML), naming stages with `nameOf`.
-function whenHTML(when, nameOf) {
-  return whenParts(when).map((c) => (isFactCond(c) ? `${esc(nameOf(c.of))} has ${esc(OPS[c.op] || c.op)} ${esc(c.value)} ${esc(FACTS[c.fact] || c.fact)}`
+// A condition in plain words (HTML), naming stages with `nameOf` and run settings with `labelOf`.
+function whenHTML(when, nameOf, labelOf = (id) => id) {
+  return whenParts(when).map((c) => (isInputCond(c) ? `the run setting <b>${esc(labelOf(c.input))}</b> is ${choiceList(c.is || [])}` : isFactCond(c) ?`${esc(nameOf(c.of))} has ${esc(OPS[c.op] || c.op)} ${esc(c.value)} ${esc(FACTS[c.fact] || c.fact)}`
     : c.otherwise ? `${esc(nameOf(c.stage))} decides anything other than the choices other stages run on` : `${esc(nameOf(c.stage))} decides ${choiceList(c.is || [])}`)).join(whenKind(when) === 'any' ? ', or ' : ', and ');
 }
 
@@ -320,27 +329,34 @@ const factControlsHTML = (c) => `<select class="select" data-cond-fact aria-labe
   <select class="select" data-cond-op aria-label="Comparison">${Object.entries(OPS).map(([k, label]) => `<option value="${esc(k)}" ${c.op === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
   <input class="input" type="number" min="0" step="1" data-cond-value aria-label="Number" value="${esc(c.value ?? 0)}">`;
 
-// One "Runs only when" condition: a stage's decision (its choices, or anything else) or a count in a stage's output.
-function condRowHTML(c, above, deciders) {
-  const fact = isFactCond(c), source = fact ? `f:${c.of}` : `d:${c.stage}`;
-  const decider = !fact && above.find((p) => p.id === c.stage);
-  const options = `${deciders.length ? `<optgroup label="Decisions">${deciders.map((p) => `<option value="d:${esc(p.id)}" ${source === `d:${p.id}` ? 'selected' : ''}>${esc(p.name)} decides…</option>`).join('')}</optgroup>` : ''}
-    <optgroup label="Counts in an output">${above.map((p) => `<option value="f:${esc(p.id)}" ${source === `f:${p.id}` ? 'selected' : ''}>${esc(p.name)}'s output has…</option>`).join('')}</optgroup>`;
-  const detail = fact ? factControlsHTML(c)
+// One "Runs only when" condition: a stage's decision (its choices, or anything else), a count in a stage's output, or a
+// run setting's value.
+function condRowHTML(c, above, deciders, inputs = []) {
+  const fact = isFactCond(c), setting = isInputCond(c), source = setting ? `i:${c.input}` : fact ? `f:${c.of}` : `d:${c.stage}`;
+  const decider = !fact && !setting && above.find((p) => p.id === c.stage);
+  const input = setting && inputs.find((d) => d.id === c.input);
+  const options = `${inputs.length ? `<optgroup label="Run settings">${inputs.map((d) => `<option value="i:${esc(d.id)}" ${source === `i:${d.id}` ? 'selected' : ''}>Run setting "${esc(d.label)}" is…</option>`).join('')}</optgroup>` : ''}
+    ${deciders.length ? `<optgroup label="Decisions">${deciders.map((p) => `<option value="d:${esc(p.id)}" ${source === `d:${p.id}` ? 'selected' : ''}>${esc(p.name)} decides…</option>`).join('')}</optgroup>` : ''}
+    ${above.length ? `<optgroup label="Counts in an output">${above.map((p) => `<option value="f:${esc(p.id)}" ${source === `f:${p.id}` ? 'selected' : ''}>${esc(p.name)}'s output has…</option>`).join('')}</optgroup>` : ''}`;
+  const detail = setting ? (input?.choices?.length
+    ? input.choices.map((x) => `<label class="pipeline-check"><input type="checkbox" data-cond-in="${esc(x)}" ${(c.is || []).some((v) => String(v).toLowerCase() === x.toLowerCase()) ? 'checked' : ''}> ${esc(x)}</label>`).join('')
+    : `<input class="input pipeline-cond-values" data-cond-values aria-label="Values, separated by commas" placeholder="Values, separated by commas" maxlength="2000" value="${esc((c.is || []).join(', '))}">`)
+    : fact ? factControlsHTML(c)
     : decider?.choices?.length ? `${decider.choices.map((x) => `<label class="pipeline-check"><input type="checkbox" data-cond-is="${esc(x)}" ${c.is?.includes(x) ? 'checked' : ''} ${c.otherwise ? 'disabled' : ''}> ${esc(x)}</label>`).join('')}<label class="pipeline-check" title="Runs when the decision is none of the choices that other stages run on"><input type="checkbox" data-cond-otherwise ${c.otherwise ? 'checked' : ''}> Anything else</label>`
     : `<span class="muted">${esc(decider?.name || 'That stage')} has no decision choices now. Add them back, or remove this condition.</span>`;
   return `<div class="pipeline-cond" data-cond-row data-cond-was="${esc(JSON.stringify(c))}"><select class="select" data-cond-source aria-label="Condition">${options}</select>${detail}<button class="btn ghost sm" type="button" data-remove-cond title="Remove this condition">${icon('trash')}</button></div>`;
 }
 
-// The "Runs only when" box for stage `i`: always runs, or one or more conditions that must all (or any) hold.
-function whenEditorHTML(stages, i) {
+// The "Runs only when" box for stage `i`: always runs, or one or more conditions that must all (or any) hold. The first
+// stage has it only when the workflow has run settings.
+function whenEditorHTML(stages, i, inputs = []) {
   const s = stages[i], above = stages.slice(0, i);
-  if (!above.length) return '';
+  if (!above.length && !inputs.length) return '';
   const parts = whenParts(s.when);
-  const deciders = above.filter((p) => p.choices?.length || parts.some((c) => !isFactCond(c) && c.stage === p.id));
+  const deciders = above.filter((p) => p.choices?.length || parts.some((c) => !isFactCond(c) && !isInputCond(c) && c.stage === p.id));
   return `<fieldset class="pipeline-after pipeline-when"><legend>Runs only when</legend>
     ${parts.length > 1 ? `<label class="pipeline-check">Runs when <select class="select" data-when-combine aria-label="How the conditions combine"><option value="all" ${whenKind(s.when) !== 'any' ? 'selected' : ''}>all of these hold</option><option value="any" ${whenKind(s.when) === 'any' ? 'selected' : ''}>any of these holds</option></select></label>` : ''}
-    ${parts.map((c) => condRowHTML(c, above, deciders)).join('') || '<span class="muted">Always runs.</span>'}
+    ${parts.map((c) => condRowHTML(c, above, deciders, inputs)).join('') || '<span class="muted">Always runs.</span>'}
     ${parts.length < COND_MAX ? `<button class="btn ghost sm" type="button" data-add-cond>${icon('plus')}${parts.length ? 'Add another condition' : 'Add a condition'}</button>` : ''}</fieldset>`;
 }
 
@@ -349,6 +365,14 @@ function readCondRow(row) {
   const [kind, id] = (($('[data-cond-source]', row) || {}).value || '').split(/:(.*)/s);
   if (!id) return null;
   const was = JSON.parse(row.dataset.condWas || 'null');
+  if (kind === 'i') {
+    // Switching to a run setting from another condition (or another setting) starts with no values.
+    if (!(isInputCond(was) && was.input === id)) return { input: id, is: [] };
+    const boxes = $$('[data-cond-in]', row), text = $('[data-cond-values]', row);
+    const is = boxes.length ? boxes.filter((x) => x.checked).map((x) => x.dataset.condIn)
+      : text ? [...new Set(text.value.split(',').map((x) => x.trim()).filter(Boolean))] : [];
+    return { input: id, is };
+  }
   if (kind === 'f') {
     const n = Number($('[data-cond-value]', row)?.value);
     return { fact: $('[data-cond-fact]', row)?.value || 'uncoveredIds', of: id, op: $('[data-cond-op]', row)?.value || '>', value: Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0 };
@@ -370,14 +394,49 @@ function readBlockRow(row) {
   return { fact: $('[data-cond-fact]', row).value, ...(of ? { of } : {}), op: $('[data-cond-op]', row).value, value: Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0 };
 }
 
+// A run setting's name as used in {{input.<name>}}, made from its label when none is typed: "Release name" → "release-name".
+function inputIdFrom(label) {
+  const id = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '');
+  return !id ? '' : /^[a-z]/.test(id) ? id : `s-${id}`.slice(0, 32);
+}
+
+// "Run settings": what a run asks for when it starts (release, audience, region), filled into instructions as
+// {{input.<name>}} and usable in "Runs only when".
+function runSettingsHTML(pipeline) {
+  const list = pipeline.inputs || [];
+  return `<fieldset class="pipeline-after pipeline-inputs"><legend>Run settings</legend>
+    ${list.map((d) => `<div class="pipeline-input-row" data-input-row data-input-was="${esc(d.id)}">
+      <label>Label<input class="input" data-input-label maxlength="80" value="${esc(d.label || '')}" placeholder="Release name"></label>
+      <label>Name in instructions<input class="input" data-input-id maxlength="32" value="${esc(d.id || '')}" placeholder="release"></label>
+      <label class="pipeline-check"><input type="checkbox" data-input-required ${d.required ? 'checked' : ''}> Required</label>
+      <button class="btn ghost sm" type="button" data-remove-input title="Remove this run setting">${icon('trash')}</button>
+      <label class="pipeline-input-choices">Choices <span class="muted">(optional, one per line; leave empty for free text)</span><textarea class="input" data-input-choices rows="2" placeholder="EU&#10;UK">${esc((d.choices || []).join('\n'))}</textarea></label>
+      <span class="muted pipeline-input-hint">Use <code>{{input.${esc(d.id || 'name')}}}</code> in a stage's instructions.</span>
+    </div>`).join('') || '<span class="muted">None: runs ask only for a name and source files.</span>'}
+    ${list.length < INPUTS_MAX ? `<button class="btn ghost sm" type="button" data-add-input>${icon('plus')}Add a run setting</button>` : ''}
+    <p class="pipeline-help">Asked for when a run starts, such as a release name, an audience or a region. A stage's instructions get the value where they say {{input.&lt;name&gt;}}, and "Runs only when" can test it.</p>
+  </fieldset>`;
+}
+
+// Read the run settings back; a setting with no name takes one made from its label.
+function readInputs(wrap) {
+  return $$('[data-input-row]', wrap).map((row) => {
+    const label = $('[data-input-label]', row).value.trim();
+    const id = $('[data-input-id]', row).value.trim() || inputIdFrom(label);
+    const choices = $('[data-input-choices]', row).value.split('\n').map((x) => x.trim()).filter(Boolean);
+    return { id, label: label || id, ...($('[data-input-required]', row).checked ? { required: true } : {}), ...(choices.length ? { choices } : {}), was: row.dataset.inputWas || '' };
+  }).filter((d) => d.id || d.label);
+}
+
 function pipelineEditorHTML(pipeline, collapsed = new Set()) {
   return `<div class="pipeline-editor">
     <div class="pipeline-editor-top"><label>Workflow name<input class="input" id="pipelineName" maxlength="80" value="${esc(pipeline.name)}"></label><label>Icon<input class="input" id="pipelineEmoji" maxlength="8" value="${esc(pipeline.emoji || '🔄')}"></label></div>
+    ${runSettingsHTML(pipeline)}
     <div class="section-label"><span>Flow</span></div>
     <p class="pipeline-help">Drag a stage onto another one: drop on its left or right edge to put it before or after, or in the middle to run alongside it. To connect two stages, drag from the dot on a stage's right edge to another stage. Click a link to remove it.</p>
     <div id="pipelineFlow">${flowHTML(pipeline.stages)}</div>
     <div class="section-label"><span>Stages, in order</span><div class="pipeline-stage-tools"><button class="btn ghost sm" type="button" data-collapse-all="${pipeline.stages.every((s) => collapsed.has(s.id)) ? '0' : '1'}">${pipeline.stages.every((s) => collapsed.has(s.id)) ? 'Expand all' : 'Collapse all'}</button><button class="btn soft sm" type="button" data-add-stage>${icon('plus')}Add stage</button></div></div>
-    <p class="pipeline-help">Use {{sources}} for the selected project files and {{prev}} for the approved outputs of the stages it starts after. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run. To let an agent choose the route, list "Decision choices" on a stage: its agent ends by picking one, you confirm or change it when you approve, and later stages can be set to run only on certain choices (or on anything else). "Runs only when" can also read what Lumen counts in an earlier stage's output, such as IDs from its inputs that it never mentions or open questions, and can combine several conditions. A reviewer can also send work back: when you approve it with the choice you pick under "Sends work back", the stage it builds on goes back for another round with the reviewer's findings, up to the number of rounds you set. Untick "Needs a person's approval" on a stage to let a run that runs automatically approve it by itself; stages that keep it ticked are the gates where the run waits for you.</p>
+    <p class="pipeline-help">Use {{sources}} for the selected project files, {{prev}} for the approved outputs of the stages it starts after, and {{input.&lt;name&gt;}} for a run setting. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run. To let an agent choose the route, list "Decision choices" on a stage: its agent ends by picking one, you confirm or change it when you approve, and later stages can be set to run only on certain choices (or on anything else). "Runs only when" can also read what Lumen counts in an earlier stage's output, such as IDs from its inputs that it never mentions or open questions, and can combine several conditions. A reviewer can also send work back: when you approve it with the choice you pick under "Sends work back", the stage it builds on goes back for another round with the reviewer's findings, up to the number of rounds you set. Untick "Needs a person's approval" on a stage to let a run that runs automatically approve it by itself; stages that keep it ticked are the gates where the run waits for you.</p>
     <div class="pipeline-stage-list">${pipeline.stages.map((s, i) => `<section class="pipeline-stage${collapsed.has(s.id) ? ' collapsed' : ''}" data-stage-index="${i}" data-stage-id="${esc(s.id)}">
       <div class="pipeline-stage-head"><button class="pipeline-stage-toggle" type="button" data-toggle-stage aria-expanded="${collapsed.has(s.id) ? 'false' : 'true'}" title="Show or hide this stage's settings"><span class="pipeline-chevron" aria-hidden="true">▾</span><b>Stage ${i + 1}</b><span class="pipeline-stage-summary">${esc(stageSummary(s))}</span></button><div><button class="btn ghost sm" type="button" data-move-stage="-1" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button><button class="btn ghost sm" type="button" data-move-stage="1" ${i === pipeline.stages.length - 1 ? 'disabled' : ''} title="Move down">↓</button><button class="btn ghost sm" type="button" data-remove-stage title="Remove stage">${icon('trash')}</button></div></div>
       <div class="pipeline-stage-body">
@@ -389,7 +448,7 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
       ${i ? `<fieldset class="pipeline-after"><legend>Starts after</legend>${pipeline.stages.slice(0, i).map((p) => whenStages(s.when).includes(p.id)
         ? `<label class="pipeline-check" title="Always starts after this stage because its condition reads this stage's result"><input type="checkbox" data-after="${esc(p.id)}" ${ownDeps(pipeline.stages, s.id).includes(p.id) ? 'data-own="1"' : ''} checked disabled> ${esc(p.name)} <span class="muted">(its condition)</span></label>`
         : `<label class="pipeline-check"><input type="checkbox" data-after="${esc(p.id)}" ${stageDeps(pipeline.stages, s.id).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}<span class="muted">${stageDeps(pipeline.stages, s.id).length ? '' : 'None: starts from the source files'}</span></fieldset>` : ''}
-      ${whenEditorHTML(pipeline.stages, i)}
+      ${whenEditorHTML(pipeline.stages, i, pipeline.inputs || [])}
       <label class="pipeline-check"><input type="checkbox" data-stage-field="optional" ${s.optional ? 'checked' : ''}> Optional stage (can be skipped)</label>
       <label class="pipeline-check" title="When a run is set to run automatically until a gate, a stage that doesn't need a person's approval is approved by Lumen once its output is ready, unless a check, a missing decision or unapproved inputs need a person."><input type="checkbox" data-stage-field="gate" ${s.gate === false ? '' : 'checked'}> Needs a person's approval <span class="muted">(untick to let autopilot approve it)</span></label>
       <label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>
@@ -452,7 +511,13 @@ function openPipelineEditor(existing = null, duplicate = false) {
         $('[data-loop-choice]', el)?.value, $('[data-loop-to]', el)?.value, $('[data-loop-max]', el)?.value, before.find((b) => b.id === el.dataset.stageId)?.loops),
     }));
     renameChoices(pipeline.stages, before);
-    tidyConditions(pipeline.stages);
+    // Run settings: conditions follow a setting whose name was changed.
+    const inputs = readInputs(wrap);
+    const renamed = new Map(inputs.filter((d) => d.was && d.was !== d.id).map((d) => [d.was, d.id]));
+    for (const st of pipeline.stages) for (const c of whenParts(st.when)) if (isInputCond(c) && renamed.has(c.input)) c.input = renamed.get(c.input);
+    pipeline.inputs = inputs.map(({ was, ...d }) => d);
+    if (!pipeline.inputs.length) delete pipeline.inputs;
+    tidyConditions(pipeline.stages, pipeline.inputs || []);
     tidyLoops(pipeline.stages);
     // Keep the default "after the stage above" implicit, so moving a stage keeps a sequential workflow sequential.
     pipeline.stages.forEach((st, i) => {
@@ -541,7 +606,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
     }
   };
   const redraw = (wrap) => {
-    tidyConditions(pipeline.stages);
+    tidyConditions(pipeline.stages, pipeline.inputs || []);
     tidyLoops(pipeline.stages);
     tidyGate(pipeline);
     $('.modal-body', wrap).innerHTML = pipelineEditorHTML(pipeline, collapsed);
@@ -571,7 +636,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
         el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
-      const button = e.target.closest('[data-add-stage],[data-move-stage],[data-remove-stage],[data-collapse-all],[data-add-cond],[data-remove-cond],[data-add-block],[data-remove-block]');
+      const button = e.target.closest('[data-add-stage],[data-move-stage],[data-remove-stage],[data-collapse-all],[data-add-cond],[data-remove-cond],[data-add-block],[data-remove-block],[data-add-input],[data-remove-input]');
       if (!button) return;
       readForm(wrap);
       const stageEl = button.closest('.pipeline-stage'), st = stageEl && pipeline.stages.find((x) => x.id === stageEl.dataset.stageId);
@@ -579,10 +644,11 @@ function openPipelineEditor(existing = null, duplicate = false) {
         const parts = [...whenParts(st.when)];
         if ('removeCond' in button.dataset) parts.splice($$('[data-cond-row]', stageEl).indexOf(button.closest('[data-cond-row]')), 1);
         else {
-          // A new condition starts from the nearest deciding stage above, or else from counts in the stage just above.
+          // A new condition starts from the nearest deciding stage above, or else from counts in the stage just above
+          // (the first stage, which has no stage above, from the first run setting).
           const above = pipeline.stages.slice(0, pipeline.stages.indexOf(st));
           const decider = [...above].reverse().find((p) => p.choices?.length);
-          parts.push(decider ? { stage: decider.id, is: [] } : { fact: 'uncoveredIds', of: above[above.length - 1].id, op: '>', value: 0 });
+          parts.push(decider ? { stage: decider.id, is: [] } : above.length ? { fact: 'uncoveredIds', of: above[above.length - 1].id, op: '>', value: 0 } : { input: pipeline.inputs[0].id, is: [] });
         }
         const when = joinWhen(parts, whenKind(st.when));
         if (when) st.when = when; else delete st.when;
@@ -592,6 +658,15 @@ function openPipelineEditor(existing = null, duplicate = false) {
         else blockOn.push({ fact: 'uncoveredIds', op: '>', value: 0 });
         const check = pipeline.gateCheck?.assistantId ? { assistantId: pipeline.gateCheck.assistantId, prompt: pipeline.gateCheck.prompt } : null;
         pipeline.gateCheck = check || blockOn.length ? { ...check, ...(blockOn.length ? { blockOn } : {}) } : null;
+      } else if ('addInput' in button.dataset || 'removeInput' in button.dataset) {
+        const list = [...(pipeline.inputs || [])];
+        if ('removeInput' in button.dataset) list.splice($$('[data-input-row]', wrap).indexOf(button.closest('[data-input-row]')), 1);
+        else {
+          let n = list.length + 1;
+          while (list.some((d) => d.id === `setting-${n}`)) n++;
+          list.push({ id: `setting-${n}`, label: `Setting ${n}` });
+        }
+        if (list.length) pipeline.inputs = list; else delete pipeline.inputs;
       } else if (button.dataset.collapseAll) {
         if (button.dataset.collapseAll === '1') pipeline.stages.forEach((st) => collapsed.add(st.id)); else collapsed.clear();
       } else if ('addStage' in button.dataset) {
@@ -611,15 +686,22 @@ function openPipelineEditor(existing = null, duplicate = false) {
     });
     // Refresh the diagram as dependencies and names change.
     $('.pipeline-editor', wrap).addEventListener('change', (e) => {
-      if (!e.target.matches('[data-after],[data-stage-field],[data-cond-source],[data-cond-is],[data-cond-otherwise],[data-cond-fact],[data-cond-op],[data-cond-value],[data-when-combine],[data-loop-choice],[data-loop-to],[data-loop-max]')) return;
+      if (!e.target.matches('[data-after],[data-stage-field],[data-cond-source],[data-cond-is],[data-cond-otherwise],[data-cond-fact],[data-cond-op],[data-cond-value],[data-cond-in],[data-cond-values],[data-when-combine],[data-loop-choice],[data-loop-to],[data-loop-max],[data-input-label],[data-input-id],[data-input-required],[data-input-choices]')) return;
       readForm(wrap);
       // Choices and conditions change which controls other stages show, so draw the whole editor again.
-      if (e.target.matches('[data-cond-source],[data-cond-otherwise],[data-stage-field="choices"]')) return redraw(wrap);
+      if (e.target.matches('[data-cond-source],[data-cond-otherwise],[data-stage-field="choices"],[data-input-choices]')) return redraw(wrap);
+      // A run setting's label or name: show the placeholder its instructions use (the rest is drawn again on the next change).
+      const inputRow = e.target.closest('[data-input-row]');
+      if (inputRow) {
+        const id = $('[data-input-id]', inputRow).value.trim() || inputIdFrom($('[data-input-label]', inputRow).value);
+        $('.pipeline-input-hint code', inputRow).textContent = `{{input.${id || 'name'}}}`;
+        return;
+      }
       $('#pipelineFlow', wrap).innerHTML = flowHTML(pipeline.stages);
       const stageEl = e.target.closest('.pipeline-stage');
       if (stageEl) { const st = pipeline.stages.find((x) => x.id === stageEl.dataset.stageId); if (st) $('.pipeline-stage-summary', stageEl).textContent = stageSummary(st); }
       // "Runs only when" shares the fieldset style but has no "starts from the source files" hint.
-      const box = e.target.closest('.pipeline-after:not(.pipeline-when):not(.pipeline-loop):not(.pipeline-block)');
+      const box = e.target.closest('.pipeline-after:not(.pipeline-when):not(.pipeline-loop):not(.pipeline-block):not(.pipeline-inputs):not(.pipeline-requires)');
       if (box) $('.muted', box).textContent = $$('[data-after]', box).some((x) => x.checked) ? '' : 'None: starts from the source files';
     });
   };
@@ -639,20 +721,34 @@ function openPipelineEditor(existing = null, duplicate = false) {
   });
 }
 
+// The run setup's fields for a workflow's run settings: a list when it has choices, otherwise a line of text.
+function runInputsHTML(pipeline) {
+  const list = pipeline.inputs || [];
+  if (!list.length) return '';
+  return `<div class="section-label"><span>Run settings</span></div><div class="run-inputs">${list.map((d) => `<label>${esc(d.label)}${d.required ? ' <span class="muted">(required)</span>' : ''}${d.choices?.length
+    ? `<select class="select" data-run-input="${esc(d.id)}"><option value="">${d.required ? 'Choose…' : 'Not set'}</option>${d.choices.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>`
+    : `<input class="input" data-run-input="${esc(d.id)}" maxlength="200">`}</label>`).join('')}</div>
+    <p class="pipeline-help">Stage instructions use these values, and some stages may run only for certain values.</p>`;
+}
+
 async function startNewRun(pipelineId) {
   try {
     const pipeline = S.pipelines.find((p) => p.id === pipelineId);
     if (!pipeline) throw new Error('The lifecycle pipeline is not available.');
     const { files } = await api(`/api/folder/files?workspace=${encodeURIComponent(S.settings.workspace)}&all=1`);
     modal({ title: `Start ${pipeline.name}`, sub: 'Choose a unique run name and the source documents in your project folder.', wide: true,
-      body: `<label>Run name<input class="input" id="runName" maxlength="80"></label><div class="section-label"><span>Source files</span></div><div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="run-source" value="${i}"> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>
+      body: `<label>Run name<input class="input" id="runName" maxlength="80"></label>${runInputsHTML(pipeline)}<div class="section-label"><span>Source files</span></div><div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="run-source" value="${i}"> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>
         <label class="pipeline-check run-autopilot-choice"><input type="checkbox" id="runAutopilot"> Run automatically until a gate</label>
         <p class="pipeline-help">Ready stages start by themselves, and stages that don't need a person's approval (${pipeline.stages.filter((s) => s.gate === false).length} of ${pipeline.stages.length} in this workflow) are approved automatically. The run waits for you at every other stage, and pauses if a stage needs attention.</p>`,
       actions: [{ label: 'Cancel' }, { label: 'Create run', primary: true, run: async (el) => {
         const name = $('#runName', el).value.trim();
         const sources = $$('input[name="run-source"]:checked', el).map((x) => files[+x.value].path);
         if (!name || !sources.length) { toast('Enter a name and choose source files', 'alert'); return false; }
-        const run = await api('/api/runs', { method: 'POST', body: { pipelineId: pipeline.id, name, sources, workspace: S.settings.workspace, autopilot: $('#runAutopilot', el).checked } });
+        // Run settings: the server checks them again (required, choices, length).
+        const inputs = Object.fromEntries($$('[data-run-input]', el).map((x) => [x.dataset.runInput, x.value.trim()]).filter(([, v]) => v));
+        const empty = (pipeline.inputs || []).find((d) => d.required && !inputs[d.id]);
+        if (empty) { toast(`Fill in "${empty.label}"`, 'alert'); return false; }
+        const run = await api('/api/runs', { method: 'POST', body: { pipelineId: pipeline.id, name, sources, workspace: S.settings.workspace, autopilot: $('#runAutopilot', el).checked, ...(pipeline.inputs?.length ? { inputs } : {}) } });
         go(`run/${run.id}`);
       } }] });
   } catch (e) { toast(e.message, 'alert'); }
@@ -694,10 +790,11 @@ function factsHTML(stage) {
 }
 
 // Why a stage that runs only when … isn't needed in this run.
-function notNeededHTML(def, run, nameOf) {
+function notNeededHTML(def, run, nameOf, labelOf = (id) => id) {
   const parts = whenParts(def.when);
   const src = (id) => run.stages.find((s) => s.id === id);
   const one = (c) => {
+    if (isInputCond(c)) return run.inputs?.[c.input] ? `the run setting <b>${esc(labelOf(c.input))}</b> is <b>${esc(run.inputs[c.input])}</b>` : `the run setting <b>${esc(labelOf(c.input))}</b> was left empty`;
     const s = isFactCond(c) ? src(c.of) : src(c.stage);
     if (s?.status === 'skipped') return parts.length === 1 && !isFactCond(c) ? 'that stage was skipped' : `${esc(nameOf(s.id))} was skipped`;
     if (isFactCond(c)) return `${esc(nameOf(c.of))} has ${esc(s?.facts?.values?.[c.fact] ?? 'no count of')} ${esc(FACTS[c.fact] || c.fact)}`;
@@ -795,6 +892,9 @@ async function renderRun(id, selected = null) {
     const gateOpen = (sid) => depsOf(sid).every((s) => ['approved', 'skipped'].includes(s.status));
     const ready = run.stages.filter((s) => s.status === 'pending' && gateOpen(s.id));
     const nameOf = (sid) => pipeline.stages.find((d) => d.id === sid)?.name || sid;
+    const labelOf = (key) => (pipeline.inputs || []).find((d) => d.id === key)?.label || key;
+    // The run settings given when the run started (older runs and workflows without settings have none).
+    const settings = (pipeline.inputs || []).filter((d) => run.inputs?.[d.id]);
     // A review loop this stage is part of, either as the reviewer or as the stage it sends work back to.
     const loopDef = pipeline.stages.find((d) => d.loops && (d.id === stage.id || d.loops.to === stage.id));
     const loopRound = loopDef && (run.stages.find((s) => s.id === loopDef.loops.to)?.round || 1);
@@ -811,6 +911,7 @@ async function renderRun(id, selected = null) {
       .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`) : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
+      ${settings.length ? `<p class="run-settings">Run settings: ${settings.map((d) => `${esc(d.label)} <b>${esc(run.inputs[d.id])}</b>`).join(' · ')}</p>` : ''}
       ${autopilotHTML(run)}
       ${flowHTML(pipeline.stages, { run, selected: stage.id })}
       <div class="run-record-bar"><div class="run-tabs" role="tablist"><button type="button" role="tab" class="run-tab${tab === 'stages' ? ' active' : ''}" aria-selected="${tab === 'stages'}" data-run-tab="stages">Stages</button><button type="button" role="tab" class="run-tab${tab === 'history' ? ' active' : ''}" aria-selected="${tab === 'history'}" data-run-tab="history">History</button></div>
@@ -826,7 +927,7 @@ async function renderRun(id, selected = null) {
       ${stage.status === 'review' && run.autopilot && !run.autopilotPaused && def.gate === false && !(run.waitingForYou || []).includes(stage.id) ? '<p class="muted">Autopilot approves this stage once Lumen has counted the facts in its output.</p>' : ''}
       ${stage.gateUnchecked && stage.status === 'approved' ? '<p class="run-override">Approved without the checks that block approval: Lumen couldn\'t count the facts in this output.</p>' : ''}
       ${stage.gateOverride && stage.status === 'approved' ? `<p class="run-override">Approved anyway by ${esc(stage.gateOverride.by)} although ${esc((stage.gateOverride.blocked || []).join('; ') || 'a check blocked it')}.<br><span class="run-reason"><b>Reason:</b> ${esc(stage.gateOverride.reason)}</span></p>` : ''}
-      ${def.when ? `<p>Runs only when ${whenHTML(def.when, nameOf)}.${stage.skippedBy === 'condition' ? ` Not needed in this run because ${notNeededHTML(def, run, nameOf)}.` : ''}${stage.included ? ' You added it back to this run.' : ''}</p>` : ''}
+      ${def.when ? `<p>Runs only when ${whenHTML(def.when, nameOf, labelOf)}.${stage.skippedBy === 'condition' ? ` Not needed in this run because ${notNeededHTML(def, run, nameOf, labelOf)}.` : ''}${stage.included ? ' You added it back to this run.' : ''}</p>` : ''}
       ${def.choices && stage.status === 'review' ? `<p class="run-decision"><label>Decision <select class="select" data-decision>${stage.decision ? '' : '<option value="">Choose…</option>'}${def.choices.map((c) => `<option value="${esc(c)}" ${c === stage.decision ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <span class="muted">${stage.decision ? `${stage.decisionBy ? `Set by ${esc(stage.decisionBy)}` : 'Chosen by the agent'}. Change it if you disagree; it takes effect when you approve.${loopHere ? ` Approving sends work back to <b>${esc(nameOf(def.loops.to))}</b>${loopLimit ? ' (the rounds are used up, so you will be asked first)' : ' for another round'}.` : ''}` : "The agent didn't state a decision. Choose one before approving."}</span>
         ${stage.decision && stage.decisionReason ? `<br><span class="run-reason"><b>Reason:</b> ${esc(stage.decisionReason)}</span>` : ''}</p>`

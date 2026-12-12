@@ -23,6 +23,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 |---|---|
 | **Run name** | Up to 80 characters; `<>:"/\|?*` and control characters are removed, trailing dots/spaces trimmed. Names the folder `Lifecycle/<run name>/`. |
 | **Source files** | Checkboxes for every file in the current project folder; at least one is required. |
+| **Run settings** (run setup) | One field per run setting the workflow declares: a list when it has choices, a line of text otherwise, marked *(required)* when it must be filled in. **Create run** says "Fill in "<label>"" for an empty required one. |
+| **Run settings** (editor) | **Add a run setting**: a **Label**, a **Name in instructions** (used as `{{input.<name>}}`; made from the label when left empty), **Required**, and optional **Choices** (one per line). Up to 10. |
 | **Run automatically until a gate** (run setup, off by default) | Turns on autopilot for the run: ready stages start by themselves, and stages that don't need a person's approval are approved automatically. Needs your name in Settings. |
 | **Run automatically until a gate** / **Resume** / **Turn off** (run page) | Turns autopilot on for an existing run, resumes it after a pause, or turns it off. The bar says who started it and, when paused, why. |
 | **Needs a person's approval** (editor, per stage, ticked by default) | Unticked, a run on autopilot approves the stage by itself once its output is ready (saved as `gate: false`). Ticked stages are the gates where the run waits. |
@@ -36,7 +38,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Approve** | Approves a stage in review, and with it the stage's decision. Reads **Approve anyway…** while a check that blocks approval holds. |
 | **Approve anyway…** (dialog "Approve anyway?") | Shown while a gate check on the counted facts holds; needs a reason (up to 300 characters), recorded with your name. |
 | **Facts** box (stage in review or approved) | What Lumen counted in the output: IDs from the inputs it never mentions, new IDs that trace to nothing, open questions, words and headings, and a pinned traceability workbook's gaps. Each ID or question opens its file; its `file:line` shows next to it. **Count again** recounts a stage in review. |
-| **Runs only when** (editor) | **Always runs**, or one or more conditions: *<stage> decides…* (tick choices, or **Anything else**) or *<stage>'s output has…* (a fact, **more than** / **exactly** / **fewer than**, a number). With two or more, **Runs when** *all of these hold* / *any of these holds*. |
+| **Runs only when** (editor) | **Always runs**, or one or more conditions: *<stage> decides…* (tick choices, or **Anything else**), *<stage>'s output has…* (a fact, **more than** / **exactly** / **fewer than**, a number) or *Run setting "<label>" is…* (tick its choices, or type values separated by commas). With run settings the first stage has the box too. With two or more, **Runs when** *all of these hold* / *any of these holds*. |
 | **Block approval while** (editor, with the traceability check) | Checks on counted facts, for **any stage's output** or one stage's; while one holds, approving needs a reason. |
 | **ID pattern** (editor) | Optional regular expression for the IDs Lumen counts (up to 200 characters); empty means `\b(BR|RR|REQ|FD|TD|US)-\d+\b`. |
 | **Send back** | Returns a stage in review or approved to `rework` and opens its chat. |
@@ -149,6 +151,25 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   at the round limit is an approval, so a blocked gate asks for the reason there too (sent with `loop: "move-on"`). The
   agent traceability check stays advisory. Lumen finds headings, table rules and its own stamp without patterns that
   slow down on long runs of spaces.
+- **Run settings** (plan 24, `lib/server/run-inputs.js`): a workflow may declare `inputs: [{ id, label, required?, choices? }]`
+  (at most 10; `id` a simple name of up to 32 letters, digits, `-` or `_` starting with a letter, unique without case;
+  `label` 1 to 80 characters, the id when missing; `required` stored only when true; `choices` 1 to 20 different values of
+  up to 200 characters, stored only when given; 400 otherwise). A workflow without them has no `inputs` field and behaves
+  as before. Stage instructions, and the traceability check's, may say `{{input.<id>}}`; one naming a setting the workflow
+  doesn't declare is refused on save (400 "The instructions for "<stage>" use {{input.x}}, but the workflow has no run
+  setting called "x". …"). Run setup, `POST /api/runs` (`inputs: { id: value }`) and a run proposed from chat check the
+  values the same way (`cleanRunInputs`): control characters become spaces and white space is collapsed, a value is at most
+  200 characters, one with choices must be one of them (matched without case, stored as written in the workflow), a
+  required one can't be empty, and a name the workflow lacks is refused (400 each, nothing created). Filled-in values are
+  stored as `run.inputs` (empty ones are left out; a run without any has no field) and recorded in the `created` event. When
+  a stage starts, each `{{input.<id>}}` in its instructions becomes the value, or "(not set)" for an optional one left
+  empty, after `{{sources}}` and `{{prev}}` are filled (a value is never read as another placeholder); a placeholder no
+  setting declares stays as written. A condition `{ input, is: [values] }` tests a setting (values must be among its
+  choices when it has them; 400 for a setting the workflow lacks); it works inside all/any and is settled from the start,
+  so creating the run skips the stages whose conditions the settings rule out (recorded as skipped by Lumen), and a person
+  can add them back. A run setting left empty matches no value. The run page shows "Run settings: <label> <value> · …"
+  under the workflow name, the run record file lists them, the History tab's created event names them, and `lumen_get_run`
+  reports them (`runSettings`); `lumen_list_workflows` lists each workflow's `runSettings`.
 - **ID pattern**: a workflow may set `idPattern`. It must compile, be at most 200 characters (the guard against slow
   patterns) and not match empty text (400 otherwise). Workflows without one use the default.
 - **Creating a run** (`POST /api/runs`): the workflow definition is copied into the run so later edits or deletion
@@ -224,7 +245,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   action: an error is logged and the action carries on. `detail` stays small and never holds document text. Events:
   | Event | When | `detail` |
   |---|---|---|
-  | `created` | Run created | `pipeline`, `pipelineName`, `stages`, `sources` (counts) |
+  | `created` | Run created | `pipeline`, `pipelineName`, `stages`, `sources` (counts), `inputs` (the run settings given, when any) |
   | `started` | **Start stage** / **Run again**, or autopilot (`by` the person who started it) | `round`, `unapprovedInputs`, `feedback` (a reviewer's findings to address), `auto` (started by autopilot) |
   | `override` | Started before its inputs were approved (`kind: 'start'`, `waitingFor` stage ids), or **Approve anyway** (`kind: 'gate'`, `reason`, `blocked`) | as listed |
   | `finished` | A stage's turn ended (`by: agent`), or Lumen found it interrupted (`by: Lumen`) | `status` (`review` / `rework`), `via` (`run` / `chat`), `hash` of the output when in review, `error`, `interrupted` |
@@ -347,6 +368,16 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   automatically ("Approved automatically on … (autopilot started by Priya Shah)"), stops at Sign-off with the rail badge
   at 1 and "Waiting for you: Sign-off" in the run list; approving Sign-off runs and approves Publish and clears the
   badge; the run page turns autopilot on and off; the editor saves **Needs a person's approval** unticked as `gate: false`.
+- `test/workflow-stage-kinds.test.js` (run settings): settings are validated (simple names, at most 10, labels, distinct
+  choices); values are cleaned and checked (required, 200 characters, choices without case, unknown names); `{{input.x}}`
+  is filled in, an empty one reads "(not set)" and an undeclared one stays, linearly; `{ input, is }` validates against the
+  settings and evaluates alone and in all/any; instructions naming an undeclared setting are refused and workflows
+  without settings save unchanged; a required setting left empty blocks run creation; the values reach every stage prompt,
+  the `created` event, History and the run record; a stage for other values is skipped from the start and can be added back;
+  a run proposed from chat takes settings, shows them on the card and is created with them.
+- `e2e/workflow-stage-kinds.spec.js`: the editor adds two run settings and a condition on one; run setup refuses an empty
+  required setting, the run page shows "Run settings: Release name 2026.1 · Region EU", the UK-only stage is not needed,
+  and the stage chat's instructions carry the release name.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up.
@@ -359,7 +390,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 
 ## Limits
 - A decision is one choice from a fixed list, made by the stage's agent and confirmed by a person. Conditions read
-  that choice or the facts Lumen counts in an approved stage's output; they can't judge the text in other ways, and
+  that choice, the facts Lumen counts in an approved stage's output, or a run setting given at the start; they can't judge the text in other ways, and
   groups can't be nested. Only a reviewer's loop sends a run back to an earlier stage, and only when a person approves
   the loop choice; an agent can't loop by itself.
 - Facts are counted, not understood: an ID counts as covered when the output mentions it anywhere, and every ID in the
@@ -372,6 +403,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - **Anything else** treats a choice as named when any other stage's condition names it, even inside an `all` group with
   other parts. If that group's other parts fail, neither that stage nor the "anything else" stage runs on that choice
   (a person can add either back).
+- Run settings are one line of plain text each, fixed when the run is created: they can't be changed on a run, and a
+  workflow edited later doesn't change a run's settings or its copy of the workflow.
 - A loop can't send work back across two workflows.
 - The run record isn't signed: it proves which text was approved by its hashes, but someone with access to the data
   folder could still edit it. Each `sent-back` event names the stages that went back with it in `cascade` rather than
@@ -402,12 +435,13 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 ## Source
 `lib/server/routes/pipelines.js`, `lib/server/routes/runs.js`, `lib/server/lifecycle.js`, `lib/server/stage-output.js`, `lib/server/routes/chat.js` (`/api/pipelines`, `/api/runs`, stage actions `start`/`skip`/`include`/`approve`/`rework`/`check`/`word`/`azure-devops`,
 `decide`, `facts`), `lib/server/stage-facts.js` (`stageFacts`, `countFacts`, `findIds`, `idPatternError`, `FACTS`),
+`lib/server/run-inputs.js` (`validateInputDefs`, `cleanRunInputs`, `fillInputs`, `unknownPlaceholders`, `inputMatches`, `describeInputs`),
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
 `lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING`),
 `lib/server/lifecycle.js` (`createRun`, `startStage`, `approveStage`, `advance`, `pauseAutopilot`, `setAutopilot`; route `POST /api/runs/<id>/autopilot`), `lib/server/chat.js` (stage chat replies recount facts),
 `lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `fileHash`), `lib/server/run-record.js` (`runHistory`,
 `compareVersions`, `runRecordMarkdown`, `gatePackManifest`, `buildRunGatePack`, `describeEvent`), `tools/ado/markup.js` (`lineDiff`),
 lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
-`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
+`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).

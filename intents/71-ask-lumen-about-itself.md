@@ -30,14 +30,16 @@ doesn't need to be added to an agent.
   approvals given despite a blocking check, output files relative to the project folder, its sources). `lumen_overview`
   also counts runs and stages waiting for a person.
 - Proposals (plan 27; `writeTools`, so only with **Can edit files**): `lumen_propose_run` (workflow by id or exact name,
-  run name, source files relative to the chat's project folder, optional `autopilot`, a one-line reason) checks the
-  workflow, cleans the name as the run setup does, checks each file is inside the project folder and that
+  run name, source files relative to the chat's project folder, optional `autopilot`, optional `inputs` with the
+  workflow's run settings, a one-line reason) checks the workflow, cleans the name as the run setup does, checks the run
+  settings as the run setup does (a required one missing, a value outside its choices or over 200 characters, or a name the
+  workflow lacks is refused; `cleanRunInputs` in `lib/server/run-inputs.js`), checks each file is inside the project folder and that
   `Lifecycle/<name>/` doesn't exist yet. `lumen_start_stage` (run, stage by id or name) checks the stage is `pending` or
   `rework` and that the stages it starts after are approved or skipped; otherwise it says who needs to approve what on
   the run page. Neither creates or starts anything: each stages a proposal in `data/lumen-pending/<chat>/lp-<id>.json`
   (24 hours) and returns `{"pending": "lp-…"}`, which the engine turns into an Approve card, the same way as Azure
-  DevOps changes ([39](39-approve-ado-changes.md)). The card shows the workflow, run name, folder, source files, stages
-  and whether it runs automatically (or the stage, its agent and where it is now). Its title and rows are worked out on
+  DevOps changes ([39](39-approve-ado-changes.md)). The card shows the workflow, run name, folder, source files, stages,
+  each run setting ("Run setting: <label>", or "not set") and whether it runs automatically (or the stage, its agent and where it is now). Its title and rows are worked out on
   the server from the proposal's request, the same values Apply uses (`describeProposal`), never from text the tool wrote.
 - **Apply** (`POST /api/chat/<id>/approvals/lp-…`, `lib/server/workflow-decisions.js`) creates the run through the
   same `createRun` as the run setup (named after the person in Settings; autopilot needs that name) and, with

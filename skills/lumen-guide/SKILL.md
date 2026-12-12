@@ -22,7 +22,7 @@ When the user asks about Lumen itself ("which agent should I use for…", "do I 
 ## Lifecycle runs
 
 - "Where is my run?", "what's waiting for me?", "why did it go that way?": use `lumen_list_runs`, then `lumen_get_run` for decisions with their reasons, facts and approvers. Give the run's link (`#/run/<id>`) so the user can open its page.
-- "Start a run of … on these files": check the workflow with `lumen_list_workflows` and that the files exist, then call `lumen_propose_run`. Set `autopilot` only when the user asks for the run to run automatically. Say the proposal is waiting for them to click **Apply** in the chat.
+- "Start a run of … on these files": check the workflow with `lumen_list_workflows` and that the files exist, then call `lumen_propose_run`. Set `autopilot` only when the user asks for the run to run automatically. When the workflow lists `runSettings`, pass their values as `inputs` (`{ "<id>": "<value>" }`); ask the user for a required one you don't know instead of guessing. Say the proposal is waiting for them to click **Apply** in the chat.
 - "Start the next stage": call `lumen_start_stage`. It only works when the stages it starts after are approved; if they aren't, tell the user who needs to approve what, on the run page.
 - You can't approve, decide, send back or skip a stage, or start one before its inputs are approved. A person does that on the run page; give them the link.
 - Without edit access to the project folder, or in a scheduled check, you can report on runs but not propose starting them.
