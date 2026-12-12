@@ -44,6 +44,7 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `folders.js` | Folder browser, `openPath`, `listFolder` |
 | `workspace.js` | Notebook folder resolution, `workspaceFile`, `writableFile` (no link out of the project folder), `inside`, `cleanAccess` |
 | `insights.js` | Usage numbers for the Insights page |
+| `workflow-insights.js` | The Insights page's Workflows section, free of the store: `workflowInsights` (stage times, send-back rates and causes, overrides, decisions, rounds; finished runs only, from the run records) |
 | `http-util.js` | `send`, `readBody`, `json` |
 | `state.js` | Handles set at startup (`scheduleRunner`) |
 
