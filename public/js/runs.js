@@ -663,9 +663,11 @@ const listHTML = (items, render) => `${items.slice(0, SHOWN).map(render).join(''
 // The Facts box: what Lumen counted in this stage's output, each item linked to where it was found.
 function factsHTML(stage) {
   const f = stage.facts;
-  if (stage.counting && !f) return '<div class="run-facts"><h3>Facts</h3><p class="muted">Counting…</p></div>';
   // Sent back, the output is about to change (and loses its stamp), so its counts are no longer shown.
-  if (!f || !['review', 'approved'].includes(stage.status)) return '';
+  if (!['review', 'approved'].includes(stage.status)) return '';
+  const again = stage.status === 'review' ? ' <button class="btn ghost sm" type="button" data-run-action="facts">Count again</button>' : '';
+  if (stage.counting && !f) return '<div class="run-facts"><h3>Facts</h3><p class="muted">Counting…</p></div>';
+  if (!f) return stage.factsUncounted ? `<div class="run-facts"><h3>Facts</h3><p class="run-error">Facts could not be counted in this output, so the conditions and checks that read them don't apply to it.${again}</p></div>` : '';
   const v = f.values || {}, r = f.refs || {};
   const ids = (list) => listHTML(list || [], (x) => refLink(x.id, x.at[0], x.at.slice(1)));
   const rows = [
@@ -679,7 +681,7 @@ function factsHTML(stage) {
     rows.push(`<li>Traceability workbook <b>${esc(baseName(t.workbook))}</b> (suggested ${esc(t.rag)}): ${plural(v.traceGaps ?? 0, 'coverage gap', 'coverage gaps')}, ${plural(v.traceOrphans ?? 0, 'untraced item', 'untraced items')}${(t.gaps?.length || t.orphans?.length) ? `<ul class="fact-questions">${listHTML([...(t.gaps || []), ...(t.orphans || [])], (x) => `<li>${cell(x)}</li>`)}</ul>` : ''}</li>`);
   }
   return `<div class="run-facts"><h3>Facts</h3><ul>${rows.join('')}</ul>
-    <p class="muted">Counted by Lumen on ${esc(new Date(f.computedAt).toLocaleString())}${stage.status === 'review' ? ' <button class="btn ghost sm" type="button" data-run-action="facts">Count again</button>' : ''}</p></div>`;
+    <p class="muted">${stage.counting ? 'Counting again…' : `Counted by Lumen on ${esc(new Date(f.computedAt).toLocaleString())}${again}`}</p></div>`;
 }
 
 // Why a stage that runs only when … isn't needed in this run.
@@ -728,6 +730,7 @@ async function renderRun(id, selected = null) {
       ${stage.loopFeedback && ['pending', 'rework'].includes(stage.status) ? `<p>Sent back by ${esc(nameOf(stage.loopFeedback.from))}. Its findings are in <b>${esc(baseName(stage.loopFeedback.file))}</b>; run this stage again to address them.</p>` : ''}
       ${stage.error ? `<p class="run-error">${esc(stage.error)}</p>` : ''}
       ${stage.approvedAt ? `<p>Approved by ${esc(stage.approvedBy)} on ${esc(new Date(stage.approvedAt).toLocaleString())}</p>` : ''}
+      ${stage.gateUnchecked && stage.status === 'approved' ? '<p class="run-override">Approved without the checks that block approval: Lumen couldn\'t count the facts in this output.</p>' : ''}
       ${stage.gateOverride && stage.status === 'approved' ? `<p class="run-override">Approved anyway by ${esc(stage.gateOverride.by)} although ${esc((stage.gateOverride.blocked || []).join('; ') || 'a check blocked it')}.<br><span class="run-reason"><b>Reason:</b> ${esc(stage.gateOverride.reason)}</span></p>` : ''}
       ${def.when ? `<p>Runs only when ${whenHTML(def.when, nameOf)}.${stage.skippedBy === 'condition' ? ` Not needed in this run because ${notNeededHTML(def, run, nameOf)}.` : ''}${stage.included ? ' You added it back to this run.' : ''}</p>` : ''}
       ${def.choices && stage.status === 'review' ? `<p class="run-decision"><label>Decision <select class="select" data-decision>${stage.decision ? '' : '<option value="">Choose…</option>'}${def.choices.map((c) => `<option value="${esc(c)}" ${c === stage.decision ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
@@ -794,12 +797,7 @@ async function renderRun(id, selected = null) {
       if (operation === 'start' && !gateOpen(stage.id)) {
         return modal({ title: 'Use unapproved inputs?', sub: 'The output will be labelled as based on unapproved inputs.', actions: [{ label: 'Cancel' }, { label: 'Start anyway', primary: true, run: () => act(true) }] });
       }
-      // Asked when the rounds are used up, before approving or when the server says so (the page was out of date).
-      const askLoop = (title) => modal({ title, sub: `Continue anyway and send work back to ${nameOf(def.loops.to)} once more, or move on and approve it as it is? Either answer is recorded.`,
-        actions: [{ label: 'Cancel' }, { label: 'Move on', run: () => act(false, { loop: 'move-on' }) }, { label: 'Continue anyway', primary: true, run: () => act(false, { loop: 'again' }) }] });
-      const limitTitle = (sent) => sent ? `This has been sent back ${sent} ${sent === 1 ? 'time' : 'times'}` : 'This review allows one round';
-      if (operation === 'approve' && loopLimit) return askLoop(limitTitle(loopRound - 1));
-      // A gate check on the counted facts holds: approving needs a reason, recorded with the person's name.
+      // A gate check on the counted facts holds: approving (or moving on from a review loop) needs a reason, recorded with the person's name.
       const askOverride = (blocked, extra = {}) => modal({ title: 'Approve anyway?', sub: `Approval is blocked while the output has ${blocked.join('; ')}. Your reason is recorded with your name.`,
         body: '<label>Your reason<textarea class="input" id="overrideReason" rows="3" maxlength="300"></textarea></label>',
         actions: [{ label: 'Cancel' }, { label: 'Approve anyway', primary: true, run: async (el) => {
@@ -807,6 +805,17 @@ async function renderRun(id, selected = null) {
           if (!reason) { toast('Give a reason to approve anyway', 'alert'); return false; }
           try { await act(false, { ...extra, overrideReason: reason }); } catch (err) { toast(err.message, 'alert'); return false; }
         } }] });
+      // Asked when the rounds are used up, before approving or when the server says so (the page was out of date).
+      const askLoop = (title) => modal({ title, sub: `Continue anyway and send work back to ${nameOf(def.loops.to)} once more, or move on and approve it as it is? Either answer is recorded.`,
+        actions: [{ label: 'Cancel' }, { label: 'Move on', run: async () => {
+          // Moving on approves the reviewer, so a check that blocks approval asks for a reason, sent with the same answer.
+          try { await act(false, { loop: 'move-on' }); } catch (err) {
+            if (!err.data?.gateBlocked) throw err;
+            askOverride(err.data.blockers.map((x) => x.text), { loop: 'move-on' });
+          }
+        } }, { label: 'Continue anyway', primary: true, run: () => act(false, { loop: 'again' }) }] });
+      const limitTitle = (sent) => sent ? `This has been sent back ${sent} ${sent === 1 ? 'time' : 'times'}` : 'This review allows one round';
+      if (operation === 'approve' && loopLimit) return askLoop(limitTitle(loopRound - 1));
       if (operation === 'approve' && blockers.length) return askOverride(blockers);
       b.disabled = true;
       try { await act(); } catch (err) {

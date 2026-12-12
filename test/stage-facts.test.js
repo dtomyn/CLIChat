@@ -62,6 +62,23 @@ test("a workflow's own ID pattern is used, and IDs are compared without case", (
   assert.deepEqual(findIds([{ name: 'brief.docx', text: 'BR-1', lines: false }]), [{ id: 'BR-1', at: ['brief.docx'] }]);
 });
 
+test('long runs of spaces in headings, tables, questions and stamps are counted quickly', () => {
+  const S = ' '.repeat(20000);
+  const outputs = [
+    `# a${S}b\n`, `#${S}x${S}#${S}y\n`, `## Open questions\n|${S}x\n| a${S}b |\n--${S}x\n-${S}x\n`,
+    `> Approved by ${'on '.repeat(7000)}\n## open${S}x\n`,
+  ];
+  for (const text of outputs) {
+    const started = process.hrtime.bigint();
+    countFacts({ inputs: [{ name: 'in.md', text }], output: { name: 'a.md', text } });
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    assert.ok(ms < 200, `took ${ms.toFixed(0)} ms`);
+  }
+  // Headings still read as before: closing #s go, a # inside the text stays.
+  const { values } = countFacts({ output: { name: 'h.md', text: '## Title ##\n### C#\n#NotAHeading\n####### Too deep\n' } });
+  assert.equal(values.sections, 2);
+});
+
 test('a custom ID pattern must compile, be short, and not match empty text', () => {
   assert.equal(idPatternError('\\bCR-\\d+\\b'), '');
   assert.match(idPatternError('(CR-'), /not a valid regular expression/);

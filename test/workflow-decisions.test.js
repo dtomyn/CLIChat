@@ -498,8 +498,8 @@ test('a workflow may set its own ID pattern; a broken one is refused; older work
   assert.equal((await request('/api/pipelines', 'POST', { ...counted(), gateCheck: {} })).status, 400);
 });
 
-test('when the facts cannot be counted the stage still goes to review, keeps no facts, and can be approved', async () => {
-  const made = await newRun(counted());
+test('when the facts cannot be counted the stage still goes to review, says so, and can be approved without the checks', async () => {
+  const made = await newRun(counted({ gateCheck: { blockOn: [{ fact: 'wordCount', op: '>', value: 0 }] } }));
   // A pattern that slipped past validation (here written straight into the run) makes counting throw.
   const saved = store.runs.get(made.run.id);
   saved.pipelineDefinition.idPattern = '(';
@@ -510,6 +510,43 @@ test('when the facts cannot be counted the stage still goes to review, keeps no 
     assert.equal((await made.go('reqs', 'start')).status, 200);
     const state = await runState(made.run.id, ready('reqs'));
     assert.equal(stageOf(state, 'reqs').facts, undefined);
-    assert.equal((await made.go('reqs', 'approve')).status, 200);
+    assert.equal(stageOf(state, 'reqs').factsUncounted, true);
+    assert.equal((await made.go('reqs', 'facts')).status, 500); // "Count again" fails the same way, and says so
+    // The gate's check reads a fact that couldn't be counted: the approval goes ahead and records that.
+    const approved = await made.go('reqs', 'approve');
+    assert.equal(approved.status, 200);
+    assert.equal(stageOf(approved.data, 'reqs').gateUnchecked, true);
+    assert.equal(stageOf(approved.data, 'reqs').gateOverride, undefined);
+    const back = await made.go('reqs', 'rework');
+    assert.equal(stageOf(back.data, 'reqs').gateUnchecked, undefined);
+    // Starting again clears the mark along with the facts (until the new output is counted).
+    const restarted = await made.go('reqs', 'start');
+    assert.equal(restarted.status, 200);
+    assert.equal(stageOf(restarted.data, 'reqs').factsUncounted, undefined);
+    await runState(made.run.id, ready('reqs'));
   } finally { console.error = logged; }
+});
+
+test('moving on at the round limit is an approval, so a blocked gate needs a reason sent with it', async () => {
+  const REVIEW = ['Needs changes', 'Looks good'];
+  const { run, go } = await newRun({ name: 'Loop and gate', stages: [
+    stage('design'),
+    stage('review', { choices: REVIEW, loops: { choice: 'Needs changes', to: 'design', max: 1 } }),
+  ], gateCheck: { blockOn: [{ fact: 'wordCount', of: 'review', op: '>', value: 0 }] } });
+  assert.equal((await go('design', 'start')).status, 200);
+  await runState(run.id, ready('design'));
+  assert.equal((await go('design', 'approve')).status, 200);
+  reply = 'Decision: Needs changes';
+  assert.equal((await go('review', 'start')).status, 200);
+  await runState(run.id, ready('review'));
+  reply = 'Done';
+  assert.equal((await go('review', 'approve')).data.loopLimit, true);
+  const blocked = await go('review', 'approve', { loop: 'move-on' });
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.data.gateBlocked, true);
+  const moved = await go('review', 'approve', { loop: 'move-on', overrideReason: 'The findings are minor.' });
+  assert.equal(moved.status, 200);
+  assert.equal(stageOf(moved.data, 'review').status, 'approved');
+  assert.equal(stageOf(moved.data, 'review').gateOverride.reason, 'The findings are minor.');
+  assert.deepEqual(stageOf(moved.data, 'design').loopHistory.map((h) => h.outcome), ['moved-on']);
 });

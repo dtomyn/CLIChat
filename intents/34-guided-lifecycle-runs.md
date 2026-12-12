@@ -108,9 +108,14 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   each question with its place, and the workbook's items with `Sheet!Cell`. IDs match the workflow's `idPattern` (default
   `\b(BR|RR|REQ|FD|TD|US)-\d+\b`) and are compared without case. Lumen's approval stamp and "unapproved inputs" label are
   not counted, but line numbers are the file's own. Text and Markdown files are read; Word files are read without line
-  numbers; other files are skipped. When the approval stamp is added, the output's own line numbers move with it. The run page polls while a count is running (`counting`). Approving counts again, and
-  **Count again** (`facts`) recounts a stage in review (409 otherwise). Starting a stage clears its facts. If counting
-  fails it is logged, the stage keeps no facts, and the stage still moves on.
+  numbers; other files are skipped. When the approval stamp is added, the output's own line numbers move with it.
+  After a stage's run or a reply in its chat, the stage is saved as in review first (the chat reply finishes) and
+  counted afterwards, marked `counting` meanwhile; the run page shows "Counting…" and polls. Approving counts again,
+  and **Count again** (`facts`) recounts a stage in review (409 otherwise). Starting a stage clears its facts. If
+  counting fails it is logged, the stage keeps no facts and is marked `factsUncounted` (the Facts box says "Facts could
+  not be counted…"; **Count again** answers 500), and the stage still moves on. Conditions on its facts then stay
+  unsettled, and a gate check can't apply: approving goes ahead without a reason and records `gateUnchecked`, shown as
+  "Approved without the checks that block approval".
 - **Conditions on facts and combined conditions** (`lib/server/conditions.js`): besides `{ stage, is }`, `when` can be
   `{ stage, otherwise: true }` (runs when the decision is none of the choices that other stages' conditions name),
   `{ fact, of, op, value }` (`op` is `>`, `=` or `<`; `value` a whole number from 0; `of` a stage above), or `{ all: […] }` /
@@ -127,8 +132,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   reason to approve anyway.") unless the request carries `overrideReason` (400 over 300 characters). Approving anyway
   records `gateOverride: { by, at, reason, blocked }`, shown on the approved stage as "Approved anyway by <name>" with
   the reason. A stage approved without a block has no override. Send back (also cascaded and through a loop) and
-  starting the stage again clear it. Approving a reviewer's loop choice sends work back and isn't blocked. The agent
-  traceability check stays advisory.
+  starting the stage again clear it. Approving a reviewer's loop choice sends work back and isn't blocked; **Move on**
+  at the round limit is an approval, so a blocked gate asks for the reason there too (sent with `loop: "move-on"`). The
+  agent traceability check stays advisory. Lumen finds headings, table rules and its own stamp without patterns that
+  slow down on long runs of spaces.
 - **ID pattern**: a workflow may set `idPattern`. It must compile, be at most 200 characters (the guard against slow
   patterns) and not match empty text (400 otherwise). Workflows without one use the default.
 - **Creating a run** (`POST /api/runs`): the workflow definition is copied into the run so later edits or deletion
@@ -206,7 +213,8 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - `e2e/workflow-facts.spec.js`: the Facts box names REQ-03 with `reqs.md:7`, the page says approval is blocked, **Approve
   anyway…** needs a reason and the run page then shows "Approved anyway by …"; the editor shows a fact condition and a
   blocking check, and saves a second condition with **any of these holds**; decision conditions edit as before and
-  **Anything else** saves `{ stage, otherwise: true }`.
+  **Anything else** saves `{ stage, otherwise: true }`; **Move on** at a review loop's round limit, with a blocked gate,
+  asks for a reason and approves.
 - `test/workflow-loops.test.js`: a loop is saved (3 rounds by default) and refused when it points at a stage below, at the
   reviewer itself, at an unknown stage or one on another branch, at a choice the stage doesn't offer, or has rounds
   outside 1 to 5; `loopTarget` names the stage a decision sends back to; approving the loop choice sends the author back
@@ -236,6 +244,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   first pinned workbook that looks like a traceability matrix is used (up to 3 are tried). A file opens in its own
   program at the top: the line is shown, not jumped to.
 - A check that blocks approval can't be made mandatory: a person can always approve anyway with a reason.
+- **Anything else** treats a choice as named when any other stage's condition names it, even inside an `all` group with
+  other parts. If that group's other parts fail, neither that stage nor the "anything else" stage runs on that choice
+  (a person can add either back).
 - A loop keeps no earlier versions of the stage it sends back (its approval stamp is overwritten), and it can't send
   work back across two workflows.
 - Stages never start by themselves, and an agent can't add stages that the workflow doesn't define.

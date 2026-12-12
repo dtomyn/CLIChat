@@ -128,3 +128,34 @@ test('decision conditions still edit as before, and a stage can take the "anythi
   expect(saved.stages[2].when).toEqual({ stage: 'triage', otherwise: true });
   expect(saved.stages[2].after).toEqual(['triage']); // its own "Starts after", kept
 });
+
+test('moving on at the round limit asks for a reason when a check blocks approval', async ({ page, request }) => {
+  const created = await request.post('/api/pipelines', { data: { name: 'Loop with gate', stages: [
+    stage('design', { name: 'Design' }),
+    stage('review', { name: 'Design review', choices: ['Needs changes', 'Looks good'], loops: { choice: 'Needs changes', to: 'design', max: 1 } }),
+  ], gateCheck: { blockOn: [{ fact: 'wordCount', of: 'review', op: '>', value: 0 }] } } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const run = await (await request.post('/api/runs', { data: { pipelineId: (await created.json()).id, name: `Loop gate ${Date.now()}`, workspace: PROJECT, sources: ['facts-brief.md'] } })).json();
+  const get = async (id) => (await (await request.get(`/api/runs/${run.id}`)).json()).stages.find((s) => s.id === id);
+  for (const id of ['design', 'review']) {
+    expect((await request.post(`/api/runs/${run.id}/stages/${id}/start`, { data: {} })).ok()).toBeTruthy();
+    await expect.poll(async () => { const s = await get(id); return s.status === 'review' && !s.counting; }, { timeout: 15_000 }).toBe(true);
+    // The review's words block its approval; the design is approved as usual.
+    if (id === 'design') expect((await request.post(`/api/runs/${run.id}/stages/design/approve`, { data: {} })).ok()).toBeTruthy();
+  }
+  await page.goto(`/#run/${run.id}`);
+  await page.locator('.flow-node', { hasText: 'Design review' }).click();
+  await expect(page.locator('#view h2')).toHaveText('Design review');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.locator('.modal .modal-head h2')).toHaveText('This review allows one round');
+  await page.locator('.modal').getByRole('button', { name: 'Move on' }).click();
+  const dialog = page.locator('.modal');
+  await expect(dialog.locator('.modal-head h2')).toHaveText('Approve anyway?');
+  await dialog.locator('#overrideReason').fill('The findings can wait for the next release.');
+  await dialog.getByRole('button', { name: 'Approve anyway' }).click();
+  await expect(page.locator('.run-override')).toContainText('Approved anyway by Priya Shah');
+  const review = await get('review');
+  expect(review.status).toBe('approved');
+  expect(review.gateOverride.reason).toBe('The findings can wait for the next release.');
+  expect((await get('design')).loopHistory.map((h) => h.outcome)).toEqual(['moved-on']);
+});
