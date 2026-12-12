@@ -21,9 +21,11 @@ const fake = {
   id: 'fake', models: [], supportsResume: false,
   complete: async () => 'Test chat',
   run: async (opts, emit) => {
-    const id = /^Write (\S+)/.exec(opts.prompt)?.[1];
+    // A stage's output file is named after its id; a later turn in the same chat replays the history first, so the
+    // last "Save your final output" line is the current one.
+    const output = [...opts.prompt.matchAll(/Save your final output as a Markdown file at ("(?:[^"\\]|\\.)*")/g)].at(-1);
+    const id = output && path.basename(JSON.parse(output[1]), '.md');
     if (id) prompts.push({ id, prompt: opts.prompt });
-    const output = /Save your final output as a Markdown file at ("(?:[^"\\]|\\.)*")/.exec(opts.prompt);
     if (output) fs.writeFileSync(path.resolve(opts.cwd, JSON.parse(output[1])), outputs[id] ?? `# ${id}\n\nWritten by the test engine.\n`);
     emit({ type: 'text', text: 'Done' });
   },
@@ -250,4 +252,153 @@ test('a run proposed from chat takes run settings, shows them on the card and ch
   const run = store.runs.get(applied.data.result.runId);
   assert.deepEqual(run.inputs, { release: 'R9', region: 'US' });
   assert.deepEqual(tool('lumen_get_run').run({ run: 'From chat' }).runSettings, { 'Release name': 'R9', Region: 'US' });
+});
+
+// ------------------------------------------------------------------ Phase B: output checks
+
+const { outputChecks, requiresPrompt, validateRequires, headingKey } = require('../lib/server/output-checks');
+const DESIGN = [
+  '# Functional design', '', '## 1. Scope', 'FD-1 covers payments.', '', '**Open questions**', '- Who signs off?', '',
+  '```', '## Risks', 'FD-9 in a code block', '```', '',
+].join('\n');
+
+test('output checks find missing headings, IDs and words, with the line of a heading written as plain text', () => {
+  assert.deepEqual(outputChecks(DESIGN, { headings: ['Scope', 'scope:'] }), []);
+  const failed = outputChecks(DESIGN, { headings: ['Scope', 'Open questions', 'Risks'], ids: 'TD-\\d+', minWords: 50 }, 'Lifecycle/R/02-design.md');
+  assert.deepEqual(failed.map((f) => f.check), ['heading', 'heading', 'ids', 'minWords']);
+  assert.equal(failed[0].text, 'no "Open questions" heading (line 6 has it as plain text)');
+  assert.equal(failed[0].at, 'Lifecycle/R/02-design.md:6');
+  assert.equal(failed[1].text, 'no "Risks" heading', 'a heading inside a code block does not count');
+  assert.equal(failed[1].at, undefined);
+  assert.equal(failed[2].text, 'no IDs matching TD-\\d+');
+  assert.match(failed[3].text, /^fewer than 50 words \(now \d+\)$/);
+  assert.deepEqual(outputChecks(DESIGN, { ids: 'FD-\\d+' }), [], 'an ID outside code blocks passes');
+  assert.equal(outputChecks('```\nFD-1\n```\n', { ids: 'FD-\\d+' }).length, 1, 'IDs in code blocks do not count');
+  // Lumen's approval stamp isn't counted, and lines keep the file's own numbers.
+  const stamped = `> Approved by Priya on 2026-01-01T00:00:00Z\n\n${DESIGN}`;
+  assert.equal(outputChecks(stamped, { headings: ['Open questions'] }, 'd.md')[0].at, 'd.md:8');
+  assert.deepEqual(outputChecks(DESIGN, null), []);
+  // Headings compare without marks, numbering, case or a trailing colon; a year isn't numbering.
+  assert.equal(headingKey('2.1) **Open  Questions:**'), 'open questions');
+  assert.equal(headingKey('2026 roadmap'), '2026 roadmap');
+  assert.equal(headingKey('3) Scope'), 'scope');
+});
+
+test('output checks stay linear on long odd lines', () => {
+  const spaces = ' '.repeat(20000);
+  const text = [`#${spaces}x`, `## Scope${spaces}#`, `1${'.1'.repeat(10000)}${spaces}:`, `- **${spaces}**`, `${'#'.repeat(20000)}`, `Scope${spaces}.:`].join('\n');
+  const started = Date.now();
+  outputChecks(text.repeat(5), { headings: ['Scope', 'Missing'], minWords: 10 });
+  headingKey(`${'1.'.repeat(20000)}${' \t:.'.repeat(20000)}x`);
+  assert.ok(Date.now() - started < 200, `took ${Date.now() - started} ms`);
+});
+
+test('output checks are validated on save: up to 20 headings, a short compiling pattern, a whole number of words', () => {
+  assert.deepEqual(validateRequires(undefined, 'S'), { requires: null });
+  assert.deepEqual(validateRequires({ headings: [], ids: '', minWords: 0 }, 'S'), { requires: null });
+  assert.deepEqual(validateRequires({ headings: [' Scope ', 'scope', 'Open  questions'], ids: ' FD-\\d+ ', minWords: 300 }, 'S'),
+    { requires: { headings: ['Scope', 'Open questions'], ids: 'FD-\\d+', minWords: 300 } });
+  const error = (value) => validateRequires(value, 'Design').error;
+  assert.match(error('Scope'), /Set what the output of "Design" must have/);
+  assert.match(error({ headings: Array.from({ length: 21 }, (_, i) => `H${i}`) }), /up to 20 headings/);
+  assert.match(error({ headings: ['Scope', ''] }), /1 to 120 characters/);
+  assert.match(error({ headings: ['**'] }), /1 to 120 characters/);
+  assert.match(error({ headings: [3] }), /1 to 120 characters/);
+  assert.match(error({ ids: 'FD-(' }), /The ID pattern for "Design" is not a valid regular expression/);
+  assert.match(error({ ids: 'x'.repeat(201) }), /Keep the ID pattern for "Design" to 200 characters/);
+  assert.match(error({ ids: 'a*' }), /must not match empty text/);
+  assert.match(error({ ids: 7 }), /as a pattern/);
+  assert.match(error({ minWords: 1.5 }), /whole number of words from 0 to 100,000/);
+  assert.match(error({ minWords: -1 }), /whole number/);
+  assert.match(error({ minWords: 100001 }), /whole number/);
+  assert.match(requiresPrompt({ headings: ['Scope', 'Open questions'], minWords: 300 }), /must have these headings, written exactly like this: "Scope", "Open questions"; and at least 300 words\. Lumen checks this/);
+  assert.equal(requiresPrompt(null), '');
+});
+
+test('a stage missing a required heading can only be approved anyway with a reason; fixing the output lets it through', async () => {
+  const bad = await request('/api/pipelines', 'POST', { name: 'Bad', stages: [stage('x', { requires: { minWords: 'many' } })] });
+  assert.equal(bad.status, 400);
+  assert.match(bad.data.error, /whole number of words/);
+  const pipeline = await newPipeline({ stages: [stage('design', { requires: { headings: ['Scope', 'Open questions'], ids: 'FD-\\d+' } }), stage('build')] });
+  assert.deepEqual(pipeline.stages[0].requires, { headings: ['Scope', 'Open questions'], ids: 'FD-\\d+' });
+  assert.equal('requires' in pipeline.stages[1], false, 'a stage without checks has no requires field');
+  outputs.design = DESIGN;
+  const made = await createRun(pipeline);
+  const id = made.data.id;
+  assert.equal((await request(`/api/runs/${id}/stages/design/start`, 'POST')).status, 200);
+  let run = await runState(id, (r) => stageOf(r, 'design').status === 'review' && stageOf(r, 'design').facts, 'design counted');
+  // The agent was told what its output must have.
+  assert.match(prompts.findLast((p) => p.id === 'design').prompt, /The output must have these headings, written exactly like this: "Scope", "Open questions"; and at least one ID matching the regular expression FD-\\d\+/);
+  const checks = stageOf(run, 'design').facts.checks;
+  assert.deepEqual(checks.map((c) => c.text), ['no "Open questions" heading (line 6 has it as plain text)']);
+  assert.equal(checks[0].at, `Lifecycle/${run.name}/design.md:6`);
+  // Approve is refused with the failure as a blocker.
+  const refused = await request(`/api/runs/${id}/stages/design/approve`, 'POST', {});
+  assert.equal(refused.status, 409);
+  assert.equal(refused.data.gateBlocked, true);
+  assert.equal(refused.data.error, 'Approval is blocked: no "Open questions" heading (line 6 has it as plain text). Give a reason to approve anyway.');
+  assert.deepEqual(refused.data.blockers.map((b) => b.check), ['heading']);
+  // Fixing the output and counting again clears it, and approving needs no reason.
+  const file = stageOf(run, 'design').outputPath;
+  fs.writeFileSync(file, DESIGN.replace('**Open questions**', '## Open questions'));
+  const recount = await request(`/api/runs/${id}/stages/design/facts`, 'POST');
+  assert.equal(recount.status, 200);
+  assert.deepEqual(stageOf(recount.data, 'design').facts.checks, []);
+  fs.writeFileSync(file, DESIGN); // broken again: approving counts the output as it is now
+  const again = await request(`/api/runs/${id}/stages/design/approve`, 'POST', {});
+  assert.equal(again.status, 409);
+  const approved = await request(`/api/runs/${id}/stages/design/approve`, 'POST', { overrideReason: 'Questions are tracked in the RAID log.' });
+  assert.equal(approved.status, 200, JSON.stringify(approved.data));
+  const done = stageOf(approved.data, 'design');
+  assert.equal(done.status, 'approved');
+  assert.deepEqual(done.gateOverride.blocked, ['no "Open questions" heading (line 6 has it as plain text)']);
+  assert.equal(done.gateOverride.reason, 'Questions are tracked in the RAID log.');
+  // The stamp moved the plain-text line, and the ref moved with it.
+  assert.equal(done.facts.checks[0].at, `Lifecycle/${run.name}/design.md:8`);
+  assert.equal(fs.readFileSync(file, 'utf8').split('\n')[7], '**Open questions**');
+  const override = readAudit(id).find((e) => e.event === 'override' && e.detail.kind === 'gate');
+  assert.deepEqual(override.detail.blocked, ['no "Open questions" heading (line 6 has it as plain text)']);
+  // Send back clears the override; a passing output then approves without a reason.
+  assert.equal((await request(`/api/runs/${id}/stages/design/rework`, 'POST')).status, 200);
+  outputs.design = DESIGN.replace('**Open questions**', '## Open questions');
+  assert.equal((await request(`/api/runs/${id}/stages/design/start`, 'POST')).status, 200);
+  run = await runState(id, (r) => stageOf(r, 'design').status === 'review' && stageOf(r, 'design').facts, 'design counted again');
+  assert.deepEqual(stageOf(run, 'design').facts.checks, []);
+  const clean = await request(`/api/runs/${id}/stages/design/approve`, 'POST', {});
+  assert.equal(clean.status, 200, JSON.stringify(clean.data));
+  assert.equal(stageOf(clean.data, 'design').gateOverride, undefined);
+  delete outputs.design;
+});
+
+test('autopilot leaves a stage whose output fails a check for a person, and the gate pack lists the failure', async () => {
+  const pipeline = await newPipeline({ stages: [stage('draft', { gate: false, requires: { headings: ['Summary'] } })] });
+  const made = await createRun(pipeline, { autopilot: true });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  const run = await runState(made.data.id, (r) => stageOf(r, 'draft').status === 'review' && stageOf(r, 'draft').facts && !stageOf(r, 'draft').counting, 'draft counted');
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const view = (await request(`/api/runs/${run.id}`)).data;
+  assert.equal(stageOf(view, 'draft').status, 'review', 'not approved automatically');
+  assert.deepEqual(view.waitingForYou, ['draft']);
+  assert.equal(view.autopilotWhy.draft, 'A check blocks its approval.');
+  const { gatePackManifest } = require('../lib/server/run-record');
+  const manifest = gatePackManifest(store.runs.get(run.id), store.runs.get(run.id).pipelineDefinition, readAudit(run.id), 'Gate');
+  assert.ok(manifest.openItems.some((o) => o.type === 'Failed output check' && /no "Summary" heading/.test(o.detail)), JSON.stringify(manifest.openItems));
+  // Facts that couldn't be counted can't be checked: a person's approval goes ahead and says so (`gateUnchecked`).
+  const { approveStage, setAutopilot } = require('../lib/server/lifecycle');
+  store.runs.save(setAutopilot(store.runs.get(run.id), false).run);
+  const r = approveStage(store.runs.get(run.id), 'draft', { by: 'Reviewer', counted: null });
+  assert.equal(r.error, undefined, r.error);
+  assert.equal(stageOf(r.run, 'draft').status, 'approved');
+  assert.equal(stageOf(r.run, 'draft').gateUnchecked, true);
+});
+
+test('the Lumen guide describes what an output must have and what it lacks', async () => {
+  const pipeline = await newPipeline({ name: 'Checked flow', stages: [stage('a', { requires: { headings: ['Scope'], minWords: 5 } })] });
+  const listed = tool('lumen_list_workflows').run({ query: 'checked flow' }).find((w) => w.id === pipeline.id);
+  assert.equal(listed.stages[0].outputMustHave, 'the heading "Scope"; at least 5 words');
+  const made = await createRun(pipeline);
+  assert.equal((await request(`/api/runs/${made.data.id}/stages/a/start`, 'POST')).status, 200);
+  await runState(made.data.id, (r) => stageOf(r, 'a').facts, 'a counted');
+  const full = tool('lumen_get_run').run({ run: made.data.id });
+  assert.deepEqual(full.stages[0].outputLacks, ['no "Scope" heading']);
 });

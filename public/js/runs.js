@@ -318,10 +318,37 @@ function orderStages(stages, deps, rank, reduce = true) {
   });
 }
 
+// What a stage's output must have, in plain words (mirrors describeRequires in lib/server/output-checks.js).
+function describeRequires(r) {
+  if (!r) return '';
+  return [r.headings?.length && `${r.headings.length === 1 ? 'the heading' : 'headings'} ${r.headings.map((h) => `"${h}"`).join(', ')}`,
+    r.ids && `IDs matching ${r.ids}`, r.minWords && `at least ${r.minWords} words`].filter(Boolean).join('; ');
+}
+
+// "Output must have" on a stage: headings, IDs and a length Lumen checks in the output before it can be approved.
+function requiresEditorHTML(s) {
+  const r = s.requires || {};
+  return `<fieldset class="pipeline-after pipeline-requires"><legend>Output must have</legend>
+    <label>Headings <span class="muted">(one per line, up to 20)</span><textarea class="input" data-req-headings rows="2" placeholder="Scope&#10;Open questions">${esc((r.headings || []).join('\n'))}</textarea></label>
+    <label>IDs matching <span class="muted">(optional regular expression)</span><input class="input" data-req-ids maxlength="200" value="${esc(r.ids || '')}" placeholder="FD-\\d+"></label>
+    <label>Minimum words <span class="muted">(optional)</span><input class="input" type="number" min="0" max="100000" step="1" data-req-words value="${esc(r.minWords || '')}" placeholder="0"></label>
+    <p class="pipeline-help">Lumen checks the output when it is ready for review, and tells the agent about the headings. While something is missing, approving needs a reason, which is recorded with your name.</p></fieldset>`;
+}
+
+// Read "Output must have" back: only the parts that are filled in, or nothing.
+function readRequires(el) {
+  const headings = ($('[data-req-headings]', el)?.value || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const ids = ($('[data-req-ids]', el)?.value || '').trim();
+  const raw = ($('[data-req-words]', el)?.value || '').trim(), words = Number(raw);
+  const minWords = raw === '' ? 0 : Number.isFinite(words) ? Math.max(0, Math.round(words)) : 0;
+  const r = { ...(headings.length ? { headings } : {}), ...(ids ? { ids } : {}), ...(minWords ? { minWords } : {}) };
+  return Object.keys(r).length ? r : null;
+}
+
 // One-line summary shown in a collapsed stage header.
 function stageSummary(s) {
   const agent = S.assistants.find((a) => a.id === s.assistantId);
-  return [s.name, agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.gate === false && 'approved automatically under autopilot', s.choices?.length && 'makes a decision', s.when && `runs only ${whenShort(s.when) || 'on a decision'}`, s.loops && 'sends work back'].filter(Boolean).join(' · ');
+  return [s.name, agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.gate === false && 'approved automatically under autopilot', s.choices?.length && 'makes a decision', s.when && `runs only ${whenShort(s.when) || 'on a decision'}`, s.loops && 'sends work back', s.requires && 'checks its output'].filter(Boolean).join(' · ');
 }
 
 // The fact, comparison and number of a fact condition (in "Runs only when" and in the checks that block approval).
@@ -451,6 +478,7 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
       ${whenEditorHTML(pipeline.stages, i, pipeline.inputs || [])}
       <label class="pipeline-check"><input type="checkbox" data-stage-field="optional" ${s.optional ? 'checked' : ''}> Optional stage (can be skipped)</label>
       <label class="pipeline-check" title="When a run is set to run automatically until a gate, a stage that doesn't need a person's approval is approved by Lumen once its output is ready, unless a check, a missing decision or unapproved inputs need a person."><input type="checkbox" data-stage-field="gate" ${s.gate === false ? '' : 'checked'}> Needs a person's approval <span class="muted">(untick to let autopilot approve it)</span></label>
+      ${requiresEditorHTML(s)}
       <label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>
       ${(() => {
         const back = builtOn(pipeline.stages, s.id);
@@ -506,6 +534,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
       ...($('[data-stage-field="gate"]', el).checked ? {} : { gate: false }),
       ...((list) => list.length ? { choices: list } : {})($('[data-stage-field="choices"]', el).value.split('\n').map((x) => x.trim()).filter(Boolean)),
       ...((when) => when ? { when } : {})(joinWhen($$('[data-cond-row]', el).map(readCondRow).filter(Boolean), $('[data-when-combine]', el)?.value)),
+      ...((requires) => requires ? { requires } : {})(readRequires(el)),
       // No loop controls are shown while the stage has no choices: keep the loop it had.
       ...((choice, to, max, was) => choice ? { loops: { choice, to, max: Math.min(5, Math.max(1, Math.round(Number(max)) || (max === '' ? 3 : 1))) } } : !$('[data-loop-choice]', el) && was ? { loops: was } : {})(
         $('[data-loop-choice]', el)?.value, $('[data-loop-to]', el)?.value, $('[data-loop-max]', el)?.value, before.find((b) => b.id === el.dataset.stageId)?.loops),
@@ -686,7 +715,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
     });
     // Refresh the diagram as dependencies and names change.
     $('.pipeline-editor', wrap).addEventListener('change', (e) => {
-      if (!e.target.matches('[data-after],[data-stage-field],[data-cond-source],[data-cond-is],[data-cond-otherwise],[data-cond-fact],[data-cond-op],[data-cond-value],[data-cond-in],[data-cond-values],[data-when-combine],[data-loop-choice],[data-loop-to],[data-loop-max],[data-input-label],[data-input-id],[data-input-required],[data-input-choices]')) return;
+      if (!e.target.matches('[data-after],[data-stage-field],[data-cond-source],[data-cond-is],[data-cond-otherwise],[data-cond-fact],[data-cond-op],[data-cond-value],[data-cond-in],[data-cond-values],[data-when-combine],[data-loop-choice],[data-loop-to],[data-loop-max],[data-input-label],[data-input-id],[data-input-required],[data-input-choices],[data-req-headings],[data-req-ids],[data-req-words]')) return;
       readForm(wrap);
       // Choices and conditions change which controls other stages show, so draw the whole editor again.
       if (e.target.matches('[data-cond-source],[data-cond-otherwise],[data-stage-field="choices"],[data-input-choices]')) return redraw(wrap);
@@ -766,7 +795,7 @@ const SHOWN = 30;
 const listHTML = (items, render) => `${items.slice(0, SHOWN).map(render).join('')}${items.length > SHOWN ? `<span class="muted">and ${items.length - SHOWN} more</span>` : ''}`;
 
 // The Facts box: what Lumen counted in this stage's output, each item linked to where it was found.
-function factsHTML(stage) {
+function factsHTML(stage, def) {
   const f = stage.facts;
   // Sent back, the output is about to change (and loses its stamp), so its counts are no longer shown.
   if (!['review', 'approved'].includes(stage.status)) return '';
@@ -774,8 +803,13 @@ function factsHTML(stage) {
   if (stage.counting && !f) return '<div class="run-facts"><h3>Facts</h3><p class="muted">Counting…</p></div>';
   if (!f) return stage.factsUncounted ? `<div class="run-facts"><h3>Facts</h3><p class="run-error">Facts could not be counted in this output, so the conditions and checks that read them don't apply to it.${again}</p></div>` : '';
   const v = f.values || {}, r = f.refs || {};
+  // The stage's output checks, made with the facts: what is missing (a heading written as plain text links to its line).
+  const checks = def?.requires && Array.isArray(f.checks) ? (f.checks.length
+    ? `<li class="run-checks-failed"><b>Output checks:</b> ${plural(f.checks.length, 'check fails', 'checks fail')}<ul class="fact-questions">${f.checks.map((c) => `<li>The output has ${c.at ? refLink(c.text, c.at) : esc(c.text)}</li>`).join('')}</ul></li>`
+    : `<li><b>Output checks:</b> passed (${esc(describeRequires(def.requires))})</li>`) : '';
   const ids = (list) => listHTML(list || [], (x) => refLink(x.id, x.at[0], x.at.slice(1)));
   const rows = [
+    ...(checks ? [checks] : []),
     `<li><b>${plural(v.uncoveredIds ?? 0, 'ID', 'IDs')}</b> from the inputs not mentioned in the output${v.uncoveredIds ? `: <span class="fact-list">${ids(r.uncoveredIds)}</span>` : ''}</li>`,
     `<li><b>${plural(v.newIds ?? 0, 'new ID', 'new IDs')}</b> that trace to nothing in the inputs${v.newIds ? `: <span class="fact-list">${ids(r.newIds)}</span>` : ''}</li>`,
     `<li><b>${plural(v.openQuestions ?? 0, 'open question', 'open questions')}</b>, assumptions or TBDs${v.openQuestions ? `:<ul class="fact-questions">${listHTML(r.openQuestions || [], (q) => `<li>${refLink(q.text, q.at)}</li>`)}</ul>` : ''}</li>`,
@@ -907,8 +941,9 @@ async function renderRun(id, selected = null) {
     const packWaiting = run.stages.filter((s) => !['approved', 'skipped'].includes(s.status) && !pipeline.stages.find((d) => d.id === s.id)?.optional);
     const history = tab === 'history' ? await historyHTML(run) : '';
     if (location.hash.replace(/^#\/?/, '') !== `run/${id}`) return;
-    const blockers = stage.status === 'review' && !loopHere ? (pipeline.gateCheck?.blockOn || []).filter((c) => (!c.of || c.of === stage.id) && factHolds(stage.facts, c) === true)
-      .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`) : [];
+    // Mirrors gateBlockers on the server: the gate checks that hold, then the output checks the output fails.
+    const blockers = stage.status === 'review' && !loopHere ? [...(pipeline.gateCheck?.blockOn || []).filter((c) => (!c.of || c.of === stage.id) && factHolds(stage.facts, c) === true)
+      .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`), ...(def.requires ? (stage.facts?.checks || []).map((c) => c.text) : [])] : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
       <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
       ${settings.length ? `<p class="run-settings">Run settings: ${settings.map((d) => `${esc(d.label)} <b>${esc(run.inputs[d.id])}</b>`).join(' · ')}</p>` : ''}
@@ -944,7 +979,7 @@ async function renderRun(id, selected = null) {
         ${stage.status === 'approved' && adoReady() ? `<button class="btn soft" data-run-ado="${stage.id === 'stories' ? 'workitems' : 'wiki'}">${icon(stage.id === 'stories' ? 'board' : 'book')}${stage.id === 'stories' ? 'Create work items in Azure DevOps' : 'Publish to the Azure DevOps wiki'}</button>` : ''}
       </div>
       ${blockers.length ? `<p class="run-blocked">Approval is blocked while the output has ${esc(blockers.join('; '))}. Fix the output and count again, or approve anyway with a reason.</p>` : ''}
-      ${factsHTML(stage)}
+      ${factsHTML(stage, def)}
       ${stage.checkSummary ? `<div class="run-findings"><h3>Traceability findings</h3><div class="md">${md(stage.checkSummary)}</div>${stage.gateConversationId ? `<button class="btn ghost sm" data-open-chat="${esc(stage.gateConversationId)}">Open check chat</button>` : ''}</div>` : ''}
       ${!gateOpen(stage.id) && stage.status === 'pending' ? `<p>Waiting for approval of ${depsOf(stage.id).filter((s) => !['approved', 'skipped'].includes(s.status)).map((s) => esc(pipeline.stages.find((d) => d.id === s.id)?.name || s.id)).join(', ')}. Starting now requires an explicit override and the output will be labelled.</p>` : ''}`}
       </div></div>`;

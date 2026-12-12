@@ -36,9 +36,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Traceability check** | Advisory read-only check of a stage in review (shows **Checking…** while it runs). |
 | **Decision** (list on a stage in review) | Shows the choice the stage's agent made, with the agent's reason; pick another to change it. Changing it asks "Why are you changing it?" (optional, up to 300 characters) and shows the reason being replaced. Needed before **Approve** on a stage that makes a decision. |
 | **Approve** | Approves a stage in review, and with it the stage's decision. Reads **Approve anyway…** while a check that blocks approval holds. |
-| **Approve anyway…** (dialog "Approve anyway?") | Shown while a gate check on the counted facts holds; needs a reason (up to 300 characters), recorded with your name. |
-| **Facts** box (stage in review or approved) | What Lumen counted in the output: IDs from the inputs it never mentions, new IDs that trace to nothing, open questions, words and headings, and a pinned traceability workbook's gaps. Each ID or question opens its file; its `file:line` shows next to it. **Count again** recounts a stage in review. |
+| **Approve anyway…** (dialog "Approve anyway?") | Shown while a gate check on the counted facts holds or an output check fails; needs a reason (up to 300 characters), recorded with your name. |
+| **Facts** box (stage in review or approved) | **Output checks** (passed, or each check that fails, as "The output has no "Scope" heading"), then what Lumen counted in the output: IDs from the inputs it never mentions, new IDs that trace to nothing, open questions, words and headings, and a pinned traceability workbook's gaps. Each ID or question opens its file; its `file:line` shows next to it. **Count again** recounts a stage in review. |
 | **Runs only when** (editor) | **Always runs**, or one or more conditions: *<stage> decides…* (tick choices, or **Anything else**), *<stage>'s output has…* (a fact, **more than** / **exactly** / **fewer than**, a number) or *Run setting "<label>" is…* (tick its choices, or type values separated by commas). With run settings the first stage has the box too. With two or more, **Runs when** *all of these hold* / *any of these holds*. |
+| **Output must have** (editor, per stage) | **Headings** (one per line, up to 20), **IDs matching** (a regular expression) and **Minimum words**. Lumen checks the output for them when it is ready for review; while one is missing, approving needs a reason. |
 | **Block approval while** (editor, with the traceability check) | Checks on counted facts, for **any stage's output** or one stage's; while one holds, approving needs a reason. |
 | **ID pattern** (editor) | Optional regular expression for the IDs Lumen counts (up to 200 characters); empty means `\b(BR|RR|REQ|FD|TD|US)-\d+\b`. |
 | **Send back** | Returns a stage in review or approved to `rework` and opens its chat. |
@@ -170,6 +171,25 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   can add them back. A run setting left empty matches no value. The run page shows "Run settings: <label> <value> · …"
   under the workflow name, the run record file lists them, the History tab's created event names them, and `lumen_get_run`
   reports them (`runSettings`); `lumen_list_workflows` lists each workflow's `runSettings`.
+- **Output checks** (plan 24, `lib/server/output-checks.js`): a stage may set `requires: { headings?, ids?, minWords? }`
+  (headings: up to 20 non-empty strings of up to 120 characters, the same heading listed twice is kept once; `ids`: a pattern
+  that compiles, is at most 200 characters and doesn't match empty text; `minWords`: a whole number from 0 to 100,000, 0
+  meaning none; 400 otherwise, naming the stage). Only the parts given are stored; a stage without them has no `requires`
+  field and behaves as before. The stage's instructions end with "The output must have these headings, written exactly
+  like this: … Lumen checks this before the output can be approved." (and the IDs and words when set). The checks run when
+  the facts are counted (end of the stage's run, a reply in its chat, **Count again**, approving), the same way and never
+  failing the transition; they are stored as `facts.checks`: `[{ check: 'heading' | 'ids' | 'minWords', text, heading?,
+  at?, actual? }]`, `[]` when all pass. A heading counts when a Markdown heading of any level reads the same once Markdown
+  marks, a numbering such as "2.", "2.1" or "3)", a trailing colon or full stop and case are set aside; headings in code
+  blocks and Lumen's stamp don't count. A missing heading written as a plain line ("**Open questions**") gets that line as
+  `at` ("no "Open questions" heading (line 6 has it as plain text)"), which moves with the stamp on approval. `ids` needs
+  at least one match outside code blocks; `minWords` counts words as `wordCount` does. Each failure joins the gate's blockers
+  (`gateBlockers`): **Approve** answers 409 `gateBlocked` ("Approval is blocked: no "Scope" heading. Give a reason to approve
+  anyway.") until the output is fixed (and counted again) or a person approves anyway with a reason, recorded as
+  `gateOverride` and the `override` event as for gate checks. Autopilot leaves such a stage for a person ("A check blocks
+  its approval."). If the facts couldn't be counted, the checks can't apply: the approval goes ahead and records
+  `gateUnchecked`. The gate pack lists a failure on a stage in review as the open item "Failed output check".
+  `lumen_list_workflows` shows each stage's `outputMustHave`, and `lumen_get_run` a stage's `outputLacks`.
 - **ID pattern**: a workflow may set `idPattern`. It must compile, be at most 200 characters (the guard against slow
   patterns) and not match empty text (400 otherwise). Workflows without one use the default.
 - **Creating a run** (`POST /api/runs`): the workflow definition is copied into the run so later edits or deletion
@@ -375,9 +395,18 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   without settings save unchanged; a required setting left empty blocks run creation; the values reach every stage prompt,
   the `created` event, History and the run record; a stage for other values is skipped from the start and can be added back;
   a run proposed from chat takes settings, shows them on the card and is created with them.
+- `test/workflow-stage-kinds.test.js` (output checks): missing headings, IDs and words are found, with the line of a
+  heading written as plain text, code blocks and the stamp left out, and headings compared without marks or numbering;
+  checks stay linear on long odd lines; `requires` is validated on save; a stage missing a required heading is told about
+  it, refused approval (409 `gateBlocked`), passes after the output is fixed and counted again, and approved anyway with a
+  reason records the override with the failure, whose line moves with the stamp; Send back clears it and a passing output
+  approves without a reason; autopilot leaves a failing stage for a person and the gate pack lists it; uncounted facts
+  approve with `gateUnchecked`; the Lumen guide reports what an output must have and lacks.
 - `e2e/workflow-stage-kinds.spec.js`: the editor adds two run settings and a condition on one; run setup refuses an empty
   required setting, the run page shows "Run settings: Release name 2026.1 · Region EU", the UK-only stage is not needed,
-  and the stage chat's instructions carry the release name.
+  and the stage chat's instructions carry the release name. **Output must have** is saved from the editor; the run page
+  shows "Output checks: 1 check fails" and "Approval is blocked while the output has no "Scope" heading.", and **Approve
+  anyway…** needs a reason, then shows "Approved anyway by …".
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up.
@@ -399,7 +428,10 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   condition or check, to fit. Word sources are read without line numbers; PDFs and other files aren't read. Only the
   first pinned workbook that looks like a traceability matrix is used (up to 3 are tried). A file opens in its own
   program at the top: the line is shown, not jumped to.
-- A check that blocks approval can't be made mandatory: a person can always approve anyway with a reason.
+- A check that blocks approval can't be made mandatory: a person can always approve anyway with a reason. Output checks
+  only look for headings, IDs and a word count; they don't judge what a section says, and an empty section under a
+  required heading passes. An `ids` pattern runs on each line of the output; like `idPattern` it is guarded only by its
+  length and the compile and empty-match checks.
 - **Anything else** treats a choice as named when any other stage's condition names it, even inside an `all` group with
   other parts. If that group's other parts fail, neither that stage nor the "anything else" stage runs on that choice
   (a person can add either back).
@@ -435,6 +467,7 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 ## Source
 `lib/server/routes/pipelines.js`, `lib/server/routes/runs.js`, `lib/server/lifecycle.js`, `lib/server/stage-output.js`, `lib/server/routes/chat.js` (`/api/pipelines`, `/api/runs`, stage actions `start`/`skip`/`include`/`approve`/`rework`/`check`/`word`/`azure-devops`,
 `decide`, `facts`), `lib/server/stage-facts.js` (`stageFacts`, `countFacts`, `findIds`, `idPatternError`, `FACTS`),
+`lib/server/output-checks.js` (`validateRequires`, `outputChecks`, `requiresPrompt`, `describeRequires`, `headingKey`),
 `lib/server/run-inputs.js` (`validateInputDefs`, `cleanRunInputs`, `fillInputs`, `unknownPlaceholders`, `inputMatches`, `describeInputs`),
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
 `lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `isGate`, `MAX_RUNNING`),
@@ -442,6 +475,6 @@ uses `samples/data/`. The new workflows set no Word template because no sample t
 `lib/server/run-audit.js` (`audit`, `readAudit`, `readAllAudits`, `AUDIT_EVENTS`, `keepVersion`, `fileHash`), `lib/server/run-record.js` (`runHistory`,
 `compareVersions`, `runRecordMarkdown`, `gatePackManifest`, `buildRunGatePack`, `describeEvent`), `tools/ado/markup.js` (`lineDiff`),
 lifecycle and route functions (`countStageFacts`, `setFacts`, `factInputs`, `reconcileRun`, `startRunTurn`, `sendBack`, `loopTarget`, `loopState`, `loopBack`, `applyConditions`, `conditionRulesOut`, `readDecision`, `noteDecision`, `decisionPrompt`, `stageDeps`, `stageInputs`, `stageDependents`, `stampOutput`, `labelUnapproved`, `clearUnapproved`, `handleChat` guards),
-`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
+`public/js/runs.js` (`renderRuns`, `openPipelineEditor`, `requiresEditorHTML`, `readRequires`, `runSettingsHTML`, `readInputs`, `runInputsHTML`, `startNewRun`, `renderRun`, `autopilotHTML`, `updateRunsBadge`, `pollRuns`, `flowHTML`, `whenEditorHTML`, `factsHTML`, `historyHTML`, `compareVersions`), `tools/lumen-mcp.js` (`describeWhen` for the Lumen guide), `public/index.html` (rail item **Lifecycle** and its badge `#runsBadge`), `public/js/main.js` (polls `/api/runs`),
 `defaults/pipelines.json`, `lib/pipeline-migrate.js` (`migratePipelines`, `FIRST_RELEASE_STAGES`), `lib/store.js`
 (`runs`, `pipelines`).

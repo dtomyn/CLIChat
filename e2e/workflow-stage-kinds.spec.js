@@ -79,3 +79,42 @@ test('run settings are declared in the editor, asked for at run start, shown on 
   expect(conv.messages[0].content).toContain('Write notes for 2026.1 from "settings-brief.md"');
   await page.screenshot({ path: path.join(SHOTS, 'workflow-run-settings-run.png') });
 });
+
+test('"Output must have" is saved from the editor, a missing heading blocks approval, and approving anyway needs a reason', async ({ page, request }) => {
+  const name = `Checked flow ${Date.now()}`;
+  const created = await request.post('/api/pipelines', { data: { name, stages: [
+    { id: 'design', name: 'Design', assistantId: 'requirements-refiner', output: 'design.md', prompt: 'Write the design from {{sources}}' },
+  ] } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+
+  // The editor sets what the output must have.
+  await page.goto('/#runs');
+  await page.locator('.workflow-card', { hasText: name }).getByRole('button', { name: 'Customize' }).click();
+  const box = page.locator('.pipeline-stage').first().locator('.pipeline-requires');
+  await expect(box).toContainText('Output must have');
+  await box.locator('[data-req-headings]').fill('Scope\nStage output');
+  await box.locator('[data-req-words]').fill('3');
+  await box.screenshot({ path: path.join(SHOTS, 'workflow-output-checks-editor.png') });
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const saved = (await (await request.get('/api/pipelines')).json()).find((p) => p.name === name);
+  expect(saved.stages[0].requires).toEqual({ headings: ['Scope', 'Stage output'], minWords: 3 });
+
+  // The stand-in engine writes "# Stage output" only, so "Scope" is missing.
+  const run = await (await request.post('/api/runs', { data: { pipelineId: saved.id, name: `Checked ${Date.now()}`, workspace: PROJECT, sources: ['settings-brief.md'] } })).json();
+  expect((await request.post(`/api/runs/${run.id}/stages/design/start`, { data: {} })).ok()).toBeTruthy();
+  await page.goto(`/#run/${run.id}`);
+  await expect(page.locator('.run-facts')).toContainText('Output checks: 1 check fails', { timeout: 15_000 });
+  await expect(page.locator('.run-facts')).toContainText('The output has no "Scope" heading');
+  await expect(page.locator('.run-blocked')).toContainText('Approval is blocked while the output has no "Scope" heading.');
+  await page.screenshot({ path: path.join(SHOTS, 'workflow-output-checks.png') });
+  await page.getByRole('button', { name: 'Approve anyway…' }).click();
+  const dialog = page.locator('.modal');
+  await expect(dialog).toContainText('Approval is blocked while the output has no "Scope" heading');
+  await dialog.getByRole('button', { name: 'Approve anyway' }).click();
+  await expect(page.locator('.toast').last()).toContainText('Give a reason');
+  await dialog.locator('#overrideReason').fill('Scope is agreed in the brief.');
+  await dialog.getByRole('button', { name: 'Approve anyway' }).click();
+  await expect(page.locator('.run-override')).toContainText('Approved anyway by Priya Shah although no "Scope" heading');
+  await expect(page.locator('.run-override')).toContainText('Scope is agreed in the brief.');
+});

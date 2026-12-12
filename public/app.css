@@ -746,6 +746,11 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .run-inputs { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
 .run-inputs label { display:grid; gap:5px; font-size:13px; }
 .run-settings { color:var(--text-2); font-size:13px; margin-top:-4px; }
+.pipeline-requires > label { flex:1 1 180px; }
+.pipeline-requires > label:first-of-type { flex-basis:100%; }
+.pipeline-requires .pipeline-help { margin:0; width:100%; }
+.run-checks-failed { color:var(--warn); }
+.run-checks-failed ul { color:var(--text); }
 .run-error { color:var(--danger); }
 
 /* ============ Microsoft 365 Copilot-style layer ============ */

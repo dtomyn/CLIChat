@@ -13,6 +13,7 @@ const { conditionStages, describeWhen } = require('../lib/server/conditions');
 const { isGate, waitingForYou } = require('../lib/server/autopilot');
 const { cleanRunName, workspaceFile } = require('../lib/server/workspace');
 const { cleanRunInputs } = require('../lib/server/run-inputs');
+const { describeRequires } = require('../lib/server/output-checks');
 const proposals = require('../lib/workflow-proposals');
 
 const APP = path.join(__dirname, '..');
@@ -102,7 +103,8 @@ function workflowRows() {
     ...(p.inputs?.length ? { runSettings: p.inputs.map((d) => ({ id: d.id, label: d.label, ...(d.required ? { required: true } : {}), ...(d.choices ? { choices: d.choices } : {}) })) } : {}),
     stages: (p.stages || []).map((s) => ({ name: s.name, agent: agents.find((a) => a.id === s.assistantId)?.name || s.assistantId, output: s.output,
       ...(s.choices?.length ? { decides: s.choices } : {}),
-      ...(s.when ? { runsOnlyWhen: describeWhen(s.when, p.stages, p.inputs) } : {}) })),
+      ...(s.when ? { runsOnlyWhen: describeWhen(s.when, p.stages, p.inputs) } : {}),
+      ...(s.requires ? { outputMustHave: describeRequires(s.requires) } : {}) })),
     _text: (p.stages || []).map((s) => `${s.name} ${s.prompt || ''} ${s.assistantId || ''}`).join(' '),
   }));
 }
@@ -159,6 +161,7 @@ function runRow(run, full = false) {
       if (!isGate(def)) row.needsPersonsApproval = false;
       if (s.facts?.values) row.facts = s.facts.values;
       if (s.factsUncounted) row.facts = 'could not be counted';
+      if (def.requires && s.facts?.checks?.length) row.outputLacks = s.facts.checks.map((c) => c.text);
       if (s.gateOverride) row.approvedAnyway = { by: s.gateOverride.by, reason: s.gateOverride.reason, blocked: s.gateOverride.blocked };
       if (s.unapprovedInputs) row.basedOnUnapprovedInputs = true;
       if (s.round > 1) row.round = s.round;

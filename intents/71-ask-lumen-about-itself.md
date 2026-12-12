@@ -27,7 +27,8 @@ doesn't need to be added to an agent.
   status in plain words such as "ready to start" or "ready for review", who approved it and whether autopilot did,
   whether the run runs automatically, "waiting for you" stages, and its link `#/run/<id>`; filter by words) and
   `lumen_get_run` (one run by id or name: also each decision with its reason and who made it, the counted facts,
-  approvals given despite a blocking check, output files relative to the project folder, its sources). `lumen_overview`
+  approvals given despite a blocking check, what a stage's output lacks (`outputLacks`, from its output checks), output
+  files relative to the project folder, its sources, and the run settings it was given). `lumen_overview`
   also counts runs and stages waiting for a person.
 - Proposals (plan 27; `writeTools`, so only with **Can edit files**): `lumen_propose_run` (workflow by id or exact name,
   run name, source files relative to the chat's project folder, optional `autopilot`, optional `inputs` with the
