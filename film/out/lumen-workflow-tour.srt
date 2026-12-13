@@ -55,12 +55,12 @@ And change impact to training.
 Each one can be copied and made your own.
 
 15
-00:00:55,233 --> 00:00:57,564
+00:00:55,233 --> 00:00:57,815
 Dana doesn't have to leave the chat.
 
 16
-00:00:57,564 --> 00:01:04,556
-She asks for a change request triage run on C R zero one four two, and to let it run by itself until a gate.
+00:00:57,815 --> 00:01:04,556
+She asks for a change request triage run on CR-0142, and to let it run by itself until a gate.
 
 17
 00:01:06,380 --> 00:01:09,017
@@ -99,12 +99,12 @@ The Change Impact Analyst decides this is a major change, and now it says why.
 A text channel the platform doesn't have, a new outside supplier that needs a security and privacy review, and new consent data.
 
 26
-00:01:57,659 --> 00:02:03,384
+00:01:57,659 --> 00:02:03,353
 Underneath, Lumen counts facts in the output itself, in code, not by asking the AI.
 
 27
-00:02:03,384 --> 00:02:11,867
-Requirement I Ds it never mentions, new I Ds that trace to nothing, and open questions, each pointing to its file and line.
+00:02:03,353 --> 00:02:11,654
+Requirement IDs it never mentions, new IDs that trace to nothing, and open questions, each pointing to its file and line.
 
 28
 00:02:12,741 --> 00:02:16,981
@@ -243,15 +243,15 @@ A week later, Client Services changes one requirement.
 Texts must stop immediately when a client replies stop.
 
 62
-00:06:02,467 --> 00:06:09,089
-Start a new version compares the sources, I D by I D, and shows which approved stages the change reaches.
+00:06:02,467 --> 00:06:09,020
+Start a new version compares the sources, ID by ID, and shows which approved stages the change reaches.
 
 63
-00:06:09,089 --> 00:06:11,360
+00:06:09,020 --> 00:06:11,311
 The design and its review run again.
 
 64
-00:06:11,360 --> 00:06:16,910
+00:06:11,311 --> 00:06:16,910
 The privacy sign-off isn't reached, so it's carried forward, and Dana still approves it.
 
 65

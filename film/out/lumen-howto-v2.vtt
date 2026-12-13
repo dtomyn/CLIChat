@@ -1,0 +1,472 @@
+WEBVTT
+
+00:00.986 --> 00:02.143
+Welcome to Lumen.
+
+00:02.143 --> 00:05.615
+A friendly chat workspace, built on GitHub Copilot.
+
+00:05.926 --> 00:09.504
+You may already chat with GitHub Copilot in VS Code.
+
+00:09.504 --> 00:13.840
+Behind the scenes, that chat now runs on the Copilot CLI agent.
+
+00:13.840 --> 00:17.763
+It reads your files, uses tools, and gets real work done.
+
+00:17.763 --> 00:24.507
+But VS Code is built around code, and most of the team works in plans, spreadsheets and documents.
+
+00:24.814 --> 00:31.664
+Lumen runs on that same Copilot agent, in a chat window built for that kind of work, on your own computer.
+
+00:31.664 --> 00:35.865
+And yes, if Claude Code is what you have, Lumen runs on that too.
+
+00:36.121 --> 00:40.861
+In the next few minutes, you'll learn how to use every part of it, step by step.
+
+00:40.861 --> 00:42.105
+Including what's new.
+
+00:42.105 --> 00:49.689
+Thirty nine specialist agents, more than seventy ready made prompts, sample projects for every discipline, and PowerPoint decks.
+
+00:49.966 --> 00:50.628
+Step one.
+
+00:50.628 --> 00:51.438
+Get set up.
+
+00:53.377 --> 00:56.347
+The first time you open Lumen, it asks three things.
+
+00:56.347 --> 00:56.918
+Your name,
+
+00:59.922 --> 01:01.521
+which AI engine to use.
+
+01:01.521 --> 01:05.831
+GitHub Copilot is ready, and Claude Code sits right beside it,
+
+01:08.827 --> 01:10.731
+and where your work lives.
+
+01:10.731 --> 01:12.854
+That folder is your notebook.
+
+01:12.854 --> 01:18.491
+Keep it in OneDrive, and Microsoft 365 Copilot can find the same files later.
+
+01:22.198 --> 01:22.780
+Step two.
+
+01:22.780 --> 01:24.139
+Find your way around.
+
+01:26.161 --> 01:31.005
+If you've used Microsoft 365 Copilot, this will feel familiar.
+
+01:31.005 --> 01:32.411
+That's on purpose.
+
+01:34.385 --> 01:36.022
+The same rail on the left.
+
+01:36.022 --> 01:38.602
+Chat, Agents, Prompts, and your Notebook.
+
+01:38.602 --> 01:46.281
+The same words, and the same habits, so everything you learn here carries straight over when your Copilot licence arrives.
+
+01:46.281 --> 01:48.799
+Below them, Lumen adds a few of its own.
+
+01:48.799 --> 01:52.135
+Lifecycle runs, Insights, and Samples to practise on.
+
+01:54.113 --> 02:00.705
+And so nobody mixes them up, every message box says plainly which tool you're in, and which engine is answering.
+
+02:01.675 --> 02:02.332
+Step three.
+
+02:02.332 --> 02:03.467
+Chat with an agent.
+
+02:04.387 --> 02:05.724
+Agents are specialists.
+
+02:05.724 --> 02:10.723
+Pick one, like the Requirements Coach, and it offers starter prompts to get you going.
+
+02:12.507 --> 02:15.393
+Under the message box, choose what Lumen may do.
+
+02:15.393 --> 02:18.520
+Just chat, read your files, or create and edit them.
+
+02:18.520 --> 02:21.467
+And pick a response mode, from quick to thorough.
+
+02:22.959 --> 02:26.820
+Send it, and the answer streams in, with real headings and tables.
+
+02:31.277 --> 02:38.104
+User stories, Given, When, Then acceptance criteria, and the open questions to take back to the business.
+
+02:39.292 --> 02:39.932
+Step four.
+
+02:39.932 --> 02:41.212
+Work with the reply.
+
+02:44.033 --> 02:45.678
+Lumen suggests a next step.
+
+02:45.678 --> 02:49.153
+Click it to send, or press the up arrow to edit it first.
+
+02:51.850 --> 02:55.946
+Every reply can be copied, retried, or branched into a new chat.
+
+02:55.946 --> 02:59.146
+A thumbs up or down tells the team what's working.
+
+03:00.002 --> 03:01.082
+Need a document?
+
+03:01.082 --> 03:04.457
+Export the reply to Word, PowerPoint, or Markdown.
+
+03:04.457 --> 03:09.519
+Every heading becomes a slide, and replies with tables export to Excel too.
+
+03:09.519 --> 03:10.261
+Here, Word.
+
+03:10.261 --> 03:14.850
+Real headings, lists, and tables, saved straight into your notebook.
+
+03:18.199 --> 03:23.362
+Your own messages can be edited and resent, or saved as a prompt to reuse any time.
+
+03:24.327 --> 03:24.931
+Step five.
+
+03:24.931 --> 03:26.140
+Bring in your files.
+
+03:29.947 --> 03:32.581
+To practise, open Samples on the left.
+
+03:32.581 --> 03:36.670
+There are five made up projects, one for each kind of work.
+
+03:36.670 --> 03:37.779
+Use the PM demo.
+
+03:37.779 --> 03:42.769
+A Microsoft Project plan, with a budget, risks, and timesheets in Excel.
+
+03:45.161 --> 03:49.913
+Lumen switches to the sample folder, and the home screen offers its best prompts.
+
+03:49.913 --> 03:53.374
+Open the Notebook to see everything in your project folder.
+
+04:00.042 --> 04:07.466
+To use a file in a chat, type a slash, exactly like in Microsoft 365 Copilot, and pick it.
+
+04:08.371 --> 04:12.403
+Lumen reads the real plan, and you can watch every step as it works.
+
+04:18.823 --> 04:19.435
+Step six.
+
+04:19.435 --> 04:20.999
+Use the prompt gallery.
+
+04:24.863 --> 04:29.970
+The gallery now holds more than seventy saved prompts, in sixteen categories.
+
+04:29.970 --> 04:34.945
+Project plans, quality engineering, security, data, Azure DevOps, and more.
+
+04:34.945 --> 04:40.052
+Each one asks a few simple questions, then hands the work to the right agent.
+
+04:44.268 --> 04:45.959
+Open the project health check.
+
+04:45.959 --> 04:49.287
+Lumen has already picked the right plan from your notebook.
+
+04:49.287 --> 04:49.964
+Click Start.
+
+05:01.944 --> 05:07.854
+Red, amber or green, the critical path, slippage against the baseline, and who's over allocated.
+
+05:08.835 --> 05:11.843
+And any table copies straight into Excel or Outlook.
+
+05:12.109 --> 05:12.872
+Step seven.
+
+05:12.872 --> 05:14.050
+Put it on repeat.
+
+05:18.995 --> 05:21.720
+Open the prompt again, and choose Repeat.
+
+05:21.720 --> 05:28.698
+Daily, weekly, monthly, or every few minutes between two times, for a busy window like a cutover weekend.
+
+05:28.698 --> 05:31.091
+This one is weekly, Mondays at nine.
+
+05:36.677 --> 05:38.876
+Scheduled prompts get their own tab.
+
+05:38.876 --> 05:43.824
+Lumen runs them while it's open, and leaves the result waiting as an unread chat.
+
+05:44.811 --> 05:45.490
+Step eight.
+
+05:45.490 --> 05:47.712
+Let Lumen update your files, safely.
+
+05:53.936 --> 05:59.525
+Update the plan reads this week's progress workbook, and applies it to the Microsoft Project plan.
+
+06:00.994 --> 06:02.871
+It never touches the original.
+
+06:02.871 --> 06:07.628
+It saves an updated copy, checks the schedule again, and lists every change.
+
+06:17.661 --> 06:22.226
+See changes shows exactly what moved, task by task, before and after.
+
+06:24.901 --> 06:28.682
+To create new files, switch the chat to Create and edit files.
+
+06:28.682 --> 06:31.365
+Ask for an Excel tracker with a Gantt chart,
+
+06:33.928 --> 06:37.320
+and there it is, colour coded and ready for the steering committee.
+
+06:39.158 --> 06:39.811
+Step nine.
+
+06:39.811 --> 06:41.248
+Create your own agent.
+
+06:45.090 --> 06:47.790
+There are now thirty nine specialist agents.
+
+06:47.790 --> 06:52.514
+Search by name, by what they do, or by skill, and sort them however you like.
+
+06:56.071 --> 06:57.457
+Can't find the right one?
+
+06:57.457 --> 06:58.345
+Create your own.
+
+06:58.345 --> 07:01.617
+Describe what you need in one sentence, and click Draft it.
+
+07:03.814 --> 07:09.269
+Lumen fills in the same fields as Agent Builder in Microsoft 365 Copilot.
+
+07:09.269 --> 07:13.230
+Name, description, instructions, and starter prompts.
+
+07:13.230 --> 07:16.443
+It even switches on the right capabilities.
+
+07:20.184 --> 07:25.197
+Anything marked Lumen only runs on this computer, so you always know what will carry over.
+
+07:27.389 --> 07:29.927
+Create it, and pin your favourites to the sidebar.
+
+07:40.103 --> 07:40.807
+Step ten.
+
+07:40.807 --> 07:42.449
+Connect Azure DevOps.
+
+07:48.032 --> 07:52.171
+In Settings, under Connections, paste your organisation's address.
+
+07:52.171 --> 07:57.376
+Lumen signs in with your Azure account, or an access token that it keeps encrypted.
+
+07:57.635 --> 08:01.859
+Check the connection, then pick the project, the team, and the wikis to search.
+
+08:06.944 --> 08:12.128
+Now agents like the Backlog Helper can search and read your work items and wiki pages.
+
+08:24.116 --> 08:27.859
+And when an agent wants to change something, it only proposes.
+
+08:27.859 --> 08:30.516
+Switch the chat to Create and edit, and ask.
+
+08:43.693 --> 08:47.874
+The change arrives as an approval card, showing exactly what will be written.
+
+08:48.145 --> 08:51.245
+Nothing reaches Azure DevOps until you click Apply.
+
+08:51.245 --> 08:55.804
+Lumen checks that nobody changed it in the meantime, and records your name.
+
+08:56.791 --> 08:57.617
+Step eleven.
+
+08:57.617 --> 08:59.820
+Run a guided delivery lifecycle.
+
+09:07.163 --> 09:10.434
+The lifecycle sample sets up a program's documents.
+
+09:10.434 --> 09:17.552
+Requirements and a project definition in Word, a solution blueprint, a data model, and a traceability workbook.
+
+09:23.035 --> 09:27.365
+The traceability check reads every layer, from business requirement to story.
+
+09:35.286 --> 09:41.377
+Coverage for every layer, stories that would build the wrong thing, broken links, and conflicting sources.
+
+09:41.377 --> 09:43.905
+Each one with a cell reference and an owner.
+
+09:49.262 --> 09:51.736
+For bigger work, start a lifecycle run.
+
+09:51.736 --> 09:58.457
+Requirements, functional design, technical design, and stories, with an approval gate between every stage.
+
+09:58.722 --> 10:02.699
+Name the run, choose the source documents, and start the first stage.
+
+10:02.699 --> 10:06.850
+Each stage works in its own chat, and saves its output to your notebook.
+
+10:35.806 --> 10:39.366
+Before you sign off, run an advisory traceability check.
+
+10:39.366 --> 10:42.035
+It reports gaps, and never changes a file.
+
+10:57.199 --> 10:58.029
+Then approve.
+
+10:58.029 --> 11:02.949
+Your name and the time are stamped on the output, and the next stage unlocks.
+
+11:02.949 --> 11:09.721
+With Azure DevOps connected, an approved stage publishes to the wiki, or becomes work items, in one click.
+
+11:10.581 --> 11:16.298
+And any approved stage saves as a Word document, in the program's own template when it has one.
+
+11:18.902 --> 11:19.644
+Step twelve.
+
+11:19.644 --> 11:21.312
+Try the specialist samples.
+
+11:24.502 --> 11:30.395
+Beyond plans and requirements, the other samples cover data, security, and change and training.
+
+11:30.395 --> 11:32.566
+Each one comes with its own agents.
+
+11:33.441 --> 11:34.634
+Use the data sample.
+
+11:34.634 --> 11:41.078
+It has a source extract with data quality problems planted in it, and a data dictionary to check it against.
+
+11:45.291 --> 11:46.449
+Profile a dataset.
+
+11:46.449 --> 11:49.473
+Pick the extract and the dictionary, and start.
+
+11:59.982 --> 12:03.586
+The Data Profiler reports exactly what the code found.
+
+12:03.586 --> 12:07.790
+Every column profiled, and every rule break, with example rows.
+
+12:10.688 --> 12:16.704
+And the findings are saved as a report, with scripts to run the same checks again in the data platform.
+
+12:17.688 --> 12:18.530
+Step thirteen.
+
+12:18.530 --> 12:19.672
+See what's working.
+
+12:23.435 --> 12:27.638
+Every thumbs up and down lands in Insights, by agent and by prompt.
+
+12:27.638 --> 12:29.771
+And it all stays on this computer.
+
+12:30.641 --> 12:32.001
+Step fourteen.
+
+12:32.001 --> 12:35.207
+Take it to Microsoft 365 Copilot.
+
+12:43.835 --> 12:47.277
+When your Copilot licence arrives, export any agent.
+
+12:47.277 --> 12:52.176
+Paste it straight into Agent Builder, or hand IT a ready made app package.
+
+12:56.067 --> 13:01.230
+Your prompts export too, as plain text, ready to save in Copilot's prompt gallery.
+
+13:05.131 --> 13:12.128
+And every agent and skill exports into VS Code, so it works in GitHub Copilot Chat and Claude Code too.
+
+13:15.533 --> 13:25.858
+For developers, Engineering packs save the developer, test automation, and pipeline agents into a code repository, so the whole team works to the same standards.
+
+13:26.751 --> 13:27.634
+Step fifteen.
+
+13:27.634 --> 13:28.586
+Make it yours.
+
+13:32.521 --> 13:33.749
+Lumen is pluggable.
+
+13:33.749 --> 13:39.241
+It runs on GitHub Copilot, or on Claude Code, and switching is one click in Settings.
+
+13:40.117 --> 13:41.695
+Light or dark, your choice.
+
+13:45.626 --> 13:48.698
+And press control slash, for every keyboard shortcut.
+
+13:51.911 --> 13:52.388
+Lumen.
+
+13:52.388 --> 14:00.103
+Built for GitHub Copilot, ready for Microsoft 365 Copilot, and friendly for everyone on the team.

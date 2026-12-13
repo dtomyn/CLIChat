@@ -61,7 +61,7 @@ NAME = "lumen-explainer-v4"
 LINES = {
     "cold": "That's a change request going from an email to an audit-ready sign-off, without a terminal. Here's how we got there.",
     "intro1": "Everyone on the team now has V S Code, GitHub Copilot, and the Claude command line. Powerful tools. But not everyone wants to live in a terminal.",
-    "intro2": "Meet Lumen. The same A I agents and skills, behind a friendly chat window that runs on your own computer.",
+    "intro2": "Meet Lumen. The same AI agents and skills, behind a friendly chat window that runs on your own computer.",
     "overview2": "Lumen greets you by name. Pick an agent, a specialist with its own skills, right in the message box. Or start from one of the quick prompts underneath.",
     "overview3": "Along the left, the same rail as Microsoft 365 Copilot. Chat, agents, prompts, and tasks, your notebook, a guided delivery lifecycle, insights, and samples to practise on.",
     "marcus1": "Marcus is a business analyst on the Contoso C R M project. He needs user stories by Friday, and he has never written a prompt in his life.",
@@ -106,7 +106,7 @@ LINES = {
     "auto1": "The run is on autopilot. Ready stages start by themselves, and the run waits wherever a person's approval is needed. Assessing the change is one of those gates.",
     "auto2": "When it's done, the Lifecycle item in the rail shows what's waiting for her.",
     "dec1": "The Change Impact Analyst decides this is a major change, and it says why. A text channel the platform doesn't have, a new outside supplier that needs a security and privacy review, and new consent data.",
-    "facts1": "Underneath, Lumen counts facts in the output itself, in code, not by asking the A I. Requirement I Ds it never mentions, new I Ds that trace to nothing, and open questions, each pointing to its file and line.",
+    "facts1": "Underneath, Lumen counts facts in the output itself, in code, not by asking the AI. Requirement I Dees it never mentions, new I Dees that trace to nothing, and open questions, each pointing to its file and line.",
     "dec2": "If Dana disagreed, she'd pick another choice and give her own reason. She agrees, and approves. The decision and its reason are stamped on the document, and autopilot starts the architecture review, because the change is major.",
     "ed1": "For the design itself, Dana built her own workflow. The editor does much more than set the order of stages.",
     "ed2": "A stage can be done by an agent, by a person, who provides a file or marks it as done, or by another workflow, run as a run of its own.",
@@ -133,7 +133,7 @@ LINES = {
     "close_conn": "Connect Azure DevOps, and SharePoint and Microsoft 365, and agents can read work items, documents, and meetings. Nothing changes in Azure DevOps until you approve it.",
     "close2": "And every agent and prompt exports to Microsoft 365 Copilot, or straight into V S Code, for the day you are ready for more.",
     "close": "Through all of it, a person stays at every gate. Agents propose, Lumen counts, and people decide.",
-    "end": "Lumen. The power of A I agents, made friendly for everyone on the team.",
+    "end": "Lumen. The power of AI agents, made friendly for everyone on the team.",
 }
 
 
@@ -1129,7 +1129,7 @@ def write_srt(cues, path):
     out, i = [], 0
     for a, b, text in cues:
         text = text.replace("V S Code", "VS Code").replace("A I", "AI").replace("C R M", "CRM").replace("raid", "RAID").replace("S M S", "SMS")
-        text = text.replace("C R zero one four two", "CR-0142").replace("I Ds", "IDs").replace("I D", "ID").replace("R E Q", "REQ")
+        text = text.replace("C R zero one four two", "CR-0142").replace("I Dees", "IDs").replace("I D", "ID").replace("R E Q", "REQ")
         parts = [p for p in re.split(r"(?<=[.?!])\s+", text) if p]
         total = sum(len(p) for p in parts)
         at = a

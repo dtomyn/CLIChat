@@ -26,22 +26,22 @@ This guide walks through every feature, step by step:
 
 CHAPTERS
 0:00 Built on GitHub Copilot, and what's new
-0:50 1. Get set up
+0:49 1. Get set up
 1:22 2. Find your way around
 2:01 3. Chat with an agent
-2:40 4. Work with the reply
-3:25 5. Bring in your files
-4:21 6. Use the prompt gallery
-5:16 7. Put it on repeat
-5:49 8. Let Lumen update your files
-6:45 9. Find or create an agent
-7:47 10. Connect Azure DevOps
-9:06 11. Run a guided delivery lifecycle
-11:31 12. Try the specialist samples
-12:31 13. See what's working (Insights)
-12:44 14. Take it to Microsoft 365 Copilot
-13:41 15. Make it yours
-14:07 Wrap-up
+2:39 4. Work with the reply
+3:24 5. Bring in your files
+4:18 6. Use the prompt gallery
+5:12 7. Put it on repeat
+5:44 8. Let Lumen update your files
+6:39 9. Find or create an agent
+7:40 10. Connect Azure DevOps
+8:56 11. Run a guided delivery lifecycle
+11:18 12. Try the specialist samples
+12:17 13. See what's working (Insights)
+12:30 14. Take it to Microsoft 365 Copilot
+13:26 15. Make it yours
+13:51 Wrap-up
 
 ABOUT THIS VIDEO
 Everything on screen is the real Lumen app. The film shows Lumen set to GitHub Copilot; the AI answers were recorded once with Claude Code and replayed at a brisk pace, so there's no waiting. The Azure DevOps organisation shown is a demo stand-in, not a live organisation. Projects, people, plans, documents, data and figures are fictional sample data. Narration uses a synthetic voice (Kokoro, generated locally).
