@@ -206,3 +206,23 @@ test('Lumen opens while the default notebook doesn\'t answer, in a notebook it c
     assert.equal(status.data.settings.workspace, path.join(process.env.OneDriveCommercial, 'Lumen'));
   } finally { store.settings.set({ workspace: project }); }
 });
+
+test('a chat counts as running from the moment its reply is asked for, while its folders are looked at', async (t) => {
+  // A workflow stage whose chat isn't running counts as interrupted (reconcileRun), so runs rely on this.
+  const { runTurn, running } = require('../lib/server/chat');
+  slowShares(t);
+  const c = store.conversations.create({ assistantId: 'lumen', workspace: project, access: 'read', extraFolders: [share('N')] });
+  const turn = runTurn({ conversationId: c.id, providerId: 'echo', message: 'Hello' });
+  assert.equal(running.has(c.id), true);
+  await assert.rejects(runTurn({ conversationId: c.id, providerId: 'echo', message: 'Again' }), /Wait for the current reply/);
+  await turn;
+  assert.equal(running.has(c.id), false);
+});
+
+test('a reply that can\'t start doesn\'t leave its chat looking busy', async (t) => {
+  const { runTurn, running } = require('../lib/server/chat');
+  slowShares(t);
+  const c = store.conversations.create({ assistantId: 'lumen', workspace: share('O'), access: 'read' });
+  await assert.rejects(runTurn({ conversationId: c.id, providerId: 'echo', message: 'Hello' }), /can't be found/);
+  assert.equal(running.has(c.id), false);
+});
