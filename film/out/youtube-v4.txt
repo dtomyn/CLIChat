@@ -4,36 +4,32 @@ AI Agents for Everyone: Project, Excel, Word and Workflows with a Person at Ever
 DESCRIPTION
 Try it yourself in your browser, nothing to install: https://dtomyn.github.io/CLIChat/
 
-Your whole team has VS Code, GitHub Copilot and the Claude command line. Powerful tools, but most business analysts, project managers and delivery leads don't want to live in a terminal. Lumen puts the same AI agents and skills behind a friendly chat window that runs on your own computer.
+Your team has VS Code, GitHub Copilot and the Claude command line, but most business analysts, project managers and delivery leads don't want to live in a terminal. Lumen puts the same AI agents and skills behind a friendly chat window that runs on your own computer.
 
 In this demo, three people use Lumen to get real work done:
 
 🧭 Marcus, Business Analyst
-• Searches the agent picker in the message box, picks the Requirements Coach and starts from one of its suggested prompts
-• Gets user stories with Given/When/Then acceptance criteria in seconds, and follows a suggested next step with one click
-• Retries, branches, rates or exports any reply (Word, PowerPoint or Markdown), and saves this one as a Word document
-• Searches more than sixty built-in agents, then describes a new one in a sentence; Lumen drafts its name, instructions and example requests, and switches on the right skills
+• Picks the Requirements Coach from the agent picker and gets user stories with Given/When/Then acceptance criteria
+• Follows a suggested next step, and saves the reply as a Word document (retry, branch, rate or export any reply)
+• Searches more than sixty built-in agents, then describes a new one in a sentence; Lumen drafts it and switches on the right skills
 
 📋 Priya, Project Manager
 • Sets up a practice project from the Samples page in one click
-• Runs a health check on a Microsoft Project plan: RAG status, critical path, slippage against baseline and the bottleneck
-• Copies any table straight into Excel or Outlook, and sets the health check to repeat every Monday at 9:00 (listed under Tasks)
-• Updates the plan straight from an Excel progress sheet, saved as a new version, then uses See changes to view every task field before and after
+• Runs a Microsoft Project health check: RAG status, critical path, slippage against baseline and the bottleneck
+• Copies a table into Excel or Outlook, and schedules the check for every Monday at 9:00
+• Updates the plan from an Excel progress sheet as a new version, and sees every change before and after
 • Turns the plan into a colour-coded Excel tracker with a Gantt chart
 
 🧬 Dana, Delivery Lead
-• Runs a traceability check on the program's traceability workbook: coverage per layer, stories that would build the wrong thing, broken links, design bypass and source conflicts, each with its cell reference and owner
-• Reshapes the lifecycle workflow by dragging technical design alongside functional design, so both run side by side and stories wait for both
-• Starts a guided lifecycle run with the source documents pinned to each stage, runs an advisory traceability check at the gate, then approves, which stamps her name and the time on the output and makes both design stages ready to start
-• A week later, change request CR-0142 asks for renewal reminders by text message. She asks for a change request triage run in a chat; the agent only proposes it, and nothing is created until she clicks Apply
-• The run is on autopilot: ready stages start by themselves, and the run waits at every gate that needs a person. The Lifecycle item in the rail shows what's waiting for her
-• The Change Impact Analyst decides "Major" and gives its reason. Lumen counts facts in the output in code (requirement IDs it never mentions, new IDs, open questions), each with its file and line
-• Her own workflow in the editor: stages done by an agent, a person or another workflow; stages autopilot may approve; output checks; a review that sends work back; run settings; and a check that blocks approval
-• The design review asks for changes (consent records would be overwritten). Dana approves, the design goes back for round two with the findings pinned, and the reviewer accepts. Meanwhile she records the privacy sign-off herself
-• The run's History: every start, decision, approval and send-back, with who did it. She compares round two of the design with round one, saves the run record to Markdown and Word, and builds a gate pack checked against each approval
-• A requirement changes. "Start a new version" compares the sources ID by ID, shows which approved stages the change reaches, and carries forward the privacy sign-off it doesn't reach, which still needs her approval
+• Runs a traceability check: coverage per layer, stories that would build the wrong thing and broken links, each with its cell reference and owner
+• Reshapes the lifecycle workflow so the two design stages run side by side, then runs it and approves at the gate
+• A week later, change request CR-0142 arrives. She starts a triage run from a chat; nothing is created until she clicks Apply
+• Autopilot starts ready stages and waits at every gate that needs a person. The agent decides "Major" and says why, and Lumen counts facts in the output in code
+• Her own workflow: person stages, output checks, run settings, a check that blocks approval, and a review that sends the design back for round two
+• The run's History, round two compared with round one, the run record in Word and a gate pack checked against each approval
+• When a requirement changes, a new version shows which approved stages it reaches and carries forward the rest
 
-Also shown: Insights (thumbs up and down per agent and prompt, plus a Workflows section with stage times, send-back rates, review rounds, decisions and overrides, all kept on your computer), Ask about Lumen (it knows every agent, prompt, workflow and schedule), a pluggable AI engine (Claude Code today, GitHub Copilot one setting away), connections to Azure DevOps and SharePoint & Microsoft 365, and exporting agents and prompts to Microsoft 365 Copilot and VS Code.
+Also shown: Insights (including a Workflows section), Ask about Lumen, a choice of AI engine (Claude Code or GitHub Copilot), connections to Azure DevOps and Microsoft 365, and exports to Microsoft 365 Copilot and VS Code.
 
 Agents propose, Lumen counts, people decide.
 
