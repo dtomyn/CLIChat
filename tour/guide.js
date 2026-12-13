@@ -6,7 +6,7 @@
 import { NOTES } from './lib/replayer.js';
 import { markDone } from './lib/progress.js';
 
-const FILM = 'https://youtu.be/FY6etR_xPLE';
+const FILM = 'https://youtu.be/BPI-M8TpzVk';
 const HOME = '../index.html';
 const POLL_MS = 250;
 const TARGET_WAIT_MS = 10000; // after this long without its target, the bubble shows in the middle with its text

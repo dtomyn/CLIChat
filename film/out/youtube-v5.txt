@@ -1,0 +1,42 @@
+TITLE
+Lumen: AI Agents, Skills, Connectors and Guided Workflows for Everyone at Work | Overview
+
+DESCRIPTION
+Try it yourself in your browser, nothing to install: https://dtomyn.github.io/CLIChat/
+
+Your team has VS Code, GitHub Copilot and the Claude command line, but most business analysts, project managers and delivery leads don't want to live in a terminal. Lumen puts the same AI agents and skills behind a friendly chat window that runs on your own computer.
+
+This overview walks through what Lumen can do, one capability at a time:
+
+🧭 Agents: more than sixty built-in specialists for business analysis, project management, architecture, testing, data, security and change. Search them by what they do, pin your favourites, and act on any reply: retry, branch, rate or export.
+🛠️ Build your own agent: describe it in one sentence and Lumen drafts the name, instructions, example requests and the skills it needs. Each agent is a small file you can pass to a colleague.
+📦 Bundled samples: realistic, made-up projects to practise on (project management, delivery lifecycle, data, security and change), set up in one click.
+🧩 Skills and access: skills let agents read and write Excel, Microsoft Project, Word and PowerPoint, trace requirements and work with Azure DevOps. You decide whether Lumen may just chat, read your files, or create and edit them; originals are never touched, and See changes shows what moved.
+💡 Prompts and guided tasks: ready-made prompts you can change, your own saved prompts, guided tasks that produce a finished deliverable, and schedules that repeat them.
+🧬 Lifecycles and workflows: six built-in delivery workflows to copy, or build your own with person stages, approval gates, output checks and reviews that send work back. Start a run from a chat, let autopilot run to the next gate, and keep a record of who did what.
+🔷 Connectors and engines: Azure DevOps (agents read work items and propose changes; nothing is written until you click Apply), Microsoft 365 search, and a choice of Claude Code or GitHub Copilot.
+📤 Export: replies to Word, PowerPoint or Markdown; agents and prompts to Microsoft 365 Copilot or VS Code; lifecycle run records to Markdown and Word.
+📊 Insights and Ask about Lumen: see which agents and prompts are working, and ask Lumen about itself.
+
+Agents propose, Lumen counts, people decide.
+
+CHAPTERS
+0:00 Lumen at a glance
+0:12 Why Lumen
+0:29 Around the home screen
+0:51 Agents
+1:54 Build your own agent
+2:24 Bundled samples
+2:54 Skills and access
+4:08 Prompts and guided tasks
+4:49 Lifecycles and workflows
+6:41 Connectors and engines
+8:02 Export and take it further
+9:00 Insights and Ask about Lumen
+9:30 A person at every gate
+
+ABOUT THIS VIDEO
+Everything on screen is the real Lumen app, and every AI answer is a genuine response from Claude Code, recorded once and replayed at a brisk pace. Long answers show how long they really took. The Azure DevOps organisation shown is a demo stand-in, not a live organisation. The projects, people, plans, documents, change request and figures are fictional demo data. Narration uses a synthetic voice (Kokoro, generated locally).
+
+TAGS
+AI agents, Claude, Claude Code, GitHub Copilot, agent builder, AI skills, prompt library, Microsoft Project, Excel, Word, PowerPoint, project management, business analysis, delivery lifecycle, workflow automation, autopilot, approval gates, human in the loop, audit trail, Azure DevOps, Microsoft 365, Microsoft 365 Copilot, VS Code, AI for business, no-code AI, productivity
