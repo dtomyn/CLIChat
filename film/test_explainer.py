@@ -68,6 +68,16 @@ class ExplainerTests(unittest.TestCase):
             self.assertIsNone(re.search(r"\.md\b|run-decision|run-facts", target), target)
             self.assertNotEqual(target.strip(), ".msg.assistant:last-child", target)
 
+    def test_ai_is_said_as_two_letters(self):
+        # Kokoro reads "A I" as the article "a" plus "I" ("uh eye"); "AI" comes out as "ay-eye".
+        import make_explainer as ex
+        from kokoro_onnx.tokenizer import Tokenizer
+        tok = Tokenizer()
+        for k, t in ex.LINES.items():
+            self.assertIsNone(re.search(r"\bA I\b", t), k)
+            if re.search(r"\bAI\b", t):
+                self.assertIn("eɪˈaɪ", tok.phonemize(t, "en-us"), k)
+
 
 if __name__ == "__main__":
     unittest.main()

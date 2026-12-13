@@ -69,7 +69,7 @@ CHAPTERS = {
 LINES = {
     "cold": "Agents, skills, connectors, and guided workflows, in a friendly chat window on your own computer. Here's what Lumen can do.",
     "intro1": "Everyone on the team now has V S Code, GitHub Copilot, and the Claude command line. Powerful tools. But not everyone wants to live in a terminal.",
-    "intro2": "Meet Lumen. The same A I agents and skills, behind a friendly chat window that runs on your own computer.",
+    "intro2": "Meet Lumen. The same AI agents and skills, behind a friendly chat window that runs on your own computer.",
     "home1": "Lumen greets you by name. Pick an agent right in the message box, or start from one of the quick prompts underneath.",
     "home2": "Along the left, the same rail as Microsoft 365 Copilot. Chat, agents, prompts, and tasks, your notebook, a guided delivery lifecycle, insights, and samples to practise on.",
     "agents1": "Agents are specialists, each with its own instructions and skills. Sixty two come built in, for business analysis, project management, architecture, testing, data, security, and change. Search them by what they do.",
@@ -105,7 +105,7 @@ LINES = {
     "ins1": "Every thumbs up and down lands in Insights, so the team can see which agents and prompts are earning their keep. It all stays on this computer.",
     "ask1": "Not sure where to start? Just ask Lumen about itself. It knows every agent, prompt, workflow, and schedule on this computer.",
     "close": "Through all of it, a person stays at every gate. Agents propose, Lumen counts, and people decide.",
-    "end": "Lumen. The power of A I agents, made friendly for everyone on the team.",
+    "end": "Lumen. The power of AI agents, made friendly for everyone on the team.",
 }
 
 # ------------------------------------------------------------------ requests that replay from the seeds
