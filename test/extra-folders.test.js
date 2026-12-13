@@ -10,7 +10,7 @@ const { once } = require('node:events');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-extra-folders-'));
 process.env.LUMEN_DATA = path.join(temp, 'data');
 process.env.PORT = '0';
-const { chatFolders, cleanFolders, folderFile, folderProblem, isDriveRoot, rootOf, samePath } = require('../lib/server/workspace');
+const { chatFolders, cleanFolders, folderFile, folderProblem, isDriveRoot, missingFolders, rootOf, samePath } = require('../lib/server/workspace');
 
 const project = path.join(temp, 'project');
 const team = path.join(temp, 'team');
@@ -181,14 +181,20 @@ test('changing a chat\'s other folders keeps the engine\'s memory of the chat', 
   assert.deepEqual(store.conversations.get(c.id).sessions, { fake: 's1' });
 });
 
-test('checking files can cover the chat\'s other folders', async () => {
-  const budget = path.join(team, 'budget.md');
-  const paths = ['a.md', budget, path.join(outside, 'secret.md')];
-  const one = await request('/api/file-status', 'POST', { workspace: project, paths });
-  assert.deepEqual(one.data.exists, [true, false, false]); // the project folder alone, as before
-  const all = await request('/api/file-status', 'POST', { workspace: project, folders: [team, missing, 42], paths });
-  assert.deepEqual(all.data.exists, [true, true, false]);
-  assert.equal(typeof all.data.mtime[1], 'number');
+test('checking files covers the chat\'s folders as the server knows them, never a list the request names', async () => {
+  const c = newConversation();
+  await patchChat(c.id, { extraFolders: [team] });
+  const budget = path.join(team, 'budget.md'), secret = path.join(outside, 'secret.md');
+  const chat = await request('/api/file-status', 'POST', { conversationId: c.id, paths: ['a.md', budget, secret] });
+  assert.deepEqual(chat.data.exists, [true, true, false]);
+  assert.equal(typeof chat.data.mtime[1], 'number');
+  const named = await request('/api/file-status', 'POST', { workspace: project, folders: [team, outside], paths: [budget, secret] });
+  assert.deepEqual(named.data.exists, [false, false]);
+  await request('/api/settings', 'PUT', { extraFolders: [team] });
+  try {
+    const draft = await request('/api/file-status', 'POST', { workspace: project, paths: [budget] }); // Review Focus 3
+    assert.deepEqual(draft.data.exists, [true]);
+  } finally { await request('/api/settings', 'PUT', { extraFolders: [] }); }
 });
 
 test('a branch keeps the chat\'s other folders, so its pins and files in them still work', async () => {
@@ -222,4 +228,27 @@ test('a file card names the folder a file was saved to', async () => {
   assert.equal(savedTo(path.join(project, 'a.md'), conv), 'your project folder');
   assert.equal(savedTo(path.join(team, 'budget.md'), conv), 'team');
   assert.equal(savedTo(path.join(shared, 'x.md'), conv), 'shared'); // an every-chat folder (Review Focus 1)
+});
+
+test('missingFolders lists the stored other folders that can\'t be found now', () => {
+  assert.deepEqual(missingFolders({ workspace: project, extraFolders: [team, missing, 'relative', 42] }, { extraFolders: [missing, shared] }), [missing]);
+});
+
+test('a chat is sent with its other folders that can\'t be found now, and never stores that list', async () => {
+  const gone = path.join(temp, 'gone soon');
+  fs.mkdirSync(gone);
+  const c = newConversation();
+  const saved = await patchChat(c.id, { extraFolders: [team, gone] });
+  assert.deepEqual(saved.data.missingFolders, []);
+  fs.rmSync(gone, { recursive: true });
+  const r = await request(`/api/conversations/${c.id}`);
+  assert.deepEqual(r.data.missingFolders, [gone]);
+  assert.equal('missingFolders' in store.conversations.get(c.id), false);
+});
+
+test('the folder pill counts only folders that can be found and marks the rest in its tooltip', async () => {
+  const { S, pillFolders } = await loadState();
+  S.settings = { workspace: project, extraFolders: [] };
+  const conv = { workspace: project, extraFolders: [team, missing], missingFolders: [missing] };
+  assert.deepEqual(pillFolders(conv), { more: 1, title: [project, team, `${missing} (can't be found)`].join('\n') });
 });

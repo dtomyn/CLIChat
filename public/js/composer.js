@@ -97,7 +97,7 @@ async function checkPinnedFiles(conv, root) {
   const pins = pinsFor(conv).slice();
   if (!pins.length) return;
   try {
-    const r = await api('/api/file-status', { method: 'POST', body: { workspace: conv?.workspace || S.settings.workspace, folders: chatFolders(conv || null).slice(1), paths: pins } });
+    const r = await api('/api/file-status', { method: 'POST', body: { conversationId: conv?.id, workspace: conv?.workspace || S.settings.workspace, paths: pins } });
     $$('#pinnedStrip [data-pin-path]', root).forEach((el) => {
       const i = pins.indexOf(el.dataset.pinPath);
       if (i >= 0 && !r.exists[i]) { el.classList.add('missing'); $('.pin-missing', el).textContent = 'missing'; }

@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, extOf, toast } from './utils.js';
 import { highlight, md } from './markdown.js';
-import { assistantById, chatFolders, isLive, savedTo, S } from './state.js';
+import { assistantById, isLive, pillFolders, savedTo, S } from './state.js';
 import { go, setNav } from './router.js';
 import { deleteConv, refreshConvs, renameConv, renderConvList } from './sidebar.js';
 import { openMenu } from './menu.js';
@@ -67,7 +67,7 @@ function renderChat() {
         <span class="a-badge md" data-color="${esc(a.color)}">${esc(a.emoji)}</span>
         <button class="chat-title" id="chatTitle" title="Click to rename">${esc(c.title)}</button>
         <span class="grow"></span>
-        <button class="pill outline" id="folderPill" title="${esc(chatFolders(c).join('\n'))}">${icon('folder')}<span class="lbl">${esc(baseName(c.workspace) || 'Project folder')}${chatFolders(c).length > 1 ? ` +${chatFolders(c).length - 1}` : ''}</span></button>
+        <button class="pill outline" id="folderPill" title="${esc(pillFolders(c).title)}">${icon('folder')}<span class="lbl">${esc(baseName(c.workspace) || 'Project folder')}${pillFolders(c).more ? ` +${pillFolders(c).more}` : ''}</span></button>
         <button class="icon-btn" id="chatMenuBtn" title="More">${icon('dots')}</button>
       </div>
       <div class="messages ${isLive(c) ? 'is-live' : ''}" id="messages"><div class="messages-inner" id="msgInner">

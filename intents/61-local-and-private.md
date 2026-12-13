@@ -65,7 +65,8 @@ Copilot** card in the welcome, and the **Lumen only** badges.
   A chat may also use **other folders** the person adds ([02](02-choose-notebook-folder.md)); each gets exactly the
   project folder's checks (`folderFile`, `OFFICE_MCP_FOLDERS`, Claude's `--add-dir` with scoped rules, Copilot's
   `--add-dir`). A whole drive or share can't be added, so "anywhere on the computer" stays closed, and the list is
-  always the server's own (stored on the chat and in Settings), never one an AI reply or a request names for a turn.
+  always the server's own (stored on the chat and in Settings), never one an AI reply or a request names, for a turn or
+  for the file check (`/api/file-status` works the folders out from the chat).
   Excel recalculation doubles all single and typographic quotes in the PowerShell file path.
 - **Opening files** (`/api/folder/open`): only paths inside the folder; only document types on an allowlist (`OPENABLE`:
   Office, PDF, text, Markdown, JSON, XML, YAML, `.mpp`, `.vtt`, images, HTML, …) open in their app. Anything else

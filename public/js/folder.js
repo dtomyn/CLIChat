@@ -66,6 +66,7 @@ async function changeFolder() {
     const saved = await api(`/api/conversations/${S.current.id}`, { method: 'PATCH', body: { workspace: p } });
     S.current.workspace = saved.workspace || p;
     S.current.extraFolders = saved.extraFolders || [];
+    S.current.missingFolders = saved.missingFolders || [];
   } else await saveSettings({ workspace: p });
   toast(`Now working in ${baseName(p)}`, 'folder');
   rerenderCurrent();
@@ -88,7 +89,7 @@ function otherFoldersList(container, conv) {
   const own = () => { const l = conv ? conv.extraFolders : S.settings.extraFolders; return Array.isArray(l) ? l.filter((f) => typeof f === 'string') : []; };
   const where = conv ? 'in this chat' : 'in every chat';
   const save = async (list) => {
-    if (conv) { const r = await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { extraFolders: list } }); conv.extraFolders = r.extraFolders || []; }
+    if (conv) { const r = await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { extraFolders: list } }); conv.extraFolders = r.extraFolders || []; conv.missingFolders = r.missingFolders || []; }
     else await saveSettings({ extraFolders: list });
     rerenderCurrent();
     if ($('#filesDrawer').classList.contains('open')) openDrawer();
@@ -148,7 +149,7 @@ async function drawFiles() {
   const changed = new Map();
   for (const msg of S.current?.messages || []) for (const file of msg.files || []) changed.set(file, msg.id);
   const paths = [...changed.keys()];
-  const status = paths.length ? await api('/api/file-status', { method: 'POST', body: { workspace: r.workspace, folders: others, paths } }) : { mtime: [] };
+  const status = paths.length ? await api('/api/file-status', { method: 'POST', body: { conversationId: S.current?.id, workspace: r.workspace, paths } }) : { mtime: [] };
   const section = paths.length ? `<div class="conv-group">Files changed in this chat</div>` + paths.map((p, i) => `<button class="file-row" data-jump-message="${esc(changed.get(p))}" title="Go to the reply that changed this file"><span class="file-icon">${esc(extOf(p))}</span><span class="file-info"><b>${esc(baseName(p))}</b><small>${status.mtime[i] ? esc(timeAgo(status.mtime[i])) : 'Missing'} · Go to reply</small></span></button>`).join('') : '';
   const otherHTML = others.map((f, i) => `<div class="conv-group" title="${esc(f)}">${esc(baseName(f) || f)}</div>` + (!extra[i] ? '<div class="conv-empty">This folder can\'t be found.</div>'
     : extra[i].files.length ? extra[i].files.map(fileRowHTML).join('') : '<div class="conv-empty">No files in this folder yet.</div>')).join('');

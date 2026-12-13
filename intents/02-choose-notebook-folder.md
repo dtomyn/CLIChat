@@ -8,8 +8,10 @@ find the same files later.
 ## Where
 - Welcome step 3 **Where do you keep your work?** › **Choose a different folder** ([01](01-get-started.md)).
 - **Settings › Default notebook (project folder)** › **Change**.
-- In a chat: the folder pill in the chat header (shows the folder name, and `+N` when the chat can use N other folders;
-  its tooltip lists them all) › **Show files**, **Open in Explorer**, **Change folder…**, **Other folders…**.
+- In a chat: the folder pill in the chat header (shows the folder name, and `+N` when the chat can use N other folders
+  that can be found now; its tooltip lists them all, marking any that can't be found with "(can't be found)". The server
+  sends each chat with `missingFolders`, worked out when the chat is opened or changed and never stored, so a drive that
+  comes back counts again the next time the chat is opened) › **Show files**, **Open in Explorer**, **Change folder…**, **Other folders…**.
 - **Settings › Other folders Lumen can use**: folders every chat can use, with **Add a folder** and **Remove**.
 - Rail **Notebook**: the Notebook drawer with **Open in Explorer** and **Change folder**.
 

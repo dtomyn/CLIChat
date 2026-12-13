@@ -77,6 +77,14 @@ test('a folder that can\'t be found is shown as such and can still be removed', 
   expect(saved.ok(), await saved.text()).toBeTruthy();
   fs.rmSync(GONE, { recursive: true, force: true });
   await page.reload();
+  const pill = page.locator('#folderPill');
+  await expect(pill).not.toContainText('+');
+  await expect(pill).toHaveAttribute('title', /can't be found/);
+  fs.mkdirSync(GONE, { recursive: true }); // the drive is back (Review Focus 2)
+  await page.reload();
+  await expect(pill).toContainText('+1');
+  fs.rmSync(GONE, { recursive: true, force: true });
+  await page.reload();
   await openOtherFolders(page);
   const row = page.locator('.of-row', { hasText: 'unplugged' });
   await expect(row).toContainText("can't be found");
