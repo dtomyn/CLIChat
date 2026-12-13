@@ -372,7 +372,7 @@ const TOOLS = [
   },
   {
     name: 'check_readiness',
-    description: 'Release readiness check of a checklist workbook (columns like Gate item, Environment STE/UAT/STG/PRD, Owner, Due, Evidence, Status, Must have; an optional "Go-live date" cell). Checks that every evidence reference is a file in the project folder (by path, then by file name; links are not checked). Rates Red/Amber/Green with the rule: Red if a must-have item is marked complete without its evidence, a must-have item is overdue, or must-have items are open 10 days or fewer before go-live; Amber if anything is open, missing evidence or unowned. Returns findings by environment, each citing its Sheet!Cell. Read-only.',
+    description: 'Release readiness check of a checklist workbook (columns like Gate item, Environment STE/UAT/STG/PRD, Owner, Due, Evidence, Status, Must have; an optional "Go-live date" cell). Checks that every evidence reference is a file in the folder that holds the checklist (by path, then by file name; links are not checked). Rates Red/Amber/Green with the rule: Red if a must-have item is marked complete without its evidence, a must-have item is overdue, or must-have items are open 10 days or fewer before go-live; Amber if anything is open, missing evidence or unowned. Returns findings by environment, each citing its Sheet!Cell. Read-only.',
     inputSchema: { type: 'object', properties: {
       path: { type: 'string', description: 'The readiness checklist (.xlsx/.csv)' },
       goLive: { type: 'string', description: 'YYYY-MM-DD; default the checklist\'s "Go-live date" cell' },
@@ -748,7 +748,7 @@ const TOOLS = [
 
 // ------------------------------------------------------------------ JSON-RPC over stdio
 if (require.main === module) {
-  require('./mcp-stdio').serve({ name: 'office', instructions: 'Tools for Excel workbooks, Microsoft Project plans (including delivery scenarios and team capacity), Word documents, requirements traceability, test cases, defect triage, change impacts and training needs, bilingual QA, release readiness, cutover and hypercare, architecture reviews, ADRs, gate packs and technical inventories, security controls (SCTM and SA&A evidence), data profiling, schemas, source-to-target mappings (STTM) and pipeline code, OpenAPI specs, interface control documents (ICD) and API scaffolding, and knowledge publishing in the project folder.', tools: TOOLS });
+  require('./mcp-stdio').serve({ name: 'office', instructions: 'Tools for Excel workbooks, Microsoft Project plans (including delivery scenarios and team capacity), Word documents, requirements traceability, test cases, defect triage, change impacts and training needs, bilingual QA, release readiness, cutover and hypercare, architecture reviews, ADRs, gate packs and technical inventories, security controls (SCTM and SA&A evidence), data profiling, schemas, source-to-target mappings (STTM) and pipeline code, OpenAPI specs, interface control documents (ICD) and API scaffolding, and knowledge publishing in the project folder and any other folders this chat can use.', tools: TOOLS });
 }
 
 module.exports = { TOOLS };
