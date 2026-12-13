@@ -6,7 +6,7 @@ Lumen is meant as a bridge to **Microsoft 365 Copilot**. It uses Copilot's words
 
 Lumen sits on top of the AI command-line tools your organization already deploys (Claude Code or the GitHub Copilot CLI), so there are no API keys to manage and no new accounts to create.
 
-see: https://youtu.be/ewfF0xN6Xw8
+see: https://youtu.be/BPI-M8TpzVk
 
 Try it in your browser: <https://dtomyn.github.io/CLIChat/>
 
@@ -254,7 +254,7 @@ The tour at the link above is built from the real app by `npm run tour:build` (W
 3. Without flags, the script films the app while Lumen **replays** that recording at a brisk pace (`providers/recorder.js`, active only when `LUMEN_REPLAY` is set). Every answer on screen is a genuine AI answer, without the waiting.
 4. The output is `film/out/lumen-explainer-v5.mp4` (1080p, 30 fps, about −14 LUFS), plus captions (`.srt` and `.vtt`), a chapters file (`-chapters.txt`) and a thumbnail; `film/out/youtube-v5.txt` holds the YouTube title, description, chapters and tags. Any stretch where the screen froze for more than 3 seconds without narration is trimmed in the edit.
 
-To change only the edit (the cold open's speeds in `COLD`, the audio, captions or encode) without filming again, run the film once with `--keep-frames`, then use `--refinish` to re-run just the edit from those kept frames. The film shares its pipeline (`Director`, capture, voice, audio and edit) with [film/make_video.py](film/make_video.py), which films v4: a longer, story-led film with three personas (Marcus, Priya and Dana). The README and the tour link to v5 on YouTube: https://youtu.be/ewfF0xN6Xw8.
+To change only the edit (the cold open's speeds in `COLD`, the audio, captions or encode) without filming again, run the film once with `--keep-frames`, then use `--refinish` to re-run just the edit from those kept frames. The film shares its pipeline (`Director`, capture, voice, audio and edit) with [film/make_video.py](film/make_video.py), which films v4: a longer, story-led film with three personas (Marcus, Priya and Dana). The README and the tour link to v5 on YouTube: https://youtu.be/BPI-M8TpzVk.
 
 **How-to video.** [film/make_howto.py](film/make_howto.py) films a step-by-step guide to every feature, opening with Lumen as a GitHub Copilot workspace for plans, spreadsheets and documents (the same Copilot agent the team uses in VS Code Copilot Chat) and covering the Microsoft 365 Copilot alignment. It uses the same pipeline and flags (`--record`, `--resume`, `--refinish`, `--keep-frames`, plus `--voice` and `--stills`) and writes `film/out/lumen-howto-v2.mp4`. Recording goes to `film/recordings/howto-v2/`, starts from the first how-to's recording (`film/recordings/howto/`) and only sends new requests to the engine. Filming replays the answers with GitHub Copilot selected, because in replay mode every engine reports ready. Azure DevOps runs against the offline stand-in in [film/ado-demo.js](film/ado-demo.js) (`ADO_MOCK`), so **Apply** never reaches a real organisation.
 
