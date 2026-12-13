@@ -36,6 +36,8 @@ const READ_ONLY = process.env.OFFICE_MCP_READONLY === '1';
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 // Outside every folder the chat can use, as written or once links and junctions are resolved.
 const outsideRoot = (full) => ROOTS.every((r) => confine.outsideRoot(r, full));
+// Where a name was looked for, in the words a person reads.
+const IN_FOLDERS = ROOTS.length > 1 ? "the chat's folders" : 'the project folder';
 const outside = (p) => friendly(ROOTS.length > 1 ? `"${p}" is outside the folders this chat can use (${ROOTS.join(', ')}).` : `"${p}" is outside the project folder (${ROOT}).`);
 // The folder that holds `full` (the first that does), else the project folder. Tools that keep history or file their
 // output beside their input use it, so a plan in another folder keeps its history there.
@@ -54,8 +56,8 @@ function resolveIn(p, { mustExist = true } = {}) {
     const want = path.basename(full).toLowerCase();
     const hits = everyFile().filter((f) => path.basename(f).toLowerCase() === want && !outsideRoot(f));
     if (hits.length === 1) return hits[0];
-    if (hits.length > 1) throw friendly(`"${p}" isn't there, and ${hits.length} files in the project folder have that name: ${hits.slice(0, 5).map((f) => `"${shown(f)}"`).join(', ')}${hits.length > 5 ? ', …' : ''}. Give the path of the one you mean.`);
-    throw friendly(`Can't find "${p}" in the project folder.`);
+    if (hits.length > 1) throw friendly(`"${p}" isn't there, and ${hits.length} files in ${IN_FOLDERS} have that name: ${hits.slice(0, 5).map((f) => `"${shown(f)}"`).join(', ')}${hits.length > 5 ? ', …' : ''}. Give the path of the one you mean.`);
+    throw friendly(`Can't find "${p}" in ${IN_FOLDERS}.`);
   }
   return full;
 }
@@ -83,7 +85,7 @@ const write = (fn) => (READ_ONLY ? () => { throw Object.assign(new Error('Editin
 const TOOLS = [
   {
     name: 'list_office_files',
-    description: 'List the documents (.docx/.md/.txt/.pdf), Excel workbooks (.xlsx/.xlsm/.csv) and Microsoft Project plans (.mpp/.xml) and OpenAPI specs (.yaml/.yml) in the project folder, with size and last-modified date.',
+    description: 'List the documents (.docx/.md/.txt/.pdf), Excel workbooks (.xlsx/.xlsm/.csv) and Microsoft Project plans (.mpp/.xml) and OpenAPI specs (.yaml/.yml) in the project folder and any other folders this chat can use, with size and last-modified date.',
     inputSchema: { type: 'object', properties: {} },
     run: () => {
       const files = everyFile().filter((f) => /\.(xlsx|xlsm|csv|mpp|xml|docx|docm|md|txt|pdf|vtt|yaml|yml|env|properties)$/i.test(f) && !/[\\/]\.?(claude|github|vscode)[\\/]/i.test(f));

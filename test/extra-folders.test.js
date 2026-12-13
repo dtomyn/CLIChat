@@ -113,6 +113,8 @@ async function request(url, method = 'GET', body) {
   const text = await res.text();
   return { status: res.status, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
 }
+// The app's state module (no imports, no page needed), loaded as the browser would.
+const loadState = () => import(`data:text/javascript;base64,${Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'state.js'), 'utf8')).toString('base64')}`);
 const patchChat = (id, body) => request(`/api/conversations/${id}`, 'PATCH', body);
 const newConversation = () => store.conversations.create({ assistantId: 'lumen', workspace: project, access: 'read' });
 test.before(async () => {
@@ -199,10 +201,25 @@ test('a branch keeps the chat\'s other folders, so its pins and files in them st
 });
 
 test('the app\'s own list of a chat\'s folders tolerates junk in stored lists', async () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'state.js'), 'utf8');
-  const { S, chatFolders: uiFolders } = await import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
+  const { S, chatFolders: uiFolders } = await loadState();
   S.settings = { workspace: project, extraFolders: 'C:\\Shared' };
   assert.deepEqual(uiFolders({ workspace: project, extraFolders: 5 }), [project]);
   S.settings = { workspace: project, extraFolders: [shared, 7] };
   assert.deepEqual(uiFolders({ workspace: project, extraFolders: [team, null] }), [project, team, shared]);
+});
+
+test('Settings refuses the default notebook as an every-chat folder, in its own words', async () => {
+  const r = await request('/api/settings', 'PUT', { extraFolders: [project] });
+  assert.equal(r.status, 400);
+  assert.equal(r.data.error, "That's already your default notebook.");
+  assert.equal(cleanFolders([project], { workspace: project }).error, "That's already this chat's project folder.");
+});
+
+test('a file card names the folder a file was saved to', async () => {
+  const { S, savedTo } = await loadState();
+  S.settings = { workspace: project, extraFolders: [shared] };
+  const conv = { workspace: project, extraFolders: [team] };
+  assert.equal(savedTo(path.join(project, 'a.md'), conv), 'your project folder');
+  assert.equal(savedTo(path.join(team, 'budget.md'), conv), 'team');
+  assert.equal(savedTo(path.join(shared, 'x.md'), conv), 'shared'); // an every-chat folder (Review Focus 1)
 });

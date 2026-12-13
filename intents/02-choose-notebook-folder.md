@@ -53,7 +53,8 @@ find the same files later.
   opens the folder picker ("Choose another folder", **Use this folder too**) and saves at once: toast **Lumen can now
   use <name> in this chat** / **in every chat**; **Remove** toasts **Lumen no longer uses <name> …**. The server stores
   at most 20 per list ("Lumen can use at most 20 other folders."), once each however written (trailing separator, letter
-  case on Windows), never the project folder itself ("That's already this chat's project folder."), never a whole drive
+  case on Windows), never the project folder itself ("That's already this chat's project folder."; in Settings "That's already your
+  default notebook."), never a whole drive
   or share (`C:\`, `/`, `\\server\share`: "Choose a folder, not a whole drive.") and only existing folders ("That
   folder doesn't exist."). A saved folder that can't be found now (an unplugged drive) stays in the list, marked
   **can't be found**, can still be removed, and is skipped by chats until it is back. In a chat's window, every-chat

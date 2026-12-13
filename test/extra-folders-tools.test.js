@@ -163,3 +163,10 @@ test('evidence an index names by a path in another chat folder is found; one out
   assert.ok(!r.missing.some((m) => m.control === 'AC-2'), JSON.stringify(r.missing));
   assert.ok(r.missing.some((m) => m.control === 'AC-3'), JSON.stringify(r.missing));
 });
+
+test('a name that can\'t be found, or that several files share, is reported across the chat\'s folders', async () => {
+  await assert.rejects(async () => tool('read_document').run({ path: 'nowhere.md' }), /Can't find "nowhere\.md" in the chat's folders\./);
+  fs.writeFileSync(path.join(P, 'dup.md'), 'p');
+  fs.writeFileSync(path.join(T, 'dup.md'), 't');
+  await assert.rejects(async () => tool('read_document').run({ path: 'gone/dup.md' }), /2 files in the chat's folders have that name/);
+});

@@ -38,7 +38,13 @@ function folderOf(file, conv = S.current) {
   const k = folderKey(file), all = chatFolders(conv);
   return all.find((f) => k.startsWith(`${folderKey(f)}\\`) || k.startsWith(`${folderKey(f)}/`)) || all[0];
 }
+// Where a file card says a file was saved: the project folder, or the name of the chat's other folder that holds it.
+const baseOf = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+function savedTo(file, conv = S.current) {
+  const all = chatFolders(conv), holder = folderOf(file, conv);
+  return holder && all.length && folderKey(holder) !== folderKey(all[0]) ? baseOf(holder) : 'your project folder';
+}
 const COLORS = ['violet', 'teal', 'amber', 'rose', 'blue', 'green', 'slate'];
 const EMOJIS = ['✨', '🧭', '📋', '🪶', '📊', '🧠', '🚀', '🎯', '💡', '🛠️', '📈', '🧾', '🗂️', '🤝', '🔍', '🧪', '📣', '🏗️', '💬', '🌱', '⚖️', '🗓️', '🦉', '🎨'];
 
-export { ACCESS, COLORS, EMOJIS, S, assistantById, chatFolders, folderOf, isLive, provider, setAssistants };
+export { ACCESS, COLORS, EMOJIS, S, assistantById, chatFolders, folderOf, isLive, provider, savedTo, setAssistants };
