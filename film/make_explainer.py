@@ -101,7 +101,7 @@ LINES = {
     "conn4": "Switch on Microsoft 365, and agents can search your documents and meetings. Under the hood, Lumen drives the Claude command line, and GitHub Copilot is one setting away.",
     "export1": "When the work is done, take it with you. Any reply saves as Word, PowerPoint, or Markdown, with real headings, lists, and tables.",
     "export2": "Every agent exports to Microsoft 365 Copilot, or straight into V S Code for GitHub Copilot and Claude Code. Prompts export too.",
-    "export3": "And every lifecycle run writes its record to Markdown and Word, with a gate pack that checks each output against its approval.",
+    "export3": "And every lifecycle run writes its record to Markdown and Word. When a run is finished, its gate pack checks each output against the approval it was given.",
     "ins1": "Every thumbs up and down lands in Insights, so the team can see which agents and prompts are earning their keep. It all stays on this computer.",
     "ask1": "Not sure where to start? Just ask Lumen about itself. It knows every agent, prompt, workflow, and schedule on this computer.",
     "close": "Through all of it, a person stays at every gate. Agents propose, Lumen counts, and people decide.",
@@ -578,7 +578,7 @@ def lifecycle(d):
     d.wait_for(lambda: wt.stage_of(rid, "arch")["status"] in ("running", "review"), 120)
     page.evaluate(mv.RERENDER_RUN)
     page.wait_for_selector('.page-inner p:has-text("Approved by")', timeout=30000)
-    d.reveal('.page-inner p:has-text("Approved by")', "center", 0.6)
+    d.reveal(wt.tag(d, '.page-inner p:has-text("Approved by")', "approved"), "center", 0.6)
     d.wait(1.4)
     d.js("() => window.scrollTo({ top: 0, behavior: 'smooth' })")
     d.zoom(".flow-diagram", 1.3, 800, pad=20)
@@ -632,9 +632,13 @@ def connectors(d):
     d.click("#newChatBtn")
     d.wait(0.8)
     d.say("conn2")
-    d.click('[data-pick-assistant="backlog-helper"]')
+    d.click("#assistantPill")
+    d.wait(0.5)
+    d.type("backlog")
+    d.wait(0.6)
+    d.click('.menu-item:has-text("Backlog Helper")')
     d.wait(0.8)
-    d.click('[data-starter^="How is the current sprint"]', 600)
+    d.click('[data-qp="starter:backlog-helper:0"]', 600)  # "How is the current sprint going?" (how-to v2)
     before = d.replies()
     d.click("#sendBtn")
     d.wait_reply(before)
@@ -654,14 +658,16 @@ def connectors(d):
     page.wait_for_selector(".msg.assistant:last-child .approval-card [data-ap-apply]", timeout=60000)
     d.reveal(".msg.assistant:last-child .approval-card", "center", 0.8)
     d.mark("approval", "start")
-    d.zoom(".msg.assistant:last-child .approval-card", 1.35, 900, pad=30)
-    d.wait(1.0)
+    d.zoom(".msg.assistant:last-child .approval-card", 1.2, 900, pad=30)
+    d.wait(1.2)
+    d.unzoom(500)
+    d.reveal(".msg.assistant:last-child [data-ap-apply]", "center", 0.8)  # a tall card puts Apply under the message box
     d.click(".msg.assistant:last-child [data-ap-apply]", 700)
     page.wait_for_selector(".msg.assistant:last-child .approval-card .ap-result", timeout=30000)
+    d.reveal(".msg.assistant:last-child .approval-card .ap-result", "center", 0.6)
     d.wait(1.2)
     d.mark("approval", "end")
     d.wait_voice()
-    d.unzoom(600)
 
     d.click("#settingsBtn")
     d.wait(0.8)
@@ -740,13 +746,8 @@ def export(d, rid):
     d.wait(0.8)
     d.unzoom(500)
     wt.close_modal(d)
-    d.click("[data-run-gate-pack]")
-    page.wait_for_selector(".modal", timeout=60000)
-    d.wait(0.8)
-    d.zoom(".modal", 1.15, 900, pad=10)
+    d.hover("[data-run-gate-pack]", 600)  # enabled once a run is finished; this one still waits at its review
     d.wait_voice()
-    d.unzoom(600)
-    wt.close_modal(d)
 
 
 def insights(d):
