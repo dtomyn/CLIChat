@@ -6,7 +6,7 @@ Lumen is meant as a bridge to **Microsoft 365 Copilot**. It uses Copilot's words
 
 Lumen sits on top of the AI command-line tools your organization already deploys (Claude Code or the GitHub Copilot CLI), so there are no API keys to manage and no new accounts to create.
 
-see: https://youtu.be/6uLWQEaM1PM
+see: https://youtu.be/FY6etR_xPLE
 
 Try it in your browser: <https://dtomyn.github.io/CLIChat/>
 
@@ -239,7 +239,7 @@ The tour at the link above is built from the real app by `npm run tour:build` (W
 
 ## The explainer video
 
-[film/make_video.py](film/make_video.py) films a narrated demo of the real app with three personas: Marcus, a business analyst (the agent picker and quick prompts, user stories, reply actions, Save as Word, searching agents and building one); Priya, a project manager starting from the Samples page with the Microsoft Project plan and Excel workbooks (health check, a weekly task, See changes, Gantt tracker); and Dana, a delivery lead (traceability check, reshaping the workflow so the design stages run side by side, and a guided lifecycle run with an approval gate). It closes with Insights, Ask about Lumen, engines and connections (Azure DevOps, SharePoint & Microsoft 365), and exports. It drives Lumen in Microsoft Edge the way a person would. A cursor moves and clicks, the camera zooms in on what matters, and text is typed key by key. The narration is read by **Kokoro** (`af_heart`), running locally the same way as in IRISIdeas, over click and keyboard sounds and a soft generated music bed.
+[film/make_video.py](film/make_video.py) films a narrated demo of the real app with three personas. **Marcus**, a business analyst, picks an agent, gets user stories, saves a Word file, searches agents and builds one. **Priya**, a project manager, starts from the Samples page with the Microsoft Project plan and Excel workbooks (health check, a weekly task, See changes, Gantt tracker). **Dana**, a delivery lead, runs the traceability check, then a guided lifecycle run with an approval gate, and then a chapter called "A week later: change request CR-0142" (triage, the design stages run side by side, the run record) and her own reshaped workflow. The film opens with a cold open of about 20 seconds that previews the autopilot, a review sent back, and the gate pack. Long answers carry a small real-time label ("took 2 minutes") so a viewer knows how long the real wait was, even though the film replays them quickly. It closes with the browser tour as an end card, then Insights, Ask about Lumen, engines and connections, and exports. It drives Lumen in Microsoft Edge the way a person would. A cursor moves and clicks, the camera zooms in on what matters, and text is typed key by key. The narration is read by **Kokoro** (`af_heart`), running locally the same way as in IRISIdeas, over click and keyboard sounds and a soft generated music bed.
 
 ```bash
 .venv/Scripts/python.exe film/make_video.py --record
@@ -249,11 +249,11 @@ The tour at the link above is built from the real app by `npm run tour:build` (W
 .venv/Scripts/python.exe film/make_video.py
 ```
 
-1. `--record` starts from the v2 recording (`film/recordings/v2/`), replays every request that is unchanged, sends only new ones to the real AI engine, and saves the result to `film/recordings/v3/`.
+1. `--record` seeds `film/recordings/v4/` from the v3 recording and the workflow film's recording, replays every request that is unchanged, and sends only new ones to the real AI engine. Run it with `--resume` if you only want to fill gaps: without `--resume` it rebuilds `v4` from the seeds and asks Claude again for every new request.
 2. Without flags, the script films the app while Lumen **replays** that recording at a brisk pace (`providers/recorder.js`, active only when `LUMEN_REPLAY` is set). Every answer on screen is a genuine AI answer, without the waiting.
-3. The output is `film/out/lumen-explainer-v3.mp4` (1080p, 30 fps, about −14 LUFS), plus captions (`.srt`) and a thumbnail. Any stretch where the screen froze for more than 3 seconds without narration is trimmed in the edit.
+3. The output is `film/out/lumen-explainer-v4.mp4` (1080p, 30 fps, about −14 LUFS), plus captions (`.srt` and `.vtt`), a chapters file (`-chapters.txt`, ready to paste into a YouTube description) and a thumbnail. Any stretch where the screen froze for more than 3 seconds without narration is trimmed in the edit.
 
-If a recording pass fails partway, `--record --resume` replays what was already recorded and only sends the missing requests to the engine. `--refinish` re-runs just the edit and encode from the last film's kept frames (`--keep-frames`).
+If a recording pass fails partway, `--record --resume` replays what was already recorded and only sends the missing requests to the engine. To change only the edit (the cold open's speeds, the audio, captions or encode) without filming again, run the film once with `--keep-frames`, then use `--refinish` any time to re-run just the edit from those kept frames. It takes a few minutes instead of a full film run.
 
 **How-to video.** [film/make_howto.py](film/make_howto.py) films a step-by-step guide to every feature, opening with Lumen as a GitHub Copilot workspace for plans, spreadsheets and documents (the same Copilot agent the team uses in VS Code Copilot Chat) and covering the Microsoft 365 Copilot alignment. It uses the same pipeline and flags (`--record`, `--resume`, `--refinish`, `--keep-frames`, plus `--voice` and `--stills`) and writes `film/out/lumen-howto-v2.mp4`. Recording goes to `film/recordings/howto-v2/`, starts from the first how-to's recording (`film/recordings/howto/`) and only sends new requests to the engine. Filming replays the answers with GitHub Copilot selected, because in replay mode every engine reports ready. Azure DevOps runs against the offline stand-in in [film/ado-demo.js](film/ado-demo.js) (`ADO_MOCK`), so **Apply** never reaches a real organisation.
 

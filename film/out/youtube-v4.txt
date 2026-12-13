@@ -1,0 +1,69 @@
+TITLE
+AI Agents for Everyone: Project, Excel, Word and Workflows with a Person at Every Gate | Lumen Demo
+
+DESCRIPTION
+Try it yourself in your browser, nothing to install: https://dtomyn.github.io/CLIChat/
+
+Your team has VS Code, GitHub Copilot and the Claude command line, but most business analysts, project managers and delivery leads don't want to live in a terminal. Lumen puts the same AI agents and skills behind a friendly chat window that runs on your own computer.
+
+In this demo, three people use Lumen to get real work done:
+
+🧭 Marcus, Business Analyst
+• Picks the Requirements Coach from the agent picker and gets user stories with Given/When/Then acceptance criteria
+• Follows a suggested next step, and saves the reply as a Word document (retry, branch, rate or export any reply)
+• Searches more than sixty built-in agents, then describes a new one in a sentence; Lumen drafts it and switches on the right skills
+
+📋 Priya, Project Manager
+• Sets up a practice project from the Samples page in one click
+• Runs a Microsoft Project health check: RAG status, critical path, slippage against baseline and the bottleneck
+• Copies a table into Excel or Outlook, and schedules the check for every Monday at 9:00
+• Updates the plan from an Excel progress sheet as a new version, and sees every change before and after
+• Turns the plan into a colour-coded Excel tracker with a Gantt chart
+
+🧬 Dana, Delivery Lead
+• Runs a traceability check: coverage per layer, stories that would build the wrong thing and broken links, each with its cell reference and owner
+• Reshapes the lifecycle workflow so the two design stages run side by side, then runs it and approves at the gate
+• A week later, change request CR-0142 arrives. She starts a triage run from a chat; nothing is created until she clicks Apply
+• Autopilot starts ready stages and waits at every gate that needs a person. The agent decides "Major" and says why, and Lumen counts facts in the output in code
+• Her own workflow: person stages, output checks, run settings, a check that blocks approval, and a review that sends the design back for round two
+• The run's History, round two compared with round one, the run record in Word and a gate pack checked against each approval
+• When a requirement changes, a new version shows which approved stages it reaches and carries forward the rest
+
+Also shown: Insights (including a Workflows section), Ask about Lumen, a choice of AI engine (Claude Code or GitHub Copilot), connections to Azure DevOps and Microsoft 365, and exports to Microsoft 365 Copilot and VS Code.
+
+Agents propose, Lumen counts, people decide.
+
+CHAPTERS
+0:00 A change request, start to finish
+0:20 Why Lumen
+0:38 A tour of the home screen
+1:02 Marcus: pick an agent, get user stories
+1:44 Suggested next steps, reply actions and Save as Word
+2:07 Marcus: search agents and build your own
+2:54 Priya: start from a sample project
+3:34 Microsoft Project health check
+4:12 Copy a table and schedule a weekly check
+4:33 Update the plan from an Excel progress sheet
+5:13 See changes and an Excel tracker with a Gantt chart
+5:39 Dana: the delivery lifecycle sample
+6:14 Traceability check
+7:00 Shape the workflow: stages side by side
+7:40 Guided lifecycle run, gate check and approval
+9:17 A week later: change request CR-0142
+9:29 Start a run from a chat
+9:57 Autopilot, decisions and counted facts
+11:07 Dana's own workflow
+12:20 A person stage and a review loop
+14:15 The run record and gate pack
+14:50 A new version when requirements change
+15:16 Insights
+15:46 Ask about Lumen
+16:02 AI engines and connections
+16:29 Export to Microsoft 365 Copilot and VS Code
+16:42 A person at every gate
+
+ABOUT THIS VIDEO
+Everything on screen is the real Lumen app, and every AI answer is a genuine response from Claude Code, recorded once and replayed at a brisk pace. Long answers show how long they really took. The projects, people, plans, documents, change request and figures are fictional demo data. Narration uses a synthetic voice (Kokoro, generated locally).
+
+TAGS
+AI agents, Claude, Claude Code, GitHub Copilot, Microsoft Project, Excel, Word, PowerPoint, project management, business analysis, requirements traceability, AIDLC, delivery lifecycle, workflow automation, autopilot, approval gates, human in the loop, review loop, audit trail, gate pack, change request, user stories, Gantt chart, Azure DevOps, SharePoint, Microsoft 365 Copilot, AI for business, no-code AI, VS Code, productivity

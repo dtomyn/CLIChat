@@ -1,10 +1,18 @@
-"""Lumen explainer video: two personas, filmed from the real app.
+"""Lumen explainer video v4: three personas, plus Dana's "A week later: CR-0142" chapter, filmed from the real app.
 
-  python film/make_video.py --record    Replay the v2 answers and run only new requests against the real AI engine (Claude Code), saving them.
+  python film/make_video.py --record    Seed film/recordings/v4 from the v3 and workflow-tour recordings, then run only the new requests against the real AI engine (Claude Code), saving them.
   python film/make_video.py --record --resume   Same, but replay what is already recorded and only run the missing requests.
   python film/make_video.py --voice     Make the narration only (Kokoro, local) and print each line's length.
-  python film/make_video.py             Film the app (replaying the recording), then mix and encode film/out/lumen-explainer-v3.mp4.
+  python film/make_video.py             Film the app (replaying the recording), then mix and encode film/out/lumen-explainer-v4.mp4
+                                        (plus its .srt and .vtt captions, thumbnail and chapters file).
   python film/make_video.py --stills    Film, then save a contact sheet of frames instead of encoding (quick check).
+  python film/make_video.py --keep-frames   Film and encode, but keep film/.work/frames and events.json so the edit can be re-run.
+  python film/make_video.py --refinish  Re-run only the edit (dead-air trim, cold open, audio, captions, chapters, encode) from the
+                                        kept frames, without filming again. To tune the cold open, change the speeds in `cold` in main()
+                                        (clip name, speed-up factor), then --refinish. Takes a few minutes.
+
+Careful: --record WITHOUT --resume rebuilds film/recordings/v4 from the seeds. That discards the committed fresh answers and
+asks Claude again for every new request (slow, and it uses the plan). Use --record --resume to fill gaps only.
 
 Needs: .venv with playwright, kokoro-onnx, soundfile, imageio-ffmpeg, numpy; Microsoft Edge; Kokoro model files in .venv/kokoro
 (kokoro-v1.0.onnx and voices-v1.0.bin, as in IRISIdeas). Narration is cached in film/vo and remade only when a line changes.
@@ -25,13 +33,20 @@ import urllib.request
 import numpy as np
 import soundfile
 
+import filmcut
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILM = ROOT / "film"
 WORK = FILM / ".work"
 OUT = FILM / "out"
-VO = FILM / "vo"
-REC = FILM / "recordings" / "v3" / "recording.json"  # v3: refreshed for the agent picker, Samples page, workflow editor, Ask about Lumen and connections
-SEED = FILM / "recordings" / "v2"  # answers recorded for v2 are reused when the request is identical
+VO = FILM / "vo" / "v4"
+REC = FILM / "recordings" / "v4" / "recording.json"
+# --record starts from these: identical requests replay, only new ones reach the real engine.
+SEEDS = [FILM / "recordings" / "v3" / "recording.json", FILM / "recordings" / "workflow-tour" / "recording.json"]
+RERECORD = ["Which agent should I use to check our budget against actuals?"]  # asked fresh, so the answer matches today's agents
+COLD_OPEN = None  # [(mark id, speed), ...] for the montage before the title; set only by main(), so make_workflow_tour.py is unchanged
+STAMPS = None  # the loaded recording, for real-time stamps on long answers; set only by main() for a film run
+SKIPPED_STAMPS = []  # stamps that couldn't be resolved in the recording; listed again at the end of finish()
 KOKORO = ROOT / ".venv" / "kokoro"
 VOICE, VOICE_SPEED, VOICE_RATE = "af_heart", 1.0, 24000
 RATE = 48000
@@ -39,10 +54,11 @@ PORT = 4395
 VIEW, DSF = (1600, 900), 1.2  # renders at 1920x1080
 WORKSPACE = WORK / "Lumen"
 DEMO = WORKSPACE / "Contoso CRM Migration (demo)"
-NAME = "lumen-explainer-v3"
+NAME = "lumen-explainer-v4"
 
 # ------------------------------------------------------------------ narration
 LINES = {
+    "cold": "That's a change request going from an email to an audit-ready sign-off, without a terminal. Here's how we got there.",
     "intro1": "Everyone on the team now has V S Code, GitHub Copilot, and the Claude command line. Powerful tools. But not everyone wants to live in a terminal.",
     "intro2": "Meet Lumen. The same A I agents and skills, behind a friendly chat window that runs on your own computer.",
     "overview2": "Lumen greets you by name. Pick an agent, a specialist with its own skills, right in the message box. Or start from one of the quick prompts underneath.",
@@ -54,8 +70,8 @@ LINES = {
     "marcus_next": "It even suggests a next step. One click away.",
     "marcus_actions": "Every reply can be retried, branched into a new chat, rated, or exported. Word, PowerPoint, or Markdown.",
     "marcus_word": "The business wants Word, so, Save as, Word document. Real headings, lists, and tables, saved to his project folder.",
-    "marcus5": "Next, Marcus wants a helper for test scripts. There are nearly forty built in agents to search, but he wants one of his own. One sentence is enough.",
-    "marcus6": "Lumen drafts the name, the icon, the instructions, and example requests. It even switches on the Excel skill.",
+    "marcus5": "Next, Marcus wants a helper for test scripts. There are sixty two built in agents to search, but he wants one of his own. One sentence is enough.",
+    "marcus6": "Lumen drafts the name, the icon, the instructions, and example requests. It even switches on the skills it needs, test design and traceability.",
     "marcus7": "No jargon, no setup. Just a new teammate, with its own suggestions, ready to chat. Each agent is saved as its own small file, easy to back up or pass to a colleague.",
     "priya1": "Now meet Priya, the project manager. Her world is a Microsoft Project plan and a stack of Excel workbooks, and the steering committee is on Thursday.",
     "priya2": "To try it safely, she opens Samples. Realistic, made up projects to practise on. One click sets up the project management demo.",
@@ -75,18 +91,47 @@ LINES = {
     "dana2": "The lifecycle sample sets up her program documents. A project definition and requirements in Word, a solution blueprint, a data model, and a traceability workbook.",
     "dana3": "First, a traceability check. The Traceability Analyst reads every layer of the workbook, from business requirement to story.",
     "dana4": "Coverage for every layer, and a red status. Two stories marked ready would build the wrong thing. One builds a withdrawn requirement, and one still uses the old photo rule. It also catches a link to a requirement that does not exist, a story that skips design, and conflicting sources on S M S. Every finding has its cell reference and an owner.",
-    "dana5": "Next, the guided lifecycle. A workflow takes requirements through functional design, technical design, stories, and test cases, with an approval gate between every stage.",
+    "dana5": "Next, the guided lifecycle. Requirements to stories is one of six built in workflows, next to change request triage, release readiness, architecture review, data mapping, and change impact to training. Each one is hers to copy. This one takes requirements through functional design, technical design, stories, and test cases, with an approval gate between every stage.",
     "dana5b": "And the workflow is hers to shape. She drags technical design alongside functional design. Now both run side by side, and stories wait for both. The diagram redraws as she goes.",
     "dana6": "She names the run, picks the requirements and the project definition, and starts the first stage.",
     "dana7": "The Requirements Refiner works in its own chat, with the source documents already pinned, and saves its output to the project folder.",
-    "dana8": "Thirty eight requirements, each with acceptance criteria and a source, all marked draft until approved. It spots the S M S conflict, follows the project definition, and lists the questions to take back to the business owner.",
+    "dana8": "Twenty four requirements, each with acceptance criteria and a source, all marked draft until approved. It spots the S M S conflict, follows the project definition, and lists the questions to take back to the business owner.",
     "dana9": "Before signing off, an advisory traceability check. It reports gaps, and never changes a file.",
     "dana10": "Dana approves. Her name and the time are stamped on the document, and both design stages are now ready to start together. Send a stage back later, and everything downstream is flagged for review.",
+    # A week later: change request CR-0142 (scene functions from make_workflow_tour.py)
+    "week1": "A week later, Client Services asks for renewal reminders by text message. Change request C R zero one four two.",
+    "chat1": "Dana starts right from a chat. She asks for a change request triage run on C R zero one four two, and to let it run by itself until a gate.",
+    "chat2": "The agent can't start anything on its own. It proposes the run, with the workflow, the folder, and the source file. Nothing is created until Dana clicks Apply.",
+    "auto1": "The run is on autopilot. Ready stages start by themselves, and the run waits wherever a person's approval is needed. Assessing the change is one of those gates.",
+    "auto2": "When it's done, the Lifecycle item in the rail shows what's waiting for her.",
+    "dec1": "The Change Impact Analyst decides this is a major change, and it says why. A text channel the platform doesn't have, a new outside supplier that needs a security and privacy review, and new consent data.",
+    "facts1": "Underneath, Lumen counts facts in the output itself, in code, not by asking the A I. Requirement I Ds it never mentions, new I Ds that trace to nothing, and open questions, each pointing to its file and line.",
+    "dec2": "If Dana disagreed, she'd pick another choice and give her own reason. She agrees, and approves. The decision and its reason are stamped on the document, and autopilot starts the architecture review, because the change is major.",
+    "ed1": "For the design itself, Dana built her own workflow. The editor does much more than set the order of stages.",
+    "ed2": "A stage can be done by an agent, by a person, who provides a file or marks it as done, or by another workflow, run as a run of its own.",
+    "ed3": "Untick needs a person's approval, and autopilot approves the stage by itself. Output checks name the headings it must have.",
+    "ed4": "A review stage can send work back. If the design review decides needs changes, the design goes back for another round, up to two.",
+    "ed5": "Privacy sign-off is Dana's own job, done outside Lumen. It starts from the sources, so it runs alongside the design.",
+    "ed6": "Run settings, like the target release, are asked for when a run starts and filled into the instructions. And a check on the counted facts can block approval. Here, while the design leaves out a requirement.",
+    "run1": "Dana starts a run for the January peak, on autopilot.",
+    "run2": "The design starts straight away. The privacy sign-off waits for her, so while the agent works, she records the privacy office's sign-off, and approves it.",
+    "run3": "The design has every required heading and covers every requirement, so autopilot approves it, and starts the design review.",
+    "loop1": "The reviewer decides: needs changes. Consent is kept in single fields, so when a client opts out and back in, the earlier record is lost. A decision that sends work back always waits for a person.",
+    "loop2": "Dana approves the review. The design goes back for round two, with the review pinned to the designer's chat, and autopilot pauses until she resumes it.",
+    "loop3": "She resumes. The designer works through the findings, the reviewer accepts round two, and autopilot approves both.",
+    "rec1": "Every run keeps a record, written as it happens and never rewritten. Each start, decision, approval, and send back, with who did it. Dana, an agent, or Lumen.",
+    "rec2": "Every approved version is kept, so she can compare round two of the design with round one.",
+    "rec3": "Save run record writes it all to Markdown and Word. And build gate pack checks every output against the approval it was given, and lists what autopilot approved, for a person to look at.",
+    "ver1": "Then Client Services changes one requirement. Texts must stop immediately when a client replies stop.",
+    "ver2": "Start a new version compares the sources, I D by I D, and shows which approved stages the change reaches. The design and its review run again. The privacy sign-off isn't reached, so it's carried forward, and Dana still approves it.",
+    # Closing
     "close0": "Every thumbs up and down lands in Insights, so the team can see which agents and prompts are earning their keep. It all stays on this computer.",
+    "ins1": "And there's a Workflows section, counted from the run records. How long each stage runs and waits for review, how often work is sent back, how many review rounds it takes, and every decision and override.",
     "close_ask": "Not sure where to start? Just ask Lumen about itself. It knows every agent, prompt, workflow, and schedule on this computer.",
     "close1": "Under the hood, Lumen drives the Claude command line, and it is pluggable. GitHub Copilot is one setting away.",
     "close_conn": "Connect Azure DevOps, and SharePoint and Microsoft 365, and agents can read work items, documents, and meetings. Nothing changes in Azure DevOps until you approve it.",
     "close2": "And every agent and prompt exports to Microsoft 365 Copilot, or straight into V S Code, for the day you are ready for more.",
+    "close": "Through all of it, a person stays at every gate. Agents propose, Lumen counts, and people decide.",
     "end": "Lumen. The power of A I agents, made friendly for everyone on the team.",
 }
 
@@ -120,6 +165,20 @@ def api(method, path, body=None):
         return json.loads(r.read() or b"{}")
 
 
+def build_seed():
+    """Merge the SEEDS recordings into REC (remapping their work-folder paths to this one) and drop the RERECORD prompts."""
+    script = ("const { mergeRecordings } = require('./scripts/tour/recording.js');"
+              "const [sources, targetRoot, outFile] = JSON.parse(process.argv[1]);"
+              "console.log(JSON.stringify(mergeRecordings({ sources, targetRoot, outFile })));")
+    out = subprocess.run(["node", "-e", script, json.dumps([[str(s) for s in SEEDS], str(WORKSPACE), str(REC)])], cwd=ROOT, check=True, capture_output=True, text=True)
+    counts = json.loads(out.stdout.strip().splitlines()[-1])
+    rec = json.loads(REC.read_text(encoding="utf-8"))
+    for prompt in RERECORD:
+        rec = filmcut.drop_prompt(rec, prompt)
+    REC.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    return counts
+
+
 def start_server(mode, resume=False):
     shutil.rmtree(WORK / "data", ignore_errors=True)
     shutil.rmtree(WORKSPACE, ignore_errors=True)
@@ -128,9 +187,8 @@ def start_server(mode, resume=False):
     if mode == "record":
         REC.parent.mkdir(parents=True, exist_ok=True)
         if not resume or not REC.exists():
-            # Start from the v2 recording (SEED): identical requests replay, only new ones reach the real engine.
             shutil.rmtree(REC.parent, ignore_errors=True)
-            shutil.copytree(SEED, REC.parent)
+            print("seeded", build_seed(), flush=True)
         env["LUMEN_RECORD_RESUME"] = "1"
         env["LUMEN_RECORD"] = str(REC)
     else:
@@ -158,18 +216,50 @@ class Director:
         self.page, self.film, self.lengths = page, film, lengths
         self.events = []
         self.voice_end = 0
+        self.chapters_at = {}  # narration key -> chapter title, for chapters that start inside a scene shared with make_workflow_tour.py
 
     def log(self, kind, **kw):
         self.events.append({"t": time.time(), "kind": kind, **kw})
+
+    def mark(self, id, edge):
+        """Note where a stretch starts or ends, for the cold open."""
+        self.log("mark", id=id, edge=edge)
+
+    def chapter(self, title, at=None):
+        """Start a YouTube chapter here, or, with `at`, when the narration line `at` starts."""
+        if at:
+            self.chapters_at[at] = title
+        else:
+            self.log("chapter", title=title)
+
+    def stamp(self, prefix, nth=0, hold=4.0):
+        """Show how long a long answer really took, from the recording. Only in the film, and only if it took 30 s or more."""
+        if not self.film or not STAMPS:
+            return
+        try:
+            seconds = filmcut.real_seconds(STAMPS, prefix, nth)
+        except (KeyError, ValueError, IndexError) as e:  # a missing stamp must never stop a film
+            line = f"{prefix} nth={nth}: {e}"
+            SKIPPED_STAMPS.append(line)
+            print(f"WARNING stamp skipped: {line}", flush=True)
+            return
+        label = filmcut.real_label(seconds)
+        if label:
+            self.js("t => Film.badge(t)", f"⏱ {label}")
+            self.wait(hold)
+            self.js("() => Film.badge(null)")
 
     def wait(self, seconds):
         if seconds > 0:
             self.page.wait_for_timeout(seconds * 1000)
 
     def say(self, key):
+        title = self.chapters_at.pop(key, None)
         if not self.film:
             return
         self.wait_voice()
+        if title:
+            self.chapter(title)
         self.log("voice", id=key)
         self.voice_end = time.time() + self.lengths[key]
 
@@ -337,11 +427,15 @@ def fresh_persona(page, name, settings=None):
 
 
 def run_film(d):
+    """Film every scene; returns the CR-0142 triage run's id (record mode waits for its architecture review)."""
+    import make_workflow_tour as wt  # not at the top: it imports this module
     page = d.page
     page.evaluate("Film.hideCursor(true)")
     # Title
+    d.chapter("Why Lumen")
     d.card(f'<div class="logo rise">{LOGO}</div><h1 class="rise" style="animation-delay:.2s"><em>Lumen</em></h1>'
            f'<p class="rise" style="animation-delay:.45s">Claude-style AI for everyone at work</p>', hold=1.2)
+    d.mark("title", "start")
     d.say("intro1")
     d.wait_voice()
     d.say("intro2")
@@ -351,6 +445,7 @@ def run_film(d):
     d.wait_voice()
 
     # Overview: greeting, agent picker in the message box, quick prompts, the rail
+    d.chapter("A tour of the home screen")
     d.zoom(".home-inner", 1.3, 1200, pad=40)
     d.say("overview2")
     d.wait(0.8)
@@ -371,6 +466,7 @@ def run_film(d):
     d.wait_voice()
 
     # ---------------- Marcus
+    d.chapter("Marcus: pick an agent, get user stories")
     d.card(persona_card(*MARCUS, "Marcus", "Business Analyst", "User stories for password reset, due Friday"))
     d.say("marcus1")
     d.wait_voice(0.4)
@@ -393,6 +489,7 @@ def run_film(d):
     d.click("#sendBtn")
     d.say("marcus3")
     d.wait_reply(before)
+    d.stamp("Write user stories for a self-service password reset")
     d.wait_voice()
     d.reveal(".msg.assistant:last-child .md h2, .msg.assistant:last-child .md h3", "start", 1.0)
     d.zoom(".msg.assistant:last-child .md", 1.3, 1100)
@@ -404,6 +501,7 @@ def run_film(d):
     d.unzoom()
 
     # Reply actions: suggested next step, retry / branch / rate, export, save as Word
+    d.chapter("Suggested next steps, reply actions and Save as Word")
     if d.exists(".msg.assistant:last-child .suggest-chips"):
         d.reveal(".msg.assistant:last-child .suggest-chips", "center", 1.0)
         d.zoom(".msg.assistant:last-child .suggest-chips", 1.6, 900, pad=40)
@@ -432,6 +530,7 @@ def run_film(d):
     d.unzoom()
 
     # Agents page: search the built-in agents, then create one from a sentence
+    d.chapter("Marcus: search agents and build your own")
     d.click('.nav-item[data-nav="assistants"]')
     d.wait(0.8)
     d.say("marcus5")
@@ -470,6 +569,7 @@ def run_film(d):
     d.third(None)
 
     # ---------------- Priya
+    d.chapter("Priya: start from a sample project")
     d.card(persona_card(*PRIYA, "Priya", "Project Manager", "Steering committee on Thursday"), persist=True)
     d.say("priya1")
     fresh_persona(page, "Priya")
@@ -496,6 +596,7 @@ def run_film(d):
     d.click("[data-close-drawer]")
 
     # Health check
+    d.chapter("Microsoft Project health check")
     d.click('.demo-actions [data-recipe="plan-health-check"]')
     d.wait(1.2)
     d.zoom('.modal [data-file-select="plan"]', 1.7, 900, pad=60)
@@ -508,6 +609,7 @@ def run_film(d):
     d.zoom(".msg.assistant:last-child", 1.5, 900, pad=40)
     d.say("priya5")
     d.wait_reply(before)
+    d.stamp("Run a health check on the project plan")
     d.unzoom(700)
     d.wait_voice()
     d.reveal(".msg.assistant:last-child .md table", "center", 1.0)
@@ -517,6 +619,7 @@ def run_film(d):
     d.unzoom()
 
     # Copy table + repeat the check every Monday
+    d.chapter("Copy a table and schedule a weekly check")
     d.say("priya_repeat")
     d.hover(".msg.assistant:last-child .md .table-wrap", 600)
     d.wait(0.3)
@@ -550,6 +653,7 @@ def run_film(d):
     d.unzoom(700)
 
     # Update the plan from the progress workbook
+    d.chapter("Update the plan from an Excel progress sheet")
     d.click("#newChatBtn")
     d.wait(0.8)
     d.click('.demo-actions [data-recipe="plan-update-progress"]')
@@ -568,6 +672,7 @@ def run_film(d):
     d.zoom(".msg.assistant:last-child .steps", 1.6, 800, pad=30)
     d.js("() => document.querySelector('.msg.assistant:last-child .steps-head')?.click()")
     d.wait_reply(before)
+    d.stamp("Update the project plan")
     d.wait_voice()
     d.unzoom(600)
     d.reveal(".msg.assistant:last-child .md table", "center", 1.0)
@@ -575,6 +680,7 @@ def run_film(d):
     d.say("priya9")
     d.wait_voice()
     d.unzoom(700)
+    d.chapter("See changes and an Excel tracker with a Gantt chart")
     d.reveal(".msg.assistant:last-child .file-cards", "center", 1.0)
     d.zoom(".msg.assistant:last-child .file-cards", 1.8, 900, pad=40)
     d.say("priya_diff")
@@ -609,6 +715,7 @@ def run_film(d):
     d.third(None)
 
     # ---------------- Dana: delivery lifecycle and traceability
+    d.chapter("Dana: the delivery lifecycle sample")
     d.card(persona_card(*DANA, "Dana", "Delivery Lead", "Requirements to stories, fully traceable"), persist=True)
     d.say("dana1")
     fresh_persona(page, "Dana", {"workspace": str(WORKSPACE), "demoInstalled": "", "demoPack": "", "access": "read"})
@@ -620,6 +727,11 @@ def run_film(d):
     d.wait(0.6)
     d.click('[data-install-demo="aidlc"]')
     page.wait_for_selector(".demo-banner")
+    # The run setup lists files newest first and the recorded prompts name the BRD first: keep that order on every re-film.
+    knowledge = WORKSPACE / "Online Permit Renewal (AIDLC sample)" / "Knowledge"
+    now = time.time()
+    os.utime(knowledge / "PID - Online Permit Renewal v1.2.docx", (now - 120, now - 120))
+    os.utime(knowledge / "BRD - Online Permit Renewal v1.3.docx", (now - 60, now - 60))
     d.wait(1.6)
     d.click(".demo-banner [data-open-drawer]")
     d.wait(1.0)
@@ -630,6 +742,7 @@ def run_film(d):
     d.click("[data-close-drawer]")
 
     # Traceability check on the workbook
+    d.chapter("Traceability check")
     d.click('.demo-actions [data-recipe="aidlc-trace-check"]')
     d.wait(1.2)
     d.zoom('.modal [data-file-select="trm"]', 1.7, 900, pad=60)
@@ -641,6 +754,7 @@ def run_film(d):
     d.wait(1.2)
     d.zoom(".msg.assistant:last-child", 1.5, 900, pad=40)
     d.wait_reply(before)
+    d.stamp("Run a traceability check on")
     d.unzoom(700)
     d.wait_voice()
     d.reveal(".msg.assistant:last-child .md table", "center", 1.0)
@@ -653,14 +767,20 @@ def run_film(d):
     d.click(".msg.assistant:last-child [data-rate='up']", 600)
     d.wait(0.6)
 
-    # Lifecycle: shape the workflow (fan out / fan in), then run it
+    # Lifecycle: the six built-in workflows, shape one (fan out / fan in), then run it
+    d.chapter("Shape the workflow: stages side by side")
     d.click('.nav-item[data-nav="runs"]')
     page.wait_for_selector('[data-edit-pipeline="aidlc"]')
     d.wait(0.6)
     d.say("dana5")
     d.zoom(".workflow-list", 1.4, 900, pad=30)
-    d.wait(1.2)
+    d.wait(1.0)
     d.unzoom(600)
+    for name in ("Requirements to stories", "Change request triage", "Release readiness", "Architecture review to decisions", "Source to target", "Change impact to training"):
+        d.hover(f".workflow-card:has-text('{name}')", 650)
+        d.wait(0.9)
+    d.hover('[data-copy-pipeline="aidlc"]', 600)  # "Each one is hers to copy"
+    d.wait(0.8)
     d.click('[data-edit-pipeline="aidlc"]')
     page.wait_for_selector("#pipelineFlow .flow-node")
     d.wait(0.6)
@@ -674,6 +794,7 @@ def run_film(d):
     d.unzoom(600)
     d.click('.modal-foot button:has-text("Save workflow")')
     d.wait(0.8)
+    d.chapter("Guided lifecycle run, gate check and approval")
     d.click('[data-start-pipeline="aidlc"]')
     d.page.wait_for_selector("#runName")
     d.say("dana6")
@@ -698,6 +819,7 @@ def run_film(d):
     d.wait_for(lambda: api("GET", f"/api/runs/{run_id}")["stages"][0]["status"] in ("review", "rework"), 900)
     d.js(RERENDER_RUN)  # re-render: the page's own 2 s refresh stops after any failed request
     d.page.wait_for_selector('[data-run-action="approve"]', timeout=30000)
+    d.stamp('Refine the business requirements from "Knowledge\\\\BRD')  # BRD first: it is the newer of the two sample files
     d.wait_voice()
 
     # Look at the stage chat: pinned sources and the refined requirements
@@ -725,6 +847,7 @@ def run_film(d):
     d.wait_for(lambda: not api("GET", f"/api/runs/{run_id}")["stages"][0].get("checkRunning"), 900)
     d.js(RERENDER_RUN)
     d.page.wait_for_selector(".run-findings", timeout=30000)
+    d.stamp('Check traceability between "Knowledge\\\\BRD')
     d.wait(0.6)
     d.reveal(".run-findings", "start", 1.0)
     d.zoom(".run-findings", 1.25, 1000, pad=30)
@@ -750,7 +873,34 @@ def run_film(d):
     d.unzoom(700)
     d.third(None)
 
+    # ---------------- A week later: change request CR-0142 (the scenes of make_workflow_tour.py)
+    # Its files and the "Text reminders design" workflow appear only now, so none of the scenes above show them.
+    d.chapter("A week later: change request CR-0142")
+    d.card(f'<div class="avatar rise" style="background:{DANA[1]}">{DANA[0]}</div>'
+           f'<div class="kicker rise" style="animation-delay:.15s">A week later</div>'
+           f'<h1 class="rise" style="animation-delay:.25s">Change request <em>CR-0142</em></h1>')
+    d.say("week1")
+    sample = WORKSPACE / "Online Permit Renewal (AIDLC sample)"
+    wt.prepare_change_request(sample)
+    d.wait_voice(1.0)  # keeps this chapter over YouTube's 10 s minimum (the next starts with chat1)
+    d.uncard()
+    d.third(third_html(*DANA, "Dana", "Delivery Lead"))
+    # Both chapters start inside wt.triage: at its first line, and when the run goes on autopilot.
+    d.chapter("Start a run from a chat", at="chat1")
+    d.chapter("Autopilot, decisions and counted facts", at="auto1")
+    triage_rid = wt.triage(d)
+    d.chapter("Dana's own workflow")
+    wt.editor(d)
+    d.chapter("A person stage and a review loop")
+    rid = wt.design_run(d)
+    d.chapter("The run record and gate pack")
+    wt.record_chapter(d, rid)
+    d.chapter("A new version when requirements change")
+    wt.new_version(d, rid, sample)
+    d.third(None)
+
     # Closing: insights, ask Lumen about itself, engines and connections, exports
+    d.chapter("Insights")
     d.click('.nav-item[data-nav="insights"]')
     d.page.wait_for_selector("#insightsBody table, #insightsBody .insights-empty", timeout=30000)
     d.wait(0.6)
@@ -758,6 +908,8 @@ def run_film(d):
     d.say("close0")
     d.wait_voice()
     d.unzoom(600)
+    wt.insights(d)
+    d.chapter("Ask about Lumen")
     d.click("#newChatBtn")
     d.wait(0.6)
     d.click("#assistantPill")
@@ -776,6 +928,7 @@ def run_film(d):
     d.wait_voice()
     d.wait(1.5)
     d.unzoom(600)
+    d.chapter("AI engines and connections")
     d.click("#settingsBtn")
     d.wait(0.8)
     d.zoom("#providerCards", 1.5, 1000, pad=40)
@@ -791,6 +944,7 @@ def run_film(d):
     d.wait_voice()
     d.unzoom(600)
     d.click(".modal-head [data-x]")
+    d.chapter("Export to Microsoft 365 Copilot and VS Code")
     d.click('.nav-item[data-nav="assistants"]')
     d.say("close2")
     d.wait(0.6)
@@ -803,14 +957,25 @@ def run_film(d):
     d.wait(0.6)
     d.unzoom(600)
 
-    # End card
+    # A person at every gate (the workflow film's closing card), then the end card
+    d.chapter("A person at every gate")
     page.evaluate("Film.hideCursor(true)")
+    d.card('<div class="kicker rise">Always in a person\'s hands</div><h1 class="rise" style="animation-delay:.15s;font-size:68px">Agents <em>propose</em>. Lumen <em>counts</em>. People <em>decide</em>.</h1>'
+           '<div class="pills rise" style="animation-delay:.5s"><span>✅ Gates wait for a person</span><span>💬 Chat only proposes</span><span>🧮 Facts counted in code</span>'
+           '<span>📜 Every action recorded</span><span>📦 Gate packs checked against approvals</span></div>')
+    d.say("close")
+    d.wait_voice(0.3)
     d.card(f'<div class="logo rise">{LOGO}</div><h1 class="rise" style="animation-delay:.2s"><em>Lumen</em></h1>'
            f'<p class="rise" style="animation-delay:.4s">The power of AI agents, made friendly for everyone on the team.</p>'
            f'<div class="pills rise" style="animation-delay:.7s"><span>💬 Chat-first</span><span>🧭 Agent library</span><span>📅 Microsoft Project</span><span>📗 Excel, Word &amp; PowerPoint</span>'
-           f'<span>🧬 Guided lifecycle</span><span>🔗 Traceability</span><span>🕘 Scheduled tasks</span><span>🔷 Azure DevOps · SharePoint</span><span>🔌 Claude · Copilot</span><span>🧩 Exports to VS Code &amp; M365 Copilot</span></div>')
+           f'<span>🧬 Guided lifecycle</span><span>🛫 Autopilot to the gate</span><span>🔁 Review loops</span><span>🧾 Run record &amp; gate pack</span>'
+           f'<span>🔗 Traceability</span><span>🕘 Scheduled tasks</span><span>🔷 Azure DevOps · SharePoint</span><span>🔌 Claude · Copilot</span><span>🧩 Exports to VS Code &amp; M365 Copilot</span></div>'
+           f'<p class="rise" style="animation-delay:1s;font-size:24px">Try it yourself in your browser, nothing to install · dtomyn.github.io/CLIChat</p>')
     d.say("end")
     d.wait_voice(1.6)
+    if d.chapters_at:
+        print(f"WARNING chapter never started: {d.chapters_at} (the narration line it waits for was never said)", flush=True)
+    return triage_rid
 
 
 RERENDER_RUN = "() => document.querySelector('.page-inner .flow-node.selected')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))"
@@ -945,7 +1110,9 @@ def build_audio(events, start, seconds, path):
     # duck the bed under the voice
     env = np.abs(voice)
     k = int(0.25 * RATE)
-    env = np.convolve(env, np.ones(k) / k, mode="same")
+    c = np.cumsum(env, dtype=np.float64)  # moving average; same result as np.convolve(..., mode="same"), much faster
+    c = np.concatenate((np.zeros(k // 2 + 1), c, np.full((k - 1) // 2, c[-1])))
+    env = (c[k:] - c[:-k]) / k
     duck = 1 - 0.55 * np.clip(env * 25, 0, 1)
     mix = voice * 1.0 + fx + bed[:n] * duck * 0.9
     stereo = np.stack([mix, mix], axis=1)
@@ -961,6 +1128,7 @@ def write_srt(cues, path):
     out, i = [], 0
     for a, b, text in cues:
         text = text.replace("V S Code", "VS Code").replace("A I", "AI").replace("C R M", "CRM").replace("raid", "RAID").replace("S M S", "SMS")
+        text = text.replace("C R zero one four two", "CR-0142").replace("I Ds", "IDs").replace("I D", "ID").replace("R E Q", "REQ")
         parts = [p for p in re.split(r"(?<=[.?!])\s+", text) if p]
         total = sum(len(p) for p in parts)
         at = a
@@ -979,6 +1147,7 @@ INIT = """
 
 
 def main():
+    global COLD_OPEN, STAMPS
     ap = argparse.ArgumentParser()
     ap.add_argument("--record", action="store_true")
     ap.add_argument("--resume", action="store_true", help="with --record: keep earlier recordings and only record what is missing")
@@ -988,7 +1157,9 @@ def main():
     ap.add_argument("--refinish", action="store_true", help="re-run only the edit (trim, audio, encode) from the last film's kept frames")
     args = ap.parse_args()
 
+    cold = [("autopilot", 7.0), ("sendback", 4.0), ("gatepack", 1.5)]  # about 20 s: 71 s, 24 s and 6.6 s of film
     if args.refinish:
+        COLD_OPEN = cold
         make_voice()
         saved = json.loads((WORK / "events.json").read_text(encoding="utf-8"))
         frames = [tuple(f) for f in saved.get("frame_list") or []]
@@ -1013,6 +1184,9 @@ def main():
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
     mode = "record" if args.record else "film"
+    if mode == "film":
+        STAMPS = json.loads(REC.read_text(encoding="utf-8"))
+        COLD_OPEN = cold
     server = start_server(mode, args.resume)
     try:
         with sync_playwright() as p:
@@ -1032,12 +1206,15 @@ def main():
                 cap.start()
             started = time.time()
             try:
-                run_film(d)
+                triage_rid = run_film(d)
             except Exception:
                 page.screenshot(path=str(WORK / "failed.png"))  # what the screen showed when a step broke
                 raise
             if cap:
                 cap.stop()
+            if mode == "record":  # the architecture review autopilot started in the CR-0142 triage run: let it finish so it is saved
+                import make_workflow_tour as wt
+                d.wait_for(lambda: wt.stage_of(triage_rid, "arch")["status"] in ("review", "rework"), 1500)
             browser.close()
             print("errors", errors, "took", round(time.time() - started), "s", flush=True)
     finally:
@@ -1073,6 +1250,13 @@ def trim_dead_air(frames, events, longest=3.0):
     return [(f, shift(t)) for f, t in frames], [{**e, "t": shift(e["t"])} for e in events]
 
 
+def report_skipped_stamps():
+    if SKIPPED_STAMPS:
+        print(f"{len(SKIPPED_STAMPS)} real-time stamp(s) were skipped:", flush=True)
+        for line in SKIPPED_STAMPS:
+            print("  " + line, flush=True)
+
+
 def finish(cap, events, args):
     import imageio_ffmpeg
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
@@ -1082,10 +1266,21 @@ def finish(cap, events, args):
     frames = sorted(cap.frames, key=lambda f: f[1])
     (WORK / "events.json").write_text(json.dumps({"start": frames[0][1], "events": events, "frames": len(frames), "frame_list": frames}, indent=1), encoding="utf-8")
     frames, events = trim_dead_air(frames, events)
+    if COLD_OPEN:
+        frames, events = filmcut.cold_open(frames, events, COLD_OPEN, "cold", soundfile.info(str(VO / "cold.wav")).duration)
+        events.append({"kind": "chapter", "title": "A change request, start to finish", "t": frames[0][1]})
+        events.sort(key=lambda e: e["t"])
     start = frames[0][1]
     end = max(frames[-1][1], max(e["t"] for e in events)) + 0.5
     seconds = end - start
     print(f"frames {len(frames)} over {seconds:.1f}s ({len(frames) / seconds:.1f} fps captured)", flush=True)
+    # Fail fast, before the slow audio mix and encode: a chapter under 10 s, or a forbidden word in anything said or titled.
+    chapters = filmcut.chapter_lines(events, start) if any(e["kind"] == "chapter" for e in events) else None
+    texts = [("voice line " + e["id"], LINES[e["id"]]) for e in events if e["kind"] == "voice"]
+    texts += [("chapter title", e["title"]) for e in events if e["kind"] == "chapter"]
+    hits = [f"{what}: {filmcut.forbidden(t)}" for what, t in texts if filmcut.forbidden(t)]
+    if hits:
+        raise ValueError("forbidden wording in the film: " + "; ".join(hits))
 
     if args.stills:
         picks = [frames[int(i * (len(frames) - 1) / 23)][0] for i in range(24)]
@@ -1093,6 +1288,7 @@ def finish(cap, events, args):
         grid = f"{''.join(f'[{i}:v]scale=480:270[s{i}];' for i in range(24))}{''.join(f'[s{i}]' for i in range(24))}xstack=inputs=24:layout=" + "|".join(f"{(i % 6) * 480}_{(i // 6) * 270}" for i in range(24))
         subprocess.run([ffmpeg, "-y", "-loglevel", "error", *inputs, "-filter_complex", grid, str(OUT / "contact-sheet.jpg")], check=True)
         print("wrote", OUT / "contact-sheet.jpg")
+        report_skipped_stamps()
         return
 
     listing = WORK / "frames.txt"
@@ -1104,16 +1300,22 @@ def finish(cap, events, args):
     wav = WORK / "mix.wav"
     cues = build_audio(events, start, seconds, wav)
     write_srt(cues, OUT / f"{NAME}.srt")
+    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(OUT / f"{NAME}.srt"), str(OUT / f"{NAME}.vtt")], check=True)
+    if chapters:
+        (OUT / f"{NAME}-chapters.txt").write_text("\n".join(chapters) + "\n", encoding="utf-8")
     final = OUT / f"{NAME}.mp4"
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-i", str(wav),
                     "-vf", "fps=30,scale=1920:1080:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-preset", "fast", "-crf", "18",
                     "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
                     "-movflags", "+faststart", "-shortest", str(final)], check=True)
-    # thumbnail from the title card
-    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-ss", "3.5", "-i", str(final), "-frames:v", "1", "-q:v", "2", str(OUT / f"{NAME}-thumbnail.jpg")], check=True)
+    # thumbnail from the title card (3.5 s in, once the logo has settled)
+    title = next((e["t"] for e in events if e["kind"] == "mark" and e.get("id") == "title"), None)
+    thumb_at = (title - start) + 3.5 if title is not None else 3.5
+    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-ss", f"{thumb_at:.2f}", "-i", str(final), "-frames:v", "1", "-q:v", "2", str(OUT / f"{NAME}-thumbnail.jpg")], check=True)
     print("wrote", final, round(final.stat().st_size / 1e6, 1), "MB", flush=True)
     if not args.keep_frames:
         shutil.rmtree(WORK / "frames", ignore_errors=True)
+    report_skipped_stamps()
 
 
 if __name__ == "__main__":
