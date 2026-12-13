@@ -44,6 +44,7 @@ REC = FILM / "recordings" / "v4" / "recording.json"
 # --record starts from these: identical requests replay, only new ones reach the real engine.
 SEEDS = [FILM / "recordings" / "v3" / "recording.json", FILM / "recordings" / "workflow-tour" / "recording.json"]
 RERECORD = ["Which agent should I use to check our budget against actuals?"]  # asked fresh, so the answer matches today's agents
+COLD_TITLE = "A change request, start to finish"  # the cold open's YouTube chapter; make_explainer.py sets its own
 COLD_OPEN = None  # [(mark id, speed), ...] for the montage before the title; set only by main(), so make_workflow_tour.py is unchanged
 STAMPS = None  # the loaded recording, for real-time stamps on long answers; set only by main() for a film run
 SKIPPED_STAMPS = []  # stamps that couldn't be resolved in the recording; listed again at the end of finish()
@@ -1268,7 +1269,7 @@ def finish(cap, events, args):
     frames, events = trim_dead_air(frames, events)
     if COLD_OPEN:
         frames, events = filmcut.cold_open(frames, events, COLD_OPEN, "cold", soundfile.info(str(VO / "cold.wav")).duration)
-        events.append({"kind": "chapter", "title": "A change request, start to finish", "t": frames[0][1]})
+        events.append({"kind": "chapter", "title": COLD_TITLE, "t": frames[0][1]})
         events.sort(key=lambda e: e["t"])
     start = frames[0][1]
     end = max(frames[-1][1], max(e["t"] for e in events)) + 0.5
