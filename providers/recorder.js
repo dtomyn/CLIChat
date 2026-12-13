@@ -115,7 +115,9 @@ function replay(provider, file) {
   const detect = provider.detect?.bind(provider);
   provider.detect = async () => { const d = await (detect ? detect().catch(() => ({})) : {}); return d.available ? d : { available: true }; };
   provider.complete = async (opts) => {
-    const rec = take('completes', keyOf(opts.prompt));
+    const key = keyOf(opts.prompt);
+    const rec = take('completes', key);
+    if (!rec) console.log(`[replay] no recording for ${key}:\n${opts.prompt}`); // a film's --check lists these too
     await sleep(Number(process.env.LUMEN_REPLAY_COMPLETE_MS) || 1600);
     return rec ? rec.result : '';
   };
