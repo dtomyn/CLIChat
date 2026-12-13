@@ -1,0 +1,463 @@
+WEBVTT
+
+00:00.395 --> 00:05.679
+That's a change request going from an email to an audit-ready sign-off, without a terminal.
+
+00:05.679 --> 00:07.072
+Here's how we got there.
+
+00:21.659 --> 00:27.018
+Everyone on the team now has VS Code, GitHub Copilot, and the Claude command line.
+
+00:27.018 --> 00:27.998
+Powerful tools.
+
+00:27.998 --> 00:30.939
+But not everyone wants to live in a terminal.
+
+00:31.203 --> 00:31.907
+Meet Lumen.
+
+00:31.907 --> 00:37.795
+The same AI agents and skills, behind a friendly chat window that runs on your own computer.
+
+00:39.255 --> 00:40.798
+Lumen greets you by name.
+
+00:40.798 --> 00:45.365
+Pick an agent, a specialist with its own skills, right in the message box.
+
+00:45.365 --> 00:48.450
+Or start from one of the quick prompts underneath.
+
+00:49.616 --> 00:53.757
+Along the left, the same rail as Microsoft 365 Copilot.
+
+00:53.757 --> 01:02.416
+Chat, agents, prompts, and tasks, your notebook, a guided delivery lifecycle, insights, and samples to practise on.
+
+01:02.672 --> 01:06.389
+Marcus is a business analyst on the Contoso CRM project.
+
+01:06.389 --> 01:11.632
+He needs user stories by Friday, and he has never written a prompt in his life.
+
+01:12.833 --> 01:18.334
+So he opens the agent picker, searches for requirements, and picks the Requirements Coach.
+
+01:18.334 --> 01:20.961
+Its suggestions appear right under the box.
+
+01:23.813 --> 01:28.314
+The answer streams in, like chatting with a colleague who has done this a hundred times.
+
+01:36.386 --> 01:43.212
+User stories, Given, When, Then acceptance criteria, and the open questions to take back to the business.
+
+01:46.295 --> 01:48.207
+It even suggests a next step.
+
+01:48.207 --> 01:49.196
+One click away.
+
+01:51.893 --> 01:56.943
+Every reply can be retried, branched into a new chat, rated, or exported.
+
+01:56.943 --> 01:59.018
+Word, PowerPoint, or Markdown.
+
+01:59.281 --> 02:02.648
+The business wants Word, so, Save as, Word document.
+
+02:02.648 --> 02:06.662
+Real headings, lists, and tables, saved to his project folder.
+
+02:09.992 --> 02:12.731
+Next, Marcus wants a helper for test scripts.
+
+02:12.731 --> 02:17.296
+There are sixty two built in agents to search, but he wants one of his own.
+
+02:17.296 --> 02:18.696
+One sentence is enough.
+
+02:25.855 --> 02:30.669
+Lumen drafts the name, the icon, the instructions, and example requests.
+
+02:30.669 --> 02:35.348
+It even switches on the skills it needs, test design and traceability.
+
+02:42.165 --> 02:43.534
+No jargon, no setup.
+
+02:43.534 --> 02:47.709
+Just a new teammate, with its own suggestions, ready to chat.
+
+02:47.709 --> 02:53.322
+Each agent is saved as its own small file, easy to back up or pass to a colleague.
+
+02:54.488 --> 02:56.781
+Now meet Priya, the project manager.
+
+02:56.781 --> 03:03.917
+Her world is a Microsoft Project plan and a stack of Excel workbooks, and the steering committee is on Thursday.
+
+03:09.514 --> 03:12.063
+To try it safely, she opens Samples.
+
+03:12.063 --> 03:15.109
+Realistic, made up projects to practise on.
+
+03:15.109 --> 03:18.367
+One click sets up the project management demo.
+
+03:21.976 --> 03:32.344
+Here is the plan from Microsoft Project, forty two tasks with a baseline, plus a budget tracker, a RAID log, timesheets, and this week's progress update in Excel.
+
+03:38.110 --> 03:39.611
+She asks for a health check.
+
+03:39.611 --> 03:42.611
+Lumen has already picked the right plan from her folder.
+
+03:46.939 --> 03:49.715
+The Schedule Analyst reads the actual plan.
+
+03:49.715 --> 03:54.107
+Critical path, slippage against baseline, and who is over allocated.
+
+03:59.626 --> 04:00.883
+Amber, trending red.
+
+04:00.883 --> 04:07.795
+Go-live has slipped ten working days, there is no float left, and one integration developer is the bottleneck.
+
+04:07.795 --> 04:11.189
+It even warns that the progress data is two weeks old.
+
+04:12.342 --> 04:15.164
+Any table copies straight into Excel or Outlook.
+
+04:15.164 --> 04:19.104
+And because she wants this check every week, she sets it to repeat.
+
+04:23.664 --> 04:24.694
+Mondays at nine.
+
+04:24.694 --> 04:30.811
+It waits under Tasks, and Lumen runs it while it is open, leaving the result as an unread chat.
+
+04:38.928 --> 04:41.597
+Friday's progress arrived as a spreadsheet.
+
+04:41.597 --> 04:45.136
+Instead of retyping it into Project, Priya hands it over.
+
+04:46.738 --> 04:53.842
+Lumen reads the workbook, updates the plan, saves a new version without touching the original, and checks the schedule again.
+
+05:01.943 --> 05:04.567
+Every change is listed, before and after.
+
+05:04.567 --> 05:13.015
+Progress is up from forty seven to fifty three percent, and it warns that the E R P delay will push go-live back another three days.
+
+05:15.901 --> 05:18.674
+And See changes shows exactly what moved.
+
+05:18.674 --> 05:21.042
+Every task field, before and after.
+
+05:24.064 --> 05:27.200
+When she wants a file, she lets Lumen edit, with one click.
+
+05:33.665 --> 05:38.764
+And gets a colour coded Excel tracker, with a Gantt chart, ready for the steering committee.
+
+05:39.931 --> 05:44.661
+Finally, meet Dana, the delivery lead on the Online Permit Renewal program.
+
+05:44.661 --> 05:50.022
+Requirements, design, and stories all have to line up, and the auditors will ask how.
+
+06:01.235 --> 06:04.526
+The lifecycle sample sets up her program documents.
+
+06:04.526 --> 06:11.688
+A project definition and requirements in Word, a solution blueprint, a data model, and a traceability workbook.
+
+06:17.466 --> 06:19.205
+First, a traceability check.
+
+06:19.205 --> 06:25.104
+The Traceability Analyst reads every layer of the workbook, from business requirement to story.
+
+06:35.028 --> 06:37.772
+Coverage for every layer, and a red status.
+
+06:37.772 --> 06:41.154
+Two stories marked ready would build the wrong thing.
+
+06:41.154 --> 06:45.876
+One builds a withdrawn requirement, and one still uses the old photo rule.
+
+06:45.876 --> 06:53.469
+It also catches a link to a requirement that does not exist, a story that skips design, and conflicting sources on SMS.
+
+06:53.469 --> 06:56.660
+Every finding has its cell reference and an owner.
+
+07:02.452 --> 07:04.148
+Next, the guided lifecycle.
+
+07:04.148 --> 07:15.018
+Requirements to stories is one of six built in workflows, next to change request triage, release readiness, architecture review, data mapping, and change impact to training.
+
+07:15.018 --> 07:16.588
+Each one is hers to copy.
+
+07:16.588 --> 07:25.385
+This one takes requirements through functional design, technical design, stories, and test cases, with an approval gate between every stage.
+
+07:25.640 --> 07:28.033
+And the workflow is hers to shape.
+
+07:28.033 --> 07:31.904
+She drags technical design alongside functional design.
+
+07:31.904 --> 07:35.633
+Now both run side by side, and stories wait for both.
+
+07:35.633 --> 07:37.885
+The diagram redraws as she goes.
+
+07:42.262 --> 07:47.745
+She names the run, picks the requirements and the project definition, and starts the first stage.
+
+07:56.801 --> 08:04.374
+The Requirements Refiner works in its own chat, with the source documents already pinned, and saves its output to the project folder.
+
+08:18.318 --> 08:25.129
+Thirty eight requirements, each with acceptance criteria and a source, all marked draft until approved.
+
+08:25.129 --> 08:32.932
+It spots the SMS conflict, follows the project definition, and lists the questions to take back to the business owner.
+
+08:38.987 --> 08:42.240
+Before signing off, an advisory traceability check.
+
+08:42.240 --> 08:44.918
+It reports gaps, and never changes a file.
+
+09:04.544 --> 09:05.439
+Dana approves.
+
+09:05.439 --> 09:12.211
+Her name and the time are stamped on the document, and both design stages are now ready to start together.
+
+09:12.211 --> 09:16.875
+Send a stage back later, and everything downstream is flagged for review.
+
+09:17.844 --> 09:23.895
+A week later, Client Services asks for renewal reminders by text message.
+
+09:23.895 --> 09:25.801
+Change request CR-0142.
+
+09:29.567 --> 09:31.812
+Dana starts right from a chat.
+
+09:31.812 --> 09:38.847
+She asks for a change request triage run on CR-0142, and to let it run by itself until a gate.
+
+09:40.800 --> 09:43.437
+The agent can't start anything on its own.
+
+09:43.437 --> 09:47.957
+It proposes the run, with the workflow, the folder, and the source file.
+
+09:47.957 --> 09:50.656
+Nothing is created until Dana clicks Apply.
+
+09:57.672 --> 09:59.237
+The run is on autopilot.
+
+09:59.237 --> 10:05.172
+Ready stages start by themselves, and the run waits wherever a person's approval is needed.
+
+10:05.172 --> 10:07.976
+Assessing the change is one of those gates.
+
+10:18.399 --> 10:22.409
+When it's done, the Lifecycle item in the rail shows what's waiting for her.
+
+10:23.285 --> 10:28.060
+The Change Impact Analyst decides this is a major change, and it says why.
+
+10:28.060 --> 10:36.319
+A text channel the platform doesn't have, a new outside supplier that needs a security and privacy review, and new consent data.
+
+10:37.784 --> 10:43.565
+Underneath, Lumen counts facts in the output itself, in code, not by asking the AI.
+
+10:43.565 --> 10:51.992
+Requirement IDs it never mentions, new IDs that trace to nothing, and open questions, each pointing to its file and line.
+
+10:52.874 --> 10:57.113
+If Dana disagreed, she'd pick another choice and give her own reason.
+
+10:57.113 --> 10:58.649
+She agrees, and approves.
+
+10:58.649 --> 11:06.698
+The decision and its reason are stamped on the document, and autopilot starts the architecture review, because the change is major.
+
+11:09.431 --> 11:12.490
+For the design itself, Dana built her own workflow.
+
+11:12.490 --> 11:15.789
+The editor does much more than set the order of stages.
+
+11:20.345 --> 11:28.985
+A stage can be done by an agent, by a person, who provides a file or marks it as done, or by another workflow, run as a run of its own.
+
+11:29.856 --> 11:34.717
+Untick needs a person's approval, and autopilot approves the stage by itself.
+
+11:34.717 --> 11:37.558
+Output checks name the headings it must have.
+
+11:42.457 --> 11:44.650
+A review stage can send work back.
+
+11:44.650 --> 11:50.713
+If the design review decides needs changes, the design goes back for another round, up to two.
+
+11:55.847 --> 11:59.571
+Privacy sign-off is Dana's own job, done outside Lumen.
+
+11:59.571 --> 12:03.634
+It starts from the sources, so it runs alongside the design.
+
+12:05.587 --> 12:11.775
+Run settings, like the target release, are asked for when a run starts and filled into the instructions.
+
+12:11.775 --> 12:14.869
+And a check on the counted facts can block approval.
+
+12:14.869 --> 12:17.725
+Here, while the design leaves out a requirement.
+
+12:20.385 --> 12:23.863
+Dana starts a run for the January peak, on autopilot.
+
+12:35.952 --> 12:37.843
+The design starts straight away.
+
+12:37.843 --> 12:44.997
+The privacy sign-off waits for her, so while the agent works, she records the privacy office's sign-off, and approves it.
+
+13:03.371 --> 13:10.902
+The design has every required heading and covers every requirement, so autopilot approves it, and starts the design review.
+
+13:22.174 --> 13:24.569
+The reviewer decides: needs changes.
+
+13:24.569 --> 13:31.222
+Consent is kept in single fields, so when a client opts out and back in, the earlier record is lost.
+
+13:31.222 --> 13:35.080
+A decision that sends work back always waits for a person.
+
+13:36.562 --> 13:38.123
+Dana approves the review.
+
+13:38.123 --> 13:45.928
+The design goes back for round two, with the review pinned to the designer's chat, and autopilot pauses until she resumes it.
+
+13:46.192 --> 13:46.919
+She resumes.
+
+13:46.919 --> 13:53.040
+The designer works through the findings, the reviewer accepts round two, and autopilot approves both.
+
+14:17.083 --> 14:21.417
+Every run keeps a record, written as it happens and never rewritten.
+
+14:21.417 --> 14:25.432
+Each start, decision, approval, and send back, with who did it.
+
+14:25.432 --> 14:27.025
+Dana, an agent, or Lumen.
+
+14:27.277 --> 14:32.098
+Every approved version is kept, so she can compare round two of the design with round one.
+
+14:34.857 --> 14:38.003
+Save run record writes it all to Markdown and Word.
+
+14:38.003 --> 14:46.270
+And build gate pack checks every output against the approval it was given, and lists what autopilot approved, for a person to look at.
+
+14:50.783 --> 14:53.654
+Then Client Services changes one requirement.
+
+14:53.654 --> 14:57.162
+Texts must stop immediately when a client replies stop.
+
+14:57.421 --> 15:03.974
+Start a new version compares the sources, ID by ID, and shows which approved stages the change reaches.
+
+15:03.974 --> 15:06.265
+The design and its review run again.
+
+15:06.265 --> 15:11.864
+The privacy sign-off isn't reached, so it's carried forward, and Dana still approves it.
+
+15:20.503 --> 15:26.965
+Every thumbs up and down lands in Insights, so the team can see which agents and prompts are earning their keep.
+
+15:26.965 --> 15:28.695
+It all stays on this computer.
+
+15:32.653 --> 15:36.361
+And there's a Workflows section, counted from the run records.
+
+15:36.361 --> 15:44.792
+How long each stage runs and waits for review, how often work is sent back, how many review rounds it takes, and every decision and override.
+
+15:50.861 --> 15:52.330
+Not sure where to start?
+
+15:52.330 --> 15:54.043
+Just ask Lumen about itself.
+
+15:54.043 --> 15:58.328
+It knows every agent, prompt, workflow, and schedule on this computer.
+
+16:05.573 --> 16:10.440
+Under the hood, Lumen drives the Claude command line, and it is pluggable.
+
+16:10.440 --> 16:12.741
+GitHub Copilot is one setting away.
+
+16:15.420 --> 16:23.660
+Connect Azure DevOps, and SharePoint and Microsoft 365, and agents can read work items, documents, and meetings.
+
+16:23.660 --> 16:27.559
+Nothing changes in Azure DevOps until you approve it.
+
+16:32.042 --> 16:41.194
+And every agent and prompt exports to Microsoft 365 Copilot, or straight into VS Code, for the day you are ready for more.
+
+16:42.676 --> 16:45.759
+Through all of it, a person stays at every gate.
+
+16:45.759 --> 16:48.841
+Agents propose, Lumen counts, and people decide.
+
+16:49.147 --> 16:49.528
+Lumen.
+
+16:49.528 --> 16:53.521
+The power of AI agents, made friendly for everyone on the team.
