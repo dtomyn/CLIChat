@@ -6,8 +6,8 @@
 2:24 Bundled samples
 2:54 Skills and access
 4:08 Prompts and guided tasks
-4:48 Lifecycles and workflows
+4:49 Lifecycles and workflows
 6:41 Connectors and engines
-8:03 Export and take it further
+8:02 Export and take it further
 9:00 Insights and Ask about Lumen
-9:31 A person at every gate
+9:30 A person at every gate

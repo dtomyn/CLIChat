@@ -29,11 +29,11 @@ CHAPTERS
 2:24 Bundled samples
 2:54 Skills and access
 4:08 Prompts and guided tasks
-4:48 Lifecycles and workflows
+4:49 Lifecycles and workflows
 6:41 Connectors and engines
-8:03 Export and take it further
+8:02 Export and take it further
 9:00 Insights and Ask about Lumen
-9:31 A person at every gate
+9:30 A person at every gate
 
 ABOUT THIS VIDEO
 Everything on screen is the real Lumen app, and every AI answer is a genuine response from Claude Code, recorded once and replayed at a brisk pace. Long answers show how long they really took. The Azure DevOps organisation shown is a demo stand-in, not a live organisation. The projects, people, plans, documents, change request and figures are fictional demo data. Narration uses a synthetic voice (Kokoro, generated locally).
