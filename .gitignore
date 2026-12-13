@@ -19,6 +19,7 @@ film/.work-code/
 film/vo-code/
 film/out/*.mp4
 film/out/*.wav
+film/out/contact-sheet.jpg
 
 # ── Built GitHub Pages tour (npm run tour:build) ─────────
 /site/

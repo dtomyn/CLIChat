@@ -6,6 +6,13 @@
   python film/make_video.py             Film the app (replaying the recording), then mix and encode film/out/lumen-explainer-v4.mp4
                                         (plus its .srt and .vtt captions, thumbnail and chapters file).
   python film/make_video.py --stills    Film, then save a contact sheet of frames instead of encoding (quick check).
+  python film/make_video.py --keep-frames   Film and encode, but keep film/.work/frames and events.json so the edit can be re-run.
+  python film/make_video.py --refinish  Re-run only the edit (dead-air trim, cold open, audio, captions, chapters, encode) from the
+                                        kept frames, without filming again. To tune the cold open, change the speeds in `cold` in main()
+                                        (clip name, speed-up factor), then --refinish. Takes a few minutes.
+
+Careful: --record WITHOUT --resume rebuilds film/recordings/v4 from the seeds. That discards the committed fresh answers and
+asks Claude again for every new request (slow, and it uses the plan). Use --record --resume to fill gaps only.
 
 Needs: .venv with playwright, kokoro-onnx, soundfile, imageio-ffmpeg, numpy; Microsoft Edge; Kokoro model files in .venv/kokoro
 (kokoro-v1.0.onnx and voices-v1.0.bin, as in IRISIdeas). Narration is cached in film/vo and remade only when a line changes.
@@ -720,6 +727,11 @@ def run_film(d):
     d.wait(0.6)
     d.click('[data-install-demo="aidlc"]')
     page.wait_for_selector(".demo-banner")
+    # The run setup lists files newest first and the recorded prompts name the BRD first: keep that order on every re-film.
+    knowledge = WORKSPACE / "Online Permit Renewal (AIDLC sample)" / "Knowledge"
+    now = time.time()
+    os.utime(knowledge / "PID - Online Permit Renewal v1.2.docx", (now - 120, now - 120))
+    os.utime(knowledge / "BRD - Online Permit Renewal v1.3.docx", (now - 60, now - 60))
     d.wait(1.6)
     d.click(".demo-banner [data-open-drawer]")
     d.wait(1.0)
@@ -961,6 +973,8 @@ def run_film(d):
            f'<p class="rise" style="animation-delay:1s;font-size:24px">Try it yourself in your browser, nothing to install · dtomyn.github.io/CLIChat</p>')
     d.say("end")
     d.wait_voice(1.6)
+    if d.chapters_at:
+        print(f"WARNING chapter never started: {d.chapters_at} (the narration line it waits for was never said)", flush=True)
     return triage_rid
 
 
@@ -1260,6 +1274,13 @@ def finish(cap, events, args):
     end = max(frames[-1][1], max(e["t"] for e in events)) + 0.5
     seconds = end - start
     print(f"frames {len(frames)} over {seconds:.1f}s ({len(frames) / seconds:.1f} fps captured)", flush=True)
+    # Fail fast, before the slow audio mix and encode: a chapter under 10 s, or a forbidden word in anything said or titled.
+    chapters = filmcut.chapter_lines(events, start) if any(e["kind"] == "chapter" for e in events) else None
+    texts = [("voice line " + e["id"], LINES[e["id"]]) for e in events if e["kind"] == "voice"]
+    texts += [("chapter title", e["title"]) for e in events if e["kind"] == "chapter"]
+    hits = [f"{what}: {filmcut.forbidden(t)}" for what, t in texts if filmcut.forbidden(t)]
+    if hits:
+        raise ValueError("forbidden wording in the film: " + "; ".join(hits))
 
     if args.stills:
         picks = [frames[int(i * (len(frames) - 1) / 23)][0] for i in range(24)]
@@ -1280,8 +1301,8 @@ def finish(cap, events, args):
     cues = build_audio(events, start, seconds, wav)
     write_srt(cues, OUT / f"{NAME}.srt")
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(OUT / f"{NAME}.srt"), str(OUT / f"{NAME}.vtt")], check=True)
-    if any(e["kind"] == "chapter" for e in events):
-        (OUT / f"{NAME}-chapters.txt").write_text("\n".join(filmcut.chapter_lines(events, start)) + "\n", encoding="utf-8")
+    if chapters:
+        (OUT / f"{NAME}-chapters.txt").write_text("\n".join(chapters) + "\n", encoding="utf-8")
     final = OUT / f"{NAME}.mp4"
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-i", str(wav),
                     "-vf", "fps=30,scale=1920:1080:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-preset", "fast", "-crf", "18",
