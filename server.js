@@ -3,6 +3,11 @@
 
 // The JSON API lives in lib/server/routes/ (one file per area); the logic it calls lives in lib/server/.
 
+// Node looks at the disk on a few background threads (4 unless told otherwise). A look at a folder on a network share
+// that can't be reached holds one for about 20 seconds (lib/server/workspace.js, folderExists), so with Node's usual
+// number a few such shares would make every other look wait and count as can't be found. Set before anything uses them.
+process.env.UV_THREADPOOL_SIZE ||= '64';
+
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
