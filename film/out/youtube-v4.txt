@@ -1,5 +1,5 @@
 TITLE
-AI Agents for Everyone: Project, Excel, Word and Delivery Workflows with a Person at Every Gate | Lumen Demo
+AI Agents for Everyone: Project, Excel, Word and Workflows with a Person at Every Gate | Lumen Demo
 
 DESCRIPTION
 Try it yourself in your browser, nothing to install: https://dtomyn.github.io/CLIChat/
