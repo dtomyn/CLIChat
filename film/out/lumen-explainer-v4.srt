@@ -315,11 +315,11 @@ She names the run, picks the requirements and the project definition, and starts
 The Requirements Refiner works in its own chat, with the source documents already pinned, and saves its output to the project folder.
 
 80
-00:08:18,318 --> 00:08:25,129
-Thirty eight requirements, each with acceptance criteria and a source, all marked draft until approved.
+00:08:18,318 --> 00:08:25,133
+Twenty four requirements, each with acceptance criteria and a source, all marked draft until approved.
 
 81
-00:08:25,129 --> 00:08:32,932
+00:08:25,133 --> 00:08:33,017
 It spots the SMS conflict, follows the project definition, and lists the questions to take back to the business owner.
 
 82
