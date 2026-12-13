@@ -29,8 +29,9 @@ find the same files later.
 
 ## Behaviour (as implemented)
 - **Default folder** (`defaultWorkspace`): `<OneDriveCommercial>\Lumen`, else `<OneDrive>\Lumen`, else
-  `<home>\Documents\Lumen`; it is created if missing. `resolveWorkspace` uses the requested folder if it exists, then
-  the saved setting if it exists, then this default.
+  `<home>\Documents\Lumen`; it is created if missing. `resolveWorkspace` uses the requested folder if it can be found,
+  then the saved setting if it can be found, then this default (so while the default notebook is on a share that
+  doesn't answer, Lumen opens in this default instead).
 - **In-app picker** (`pickFolder`, `/api/folder/browse`): Lumen lists folders itself rather than opening a native dialog
   (which could open behind the browser). With no path it lists the existing drive letters (`/` elsewhere). Folders
   starting with `.` or `$`, `node_modules` and `System Volume Information` are hidden; names sort case-insensitively.
@@ -67,11 +68,12 @@ find the same files later.
   folders are listed as **every chat · change in Settings**. Moving a chat to one of its other folders removes that
   folder from its list. Changing the list doesn't make the engine forget the chat: the folders are given on every turn.
   What a chat may do in them follows its access level ([06](06-control-access-and-response-mode.md)).
-- **Checking folders** (`folderExists`): every check of whether a chat's folders exist (opening, changing or replying
-  in a chat, the file checks, the folder picker, Settings, scheduled prompts) looks in the background and gives up
+- **Checking folders** (`folderExists`): every check of whether a chat's folders exist (the project folder and the
+  other folders, when opening, changing or replying in a chat, listing and checking files, the folder picker, Settings,
+  scheduled prompts) looks in the background and gives up
   after 2 seconds, counting the folder as can't be found, so the rest of Lumen keeps answering meanwhile. A folder is
   looked at once at a time however often it is asked about; while a look that ran out of time is still out, the
-  answer is "can't be found" at once.
+  answer is "can't be found" at once. Only creating a workflow run still looks synchronously (`resolveWorkspaceSync`).
 - **Open in Explorer** opens the folder with `explorer.exe` (`open`/`xdg-open` elsewhere) via `/api/folder/open`.
 
 ## Outputs
@@ -107,7 +109,7 @@ find the same files later.
 - `POST /api/folder/check` exists but the UI does not use it.
 
 ## Source
-`lib/server/workspace.js`, `lib/server/folders.js`, `lib/server/routes/files.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js` (`oneDriveRoot`, `defaultWorkspace`, `resolveWorkspace`, `folderExists`, `browseFolder`, `listFolder`, `openPath`,
+`lib/server/workspace.js`, `lib/server/folders.js`, `lib/server/routes/files.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js` (`oneDriveRoot`, `defaultWorkspace`, `resolveWorkspace`, `resolveWorkspaceSync`, `folderExists`, `browseFolder`, `listFolder`, `openPath`,
 routes `/api/folder/browse|mkdir|open|files|check`, `PUT /api/settings`, `PATCH /api/conversations/:id`);
 `public/js/folder.js`, `public/js/composer.js`, `public/js/settings.js`, `public/js/onboarding.js` (`pickFolder`, `changeFolder`, `folderMenu`, `openDrawer`, `currentWorkspace`, `openSettings`,
 `openOnboarding`, `otherFoldersWindow`, `otherFoldersList`, `listChatFiles`); `public/js/state.js` (`chatFolders`,

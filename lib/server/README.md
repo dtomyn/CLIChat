@@ -44,7 +44,7 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `ado-decisions.js` | `decideChangeSet` (Apply / Discard of Azure DevOps proposals) |
 | `exports.js` | Agent drafting, VS Code kit, Microsoft 365 Copilot export, sample packs |
 | `folders.js` | Folder browser, `openPath`, `listFolder` |
-| `workspace.js` | Notebook folder resolution, `workspaceFile`, `writableFile` (no link out of the project folder), `inside`, `cleanAccess`; a chat's other folders: `cleanFolders`, `chatFolders`, `missingFolders`, `folderFile`, `isDriveRoot`, `samePath`; `folderExists` (checks a folder in the background, giving up after 2 seconds; never use a synchronous stat for a chat's folders) |
+| `workspace.js` | Notebook folder resolution (`resolveWorkspace`, async; `resolveWorkspaceSync` only where nothing can wait), `workspaceFile`, `writableFile` (no link out of the project folder), `inside`, `cleanAccess`; a chat's other folders: `cleanFolders`, `chatFolders`, `missingFolders`, `folderFile`, `isDriveRoot`, `samePath`; `folderExists` (checks a folder in the background, giving up after 2 seconds; never use a synchronous stat for a chat's folders) |
 | `insights.js` | Usage numbers for the Insights page |
 | `workflow-insights.js` | The Insights page's Workflows section, free of the store: `workflowInsights` (stage times, send-back rates and causes, overrides, decisions, rounds; finished runs only, from the run records) |
 | `http-util.js` | `send`, `readBody`, `json` |

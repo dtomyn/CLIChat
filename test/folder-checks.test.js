@@ -11,6 +11,9 @@ const { once } = require('node:events');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-folder-checks-'));
 process.env.LUMEN_DATA = path.join(temp, 'data');
 process.env.PORT = '0';
+// Where Lumen makes its default notebook when the one in Settings can't be found: kept in this test's folder.
+process.env.OneDriveCommercial = path.join(temp, 'OneDrive');
+fs.mkdirSync(process.env.OneDriveCommercial);
 const { chatFolders, folderExists, missingFolders } = require('../lib/server/workspace');
 
 const project = path.join(temp, 'project');
@@ -172,4 +175,34 @@ test('a chat whose project folder doesn\'t answer is told so, without holding up
   const turn = await whileWaiting(() => request('/api/chat', 'POST', { conversationId: c.id, providerId: 'echo', message: 'Hello' }));
   assert.ok(turn.ms < IN_TIME, `took ${turn.ms} ms`);
   assert.ok(turn.data.some((e) => e.type === 'error' && /can't be found/.test(e.message)), JSON.stringify(turn.data));
+});
+
+test('the server keeps answering while a chat\'s project folder doesn\'t answer', async (t) => {
+  slowShares(t);
+  const gone = share('K');
+  const c = store.conversations.create({ assistantId: 'lumen', workspace: gone, access: 'read' });
+  const [list, files, pair, started] = await whileWaiting(() => Promise.all([
+    request(`/api/folder/files?workspace=${encodeURIComponent(gone)}`), // the Files panel lists the default notebook instead, as before
+    request('/api/file-status', 'POST', { conversationId: c.id, paths: ['a.md'] }),
+    request(`/api/file-pair?workspace=${encodeURIComponent(gone)}&file=a.md`),
+    request('/api/chat', 'POST', { workspace: share('L'), providerId: 'echo', message: 'Hello' }), // a new chat starts in the default notebook
+  ]));
+  for (const r of [list, files, pair, started]) assert.ok(r.ms < IN_TIME, `took ${r.ms} ms`);
+  assert.equal(list.data.workspace, project);
+  assert.deepEqual(files.data.exists, [true]);
+  assert.equal(pair.status, 200);
+  assert.ok(started.data.some((e) => e.type === 'text' && e.text === 'ok'), JSON.stringify(started.data));
+  const made = started.data.find((e) => e.type === 'conversation');
+  assert.equal(store.conversations.get(made.conversation.id).workspace, project);
+});
+
+test('Lumen opens while the default notebook doesn\'t answer, in a notebook it can find', async (t) => {
+  await request('/api/status'); // finds the AI engines first (kept for a minute), so only the folder is timed
+  slowShares(t);
+  store.settings.set({ workspace: share('M') });
+  try {
+    const status = await whileWaiting(() => request('/api/status'));
+    assert.ok(status.ms < IN_TIME, `took ${status.ms} ms`);
+    assert.equal(status.data.settings.workspace, path.join(process.env.OneDriveCommercial, 'Lumen'));
+  } finally { store.settings.set({ workspace: project }); }
 });
