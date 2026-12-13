@@ -88,7 +88,7 @@ LINES = {
     "dana5b": "And the workflow is hers to shape. She drags technical design alongside functional design. Now both run side by side, and stories wait for both. The diagram redraws as she goes.",
     "dana6": "She names the run, picks the requirements and the project definition, and starts the first stage.",
     "dana7": "The Requirements Refiner works in its own chat, with the source documents already pinned, and saves its output to the project folder.",
-    "dana8": "Thirty eight requirements, each with acceptance criteria and a source, all marked draft until approved. It spots the S M S conflict, follows the project definition, and lists the questions to take back to the business owner.",
+    "dana8": "Twenty four requirements, each with acceptance criteria and a source, all marked draft until approved. It spots the S M S conflict, follows the project definition, and lists the questions to take back to the business owner.",
     "dana9": "Before signing off, an advisory traceability check. It reports gaps, and never changes a file.",
     "dana10": "Dana approves. Her name and the time are stamped on the document, and both design stages are now ready to start together. Send a stage back later, and everything downstream is flagged for review.",
     # A week later: change request CR-0142 (scene functions from make_workflow_tour.py)
