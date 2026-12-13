@@ -6,7 +6,7 @@ Lumen is meant as a bridge to **Microsoft 365 Copilot**. It uses Copilot's words
 
 Lumen sits on top of the AI command-line tools your organization already deploys (Claude Code or the GitHub Copilot CLI), so there are no API keys to manage and no new accounts to create.
 
-see: https://youtu.be/6uLWQEaM1PM
+see: https://youtu.be/FY6etR_xPLE
 
 Try it in your browser: <https://dtomyn.github.io/CLIChat/>
 
