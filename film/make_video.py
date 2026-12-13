@@ -1096,7 +1096,9 @@ def build_audio(events, start, seconds, path):
     # duck the bed under the voice
     env = np.abs(voice)
     k = int(0.25 * RATE)
-    env = np.convolve(env, np.ones(k) / k, mode="same")
+    c = np.cumsum(env, dtype=np.float64)  # moving average; same result as np.convolve(..., mode="same"), much faster
+    c = np.concatenate((np.zeros(k // 2 + 1), c, np.full((k - 1) // 2, c[-1])))
+    env = (c[k:] - c[:-k]) / k
     duck = 1 - 0.55 * np.clip(env * 25, 0, 1)
     mix = voice * 1.0 + fx + bed[:n] * duck * 0.9
     stereo = np.stack([mix, mix], axis=1)
