@@ -138,3 +138,18 @@ test('moving the project folder to one of the chat\'s other folders still lets y
   await expect(page.locator('.toast', { hasText: 'Lumen can now use shared in this chat' })).toBeVisible();
   await expect(page.locator('.of-row', { hasText: 'shared' })).toBeVisible();
 });
+
+test('Remove buttons name their folder, and focus stays in the list after a remove', async ({ page }) => {
+  const second = path.join(ROOT, 'second');
+  fs.mkdirSync(second, { recursive: true });
+  await newChat(page);
+  await openOtherFolders(page);
+  await pick(page, TEAM);
+  await expect(page.locator('.of-row', { hasText: 'team' })).toBeVisible();
+  await pick(page, second);
+  await expect(page.locator('.of-row', { hasText: 'second' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove team' }).click();
+  await expect(page.getByRole('button', { name: 'Remove second' })).toBeFocused();
+  await page.getByRole('button', { name: 'Remove second' }).click();
+  await expect(page.getByRole('button', { name: 'Add a folder' })).toBeFocused(); // Review Focus 4
+});

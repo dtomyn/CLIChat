@@ -53,7 +53,9 @@ find the same files later.
   a chat can use other folders, its own (`conversation.extraFolders`, from **Other folders…**; on the home screen that
   window edits the every-chat list) and the ones Settings gives every chat (`settings.extraFolders`). **Add a folder**
   opens the folder picker ("Choose another folder", **Use this folder too**) and saves at once: toast **Lumen can now
-  use <name> in this chat** / **in every chat**; **Remove** toasts **Lumen no longer uses <name> …**. The server stores
+  use <name> in this chat** / **in every chat**; **Remove** (named "Remove <name>" for screen
+  readers) toasts **Lumen no longer uses <name> …** and keeps focus in the list: on the folder now in that row, else the
+  one before it, else **Add a folder** (`e2e/extra-folders.spec.js` › Remove buttons name their folder…). The server stores
   at most 20 per list ("Lumen can use at most 20 other folders."), once each however written (trailing separator, letter
   case on Windows), never the project folder itself ("That's already this chat's project folder."; in Settings "That's already your
   default notebook."), never a whole drive

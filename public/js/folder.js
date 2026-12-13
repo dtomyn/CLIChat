@@ -85,7 +85,8 @@ function folderMenu(anchor) {
 
 // ---- Other folders a chat can use besides its project folder ----
 // The list for one place: a saved chat (conv), or every chat (conv null: Settings). Adding and removing save at once.
-function otherFoldersList(container, conv) {
+// addButton: the place's "Add a folder" button, where focus goes when the last folder is removed.
+function otherFoldersList(container, conv, { addButton } = {}) {
   const own = () => { const l = conv ? conv.extraFolders : S.settings.extraFolders; return Array.isArray(l) ? l.filter((f) => typeof f === 'string') : []; };
   const where = conv ? 'in this chat' : 'in every chat';
   const save = async (list) => {
@@ -98,13 +99,18 @@ function otherFoldersList(container, conv) {
     const mine = own();
     const rows = [...mine.map((f) => ({ f, own: true })), ...(conv ? chatFolders(conv).slice(1).filter((f) => !mine.includes(f)).map((f) => ({ f, own: false })) : [])];
     const found = await Promise.all(rows.map((r) => api(`/api/folder/browse?path=${encodeURIComponent(r.f)}`).then(() => true, () => false)));
-    container.innerHTML = rows.length ? rows.map((r, i) => `<div class="of-row${found[i] ? '' : ' missing'}" title="${esc(r.f)}">${icon('folder')}<span class="of-text"><b>${esc(baseName(r.f) || r.f)}</b><small>${esc(r.f)}</small></span>${found[i] ? '' : '<span class="status-tag">can\'t be found</span>'}${r.own ? `<button type="button" class="btn ghost sm" data-of-rm="${esc(r.f)}">Remove</button>` : '<span class="status-tag">every chat · change in Settings</span>'}</div>`).join('')
+    container.innerHTML = rows.length ? rows.map((r, i) => `<div class="of-row${found[i] ? '' : ' missing'}" title="${esc(r.f)}">${icon('folder')}<span class="of-text"><b>${esc(baseName(r.f) || r.f)}</b><small>${esc(r.f)}</small></span>${found[i] ? '' : '<span class="status-tag">can\'t be found</span>'}${r.own ? `<button type="button" class="btn ghost sm" data-of-rm="${esc(r.f)}" aria-label="Remove ${esc(baseName(r.f) || r.f)}">Remove</button>` : '<span class="status-tag">every chat · change in Settings</span>'}</div>`).join('')
       : `<div class="help">${conv ? 'This chat uses only its project folder.' : 'Chats use only their project folder.'}</div>`;
   };
   container.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-of-rm]'); if (!b) return;
-    const f = b.dataset.ofRm;
-    try { await save(own().filter((x) => x !== f)); toast(`Lumen no longer uses ${baseName(f) || f} ${where}`, 'folder'); await draw(); } catch (err) { toast(err.message, 'alert'); }
+    const f = b.dataset.ofRm, at = [...container.querySelectorAll('[data-of-rm]')].indexOf(b);
+    try {
+      await save(own().filter((x) => x !== f)); toast(`Lumen no longer uses ${baseName(f) || f} ${where}`, 'folder'); await draw();
+      // Keep focus in the list: the folder now in that row, else the one before it, else "Add a folder".
+      const left = container.querySelectorAll('[data-of-rm]');
+      (left[at] || left[at - 1] || addButton?.())?.focus();
+    } catch (err) { toast(err.message, 'alert'); }
   });
   const add = async () => {
     const p = await pickFolder(currentWorkspace(), { title: 'Choose another folder', sub: `Lumen will be able to use this folder ${where} too, with the same access as the project folder.`, action: 'Use this folder too' });
@@ -126,7 +132,7 @@ function otherFoldersWindow() {
     leftAction: { label: 'Add a folder', icon: 'plus', run: () => { list.add(); return false; } },
     actions: [{ label: 'Close' }],
   });
-  list = otherFoldersList($('#ofList', m.el), conv);
+  list = otherFoldersList($('#ofList', m.el), conv, { addButton: () => [...m.el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add a folder') });
 }
 
 async function openDrawer() {
