@@ -252,3 +252,8 @@ test('the folder pill counts only folders that can be found and marks the rest i
   const conv = { workspace: project, extraFolders: [team, missing], missingFolders: [missing] };
   assert.deepEqual(pillFolders(conv), { more: 1, title: [project, team, `${missing} (can't be found)`].join('\n') });
 });
+
+test('isDriveRoot also recognises the long-path spelling of a share', () => {
+  for (const p of ['\\\\?\\UNC\\srv\\share', '\\\\?\\UNC\\srv\\share\\', '//?/UNC/srv/share', '\\\\?\\C:\\', '\\\\.\\C:\\']) assert.equal(isDriveRoot(p), true, p);
+  for (const p of ['\\\\?\\UNC\\srv\\share\\Team', '\\\\?\\C:\\Team']) assert.equal(isDriveRoot(p), false, p);
+});

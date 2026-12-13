@@ -59,7 +59,8 @@ find the same files later.
   at most 20 per list ("Lumen can use at most 20 other folders."), once each however written (trailing separator, letter
   case on Windows), never the project folder itself ("That's already this chat's project folder."; in Settings "That's already your
   default notebook."), never a whole drive
-  or share (`C:\`, `/`, `\\server\share`: "Choose a folder, not a whole drive.") and only existing folders ("That
+  or share (`C:\`, `/`, `\\server\share`, also written as `\\?\C:\` or `\\?\UNC\server\share`: "Choose a folder, not a
+  whole drive.") and only existing folders ("That
   folder doesn't exist."). A saved folder that can't be found now (an unplugged drive) stays in the list, marked
   **can't be found**, can still be removed, and is skipped by chats until it is back. In a chat's window, every-chat
   folders are listed as **every chat · change in Settings**. Moving a chat to one of its other folders removes that
