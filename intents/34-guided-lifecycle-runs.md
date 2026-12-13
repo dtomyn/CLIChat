@@ -115,7 +115,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `rework` and lose their stamps; the earlier approval of `to` stays in the run record and its approved text in `.history/`
   (see **Run record** below). The reviewer is not
   stamped. The target's chat gets a note "Address the findings in "<review file>", then save the output again." and the
-  review file is pinned to it; its next **Run again** repeats that in the instructions. Nothing starts by itself (on autopilot the send-back pauses the run). Each
+  review file is pinned to it; **Run again** repeats that in the instructions until a run of it reaches review (a run that fails, is stopped or saves no output keeps the findings for the next one). Nothing starts by itself (on autopilot the send-back pauses the run). Each
   loop adds 1 to `round` on the target (older runs have none, meaning round 1) and an entry `{ at, by, from, findings,
   outcome }` to its `loopHistory`. Both stages show "Round N of M" on the run page. Once `round` reaches `max` the loop is
   no longer applied by approving: the server answers 409 `loopLimit` ("This has been sent back N times. Continue anyway, or
@@ -233,8 +233,16 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `pipelineId`. On save the workflow must exist and not be the workflow being saved, it may not run a workflow itself, a
   workflow another workflow runs may not gain a workflow stage, and a run setting the other workflow requires must be a
   required run setting here too (settings pass on by name); such a stage keeps no agent, its instructions may be empty,
-  it can't have decision choices, and no loop may send work to it (all 400 with plain words). Deleting a workflow another
-  workflow runs is refused (400). **Start** creates a run of the other workflow (read as it is saved at that moment)
+  it can't have decision choices, and no loop may send work to it (all 400 with plain words). A run setting the other
+  workflow offers as choices must have choices here too, each one of those (any case; the child run gets the other
+  workflow's spelling): otherwise 400 "\"<other>\" accepts only \"EU\", \"UK\" for the run setting \"region\" (Region). Give
+  this workflow's \"region\" choices from that list, so \"<stage>\" can pass it on.", since a value it can't accept
+  would stop the child run from starting. Deleting a workflow another
+  workflow runs is refused (400), and so is deleting one that a stage of an unfinished run still runs (400 "The run
+  \"<name>\" still uses this workflow for one of its stages. Finish that run before deleting it."). A run keeps its workflow as it was when it started, so if the workflow a stage runs is
+  gone anyway, **Start** answers 400 "The workflow that \"<stage>\" runs has been deleted. This run keeps its workflow as
+  it was when the run started, so it can't use another one: skip this stage, or start a new run." (an optional stage;
+  otherwise "… start a new run instead."). **Start** creates a run of the other workflow (read as it is saved at that moment)
   through `createRun`, named "<run> - <stage>", in `Lifecycle/<run>/<stage id>/` (`-2`, `-3` … when that folder is
   taken), with this run's source files plus the outputs of the stages it starts after, only the run settings the other
   workflow declares, and this run's autopilot setting (its approvals then name the person who started this run's
@@ -283,14 +291,18 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   label it as based on unapproved inputs" when overridden).
 - **Statuses**: `pending` → `running` → `review` when the reply ends and the output file exists; otherwise `rework`
   with the reason ("The stage did not create its output file", stopped, or the error). A stage still `running` when
-  its chat is no longer active becomes `rework` ("The stage was interrupted…"). The page polls every 2 s while a
-  stage or check runs.
+  its chat is no longer active becomes `rework` ("The stage was interrupted…"); one whose output another program holds
+  when its turn ends (the "unapproved inputs" label can't be written) becomes `rework` with "Close <file> in Word or Excel,
+  then continue in the stage chat or run the stage again.". The page polls every 2 s while a stage or check runs. Run
+  and file names go into the instructions exactly as they are (a `$` in them is not read as a pattern).
 - **Unapproved inputs**: an overridden stage's output gets `> Based on unapproved inputs` at the top; the label is
   removed when the stage is redone from approved inputs.
 - **Traceability check**: only on a stage in `review`; a new **read**-access chat with **Traceability Analyst**,
   pinned to the inputs (outputs of the stages it starts after, or the sources when there are none) and the output. Prompt: "Report gaps and
   findings only; do not change any files." The reply shows under **Traceability findings** with **Open check chat**. It
-  is advisory: approving doesn't depend on it. A new message in the stage chat clears the findings.
+  is advisory: approving doesn't depend on it. A new message in the stage chat clears the findings, and so does every new
+  attempt at the output (starting the stage again, Send back, `resetAttempt`); findings from a check that ends after its
+  stage moved on are only recorded in the run's log (`check`). When a check ends, autopilot takes its next step.
 - **Approve**: needs your name in Settings (400 "Set your name in Settings before approving."). Records `approvedBy`,
   `approvedAt`, increments `version`, and writes `> Approved by <name> on <ISO time>` as the output's first line
   (replacing an earlier stamp); autopilot's approval writes `> Approved automatically on <ISO time> (autopilot started by
@@ -298,12 +310,14 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   `> Decision: <choice>. Because: <reason>.` (no `Because` part without a reason). Send back, Save as Word and publishing
   remove both lines; older one-line stamps still work.
 - **Send back**: removes the stamp; every stage that depends on it (directly or indirectly) and has started goes to `rework`, loses its stamp and is
-  labelled as based on unapproved inputs. Refused while one of those stages or checks is running (a stage that waits for
+  labelled as based on unapproved inputs. Refused while the stage's own traceability check is running (409 "Wait for the
+  traceability check to finish first.") or one of those stages or checks is running (a stage that waits for
   another workflow's run isn't working on anything here: it goes back too, see **Stages that run another workflow**).
   Stages on other branches are unaffected. Every stage that goes back forgets its last attempt (`resetAttempt` in
   `lib/server/lifecycle.js`, also used when a stage starts, is provided by a person, starts another workflow or is
-  carried forward): its error, decision, gate override, facts, approval, `carriedFrom`, `provided` and `childStageId`. A
-  reviewer's findings (`loopFeedback`) stay only on the stage sent back. The files are written first; if Word holds one
+  carried forward): its error, decision, gate override, facts, approval, traceability findings, `carriedFrom`, `provided`
+  and `childStageId`. A reviewer's findings (`loopFeedback`) stay only on the stage sent back, and on a stage started
+  again until that run reaches review. The files are written first; if Word holds one
   of them (or another workflow's run can't take its stage back), every file is put back as it was and the answer is 409
   ("Close <file> in Word and try again."). A reply in the stage chat that leaves the output in place moves the stage back
   to `review`.
@@ -327,7 +341,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
      counted (`factsUncounted`), a check in `blockOn` holds, it has choices and the agent stated none, a person set its
      decision, a later reply in its chat didn't restate the decision (`decisionNotRestated`), its decision is its review
      loop's choice, or it was built on unapproved inputs. While its facts are being counted (`counting`) or its
-     traceability check is running (`checkRunning`) it waits for them; a stage with no facts and no count under way (Lumen restarted while
+     traceability check is running (`checkRunning`) it waits for them, and takes its next step when they end; a stage with no facts and no count under way (Lumen restarted while
      counting) counts as facts that couldn't be counted. If the approval fails part-way (the output file is held open by
      another program, the run can't be saved), the output keeps no stamp, nothing is recorded as approved, the stage
      stays in review for a person and autopilot pauses ("<stage> couldn't be approved automatically: <error>");
@@ -467,8 +481,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
     by …, so it runs again."; one they don't reach offers **Carry forward**, or names the stages to approve first.
 - Saved built-in pipelines from before the **Test cases** stage get it once, after **Stories**; a stage the user removed is
   not added back (`lib/pipeline-migrate.js`). A saved built-in stage that still matches, exactly, a definition that
-  shipped before it was corrected (`OUTDATED_STAGES`: SHA-256 of the stage with its keys sorted) is replaced by the current
-  one on start-up; a stage the user changed is kept.
+  shipped before it was corrected (`OUTDATED_STAGES`: SHA-256 of the stage with its keys sorted; an empty `wordTemplate`,
+  which the workflow editor saves on every stage, counts as none) is replaced by the current one on start-up; a stage the
+  user changed (a Word template chosen included) is kept.
 
 ## Outputs
 - `Lifecycle/<run name>/01-requirements.md` … `05-test-cases.md`, each stamped when approved.
@@ -527,7 +542,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   to `rework` with a note naming the review file, the next run of the author is told about it, a stage on another branch
   is untouched; another choice approves as before; after `max` rounds approval asks, and both answers are recorded; a loop that
   can't send the stages back changes nothing; on autopilot the send-back pauses the run with the author waiting for a
-  person, and **Resume** runs the author again with the findings, approves it (`gate: false`) and runs the reviewer.
+  person, and **Resume** runs the author again with the findings, approves it (`gate: false`) and runs the reviewer;
+  `sendBack` refuses a stage whose traceability check is running; a rerun of the author that saves no output keeps the
+  findings, and the next run is told about them with the review file pinned.
 - `e2e/workflow-loops.spec.js`: the run page shows the loop arrow and "Round 1 of 3"; approving the reviewer sends Design
   back ("Round 2 of 3", "Sent back by Design review"); with the rounds used up the dialog appears and **Move on** approves. The editor shows the **Sends work back** row and the arrow, and keeps
   a changed number of rounds when saved.
@@ -630,14 +647,20 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   that output and is approved; **Send back** puts it back to running with the child stage waiting again.
 - `test/workflow-stage-kinds.test.js` (final review fixes): › a stage waiting for its workflow's run goes back with a
   stage it builds on, and can stop waiting; › a send-back that Word blocks changes nothing, and a stage of another
-  workflow goes back only after the parent's files; › one reset for every new attempt.
+  workflow goes back only after the parent's files; › one reset for every new attempt (traceability findings included,
+  unless the check is still running); › a stage that runs another workflow passes on only values that workflow accepts;
+  › a stage whose workflow was deleted says to skip it or start a new run, and `unfinishedRunsUsing`/`runsUsingMessage`
+  (`lib/server/sub-workflows.js`) list the unfinished runs still using a workflow.
   `test/workflow-autopilot.test.js`: › "Count again" lets autopilot approve a stage whose facts could not be counted;
   › reading a run lets autopilot act when it is about to act but nothing else would make it; › the run list reads a
-  summary of each run.
+  summary of each run; › autopilot carries on by itself once a traceability check it waited for has finished; › a "$"
+  in the run name or a source file name reaches the instructions as it is; › a stage whose output another program holds
+  as its turn ends says which file to close.
 - `test/pipeline-migrate.test.js` › a saved pipeline from before the tests stage gets it once, after Stories, without
   touching other stages; › a stage the user removed is not added back; › only built-in pipelines are touched, and odd
   data is tolerated; › the store applies the migration to a saved pipelines file on start-up; › built-in stages that
-  shipped with a definition later corrected are replaced, unless the user changed them; › no built-in prompt tells the
+  shipped with a definition later corrected are replaced, also when saved in the editor, unless the user changed them
+  (a Word template counts); › no built-in prompt tells the
   agent to save its output with save_draft_document.
 
 ## Decisions
@@ -736,7 +759,7 @@ record, and on Minor the impact assessment through the skipped stages.
 `lib/server/output-checks.js` (`validateRequires`, `outputChecks`, `requiresPrompt`, `describeRequires`, `headingKey`),
 `lib/server/person-stages.js` (`provideStage`; route action `provide`), `lib/server/stage-kinds.js` (`kindOf`, `KINDS`,
 `runComplete`, `finalStage`), `lib/server/sub-workflows.js` (`startChild`, `returnToParent`, `reopenChild`, `childLock`,
-`familyView`, `parentRunView`, `releaseChild`, `passedInputs`),
+`familyView`, `parentRunView`, `releaseChild`, `passedInputs`, `unfinishedRunsUsing`, `runsUsingMessage`),
 `lib/server/run-inputs.js` (`validateInputDefs`, `cleanRunInputs`, `fillInputs`, `unknownPlaceholders`, `inputMatches`, `describeInputs`),
 `lib/server/conditions.js` (`validateWhen`, `validateBlockOn`, `evaluateWhen`, `conditionRulesOut`, `conditionStages`, `gateBlockers`, `describeWhen`),
 `lib/server/gate-override.js` (`passGate`, `recordGate`, `clearGateOverride`), `lib/server/autopilot.js` (`autoApproveBlocker`, `waitingForYou`, `waitingView`, `restartable`, `isGate`, `MAX_RUNNING`),

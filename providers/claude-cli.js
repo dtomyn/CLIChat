@@ -3,6 +3,8 @@
 // the simple event stream every Lumen provider speaks (see providers/README.md).
 
 const { spawn, execFile } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const cli = require('../lib/cli-bin');
@@ -16,11 +18,83 @@ const ACCESS_TOOLS = {
   edit: ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'NotebookEdit', 'WebSearch', 'WebFetch', 'TodoWrite'],
   full: ['default'],
 };
+// Built-in tools that touch files. --tools switches them on, but they are never allowed by bare name: a bare `Read` or
+// `Edit` permission rule matches every path on the computer. allowRules scopes them to folders instead.
+const FILE_TOOLS = new Set(['Read', 'Glob', 'Grep', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+// The skills' reference files live here, outside the project folder, and the AI is told to open them (skills.promptFor).
+const SKILLS_DIR = path.join(__dirname, '..', 'skills');
 
 const BIN = cli.resolve('claude', process.platform === 'win32'
   ? [path.join(os.homedir(), '.local', 'bin', 'claude.exe'), path.join(process.env.APPDATA || '', 'npm', 'claude.cmd')]
   : [path.join(os.homedir(), '.local', 'bin', 'claude'), '/usr/local/bin/claude', '/opt/homebrew/bin/claude'], process.env.CLAUDE_CLI_PATH);
 const launch = (args, opts) => { const c = cli.command(BIN, args); return spawn(c.command, c.args, { windowsHide: true, ...c.options, ...opts }); };
+
+// `claude --help`, read once to see which options this version has. A failed read is tried again on the next turn.
+let help = null;
+function claudeHelp() {
+  if (!help) {
+    help = new Promise((resolve) => {
+      const c = cli.command(BIN, ['--help']);
+      execFile(c.command, c.args, { ...c.options, timeout: 15000, windowsHide: true, maxBuffer: 4 << 20 }, (err, stdout) => {
+        if (err) help = null;
+        resolve(err ? '' : String(stdout));
+      });
+    });
+  }
+  return help;
+}
+
+/**
+ * A folder as a Claude Code permission-rule path. Claude Code's Read and Edit rules follow the gitignore pattern syntax,
+ * and `//path` is an absolute path from the filesystem root; on Windows a path is normalized to POSIX form before it is
+ * matched (C:\Users\alice → /c/Users/alice), so that folder's rule is `Read(//c/Users/alice/**)`. See Claude Code's
+ * docs, Identity and Access Management › Permission rule syntax › Read & Edit (code.claude.com/docs/en/iam).
+ * Anything but letters, digits and / . _ ~ - becomes `?` (one character in a folder name): spaces and commas would split
+ * the --allowedTools list, parentheses would end the rule, and [ ] * ? ! # \ mean something in a pattern. The rule then
+ * still names this folder, and nothing outside it.
+ */
+function rulePath(dir, platform = process.platform) {
+  const p = platform === 'win32'
+    ? path.win32.resolve(dir).replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`)
+    : path.posix.resolve(dir);
+  return `/${p.replace(/\/+$/, '').replace(/[^\p{L}\p{N}/._~-]/gu, (c) => (c.length > 1 ? '*' : '?'))}`;
+}
+
+/** The --allowedTools entries for an access level: other tools by name, file tools only inside these folders. */
+function allowRules(access, cwd, skillsDir = SKILLS_DIR, platform = process.platform) {
+  const tools = ACCESS_TOOLS[access] || ACCESS_TOOLS.read;
+  const rules = tools.filter((t) => !FILE_TOOLS.has(t));
+  if (tools.includes('Read')) { // Read rules also cover Glob and Grep
+    if (cwd) rules.push(`Read(${rulePath(cwd, platform)}/**)`);
+    rules.push(`Read(${rulePath(skillsDir, platform)}/**)`);
+  }
+  if (tools.includes('Edit') && cwd) rules.push(`Edit(${rulePath(cwd, platform)}/**)`); // Edit rules also cover Write and NotebookEdit
+  return rules;
+}
+
+/** The command-line arguments for one turn (no side effects; tested in test/claude-args.test.js). */
+function buildArgs({ access = 'read', cwd, model, sessionId, systemPrompt, systemPromptFile, tools: extra, skillsDir = SKILLS_DIR, platform = process.platform } = {}) {
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
+  if (model && model !== 'default') args.push('--model', model);
+  if (sessionId) args.push('--resume', sessionId);
+  if (systemPromptFile) args.push('--append-system-prompt-file', systemPromptFile);
+  else if (systemPrompt) args.push('--append-system-prompt', systemPrompt);
+  // Skills' tools arrive as MCP servers; only Lumen's servers load, and only the listed tools are allowed.
+  const mcpAllowed = (extra?.allow || []).map((t) => t.tool === '*' ? `mcp__${t.server}` : `mcp__${t.server}__${t.tool}`); // '*' = every tool the server offers
+  if (extra?.servers) {
+    const mcpServers = workiq.mcpServers(extra.servers, extra.allow || [], 'claude-cli');
+    args.push('--mcp-config', JSON.stringify({ mcpServers }), '--strict-mcp-config');
+  }
+  if (access === 'full') {
+    args.push('--permission-mode', 'acceptEdits');
+    if (mcpAllowed.length) args.push('--allowedTools', mcpAllowed.join(','));
+  } else {
+    args.push('--tools', (ACCESS_TOOLS[access] || ACCESS_TOOLS.read).join(','));
+    args.push('--allowedTools', [...allowRules(access, cwd, skillsDir, platform), ...mcpAllowed].join(','));
+    if (access === 'edit') args.push('--permission-mode', 'acceptEdits');
+  }
+  return args;
+}
 
 function friendlyTool(name, input = {}) {
   const base = (p) => (p ? path.basename(String(p)) : '');
@@ -51,7 +125,7 @@ function friendlyTool(name, input = {}) {
 module.exports = {
   id: 'claude-cli',
   name: 'Claude',
-  vendor: 'Anthropic · Claude Code CLI',
+  vendor: 'Anthropic · Claude Code',
   description: 'Uses the Claude Code command-line tool you are already signed in to.',
   models: [
     // Labels follow Microsoft 365 Copilot's response modes so people learn one vocabulary.
@@ -61,6 +135,8 @@ module.exports = {
     { id: 'opus', label: 'Think deeper', hint: 'Opus — careful reasoning, slower' },
   ],
   supportsResume: true,
+  buildArgs, rulePath, allowRules, // exported for tests
+  _resetHelp: () => { help = null; }, // test hook
 
   async connectWorkiq({ cwd }) {
     const config = workiq.mcpServers({ m365: workiq.server() }, [], 'claude-cli');
@@ -71,7 +147,7 @@ module.exports = {
     return new Promise((resolve) => {
       const c = cli.command(BIN, ['--version']);
       execFile(c.command, c.args, { ...c.options, timeout: 15000, windowsHide: true }, (err, stdout) => {
-        if (err) return resolve({ available: false, message: 'Claude Code CLI not found. Install it from https://claude.com/claude-code and run `claude` once to sign in.' });
+        if (err) return resolve({ available: false, message: 'Claude Code isn\'t installed on this computer. Install it from https://claude.com/claude-code, then run `claude` once to sign in.' });
         resolve({ available: true, version: String(stdout).trim() });
       });
     });
@@ -81,41 +157,48 @@ module.exports = {
    * Run one turn. Calls `emit(event)` for each event; resolves when finished.
    * Events: {type:'session', id} {type:'text', text} {type:'tool', id, icon, label}
    *         {type:'tool_done', id, ok} {type:'usage', costUsd, durationMs} {type:'error', message}
+   *         {type:'session_lost'}: the conversation to continue is gone from Claude Code (runTurn starts afresh)
    */
   run({ prompt, sessionId, systemPrompt, cwd, model, access = 'read', signal, tools: extra }, emit) {
-    return new Promise((resolve) => {
-      const tools = ACCESS_TOOLS[access] || ACCESS_TOOLS.read;
-      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
-      if (model && model !== 'default') args.push('--model', model);
-      if (sessionId) args.push('--resume', sessionId);
-      if (systemPrompt) args.push('--append-system-prompt', systemPrompt);
-      // Skills' tools arrive as MCP servers; only Lumen's servers load, and only the listed tools are allowed.
-      const mcpAllowed = (extra?.allow || []).map((t) => t.tool === '*' ? `mcp__${t.server}` : `mcp__${t.server}__${t.tool}`); // '*' = every tool the server offers
-      if (extra?.servers) {
-        const mcpServers = workiq.mcpServers(extra.servers, extra.allow || [], 'claude-cli');
-        args.push('--mcp-config', JSON.stringify({ mcpServers }), '--strict-mcp-config');
+    return claudeHelp().then((helpText) => new Promise((resolve) => {
+      if (signal?.aborted) return resolve(); // Stop was pressed while Lumen checked the engine's options
+
+      // Long instructions go in a temporary file when this version can read one: a command line is limited in size.
+      let promptFile = null;
+      if (systemPrompt && /--append-system-prompt-file\b/.test(helpText)) {
+        const file = path.join(os.tmpdir(), `lumen-instructions-${crypto.randomUUID()}.md`);
+        try { fs.writeFileSync(file, systemPrompt, { encoding: 'utf8', mode: 0o600, flag: 'wx' }); promptFile = file; } catch { /* inline instead */ }
       }
-      if (access === 'full') {
-        args.push('--permission-mode', 'acceptEdits');
-        if (mcpAllowed.length) args.push('--allowedTools', mcpAllowed.join(','));
-      } else {
-        args.push('--tools', tools.join(','));
-        args.push('--allowedTools', [...tools, ...mcpAllowed].join(','));
-        if (access === 'edit') args.push('--permission-mode', 'acceptEdits');
+      const removePromptFile = () => { if (promptFile) { try { fs.rmSync(promptFile, { force: true }); } catch {} promptFile = null; } };
+
+      const args = buildArgs({ access, cwd, model, sessionId, systemPrompt, systemPromptFile: promptFile, tools: extra });
+      if (cli.tooLong(cli.command(BIN, args))) {
+        const update = promptFile ? '' : ' Updating Claude Code may also help.';
+        removePromptFile();
+        emit({ type: 'error', message: `This chat's instructions are too long for Claude to start. Remove some skills from the agent or this chat, or attach fewer kinds of files, then try again.${update}` });
+        return resolve();
       }
+
+      let child;
+      try { child = launch(args, { cwd, env: { ...process.env } }); }
+      catch (err) { removePromptFile(); emit({ type: 'error', message: `Could not start Claude: ${err.message}` }); return resolve(); }
+      child.stdin.on('error', () => {}); // Claude may exit (or be stopped) before it has read a long prompt
+      child.stdin.end(prompt); // prompt via stdin: no quoting/length issues
+      // Decoded as a stream, so a character split across two chunks isn't garbled.
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
 
       let workiqStatus;
       if (extra?.servers?.m365) workiq.emitStatus(emit, 'pending');
-      const child = launch(args, { cwd, env: { ...process.env } });
-      child.stdin.end(prompt); // prompt via stdin: no quoting/length issues
 
       let buf = '';
       let stderr = '';
       let sawText = false;
       let finished = false;
+      let failed = false;
       const toolNames = {};
 
-      const onAbort = () => { try { child.kill(); } catch {} };
+      const onAbort = () => cli.stop(child);
       if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
       let sentSession = false;
@@ -164,42 +247,54 @@ module.exports = {
           emit({ type: 'usage', costUsd: msg.total_cost_usd, durationMs: msg.duration_ms });
         }
       };
+      const readLine = (text) => {
+        const line = text.trim();
+        if (!line) return;
+        try { handle(JSON.parse(line)); } catch { /* ignore non-JSON noise */ }
+      };
 
       child.stdout.on('data', (chunk) => {
-        buf += chunk.toString('utf8');
+        buf += chunk;
         let nl;
         while ((nl = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, nl).trim();
+          const line = buf.slice(0, nl);
           buf = buf.slice(nl + 1);
-          if (!line) continue;
-          try { handle(JSON.parse(line)); } catch { /* ignore non-JSON noise */ }
+          readLine(line);
         }
       });
-      child.stderr.on('data', (c) => { stderr += c.toString('utf8'); });
-      child.on('error', (err) => { emit({ type: 'error', message: `Could not start Claude: ${err.message}` }); });
+      child.stderr.on('data', (c) => { stderr += c; });
+      child.on('error', (err) => { failed = true; removePromptFile(); emit({ type: 'error', message: `Could not start Claude: ${err.message}` }); });
       child.on('close', (code) => {
         if (signal) signal.removeEventListener('abort', onAbort);
+        removePromptFile();
+        readLine(buf); buf = ''; // a last line without a line break
+        // The conversation this chat continues is gone from Claude Code: its project folder changed, or Claude Code
+        // cleaned up old conversations. runTurn starts afresh from the stored messages.
+        if (sessionId && !finished && !failed && !signal?.aborted && /no conversation found/i.test(stderr)) { emit({ type: 'session_lost' }); return resolve(); }
         if (extra?.servers?.m365 && (!workiqStatus || workiqStatus === 'pending')) workiq.emitStatus(emit, 'not-checked',
           workiqStatus ? 'The AI engine ended before the Microsoft 365 connection check finished.' : 'The AI engine did not report a Microsoft 365 connection status.');
-        if (!finished && !signal?.aborted && code !== 0) {
+        if (!finished && !failed && !signal?.aborted && code !== 0) {
           const hint = /resume|session/i.test(stderr) ? ' (the previous conversation could not be resumed)' : '';
           emit({ type: 'error', message: (stderr.trim().split('\n').slice(-3).join(' ') || `Claude exited with code ${code}`) + hint });
         }
         resolve();
       });
-    });
+    }));
   },
 
   /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants). */
   complete({ prompt, cwd }) {
     return new Promise((resolve) => {
-      const child = launch(['-p', '--model', 'haiku', '--tools', '', '--no-session-persistence'], { cwd: cwd || os.tmpdir() });
+      // No tools and none of the person's own MCP servers: an empty --mcp-config with --strict-mcp-config.
+      const child = launch(['-p', '--model', 'haiku', '--tools', '', '--mcp-config', '{"mcpServers":{}}', '--strict-mcp-config', '--no-session-persistence'], { cwd: cwd || os.tmpdir() });
       let out = '';
+      child.stdout.setEncoding('utf8');
       child.stdout.on('data', (c) => { out += c; });
-      child.on('error', () => resolve(''));
-      child.on('close', () => resolve(out.trim()));
+      child.stdin.on('error', () => {});
+      const timer = setTimeout(() => cli.stop(child), 60000);
+      child.on('error', () => { clearTimeout(timer); resolve(''); });
+      child.on('close', () => { clearTimeout(timer); resolve(out.trim()); });
       child.stdin.end(prompt);
-      setTimeout(() => { try { child.kill(); } catch {} }, 60000);
     });
   },
 };

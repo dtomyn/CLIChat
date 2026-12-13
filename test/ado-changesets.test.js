@@ -170,3 +170,50 @@ test('read helpers format items with links and a data envelope', async () => {
   assert.match(page, /etag: "abc123"/);
   assert.match(page, /::: mermaid/);
 });
+
+test('proposals refuse work item numbers that are missing or not numbers, in plain language', async () => {
+  const { c, calls } = client();
+  await assert.rejects(cs.proposeWorkItems(c, CONV, { items: [{ type: 'story', title: 'x', parentId: 'abc' }] }), /parentId "abc" isn't a work item number/);
+  await assert.rejects(cs.proposeWorkItems(c, CONV, { items: [{ type: 'story', title: 'x', relatedIds: [null] }] }), /relatedIds is missing/);
+  await assert.rejects(cs.proposeLinks(c, CONV, { links: [{ sourceId: 12, type: 'related' }] }), /targetId is missing/);
+  await assert.rejects(cs.proposeLinks(c, CONV, { links: [{ sourceId: 'twelve', type: 'related', targetId: 210 }] }), /sourceId "twelve" isn't a work item number/);
+  await assert.rejects(cs.proposeComment(c, CONV, { text: 'Hello' }), (e) => e.friendly && /id is missing/.test(e.message));
+  assert.deepEqual(writes(calls), []);
+  // A related item given as a single number (not a list) still works, and numbers in text are accepted.
+  const id = pendingId(await cs.proposeWorkItems(c, CONV, { items: [{ type: 'story', title: 'x', parentId: '210', relatedIds: 12 }] }));
+  const it = cs.load(CONV, id).ops.items[0];
+  assert.equal(it.parentId, 210); assert.deepEqual(it.relatedIds, [12]);
+});
+
+test('search finds unassigned work items when asked for "unassigned"', async () => {
+  const { c } = client([{ method: 'POST', match: 'workitemsearchresults', body: { count: 2, results: [{ fields: { 'system.id': '12' } }, { fields: { 'system.id': '210' } }] } }]);
+  const out = await read.searchWorkItems(c, { text: 'renewal', assignedTo: 'unassigned' });
+  assert.match(out, /^1 work item\./);
+  assert.match(out, /\[#210\]/);
+  assert.doesNotMatch(out, /\[#12\]/);
+});
+
+test('backlog export keeps titles as text, never overwrites, and stays inside the project folder', async () => {
+  const ExcelJS = require('exceljs');
+  const { exportBacklog } = require('../tools/ado/backlog');
+  const root = path.join(temp, 'export'), outside = path.join(temp, 'export-outside');
+  fs.mkdirSync(root, { recursive: true }); fs.mkdirSync(outside, { recursive: true });
+  const evil = [fx.item(12, { 'System.Title': '=HYPERLINK("https://evil.example","Click")' }), fx.item(210, { 'System.WorkItemType': 'Feature', 'System.Title': '+cmd|" /C calc"!A0' })];
+  const { c } = client([{ method: 'POST', match: '/_apis/wit/workitemsbatch', body: { value: evil } }]);
+  const r = await exportBacklog(c, root, { output: 'backlog.xlsx' });
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(r.saved);
+  const titles = wb.worksheets[0].getColumn(3).values.slice(2);
+  assert.ok(titles.every((v) => typeof v !== 'object' || !('formula' in v)), 'no title became a formula');
+  assert.ok(titles.some((v) => JSON.stringify(v).includes('=HYPERLINK')), 'the title is kept as text');
+  // Exporting again never replaces the first file, and a TRM is never overwritten by naming it as the output.
+  const again = await exportBacklog(c, root, { output: 'backlog.xlsx' });
+  assert.equal(again.saved, path.join(root, 'backlog (2).xlsx'));
+  const before = fs.readFileSync(r.saved);
+  const merged = await exportBacklog(c, root, { workbook: 'backlog.xlsx', output: 'backlog.xlsx' });
+  assert.notEqual(merged.saved, r.saved);
+  assert.deepEqual(fs.readFileSync(r.saved), before, 'the workbook named as the output is unchanged');
+  await assert.rejects(exportBacklog(c, root, { output: 'backlog.csv' }), /\.xlsx/);
+  try { fs.symlinkSync(outside, path.join(root, 'linked'), 'junction'); } catch { return; }
+  await assert.rejects(exportBacklog(c, root, { output: 'linked/escape.xlsx' }), /outside the project folder/);
+  assert.deepEqual(fs.readdirSync(outside), []);
+});

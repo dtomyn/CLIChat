@@ -75,15 +75,18 @@ function folderMenu(anchor) {
   openMenu(anchor, [
     { heading: currentWorkspace() },
     { icon: 'list', label: 'Show files', run: () => openDrawer() },
-    { icon: 'external', label: 'Open in Explorer', run: () => api('/api/folder/open', { method: 'POST', body: { workspace: currentWorkspace() } }) },
+    { icon: 'external', label: 'Open in Explorer', run: () => api('/api/folder/open', { method: 'POST', body: { workspace: currentWorkspace() } }).catch((e) => toast(e.message, 'alert')) },
     { icon: 'folder', label: 'Change folder…', run: changeFolder },
   ], { align: 'right' });
 }
 
 async function openDrawer() {
   const d = $('#filesDrawer');
-  d.classList.add('open'); d.setAttribute('aria-hidden', 'false');
+  d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); d.inert = false;
   $('#drawerFiles').innerHTML = '<div class="conv-empty"><span class="spinner" style="width:18px;height:18px"></span></div>';
+  try { await drawFiles(); } catch (e) { $('#drawerFiles').innerHTML = `<div class="conv-empty">${esc(e.message)}</div>`; }
+}
+async function drawFiles() {
   const r = await api(`/api/folder/files?workspace=${encodeURIComponent(currentWorkspace())}`);
   $('#drawerPath').textContent = `Project folder · ${r.workspace}`;
   $('#drawerTip').innerHTML = /onedrive/i.test(r.workspace) ? ''
@@ -97,6 +100,6 @@ async function openDrawer() {
     <div class="drawer-file"><button class="file-row" data-open-file="${esc(f.path)}" title="${esc(f.rel)}"><span class="file-icon">${esc(extOf(f.name))}</span><span class="file-info"><b>${esc(f.name)}</b><small>${esc(f.rel.includes('\\') || f.rel.includes('/') ? f.rel.replace(/[\\/][^\\/]+$/, '') + ' · ' : '')}${fmtSize(f.size)} · ${timeAgo(f.mtime)}</small></span></button><button class="btn ghost sm" data-pin-file="${esc(f.path)}" title="Pin to this chat">📌</button></div>`).join('')
     : `<div class="conv-empty">This notebook is empty.<br>Files Lumen creates will appear here.</div>`);
 }
-function closeDrawer() { const d = $('#filesDrawer'); d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); }
+function closeDrawer() { const d = $('#filesDrawer'); d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); d.inert = true; }
 
 export { changeFolder, closeDrawer, folderMenu, openDrawer, pickFolder };

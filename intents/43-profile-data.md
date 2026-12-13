@@ -23,19 +23,23 @@ before migration.
 The prompt runs with **Create & edit files** so it can save the report.
 
 ## Behaviour (as implemented)
-- **Reading**: CSV with Lumen's own RFC 4180 parser (delimiter guessed, quotes and embedded newlines kept, true line
-  numbers); up to **200,000 rows**, beyond that the profile says "first 200,000 only".
-- **Per column**: inferred type (integer, decimal, boolean, date, timestamp, text, mixed, empty), nulls and null %,
-  distinct count, unique flag, length range, min/max (mean for numbers), top 5 values and top 5 pattern classes
-  (`AP-0012345` → `AA-9999999`).
+- **Reading**: CSV with Lumen's own RFC 4180 parser (delimiter guessed from the header outside quoted names, always tab
+  for `.tsv`; quotes and embedded newlines kept, true line numbers); UTF-8, Excel's "Unicode text" (UTF-16) and Excel's
+  "CSV (Comma delimited)" (Windows-1252) are all read correctly. Workbook cells give the formula's result, numbers at
+  full precision and dates as `YYYY-MM-DD`. Up to **200,000 rows**, beyond that the profile says "first 200,000 only".
+- **Per column**: inferred type (integer, decimal, boolean, date, timestamp, time, text, mixed, empty), nulls and null %,
+  distinct count, unique flag, length range, min/max (mean for numbers; dates and times in date order, `DD/MM/YYYY`
+  read day first), top 5 values and top 5 pattern classes (`AP-0012345` → `AA-9999999`). A column of codes with
+  leading zeros (`01234`) is text, not a number.
 - **Findings** (each with a severity High/Medium/Low, a count and at most **5 example rows**):
   - without a dictionary type: values that don't fit the column's inferred type (bad dates High);
   - outliers beyond 3 × IQR (needs ≥ 10 numbers);
   - with a dictionary: missing column, undocumented column, required blank, type (bad dates/numbers), allowed values,
     pattern, maximum length, unique, foreign key (into an extract named after the referenced entity next to the file,
-    or one given in `lookups`).
+    or one given in `lookups`; a name in the dictionary that leads outside the project folder is not followed).
 - **Privacy**: columns that look personal (email, phone, names, birth date, SIN, address, postal code, card…, or
-  mostly email-like values) have example values masked (`J******n`), no top values, and no min/max for text.
+  mostly email-like values) have example values masked (`J******n`), no top values, and no min, max or mean of any
+  type (a birth date or phone number column gives none).
 - Problems the tool can't check (no matching entity, no file for a foreign key, invalid regex) are listed as warnings.
 - The agent reports exactly what the tool found, never reads the raw rows to get around the caps, and suggests a fix or
   pipeline DQ rule per High finding.
@@ -58,7 +62,12 @@ The prompt runs with **Create & edit files** so it can save the report.
 - Examples are capped, personal values masked, and it works without a dictionary (› profiling caps examples, masks
   personal values and works without a dictionary).
 - CSV parsing keeps quotes, embedded newlines and true line numbers (› CSV parsing keeps quotes, embedded newlines and
-  true line numbers).
+  true line numbers); quoted delimiters, `.tsv`, Windows-1252 and UTF-16 files are read (› CSV and text files: quoted
+  delimiters, .tsv, Windows-1252 and UTF-16 text from Excel).
+- Formula results, date order, zero-padded codes and times are profiled correctly, and personal columns give no values
+  (› profiling: formula results, real date order, zero-padded codes, times, and no values from personal columns); a
+  foreign key is not followed outside the project folder (› a foreign key named in the dictionary is not followed
+  outside the project folder).
 - Tools, agents and prompts are wired (› data tools are exposed; write tools need edit access; › data agents, prompts
   and skill are wired up).
 - With the real engine (`e2e/real-engine-plans.spec.js` › Data: profiling finds the seeded data quality defects).
@@ -70,8 +79,9 @@ The prompt runs with **Create & edit files** so it can save the report.
 - Masking is by header/value heuristics; a personal column with an unusual name can be missed.
 
 ## Source
-`tools/data.js` (`profileTable`, `readTable`, `parseCsv`, `kindOf`, `looksPersonal`, `mask`, `profilingScripts`,
-`readSchema`), `tools/office-mcp.js` (`profile_data`, `save_draft_document`), `tools/change.js` (`saveDraft`),
+`tools/data.js` (`profileTable`, `readTable`, `cellValue`, `parseCsv`, `kindOf`, `dateKey`, `lookupFile`,
+`looksPersonal`, `mask`, `profilingScripts`, `readSchema`), `tools/text-decode.js` (`decodeText`), `tools/confine.js`
+(`outsideRoot`), `tools/office-mcp.js` (`profile_data`, `save_draft_document`), `tools/change.js` (`saveDraft`),
 `agents/<id>.json` (agent **Data Profiler**), `defaults/recipes.json` (prompt **Profile a dataset**),
 `skills/data-engineering/SKILL.md`, `samples/data/` (`Applications - source extract.csv`,
 `Data Dictionary - Applications.xlsx`), `lib/server/exports.js` (`PACKS.data`).

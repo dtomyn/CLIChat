@@ -31,7 +31,9 @@ module.exports = {
     emit({ type: 'tool', id: 't1', icon: 'file', label: 'Reading report.docx', file: '/abs/path', writes: false });
     emit({ type: 'tool_done', id: 't1', ok: true });
     emit({ type: 'text', text: 'Streaming markdown…' });
-    emit({ type: 'error', message: 'Plain-language problem description' });
+    emit({ type: 'error', message: 'Plain-language problem description' });  // no "CLI", "session" or "token"
+    emit({ type: 'session_lost' });  // the sessionId given can't be continued: runTurn forgets it (and retries once
+                                     // from the stored history if nothing was shown yet). Emit no error with it.
   },
 
   async complete({ prompt }) { return 'short text'; },  // small helper calls (chat titles, drafting assistants)
@@ -44,6 +46,8 @@ module.exports = {
 - `read`: read files in `cwd`
 - `edit`: read, create and edit files in `cwd`
 - `full`: no restrictions (not shown in the UI, kept for power users)
+
+Launching an engine (see `claude-cli.js` and `copilot-cli.js`): use `lib/cli-bin.js` (`resolve`, `command`; never a shell), add an `'error'` listener to `child.stdin` before writing the prompt (an engine that exits early otherwise crashes Lumen), decode output with `setEncoding('utf8')`, read a last line without a line break when the stream closes, check `signal.aborted` after any awaited step before starting the engine, stop it with `cli.stop(child)`, and refuse a command line that `cli.tooLong()` says the operating system won't start.
 
 Icons available for `tool` events: `file`, `pen`, `search`, `globe`, `terminal`, `list`, `spark`, `sheet`, `gantt`, `board` (Azure DevOps work items) and `book` (wiki).
 

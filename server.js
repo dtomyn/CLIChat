@@ -6,12 +6,13 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { pipeline } = require('stream');
 const store = require('./lib/store');
 const scheduler = require('./lib/scheduler');
 const state = require('./lib/server/state');
 const { send } = require('./lib/server/http-util');
 const { workspaceFile } = require('./lib/server/workspace');
-const { runTurn } = require('./lib/server/chat');
+const { runTurn, running } = require('./lib/server/chat');
 const { openPath } = require('./lib/server/folders');
 
 const PORT = process.env.PORT === undefined ? 4317 : Number(process.env.PORT);
@@ -43,7 +44,9 @@ async function api(req, res, url) {
 const INLINE_HASHES = (() => {
   try {
     const html = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
-    return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => `'sha256-${require('crypto').createHash('sha256').update(x[1]).digest('base64')}'`).join(' ');
+    // The browser hashes the script as parsed, and HTML parsing turns CRLF and lone CR into LF; a Windows checkout
+    // (git core.autocrlf) has CRLF, so hash the same normalised text or the script is blocked.
+    return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => `'sha256-${require('crypto').createHash('sha256').update(x[1].replace(/\r\n?/g, '\n')).digest('base64')}'`).join(' ');
   } catch { return ''; }
 })();
 // External images are blocked: a reply could otherwise leak data by rendering an image from someone else's server.
@@ -59,11 +62,12 @@ const SECURITY_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options
  * Cross-site request guard. The Host check stops DNS rebinding; the Origin / Sec-Fetch-Site checks stop other web pages
  * (including other localhost ports) from driving the API with "simple" requests that skip CORS preflight.
  * Requests without these headers (tests, curl) are not from a browser page and are allowed.
+ * `url` is the parsed request URL: the check must look at the same path the router uses.
  */
-function allowedRequest(req) {
+function allowedRequest(req, url) {
   const host = req.headers.host || '';
-  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return false;
-  if (!String(req.url || '').startsWith('/api/')) return true; // static files: following a link to Lumen must still work
+  if (!/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(host)) return false;
+  if (!url.pathname.startsWith('/api/')) return true; // static files: following a link to Lumen must still work
   const origin = req.headers.origin;
   if (origin && origin !== `http://${host}`) return false;
   const site = req.headers['sec-fetch-site'];
@@ -71,23 +75,45 @@ function allowedRequest(req) {
   return true;
 }
 
+// The request target as a URL. Only "/path" targets are accepted: "//other/api/…", "/\other/api/…" and
+// "http://other/api/…" all parse to an /api/ path, so they are refused rather than routed. The base is fixed (the Host
+// header is checked by allowedRequest, and a bad port in it would make the URL unparsable). null when unusable.
+function requestUrl(req) {
+  if (!/^\/(?![/\\])/.test(req.url || '')) return null;
+  try { return new URL(req.url, 'http://localhost'); } catch { return null; }
+}
+
+// Stream a file. A read error (locked, or gone since it was checked) ends the response instead of crashing Lumen, and
+// a connection that closes stops the read. (The headers go first, as soon as the file is known to be there.)
+function sendFile(res, file, headers) {
+  if (!fs.existsSync(file)) { res.writeHead(404); return res.end('Not found'); }
+  res.writeHead(200, headers);
+  if (!res.destroyed) pipeline(fs.createReadStream(file), res, () => {});
+}
+
 const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
-  if (!allowedRequest(req)) { res.writeHead(403); return res.end(); }
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  const url = requestUrl(req);
+  if (!url) { res.writeHead(400); return res.end(); }
+  if (!allowedRequest(req, url)) { res.writeHead(403); return res.end(); }
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    if (VENDOR[url.pathname]) { res.writeHead(200, { 'Content-Type': MIME['.js'] }); return fs.createReadStream(VENDOR[url.pathname]).pipe(res); }
+    if (Object.hasOwn(VENDOR, url.pathname)) return sendFile(res, VENDOR[url.pathname], { 'Content-Type': MIME['.js'] });
     const file = path.join(PUBLIC, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
     if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    fs.createReadStream(file).pipe(res);
+    sendFile(res, file, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
   } catch (e) {
-    console.error(e);
-    if (!res.headersSent) send(res, 500, { error: e.message }); else res.end();
+    // e.httpStatus: the request was at fault (bad JSON, too large; http-util.js). Anything else is a fault worth logging.
+    if (!e.httpStatus) console.error(e);
+    if (!res.headersSent) send(res, e.httpStatus || 500, { error: e.message }); else res.end();
   }
 });
 
+server.on('error', (e) => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  console.error(`\n  Lumen is already running, or another program uses port ${PORT}. Open http://localhost:${PORT}, or set PORT to another number.\n`);
+  process.exit(1);
+});
 server.listen(PORT, HOST, () => {
   state.scheduleRunner = scheduler.start({ runTurn, store, workspaceFile });
   const link = `http://localhost:${server.address().port}`;
@@ -95,5 +121,20 @@ server.listen(PORT, HOST, () => {
   if (process.argv.includes('--open')) openPath(link);
 });
 server.on('close', () => state.scheduleRunner?.stop());
+
+// Closing Lumen (Ctrl+C, closing the window): stop the replies in progress so each one is saved as far as it got
+// (runTurn saves right after it leaves `running`), then exit. A second Ctrl+C, or 5 seconds, exits at once.
+let closing = false;
+function shutdown() {
+  if (closing) process.exit(1);
+  closing = true;
+  console.log('\n  Lumen is closing…');
+  state.scheduleRunner?.stop();
+  for (const ac of running.values()) ac.abort();
+  server.close();
+  const since = Date.now();
+  setInterval(() => { if (!running.size || Date.now() - since > 5000) process.exit(0); }, 50);
+}
+if (require.main === module) for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, shutdown);
 
 module.exports = server;

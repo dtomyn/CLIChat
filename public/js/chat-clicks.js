@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 import { $, api, toast } from './utils.js';
 import { S, isLive } from './state.js';
 import { go } from './router.js';
-import { setPins, submit } from './composer.js';
+import { pinsFor, setPins, submit } from './composer.js';
 import { approvalCache, batchable, decideApproval } from './ado-approvals.js';
 import { branchFrom, rateReply, rewind, saveAsPrompt, saveEdit, saveReplyMenu, setEditing } from './chat-actions.js';
 import { showDiff } from './runs.js';
@@ -29,8 +29,8 @@ function chatClicks(e) {
   else if ('saveAs' in t.dataset) saveReplyMenu(c, mid, t);
   else if (t.dataset.rate) rateReply(c, mid, t.dataset.rate);
   else if ('saveRecipe' in t.dataset) saveAsPrompt(c, mid);
-  else if (t.dataset.copyMsg) { const m = c.messages.find((x) => x.id === t.dataset.copyMsg); navigator.clipboard.writeText(m.content); flash(t, 'Copied'); }
-  else if ('copyCode' in t.dataset) { navigator.clipboard.writeText(t.closest('pre').querySelector('code').innerText); flash(t, 'Copied'); }
+  else if (t.dataset.copyMsg) { const m = c.messages.find((x) => x.id === t.dataset.copyMsg); copyText(t, m.content); }
+  else if ('copyCode' in t.dataset) copyText(t, t.closest('pre').querySelector('code').innerText);
   else if ('copyTable' in t.dataset) copyTable(t);
   else if (t.dataset.suggest) {
     if (e.shiftKey) { const i = $('#input'); if (i) { i.value = t.dataset.suggest; i.dispatchEvent(new Event('input')); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
@@ -47,10 +47,11 @@ function chatClicks(e) {
     const uIdx = c.messages.slice(0, idx).map((x) => x.role).lastIndexOf('user');
     if (uIdx < 0) return;
     const prevUser = c.messages[uIdx];
-    rewind(c, uIdx, prevUser.content, { retryNote: true });
+    rewind(c, uIdx, prevUser.content);
   }
-  else if (t.dataset.openFile) api('/api/folder/open', { method: 'POST', body: { path: t.dataset.openFile, workspace: c.workspace } });
+  else if (t.dataset.openFile) api('/api/folder/open', { method: 'POST', body: { path: t.dataset.openFile, workspace: c.workspace } }).catch((err) => toast(err.message, 'alert'));
 }
+const copyText = (btn, text) => navigator.clipboard.writeText(text).then(() => flash(btn, 'Copied'), () => toast("Couldn't copy", 'alert'));
 function flash(btn, text) { const html = btn.innerHTML; btn.innerHTML = `${icon('check')}${text}`; setTimeout(() => { btn.innerHTML = html; }, 1400); }
 
 // Copy a rendered table as HTML (keeps the grid in Outlook/Word) and as tab-separated text (separate cells in Excel).

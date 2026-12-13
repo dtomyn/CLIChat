@@ -27,6 +27,11 @@ test('ADRs parse in Nygard and MADR style', () => {
   assert.deepEqual([madr.id, madr.status, madr.date, madr.supersedes], ['ADR-003', 'Accepted', '2026-10-14', ['ADR-002']]);
   const madr2 = gov.parseAdr('# ADR-010: No status here\n\n* Date: 2026-01-02\n\n## Decision Outcome\nX', 'notes.md');
   assert.deepEqual([madr2.id, madr2.status, madr2.date], ['ADR-010', null, '2026-01-02']);
+  // MADR 2 writes the links in Markdown: "Superseded by [ADR-0005](0005-x.md)".
+  const linked = gov.parseAdr('# Use MySQL\n\n* Status: superseded by [ADR-0005](0005-use-postgres.md)\n', '0003-use-mysql.md');
+  assert.deepEqual([linked.status, linked.supersededBy], ['Superseded', 'ADR-005']);
+  const by = gov.parseAdr('# Use Postgres\n\n* Status: accepted\n\nSupersedes [ADR-0003](0003-use-mysql.md) and [ADR-0004](0004-x.md).\n', '0005-use-postgres.md');
+  assert.deepEqual(by.supersedes, ['ADR-003', 'ADR-004']);
 });
 
 test('the ADR index flags the superseded ADR that the TDD still cites', () => {

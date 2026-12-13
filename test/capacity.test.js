@@ -91,3 +91,33 @@ test('analyze_capacity is exposed through the office tools', () => {
   assert.ok(!call.result.isError, call.result.content[0].text);
   assert.match(call.result.content[0].text, /"leaveClashes"/);
 });
+
+test('names match whole words only; a name that fits two people is left unassigned with a warning', async () => {
+  const d = (s) => new Date(`${s}T00:00:00Z`);
+  const wb = new ExcelJS.Workbook();
+  wb.addWorksheet('Team').addRows([['Person', 'Role', 'Hours per week'], ['Ann Lee', 'Analyst', 40], ['Joanne Smith', 'Developer', 40], ['Tom Becker', 'Developer', 40], ['Tom Hart', 'Developer', 40]]);
+  wb.addWorksheet('Leave').addRows([['Person', 'From', 'To', 'Reason'], ['Ann Lee', d('2026-11-02'), '6th Nov', 'Annual leave']]);
+  wb.addWorksheet('Sprints').addRows([['Sprint', 'Start', 'End'], ['Sprint 8', d('2026-11-02'), d('2026-11-13')]]);
+  const file = path.join(temp, 'names.xlsx');
+  await wb.xlsx.writeFile(file);
+  const bl = new ExcelJS.Workbook();
+  const row = (id, title, points, who) => [id, 'User Story', title, 'Active', '', points, who, '', 'Contoso CRM\\Sprint 8', 8];
+  bl.addWorksheet('Query 1').addRows([
+    ['ID', 'Work Item Type', 'Title', 'State', 'Tags', 'Story Points', 'Assigned To', 'State Change Date', 'Iteration Path', 'Remaining Work'],
+    row(2001, 'Pipeline', 21, 'Ann'), row(2002, 'Renewals', 21, 'Tom'), row(2003, 'Exports', 20, 'Jo'),
+    row(2004, 'Imports', 21, 'Tom Becker <tom@contoso.example>'), row(2005, 'Typo fix', 1, 'Ann Lee'),
+  ]);
+  const backlog = path.join(temp, 'names backlog.xlsx');
+  await bl.xlsx.writeFile(backlog);
+
+  const r = await capacity.analyzeCapacity(file, { backlog, from: '2026-11-02', weeks: 2 });
+  const itemsOf = (person) => (r.sprints.find((s) => s.person === person)?.items || []).map((x) => x.split(' ')[0]);
+  assert.deepEqual(itemsOf('Ann Lee'), ['2001', '2005'], '"Ann" is Ann Lee, not Joanne');
+  assert.deepEqual(itemsOf('Tom Becker'), ['2004']);
+  assert.deepEqual([itemsOf('Tom Hart'), itemsOf('Joanne Smith')], [[], []]);
+  assert.ok(r.warnings.some((w) => /"Tom" fits more than one person in the capacity file \(Tom Becker, Tom Hart\)/.test(w)));
+  assert.deepEqual(r.dataQuality.assigneesNotInCapacityFile.map((x) => x.item), ['2003']);
+  assert.ok(r.warnings.some((w) => /leave end date "6th Nov" for Ann Lee isn't a date/.test(w)));
+  assert.equal(r.estimateOutliers.find((x) => x.item === '2005').ratio, 0.05);
+  await assert.rejects(capacity.analyzeCapacity(file, { from: 'next Monday' }), (e) => e.friendly && /"from" date "next Monday" isn't a date/.test(e.message));
+});

@@ -35,7 +35,11 @@ the published knowledge stays trustworthy.
 - Destinations keep the source's sub-folders: `Published/<library>/<sub>/<name>.docx|html`.
 - Word snapshots go through `toDocx` with properties Version, Approver, Source, Source revision, Published at and Library,
   and fill the template's version, date and approver.
-- HTML snapshots are standalone pages with the same values as `<meta>` tags and a header line.
+- HTML snapshots are standalone pages with the same values as `<meta>` tags and a header line. Raw HTML in the
+  Markdown is shown as text and `javascript:`/`vbscript:`/`data:` links become `#`, so a published page runs nothing.
+- Snapshots and the log are written only inside the project folder: a `Published` folder (or library) that is a link
+  or junction to elsewhere is refused, and source folders are walked without following links out of the folder.
+  Log values are written as text, never formulas.
 - **Revision** is a SHA-256 hash (first 16 characters) of the source, with CRLF normalised, so line-ending-only changes
   don't count.
 - A destination whose source revision is unchanged is skipped (*unchanged since last published*) unless `force`.
@@ -51,6 +55,8 @@ the published knowledge stays trustworthy.
   - **missingSnapshot**: the logged file is gone.
   - **neverPublished**: Markdown under the given folders with no log row.
   - **orphans**: files under `Published/` no log row points at, ignoring `~$` files and the log itself.
+  - **outsideFolder** (only when there are some): log rows whose source or destination is outside the project folder
+    (the log is a workbook anyone can edit); they are counted in the summary and never read.
 - With no log and no sources it says *Nothing has been published yet*.
 - The prompt leads with counts, then a table of stale snapshots (snapshot, source, version, approver, published at, source
   last changed), never-published sources, orphans and missing files, and the actions (re-approve then republish, publish,
@@ -74,6 +80,11 @@ the published knowledge stays trustworthy.
 - Orphans, missing snapshots and missing sources are reported (› orphans, missing sources and missing snapshots).
 - An empty folder says nothing is published; a missing path, a non-Markdown file and an empty list are refused (› nothing
   published yet, and bad input).
+- HTML snapshots show raw HTML as text and neutralise script links (› HTML snapshots show raw HTML as text and
+  neutralise script links).
+- Log values are never formulas, a log row pointing outside the folder is reported and not read, and a `Published`
+  folder linked to elsewhere is refused (› the publishing log is plain text, and neither publishing nor freshness
+  follows links out of the folder).
 
 ## Limits
 - Uploading to SharePoint is out of scope: the notebook syncs through OneDrive/SharePoint. Reading SharePoint is possible
@@ -83,7 +94,8 @@ the published knowledge stays trustworthy.
 - There is no gallery prompt for publishing; it is asked for in chat.
 
 ## Source
-- `tools/publish.js` (`publishSnapshot`, `freshnessCheck`, `readLog`, `collectSources`, `hashText`, `approvalOf`).
+- `tools/publish.js` (`publishSnapshot`, `freshnessCheck`, `readLog`, `collectSources`, `hashText`, `approvalOf`,
+  `snapshotMarked`); `tools/confine.js` (`outsideRoot`).
 - `tools/md-export.js` (`toDocx`).
 - `tools/office-mcp.js` (tools `publish_snapshot`, `check_freshness`); `lib/tool-labels.js`.
 - `skills/aidlc-lifecycle/SKILL.md` (*Word output and publishing*); `skills/program-knowledge/SKILL.md`.

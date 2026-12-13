@@ -23,11 +23,26 @@ const colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // ------------------------------------------------------------------ shared readers
+const richText = (x) => (x && typeof x === 'object' && Array.isArray(x.richText) ? x.richText.map((t) => t.text).join('') : x);
 /** A cell as a Date (wall-clock, in UTC fields), a number or text. */
 function raw(cell) {
   let v = cell.value;
-  if (v && typeof v === 'object' && !(v instanceof Date)) v = 'result' in v ? v.result : v.richText ? v.richText.map((t) => t.text).join('') : v.text ?? v.hyperlink ?? cellText(cell);
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    v = 'result' in v || 'formula' in v || 'sharedFormula' in v ? (v.result && typeof v.result === 'object' && v.result.error ? '' : v.result)
+      : v.richText ? richText(v)
+        : v.hyperlink !== undefined || v.text !== undefined ? richText(v.text) ?? v.hyperlink // a hyperlink: its (maybe formatted) text
+          : v.error ? '' : cellText(cell);
+  }
   return v == null ? '' : v;
+}
+/** A cell's text, safe for hyperlinks whose text is formatted (cellText hands those back as an object). */
+const cellStr = (cell) => { const t = cellText(cell); return typeof t === 'string' ? t : String(richText(t) ?? ''); };
+/** A number option given to a tool ("10", 10); refused when it isn't one, so a rule is never silently switched off. */
+function numOpt(v, def, label) {
+  if (v == null || v === '') return def;
+  const n = typeof v === 'number' ? v : Number(String(v).trim().replace(/\s*(days?|minutes?|mins?)$/i, ''));
+  if (!Number.isFinite(n) || n < 0) throw friendly(`The ${label} "${v}" isn't a number of zero or more.`);
+  return n;
 }
 /** Wall-clock milliseconds from a Date cell or "YYYY-MM-DD[ HH:MM]" text; null when it isn't a date. */
 function wall(v) {
@@ -35,8 +50,33 @@ function wall(v) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2}))?/.exec(String(v || '').trim());
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) : null;
 }
-const fmt = (ms) => (ms == null ? null : new Date(ms).toISOString().slice(0, 16).replace('T', ' '));
-const day = (ms) => (ms == null ? null : new Date(ms).toISOString().slice(0, 10));
+const fmt = (ms) => (ms == null || !Number.isFinite(ms) ? null : new Date(ms).toISOString().slice(0, 16).replace('T', ' '));
+const day = (ms) => (ms == null || !Number.isFinite(ms) ? null : new Date(ms).toISOString().slice(0, 10));
+const EXCEL_EPOCH = Date.UTC(1899, 11, 30); // a time-only Excel cell (20:00) reads as 1899-12-30 20:00
+/** Minutes after midnight for a time without a date (a time-only cell or "20:00" / "8:30 pm" text); null otherwise. */
+function timeOnly(v) {
+  if (v instanceof Date) return !Number.isNaN(+v) && v.getUTCFullYear() <= 1900 ? Math.round((+v - EXCEL_EPOCH) / MIN) % 1440 : null;
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?$/i.exec(String(v ?? '').trim());
+  if (!m) return null;
+  let h = +m[1]; if (m[3]) h = (h % 12) + (/pm/i.test(m[3]) ? 12 : 0);
+  return h < 24 && +m[2] < 60 ? h * 60 + +m[2] : null;
+}
+/**
+ * A step's duration in minutes: a number (minutes, or hours when the column says so), "90 min", "1.5 h", "1h 30m",
+ * "1:30" or a time-formatted cell. NaN when empty; null when it can't be read.
+ */
+function durationMinutes(v, hoursColumn) {
+  if (v instanceof Date) return Number.isNaN(+v) ? null : Math.round((+v - EXCEL_EPOCH) / MIN);
+  if (typeof v === 'number') return Number.isFinite(v) ? v * (hoursColumn ? 60 : 1) : null;
+  const s = String(v ?? '').trim().toLowerCase();
+  if (!s) return NaN;
+  if (/^\d+(\.\d+)?$/.test(s)) return +s * (hoursColumn ? 60 : 1);
+  let m = /^(\d+):(\d{2})$/.exec(s);
+  if (m) return +m[1] * 60 + +m[2];
+  m = /^(?:(\d+(?:\.\d+)?)\s*(?:h|hrs?|hours?))?\s*(?:(\d+(?:\.\d+)?)\s*(?:m|mins?|minutes?))?$/.exec(s);
+  if (m && (m[1] || m[2])) return Math.round((+(m[1] || 0)) * 60 + +(m[2] || 0));
+  return null;
+}
 const nowWall = () => Date.now() - new Date().getTimezoneOffset() * MIN;
 const asOfWall = (s) => { if (s == null || s === '') return nowWall(); const w = wall(s); if (w == null) throw friendly(`"${s}" isn't a date. Use YYYY-MM-DD or YYYY-MM-DD HH:MM.`); return w; };
 const minutes = (ms) => Math.round(ms / MIN);
@@ -51,7 +91,7 @@ function readSheet(wb, fields, need, ignore = /^(about|summary|notes?|instructio
   for (const ws of sheets) {
     if (ignore.test(ws.name)) continue;
     const headers = [];
-    ws.getRow(1).eachCell((c, n) => { headers[n] = cellText(c).trim(); });
+    ws.getRow(1).eachCell((c, n) => { headers[n] = cellStr(c).trim(); });
     const map = {};
     for (const [f, res] of Object.entries(fields)) {
       for (const re of res) {
@@ -64,7 +104,11 @@ function readSheet(wb, fields, need, ignore = /^(about|summary|notes?|instructio
     ws.eachRow({ includeEmpty: false }, (row, r) => {
       if (r === 1) return;
       const o = { row: r, at: `${ws.name}!${colLetter(map[need[0]])}${r}` };
-      for (const [f, i] of Object.entries(map)) o[f] = raw(row.getCell(i));
+      for (const [f, i] of Object.entries(map)) {
+        const cell = row.getCell(i);
+        o[f] = raw(cell);
+        if (typeof cell.value?.hyperlink === 'string') o[`${f}Link`] = cell.value.hyperlink; // where a linked cell points
+      }
       if (need.every((f) => String(o[f]).trim() === '')) return;
       rows.push(o);
     });
@@ -80,7 +124,7 @@ function labelled(wb, re) {
     let found = null;
     ws.eachRow({ includeEmpty: false }, (row, r) => {
       if (found) return;
-      row.eachCell((c, n) => { if (!found && re.test(cellText(c).trim())) { const v = raw(row.getCell(n + 1)); if (wall(v) != null) found = { value: wall(v), at: `${ws.name}!${colLetter(n + 1)}${r}` }; } });
+      row.eachCell((c, n) => { if (!found && re.test(cellStr(c).trim())) { const v = raw(row.getCell(n + 1)); if (wall(v) != null) found = { value: wall(v), at: `${ws.name}!${colLetter(n + 1)}${r}` }; } });
     });
     if (found) return found;
   }
@@ -126,7 +170,7 @@ async function readinessCheck(file, opts = {}) {
   const root = path.resolve(opts.root || path.dirname(file));
   const asOf = asOfWall(opts.asOf && String(opts.asOf).slice(0, 10));
   const today = wall(day(asOf));
-  const redDays = opts.redDays != null ? +opts.redDays : 10;
+  const redDays = numOpt(opts.redDays, 10, 'number of days before go-live');
   const goLiveCell = opts.goLive ? { value: asOfWall(String(opts.goLive).slice(0, 10)), at: 'given' } : labelled(wb, /^go.?live( date)?:?$/i);
   const goLive = goLiveCell?.value ?? null;
   const daysToGoLive = goLive == null ? null : Math.round((goLive - today) / DAY);
@@ -137,14 +181,25 @@ async function readinessCheck(file, opts = {}) {
   if (!sheet.map.evidence) warnings.push('The checklist has no Evidence column, so no evidence could be checked.');
   if (goLive == null) warnings.push('No go-live date was given or found (a "Go-live date" cell), so the days-to-go-live rule was not applied.');
 
-  const findEvidence = (ref) => {
+  // Only paths inside the notebook are looked at: the check runs before touching the disk, so a reference such as
+  // \\server\share\x or D:\x is never opened (path.relative gives an absolute path, not "..", across drives).
+  const inside = (full) => { const rel = path.relative(root, full); return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
+  // `target` is where a linked cell points (its text is often just a label like "Test summary").
+  const findEvidence = (ref, target) => {
     const r = ref.replace(/^["']|["']$/g, '').trim();
-    if (/^https?:\/\//i.test(r)) return { ref: r, found: null, note: 'Link: not checked (outside the notebook)' };
-    for (const base of [root, path.dirname(file)]) {
-      const full = path.resolve(base, r);
-      if (fs.existsSync(full) && !path.relative(root, full).startsWith('..')) return { ref: r, found: path.relative(root, full) };
+    let t = r;
+    if (target) {
+      if (/^file:/i.test(target)) { try { t = decodeURIComponent(target.replace(/^file:(\/\/\/?)?/i, '')); } catch { t = target.replace(/^file:(\/\/\/?)?/i, ''); } }
+      else if (/^[a-z][a-z0-9+.-]+:/i.test(target) && !/^[a-z]:[\\/]/i.test(target)) return { ref: r, found: null, note: 'Link: not checked (outside the notebook)' };
+      else if (!target.startsWith('#')) { try { t = decodeURIComponent(target); } catch { t = target; } }
     }
-    const hit = byName.get(path.basename(r).toLowerCase());
+    if (/^https?:\/\//i.test(t)) return { ref: r, found: null, note: 'Link: not checked (outside the notebook)' };
+    if (/^(\\\\|\/\/)/.test(t)) return { ref: r, found: null, note: 'Network location: not checked (outside the notebook)' };
+    for (const base of [root, path.dirname(file)]) {
+      const full = path.resolve(base, t);
+      if (inside(full) && fs.existsSync(full)) return { ref: r, found: path.relative(root, full) };
+    }
+    const hit = byName.get(path.basename(t).toLowerCase());
     return hit ? { ref: r, found: path.relative(root, hit) } : { ref: r, found: false };
   };
 
@@ -153,7 +208,9 @@ async function readinessCheck(file, opts = {}) {
     const done = DONE.test(status), na = NA.test(status);
     const must = anyMust ? isMust(r.must) === true : true; // without a must-have column, every item counts
     const refs = text(r.evidence).split(/[;\n]+/).map((s) => s.trim()).filter(Boolean);
-    const evidence = refs.map(findEvidence);
+    if (!refs.length && r.evidenceLink) refs.push(r.evidenceLink);
+    // A linked cell holds one link: follow it rather than the label shown in the cell.
+    const evidence = refs.map((ref) => findEvidence(ref, refs.length === 1 ? r.evidenceLink : undefined));
     const missing = evidence.filter((e) => e.found === false);
     const problems = [];
     if (!done) problems.push(status ? `Status is "${status}"` : 'No status');
@@ -208,6 +265,7 @@ async function readinessCheck(file, opts = {}) {
 // ------------------------------------------------------------------ 2. cutover run-sheet
 const RUNSHEET = {
   id: [/^(step|task|activity)? ?(id|#|no\.?|number)$/i, /^ref$/i],
+  date: [/^(date|day)$/i], // for run-sheets whose start and end columns hold only times
   name: [/^(step|task|activity)( name| description)?$/i, /^(description|name|title)$/i],
   owner: [/^(owner|responsible|who|assigned to)$/i],
   start: [/^planned start/i, /^(start|begin)( time)?$/i, /^scheduled start/i],
@@ -237,19 +295,40 @@ async function cutoverStatus(file, opts = {}) {
   const sheet = readSheet(wb, RUNSHEET, ['name']);
   if (!sheet || !sheet.map.start || !(sheet.map.end || sheet.map.mins)) throw friendly(`"${path.basename(file)}" needs a run-sheet with "Step", "Planned start" and "Planned end" (or "Duration (min)") columns.`);
   const asOf = asOfWall(opts.asOf);
-  const ahead = (opts.aheadMinutes != null ? +opts.aheadMinutes : 60) * MIN;
-  const tolerance = (opts.toleranceMinutes != null ? +opts.toleranceMinutes : 30) * MIN;
+  const ahead = numOpt(opts.aheadMinutes, 60, 'look-ahead in minutes') * MIN;
+  const tolerance = numOpt(opts.toleranceMinutes, 30, 'tolerance in minutes') * MIN;
   const warnings = [];
+  if (!sheet.rows.length) throw friendly(`The run-sheet "${sheet.ws.name}" in "${path.basename(file)}" has no steps under its headings yet.`);
 
+  // Start and end columns may hold only a time (20:00); the date then comes from a Date column or a "Cutover date" cell.
+  const cutoverDay = labelled(wb, /^(cutover|go.?live|run)( date)?:?$/i);
+  const hoursColumn = sheet.map.mins ? /\bh(ou)?rs?\b|\(h\)/i.test(cellStr(sheet.ws.getRow(1).getCell(sheet.map.mins))) : false;
+  const undated = new Set();
   const steps = sheet.rows.map((r, i) => {
-    const start = wall(r.start), end0 = wall(r.end), mins = Number.parseFloat(r.mins);
+    const id = text(r.id) || String(i + 1);
+    const rowDay = wall(r.date) ?? cutoverDay?.value ?? null;
+    const dayOf = (ms) => (ms == null ? null : Date.UTC(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate()));
+    const when = (v, label) => {
+      const t = timeOnly(v);
+      if (t == null) return wall(v);
+      if (rowDay == null) { undated.add(`${id} (${label}, ${r.at})`); return null; }
+      return dayOf(rowDay) + t * MIN;
+    };
+    const start = when(r.start, 'planned start');
+    let end0 = when(r.end, 'planned end');
+    if (end0 != null && start != null && end0 < start && timeOnly(r.end) != null) end0 += DAY; // runs past midnight
+    const mins = sheet.map.mins ? durationMinutes(r.mins, hoursColumn) : NaN;
+    if (mins === null) warnings.push(`Step ${id} has a duration "${text(r.mins)}" that couldn't be read (${r.at}); use minutes, for example 90, or "1h 30m".`);
     const end = end0 ?? (start != null && Number.isFinite(mins) ? start + mins * MIN : null);
-    const s = { n: i, id: text(r.id) || String(i + 1), name: text(r.name), owner: text(r.owner) || undefined, plannedStart: start, plannedEnd: end, actualStart: wall(r.actualStart), actualEnd: wall(r.actualEnd), forecastEnd: wall(r.forecastEnd), statusText: text(r.status), depText: text(r.deps), notes: text(r.notes) || undefined, at: r.at };
+    const s = { n: i, id, name: text(r.name), owner: text(r.owner) || undefined, plannedStart: start, plannedEnd: end, actualStart: when(r.actualStart, 'actual start'), actualEnd: when(r.actualEnd, 'actual end'), forecastEnd: when(r.forecastEnd, 'forecast end'), statusText: text(r.status), depText: text(r.deps), notes: text(r.notes) || undefined, at: r.at };
     s.state = stateOf(s.statusText, s);
     s.dur = start != null && end != null ? Math.max(0, end - start) : 0;
-    if (start == null) warnings.push(`Step ${s.id} (${s.at}) has no planned start.`);
+    if (start == null && timeOnly(r.start) == null) warnings.push(`Step ${s.id} (${s.at}) has no planned start.`);
     return s;
   });
+  if (undated.size) warnings.push(`These times have no date, so they were left out: ${[...undated].slice(0, 10).join('; ')}${undated.size > 10 ? ` and ${undated.size - 10} more` : ''}. Add a "Date" column or a "Cutover date" cell, or type full date-times (YYYY-MM-DD HH:MM).`);
+  if (!steps.some((s) => s.plannedStart != null)) throw friendly(`None of the steps in "${path.basename(file)}" has a planned start Lumen can read${undated.size ? ' (the times have no date: add a "Date" column or a "Cutover date" cell)' : ''}. Use date-times such as 2026-11-14 20:00.`);
+  if (!steps.some((s) => s.plannedEnd != null)) throw friendly(`None of the steps in "${path.basename(file)}" has a planned end or a duration Lumen can read, so the planned finish can't be worked out.`);
   const byId = new Map(steps.map((s) => [s.id.toLowerCase(), s]));
   for (const s of steps) {
     s.preds = [];
@@ -376,7 +455,7 @@ const CLOSED_STATE = /closed|done|resolved|removed|rejected|duplicate|won'?t fix
 function parseCriterion(c) {
   if (c && typeof c === 'object') return { text: c.text || c.name || JSON.stringify(c), ...c };
   const t = String(c || '').trim();
-  const sev = (() => { const m = /sev(?:erity)?\s*(\d)(?:\s*(?:or|and|\/|,|-|–)\s*(?:sev(?:erity)?\s*)?(\d))?/i.exec(t); if (/critical/i.test(t) && !m) return 1; return m ? +(m[2] || m[1]) : null; })();
+  const sev = (() => { const m = /sev(?:erity)?\s*-?\s*(\d)(?:\s*(?:or|and|\/|,|-|–)\s*(?:sev(?:erity)?\s*-?\s*)?(\d))?/i.exec(t); if (/critical/i.test(t) && !m) return 1; return m ? +(m[2] || m[1]) : null; })();
   let m;
   if ((m = /falling|trending down|decreas|going down/i.exec(t))) return { text: t, type: 'falling', weeks: +(/(\d+)\s*weeks?/i.exec(t)?.[1] || 2), maxSeverity: sev };
   if ((m = /older than\s*(\d+)\s*days?/i.exec(t))) return { text: t, type: 'maxAge', days: +m[1], maxSeverity: sev };
@@ -442,7 +521,7 @@ async function hypercareTrends(file, opts = {}) {
       return { criterion: c.text, result: xs.length ? 'Fail' : 'Pass', evidence: xs.length ? `${plural(xs.length, `${sevText(c)}defect`)} open during the last ${c.days} days (since ${day(from + 1)}).` : `No ${sevText(c)}defect open since ${day(from + 1)}${Number.isFinite(lastClosed) ? `; the last one closed on ${day(lastClosed)}` : ''}.`, defects: xs.slice(0, 20).map(label) };
     }
     if (c.type === 'maxAge') {
-      const xs = openNow.filter((d) => sevOk(c, d) && (endOfAsOf - d.createdAt) / DAY > c.days);
+      const xs = openNow.filter((d) => sevOk(c, d) && Math.floor((endOfAsOf - d.createdAt) / DAY) > c.days); // whole days, as reported in ageDays
       return { criterion: c.text, result: xs.length ? 'Fail' : 'Pass', evidence: xs.length ? `${plural(xs.length, `open ${sevText(c)}defect`)} older than ${c.days} days.` : `No open ${sevText(c)}defect is older than ${c.days} days.`, defects: xs.slice(0, 20).map((d) => ({ ...label(d), ageDays: Math.floor((endOfAsOf - d.createdAt) / DAY) })) };
     }
     if (c.type === 'falling') {

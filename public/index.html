@@ -41,7 +41,7 @@
 
       <button class="new-chat" id="newChatBtn"><span data-icon="edit"></span>New chat <kbd>Ctrl K</kbd></button>
 
-      <div class="side-label"><span>Agents</span><a data-nav="assistants">All agents</a></div>
+      <div class="side-label"><span>Agents</span><a href="#/assistants" data-nav="assistants">All agents</a></div>
       <div class="agent-list" id="agentList"></div>
 
       <div class="side-label"><span>Chats</span></div>
@@ -68,13 +68,13 @@
       <div class="view" id="view"></div>
     </main>
 
-    <aside class="drawer" id="filesDrawer" aria-hidden="true">
+    <aside class="drawer" id="filesDrawer" aria-hidden="true" inert>
       <div class="drawer-head">
         <div>
           <div class="drawer-title">Notebook</div>
           <div class="drawer-sub" id="drawerPath"></div>
         </div>
-        <button class="icon-btn" data-close-drawer data-icon="x"></button>
+        <button class="icon-btn" data-close-drawer data-icon="x" aria-label="Close" title="Close"></button>
       </div>
       <div class="drawer-actions">
         <button class="btn soft sm" id="drawerOpenFolder"><span data-icon="external"></span>Open in Explorer</button>

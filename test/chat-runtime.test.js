@@ -1,0 +1,217 @@
+// What a chat turn keeps and forgets: the engine's memory of the chat (when it is lost, when the folder changes), the
+// chat's folder going missing, outcomes told to the AI, deleting or changing a chat while it replies, and which files
+// the reply may name. Uses a scripted stand-in engine.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { once } = require('node:events');
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-chat-runtime-'));
+const workspace = path.join(temp, 'project');
+const other = path.join(temp, 'other project');
+fs.mkdirSync(workspace); fs.mkdirSync(other);
+process.env.LUMEN_DATA = path.join(temp, 'data');
+process.env.PORT = '0';
+const registry = require('../providers');
+const originalGet = registry.get;
+const calls = [];
+const reply = async (opts, emit) => { emit({ type: 'session', id: `s${calls.length}` }); emit({ type: 'text', text: `Reply ${calls.length}` }); };
+let script = reply;
+registry.get = (id) => id === 'fake' ? {
+  id: 'fake', models: [], supportsResume: true,
+  run: async (opts, emit) => { calls.push(opts); return script(opts, emit); },
+} : originalGet(id);
+const server = require('../server');
+const store = require('../lib/store');
+let base;
+
+async function request(url, method = 'GET', body) {
+  const res = await fetch(base + url, { method, headers: { Connection: 'close', 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  const events = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  return { status: res.status, text, events, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+}
+const chat = (body) => request('/api/chat', 'POST', body);
+const convIdOf = (r) => r.events.find((e) => e.type === 'conversation').conversation.id;
+const errorOf = (r) => r.events.find((e) => e.type === 'error')?.message;
+async function newChat(message = 'Hello there', extra = {}) {
+  script = reply;
+  const r = await chat({ message, assistantId: 'lumen', workspace, ...extra });
+  return convIdOf(r);
+}
+const gate = () => { let open; const opened = new Promise((r) => { open = r; }); let started; const running = new Promise((r) => { started = r; }); return { open, opened, started, running }; };
+
+test.before(async () => {
+  if (!server.listening) await once(server, 'listening');
+  base = `http://127.0.0.1:${server.address().port}`;
+  store.settings.set({ workspace, providerId: 'fake', access: 'chat' });
+});
+test.afterEach(() => { script = reply; });
+test.after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  fs.rmSync(temp, { recursive: true, force: true });
+});
+
+test('a conversation the engine has lost is started again once from the stored history, before anything was shown', async () => {
+  const id = await newChat('Plan the launch');
+  const before = calls.length;
+  script = async (opts, emit) => {
+    if (opts.sessionId) return emit({ type: 'session_lost' });
+    emit({ type: 'session', id: 'fresh-1' }); emit({ type: 'text', text: 'Picked up again' });
+  };
+  const r = await chat({ conversationId: id, message: 'Carry on' });
+  assert.equal(calls.length - before, 2, 'exactly one more attempt');
+  assert.ok(calls[before].sessionId);
+  assert.equal(calls[before + 1].sessionId, null);
+  assert.match(calls[before + 1].prompt, /Conversation so far:[\s\S]*Plan the launch[\s\S]*User: Carry on/);
+  assert.equal(errorOf(r), undefined);
+  const conv = store.conversations.get(id);
+  assert.deepEqual(conv.sessions, { fake: 'fresh-1' });
+  assert.equal(conv.messages.at(-1).content, 'Picked up again');
+});
+
+test('a conversation lost after part of the reply was shown is not retried; the person is told in plain words', async () => {
+  const id = await newChat();
+  const before = calls.length;
+  script = async (opts, emit) => { emit({ type: 'text', text: 'Half an answer' }); emit({ type: 'session_lost' }); };
+  const r = await chat({ conversationId: id, message: 'Carry on' });
+  assert.equal(calls.length - before, 1);
+  assert.match(errorOf(r), /couldn't pick up this chat where it left off/);
+  assert.doesNotMatch(errorOf(r), /\b(CLI|session|token)\b/i);
+  assert.deepEqual(store.conversations.get(id).sessions, {});
+});
+
+test('a retry that is lost again is not tried a third time', async () => {
+  const id = await newChat();
+  const before = calls.length;
+  script = async (opts, emit) => emit({ type: 'session_lost' });
+  const r = await chat({ conversationId: id, message: 'Carry on' });
+  assert.equal(calls.length - before, 2);
+  assert.match(errorOf(r), /couldn't pick up this chat/);
+});
+
+test('only the engine that answered keeps its memory of the chat', async () => {
+  const id = await newChat();
+  const conv = store.conversations.get(id);
+  conv.sessions = { 'copilot-cli': 'stale', fake: conv.sessions.fake };
+  store.conversations.save(conv);
+  await chat({ conversationId: id, message: 'Next' });
+  assert.deepEqual(Object.keys(store.conversations.get(id).sessions), ['fake']);
+});
+
+test('moving a chat to another folder starts the engine afresh there', async () => {
+  const id = await newChat('Read the brief');
+  // From the folder button (PATCH) ...
+  const patched = await request(`/api/conversations/${id}`, 'PATCH', { workspace: other });
+  assert.equal(patched.status, 200);
+  assert.deepEqual(store.conversations.get(id).sessions, {});
+  await chat({ conversationId: id, message: 'And now?' });
+  assert.equal(calls.at(-1).sessionId || null, null);
+  assert.equal(calls.at(-1).cwd, other);
+  assert.match(calls.at(-1).prompt, /Read the brief/);
+  // ... or with the message itself.
+  assert.ok(store.conversations.get(id).sessions.fake);
+  await chat({ conversationId: id, message: 'Back again', workspace });
+  assert.equal(calls.at(-1).sessionId || null, null);
+  assert.equal(calls.at(-1).cwd, workspace);
+  assert.equal(store.conversations.get(id).workspace, workspace);
+});
+
+test('a chat whose folder is missing says so, and never moves to another folder by itself', async () => {
+  const gone = path.join(temp, 'Client plans');
+  fs.mkdirSync(gone);
+  const id = await newChat('Hello', { workspace: gone });
+  fs.rmSync(gone, { recursive: true });
+  const before = calls.length;
+  const r = await chat({ conversationId: id, message: 'Still there?', workspace: gone });
+  assert.match(errorOf(r), /This chat's project folder "Client plans" can't be found/);
+  assert.doesNotMatch(errorOf(r), /\b(CLI|session|token)\b/i);
+  assert.equal(calls.length, before, 'the engine was not started');
+  assert.equal(store.conversations.get(id).workspace, gone);
+  // Choosing a folder that doesn't exist for a chat is refused the same way.
+  const id2 = await newChat();
+  const r2 = await chat({ conversationId: id2, message: 'Move', workspace: path.join(temp, 'nowhere') });
+  assert.match(errorOf(r2), /can't be found/);
+  assert.equal(store.conversations.get(id2).workspace, workspace);
+});
+
+test('outcomes told to the AI are kept until a turn goes through', async () => {
+  const id = await newChat();
+  const conv = store.conversations.get(id);
+  conv.adoNotes = [{ id: 'n1', text: 'The change set was applied.' }];
+  store.conversations.save(conv);
+  script = async (opts, emit) => emit({ type: 'error', message: 'Usage limit reached.' });
+  await chat({ conversationId: id, message: 'Status?' });
+  assert.match(calls.at(-1).prompt, /\[Lumen update: The change set was applied\.\]/);
+  assert.equal(store.conversations.get(id).adoNotes.length, 1, 'kept after a failed turn');
+  script = reply;
+  await chat({ conversationId: id, message: 'Status?' });
+  assert.match(calls.at(-1).prompt, /\[Lumen update: The change set was applied\.\]/);
+  assert.equal(store.conversations.get(id).adoNotes.length, 0);
+});
+
+test('deleting a chat while it replies stops the reply and the chat stays deleted', async () => {
+  const id = await newChat();
+  const g = gate();
+  script = async (opts, emit) => {
+    g.started();
+    await new Promise((r) => opts.signal.addEventListener('abort', r, { once: true }));
+    emit({ type: 'text', text: 'Too late' });
+  };
+  const pending = chat({ conversationId: id, message: 'A long one' });
+  await g.running;
+  assert.equal((await request(`/api/conversations/${id}`, 'DELETE')).status, 200);
+  const r = await pending;
+  assert.ok(r.events.some((e) => e.type === 'done'));
+  assert.equal(store.conversations.get(id), null);
+  assert.equal(store.conversations.exists(id), false);
+});
+
+test('access and folder changed while a reply runs are kept when it finishes', async () => {
+  const id = await newChat();
+  const g = gate();
+  script = async (opts, emit) => { g.started(); await g.opened; emit({ type: 'session', id: 'during' }); emit({ type: 'text', text: 'Done' }); };
+  const pending = chat({ conversationId: id, message: 'Work on it' });
+  await g.running;
+  assert.equal((await request(`/api/conversations/${id}`, 'PATCH', { access: 'edit', workspace: other })).status, 200);
+  g.open();
+  await pending;
+  const conv = store.conversations.get(id);
+  assert.equal(conv.access, 'edit');
+  assert.equal(conv.workspace, other);
+  assert.deepEqual(conv.sessions, {}, 'the reply\'s memory belongs to the old folder');
+  assert.equal(conv.messages.at(-1).content, 'Done');
+});
+
+test('replaying the history names the files attached to earlier messages', async () => {
+  fs.writeFileSync(path.join(workspace, 'brief.md'), '# Brief');
+  const id = await newChat('Summarise this', { attachments: [path.join(workspace, 'brief.md')] });
+  const conv = store.conversations.get(id);
+  conv.sessions = {};
+  store.conversations.save(conv);
+  await chat({ conversationId: id, message: 'Shorter please' });
+  assert.match(calls.at(-1).prompt, /User: Summarise this\n\n\[Attached files: "brief\.md"\]/);
+});
+
+test('files a reply names are kept only when they are inside the chat\'s folder', async () => {
+  const id = await newChat();
+  const inside = path.join(workspace, 'plan.md');
+  fs.writeFileSync(inside, '# Plan');
+  script = async (opts, emit) => {
+    emit({ type: 'tool', id: 't1', icon: 'pen', label: 'Updating x', file: '\\\\fileserver\\share\\x.md', writes: true });
+    emit({ type: 'file', path: '\\\\fileserver\\share\\report.md' });
+    emit({ type: 'file', path: '//fileserver/share/report.md' });
+    emit({ type: 'file', path: '../outside.md' });
+    emit({ type: 'file', path: path.join(temp, 'elsewhere.md') });
+    emit({ type: 'file', path: 'plan.md' });
+    emit({ type: 'file', path: 'not-written-yet.md' });
+    emit({ type: 'file', path: { not: 'text' } });
+    emit({ type: 'text', text: 'Saved.' });
+  };
+  const r = await chat({ conversationId: id, message: 'Save it' });
+  const stored = store.conversations.get(id).messages.at(-1).files;
+  assert.deepEqual(stored, [inside, path.join(workspace, 'not-written-yet.md')]);
+  assert.deepEqual(r.events.find((e) => e.type === 'done').message.files, [inside]);
+});

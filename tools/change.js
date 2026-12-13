@@ -65,7 +65,7 @@ function level(v) {
   if (/^l/i.test(t) || t === '1') return 'L';
   return null;
 }
-const statusOf = (s) => (/reject|withdrawn|^no$|declin|cancel/i.test(s || '') ? 'rejected' : /propos|draft|pending|review/i.test(s || '') ? 'proposed' : 'approved');
+const statusOf = (s) => (/reject|withdrawn|^no$|declin|cancel/i.test(s || '') ? 'rejected' : /propos|draft|pending|review|not approved|unapproved|on hold|awaiting|tbd|tbc/i.test(s || '') ? 'proposed' : 'approved');
 const outPath = (file, tag) => path.join(path.dirname(file), `${path.basename(file, path.extname(file)).replace(/\s*\((proposed|updated)\)(\s*\(\d+\))?\s*$/i, '')} (${tag}).xlsx`);
 
 function freeName(file) {
@@ -158,6 +158,7 @@ async function proposeImpacts(transcripts, cia, impacts = [], { interviewDate } 
     r.getCell(2).dataValidation = { type: 'list', allowBlank: true, formulae: ['"Yes,No"'] };
   }
   rs.getColumn(13).hidden = true;
+  rs.getCell('N1').value = 'Based on'; rs.getCell('N2').value = cia ? path.basename(cia) : ''; rs.getColumn(14).hidden = true; // applyImpacts adds to this workbook
   if (rejected.length) {
     rs.addRow([]);
     rs.addRow(['', 'Not proposed (could not be checked)']).font = { bold: true };
@@ -189,7 +190,9 @@ async function applyImpacts(proposedFile, { original } = {}) {
   const undecided = items.filter((x) => !/^(y|yes|n|no)$/.test(x.decision));
   if (undecided.length) return { saved: null, applied: 0, undecided: undecided.map((x) => x.n), note: `Rows ${undecided.map((x) => x.n).join(', ')} have no Yes/No in "Approve?". Nothing was applied. Mark every row, save the workbook and try again.` };
 
-  const src = original || path.join(path.dirname(proposedFile), `${path.basename(proposedFile, '.xlsx').replace(/\s*\(proposed\)\s*$/i, '')}.xlsx`);
+  const based = cellText(rs.getCell('N1')) === 'Based on' ? path.basename(cellText(rs.getCell('N2')).trim()) : ''; // a name in the same folder, never a path
+  const src = original || path.join(path.dirname(proposedFile), based || `${path.basename(proposedFile, '.xlsx').replace(/\s*\(proposed\)(\s*\(\d+\))?\s*$/i, '')}.xlsx`);
+  if (path.resolve(src) === path.resolve(proposedFile)) throw friendly(`Can't tell which CIA workbook "${path.basename(proposedFile)}" was proposed against. Name the original CIA workbook and try again.`);
   const wb = new ExcelJS.Workbook();
   const fresh = !fs.existsSync(src);
   if (!fresh) await wb.xlsx.readFile(src);
@@ -204,7 +207,8 @@ async function applyImpacts(proposedFile, { original } = {}) {
     writeImpactRow(ws, map, ++row, impact);
     applied.push({ n: x.n, id: impact.id, group: impact.group, process: impact.process, level: impact.level, at: `${ws.name}!A${row}` });
   }
-  const out = outPath(src, 'updated');
+  const updated = outPath(src, 'updated');
+  const out = path.resolve(updated) === path.resolve(src) ? updated : freeName(updated); // never replace an (updated) copy this run didn't start from
   await wb.xlsx.writeFile(out);
   return { saved: out, applied: applied.length, rejectedByReviewer: declined, details: applied, note: `Approved impacts were written to the "(updated)" copy with Status Approved.${fresh ? '' : ' The original CIA workbook is unchanged.'}` };
 }
@@ -212,7 +216,7 @@ async function applyImpacts(proposedFile, { original } = {}) {
 // ------------------------------------------------------------------ 3. consolidate
 async function readImpacts(file) {
   const wb = await excel.open(file);
-  const proposedCopy = /\(proposed\)\s*$/i.test(path.basename(file, path.extname(file)));
+  const proposedCopy = /\(proposed\)(\s*\(\d+\))?\s*$/i.test(path.basename(file, path.extname(file))); // "CIA (proposed) (2).xlsx" too
   const out = [], sheets = [];
   for (const ws of wb.worksheets) {
     if (ws.state === 'veryHidden' || ws.name === 'Proposed changes' || !isImpactSheet(ws)) continue;
@@ -420,7 +424,10 @@ async function saveDraft(file, markdown, { label = 'Draft (AI) for review', sour
   // A template goes to the format its extension belongs to.
   const isDeck = (t) => typeof t === 'string' && /\.(potx|pptx)$/i.test(t);
   const wordTemplate = template && !isDeck(template) ? template : undefined;
-  const h1 = /^\s*#\s+(.+?)\s*#*\s*$/m.exec(String(markdown).trim().split('\n')[0] || '');
+  // The draft's "# Title" line, without closing #s. Two simple steps: one regex for both took seconds on a long line.
+  const h1m = /^#[ \t]+(\S.*)$/.exec((String(markdown).trim().split('\n')[0] || '').trimEnd());
+  const h1Text = h1m ? h1m[1].replace(/(^|[ \t])#+$/, '').trimEnd() : '';
+  const h1 = h1Text ? [h1m[0], h1Text] : null;
   const out = {};
   if (ext === '.md') { out.saved = freeName(file); fs.writeFileSync(out.saved, body, 'utf8'); }
   if (ext === '.docx' || word) {

@@ -32,7 +32,7 @@ Keyboard shortcuts (`openShortcuts`, handled in `bindChrome`; Ctrl is ⌘ on a M
 | Enter / Shift+Enter | Send / new line. |
 | ↑ (empty message box) | Fill in the suggested next step. |
 | `/` (not typing) | Jump to the message box. `/` in the message box references a file ([08](08-attach-and-reference-files.md)). |
-| Esc | Closes an open menu or the notebook drawer; if nothing was open, stops the running reply. |
+| Esc | Closes an open menu or the notebook drawer; if nothing was open, stops the running reply (from the page or the message box, not while typing in another box). |
 | Ctrl+Shift+C | Copy the last reply ("Last reply copied", or "No reply to copy yet"). |
 | Ctrl+/ | Show the shortcut list (not while a dialog is open). |
 
@@ -65,7 +65,7 @@ Keyboard shortcuts (`openShortcuts`, handled in `bindChrome`; Ctrl is ⌘ on a M
 - No chips show under older replies or while a reply is streaming.
 - Copy table pastes into Excel as separate cells.
 - Clicking 👍 twice leaves no rating; 👎 with **Too long** and a note stores both, and the note is capped at 2000 characters.
-- Esc during a reply with no menu open stops it; Ctrl+Shift+C copies the last reply's text.
+- Esc during a reply with no menu open stops it (an Esc that a menu, dialog or box used for itself does not); Ctrl+Shift+C copies the last reply's text.
 
 ## Limits
 - No automated test covers these actions; the behaviour above is from the code.

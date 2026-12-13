@@ -111,3 +111,11 @@ test('connection diagnostics preserve reasons but redact credential values', () 
   workiq.emitStatus((ev) => discovery.push(ev), undefined, undefined, 0);
   assert.deepEqual(discovery, [{ type: 'connection', server: 'm365', toolCount: 0 }]);
 });
+
+test('the sign-in window quotes folder names for PowerShell, curly apostrophes included', () => {
+  assert.strictEqual(workiq.quote("C:\\Work\\Sam's plans"), "'C:\\Work\\Sam''s plans'");
+  // PowerShell also ends a single-quoted string at ‘ ’ ‚ ‛, so those are doubled as well.
+  assert.strictEqual(workiq.quote('C:\\Work\\Client\u2019s plans'), "'C:\\Work\\Client\u2019\u2019s plans'");
+  assert.strictEqual(workiq.quote('\u2018a\u201Ab\u201B'), "'\u2018\u2018a\u201A\u201Ab\u201B\u201B'");
+  assert.strictEqual(workiq.quote('plain'), "'plain'");
+});

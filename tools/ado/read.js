@@ -66,7 +66,8 @@ async function searchWorkItems(c, args = {}) {
   if (/^@me$/i.test(String(args.assignedTo || ''))) {
     const me = (await c.me()).name;
     rows = rows.filter((r) => r.assignedTo === me);
-  } else if (args.assignedTo) rows = rows.filter((r) => r.assignedTo.toLowerCase() === String(args.assignedTo).toLowerCase());
+  } else if (/^unassigned$/i.test(String(args.assignedTo || ''))) rows = rows.filter((r) => !r.assignedTo);
+  else if (args.assignedTo) rows = rows.filter((r) => r.assignedTo.toLowerCase() === String(args.assignedTo).toLowerCase());
   return itemTable(rows, { truncated: (res.count || 0) > hits.length });
 }
 
@@ -217,8 +218,8 @@ async function searchWiki(c, args = {}, preferred = []) {
     const body = String(page?.content || '');
     const low = `${p.path}\n${body}`.toLowerCase();
     if (!words.every((w) => low.includes(w))) continue;
-    const at = low.indexOf(words[0]);
-    hits.push(`- [${p.path}](${pageUrl(c, wiki, p.path)}): …${body.slice(Math.max(0, at - 80), at + 160).replace(/\s+/g, ' ')}…`);
+    const at = body.toLowerCase().indexOf(words[0]); // in the body (-1 when only the page path matched)
+    hits.push(`- [${p.path}](${pageUrl(c, wiki, p.path)}): …${body.slice(Math.max(0, at - 80), at < 0 ? 240 : at + 160).replace(/\s+/g, ' ')}…`);
     if (hits.length >= top) break;
   }
   return `${hits.length ? `${hits.length} page${hits.length === 1 ? '' : 's'} in wiki ${wiki.name} mention "${text}" (full-text search isn't available, so only the first ${pages.length} pages were checked):\n\n${envelope('wiki search results', hits.join('\n'))}` : `No pages in the first ${pages.length} pages of wiki ${wiki.name} mention "${text}".`}`;

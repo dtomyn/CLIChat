@@ -19,6 +19,8 @@ const path = require('path');
 const ExcelJS = require('exceljs');
 const excel = require('./excel');
 const { readSheet } = require('./release');
+const { decodeText } = require('./text-decode');
+const { outsideRoot } = require('./confine');
 
 const cellText = excel.cellText;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -77,7 +79,7 @@ function nameSimilarity(a, b) {
   return Math.max(jac, dice(A.join(''), B.join('')) * 0.9);
 }
 
-/** Type family of a declared type: string, integer, decimal, date, timestamp, boolean, binary or unknown. */
+/** Type family of a declared type: string, integer, decimal, date, timestamp, time, boolean, binary or unknown. */
 function typeFamily(t) {
   const s = String(t || '').toLowerCase().trim();
   if (!s) return 'unknown';
@@ -85,7 +87,8 @@ function typeFamily(t) {
   if (/^(tiny|small|big)?int|integer|long|short|^serial|^number\s*\(\s*\d+\s*\)$|^number\s*\(\s*\d+\s*,\s*0\s*\)$/.test(s)) return 'integer';
   if (/decimal|numeric|number|float|double|real|money|currency|amount/.test(s)) return 'decimal';
   if (/timestamp|datetime|date-time|date time/.test(s)) return 'timestamp';
-  if (/^date|^time$/.test(s)) return 'date';
+  if (/^time(tz)?\b/.test(s)) return 'time'; // TIME, TIME(7), time with time zone: a time of day, not a date
+  if (/^date/.test(s)) return 'date';
   if (/bool|bit|flag|indicator|yes.?no/.test(s)) return 'boolean';
   if (/binary|blob|bytes|image/.test(s)) return 'binary';
   return 'unknown';
@@ -97,13 +100,16 @@ function typeCompatibility(src, tgt) {
   if (a === 'unknown' || b === 'unknown') return { status: 'unknown', note: 'Type not known on one side' };
   if (a === b) {
     const sa = sizeOf(src), sb = sizeOf(tgt);
-    if (sa && sb && sb.length < sa.length) return { status: 'narrowing', note: `${src} → ${tgt} may truncate` };
+    if (sa && sb && (sb.length < sa.length || (sa.scale != null && (sb.scale ?? 0) < sa.scale))) return { status: 'narrowing', note: `${src} → ${tgt} may truncate` };
+    const bytes = (t) => { const m = /^(tiny|small|big)?int/i.exec(String(t).trim()); return m ? { tiny: 1, small: 2, big: 8 }[String(m[1] || '').toLowerCase()] || 4 : null; };
+    if (a === 'integer' && bytes(src) && bytes(tgt) && bytes(tgt) < bytes(src)) return { status: 'narrowing', note: `${src} → ${tgt} may overflow` };
     return { status: 'compatible', note: '' };
   }
   if (a === 'integer' && b === 'decimal') return { status: 'widening', note: 'Whole numbers into a decimal' };
   if (a === 'date' && b === 'timestamp') return { status: 'widening', note: 'Date into a timestamp (midnight)' };
   if (a === 'decimal' && b === 'integer') return { status: 'narrowing', note: 'Decimals would be rounded or cut' };
   if (a === 'timestamp' && b === 'date') return { status: 'narrowing', note: 'The time of day is dropped' };
+  if (a === 'timestamp' && b === 'time') return { status: 'narrowing', note: 'The date is dropped; only the time of day is kept' };
   if (b === 'string') return { status: 'conversion', note: `${a} stored as text` };
   if (a === 'string') return { status: 'conversion', note: `Text must be parsed into ${b}; bad values will fail` };
   if (a === 'boolean' && b === 'integer') return { status: 'conversion', note: 'Boolean stored as 0/1' };
@@ -131,7 +137,7 @@ function splitDefinitions(body) {
     }
     if (c === '\n') sinceComma = true;
     if (c === "'" || c === '"' || c === '`') quote = c;
-    if (c === '[' && !quote) { const end = body.indexOf(']', i); parts[parts.length - 1].text += body.slice(i, end + 1); i = end; continue; }
+    if (c === '[' && !quote) { const end = body.indexOf(']', i); if (end < 0) { parts[parts.length - 1].text += body.slice(i); break; } parts[parts.length - 1].text += body.slice(i, end + 1); i = end; continue; }
     if (c === '(') depth++;
     if (c === ')') depth--;
     if (c === ',' && depth === 0) { parts.push({ text: '', comment: '' }); sinceComma = false; continue; }
@@ -150,7 +156,13 @@ function parseDdl(sql) {
   let m;
   while ((m = re.exec(src))) {
     let depth = 1, i = re.lastIndex;
-    for (; i < src.length && depth; i++) { if (src[i] === '(') depth++; else if (src[i] === ')') depth--; }
+    for (let q = null; i < src.length && depth; i++) {
+      const c = src[i];
+      if (q) { if (c === q) q = null; continue; }
+      if (c === '-' && src[i + 1] === '-') { const e = src.indexOf('\n', i); i = e < 0 ? src.length - 1 : e; continue; }
+      if (c === '[') { const e = src.indexOf(']', i); if (e > 0) i = e; continue; }
+      if (c === "'" || c === '"' || c === '`') q = c; else if (c === '(') depth++; else if (c === ')') depth--;
+    }
     const body = src.slice(re.lastIndex, i - 1);
     const qualified = m[1].split('.').map(unquote);
     const ent = { entity: qualified[qualified.length - 1], schema: qualified.length > 1 ? qualified.slice(0, -1).join('.') : '', fields: [], primaryKey: [], foreignKeys: [] };
@@ -203,7 +215,7 @@ function parseJsonSchema(doc, fallbackName) {
     if (!t && p.$ref) t = `ref:${String(p.$ref).split('/').pop()}`;
     if (!t && p.enum) t = 'string';
     let type = t || '';
-    if (t === 'string' && p.format) type = p.format === 'date' ? 'date' : p.format === 'date-time' ? 'timestamp' : `string (${p.format})`;
+    if (t === 'string' && p.format) type = p.format === 'date' ? 'date' : p.format === 'date-time' ? 'timestamp' : p.format === 'time' ? 'time' : `string (${p.format})`;
     if (t === 'number') type = 'decimal';
     if (t === 'integer') type = 'integer';
     if (t === 'array') type = `array of ${typeOf(p.items).type || 'items'}`;
@@ -338,7 +350,7 @@ async function compareSchemas(source, target, opts = {}) {
     matches.push({ source: S[i], target: T[j], match, score: +score.toFixed(2), type: nullNote ? { ...type, note: [type.note, nullNote].filter(Boolean).join('; ') } : type });
   };
   for (const [kind, key] of [['exact', (x) => x.field], ['normalized', (x) => normName(x.field)]]) {
-    S.forEach((a, i) => { if (usedS.has(i)) return; const j = T.findIndex((b, k) => !usedT.has(k) && key(a) === key(b)); if (j >= 0) take(i, j, kind, 1); });
+    for (const sameEntity of [true, false]) S.forEach((a, i) => { if (usedS.has(i)) return; const j = T.findIndex((b, k) => !usedT.has(k) && key(a) === key(b) && (!sameEntity || normName(a.entity) === normName(b.entity))); if (j >= 0) take(i, j, kind, 1); });
   }
   const pairs = [];
   S.forEach((a, i) => { if (usedS.has(i)) return; T.forEach((b, j) => { if (usedT.has(j)) return; const sc = nameSimilarity(a.field, b.field); if (sc >= threshold) pairs.push([sc, i, j]); }); });
@@ -359,10 +371,11 @@ async function compareSchemas(source, target, opts = {}) {
 
 // ------------------------------------------------------------------ 3. profileTable
 /** RFC 4180 CSV (quotes, doubled quotes, newlines in quotes). The delimiter is guessed from the header line. */
-function parseCsv(textIn, limit = MAX_ROWS + 1) {
+function parseCsv(textIn, limit = MAX_ROWS + 1, delimiter) {
   const s = String(textIn || '').replace(/^﻿/, '');
   const head = s.slice(0, s.search(/\r?\n|$/));
-  const delim = [',', ';', '\t', '|'].map((d) => [d, head.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const bare = head.replace(/"(?:[^"]|"")*"/g, '');
+  const delim = delimiter || [',', ';', '\t', '|'].map((d) => [d, bare.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
   const rows = [], lines = []; let row = [], cell = '', q = false, i = 0, truncated = false, line = 1, start = 1;
   for (; i < s.length; i++) {
     const c = s[i];
@@ -382,11 +395,19 @@ function parseCsv(textIn, limit = MAX_ROWS + 1) {
   return { rows: keep.map((k) => rows[k]), lines: keep.map((k) => lines[k]), truncated, delimiter: delim };
 }
 
+/** A cell's value as text for profiling: the formula's result, numbers at full precision, dates as YYYY-MM-DD (with the time when there is one). */
+function cellValue(cell) {
+  let v = cell.value;
+  if (v && typeof v === 'object' && !(v instanceof Date)) v = 'result' in v || 'formula' in v || 'sharedFormula' in v ? cell.result ?? v.result : v.richText ? v.richText.map((t) => t.text).join('') : v.text ?? v.hyperlink ?? (v.error ? '' : cellText(cell));
+  if (v && typeof v === 'object' && v.error) return '';
+  if (v instanceof Date) return Number.isNaN(+v) ? '' : v.getUTCHours() || v.getUTCMinutes() || v.getUTCSeconds() ? v.toISOString().slice(0, 19).replace('T', ' ') : v.toISOString().slice(0, 10);
+  return v == null ? '' : String(v);
+}
 /** A table as { headers, rows: [[text]], rowNumbers, sheet, truncated }. Row numbers count the header as row 1. */
 async function readTable(file, { sheet } = {}) {
   const ext = path.extname(file).toLowerCase();
   if (ext === '.csv' || ext === '.txt' || ext === '.tsv') {
-    const p = parseCsv(fs.readFileSync(file, 'utf8'));
+    const p = parseCsv(decodeText(fs.readFileSync(file)), MAX_ROWS + 1, ext === '.tsv' ? '\t' : undefined);
     if (!p.rows.length) throw friendly(`"${path.basename(file)}" is empty.`);
     const headers = p.rows[0].map((h, i) => h.trim() || `Column ${i + 1}`);
     return { headers, rows: p.rows.slice(1, MAX_ROWS + 1), rowNumbers: p.lines.slice(1, MAX_ROWS + 1), sheet: null, truncated: p.truncated || p.rows.length > MAX_ROWS + 1 };
@@ -401,7 +422,7 @@ async function readTable(file, { sheet } = {}) {
   ws.eachRow({ includeEmpty: false }, (row, r) => {
     if (r === 1) return;
     if (rows.length >= MAX_ROWS) { truncated = true; return; }
-    const vals = headers.map((_, i) => cellText(row.getCell(i + 1)));
+    const vals = headers.map((_, i) => cellValue(row.getCell(i + 1)));
     if (vals.every((v) => v === '')) return;
     rows.push(vals); rowNumbers.push(r);
   });
@@ -411,7 +432,7 @@ async function readTable(file, { sheet } = {}) {
 const isBlank = (v) => v == null || /^\s*$/.test(v) || /^(null|n\/a|na|none|#n\/a)$/i.test(String(v).trim());
 const DAYS_IN = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 const validYmd = (y, m, d) => m >= 1 && m <= 12 && d >= 1 && d <= DAYS_IN(y, m) && y >= 1000 && y <= 9999;
-/** The kind of a text value: integer, decimal, boolean, date, timestamp, invalid date or text. */
+/** The kind of a text value: integer, decimal, boolean, date, timestamp, time, invalid date or text. */
 function kindOf(v) {
   const s = String(v).trim();
   if (/^[-+]?\d+$/.test(s) && !(s.length > 1 && s[0] === '0' && !/^[-+]/.test(s))) return 'integer';
@@ -427,9 +448,22 @@ function kindOf(v) {
   if (m) return validYmd(+m[3], +m[2], +m[1]) || validYmd(+m[3], +m[1], +m[2]) ? 'date' : 'invalid date';
   m = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(s);
   if (m) return validYmd(+m[1], +m[2], +m[3]) ? 'date' : 'invalid date';
+  m = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(s);
+  if (m && +m[1] <= 23 && +m[2] <= 59 && (m[3] == null || +m[3] <= 59)) return 'time';
   return 'text';
 }
 const numeric = (v) => +String(v).replace(/,/g, '');
+/** A sortable key for a date, timestamp or time value: ISO dates padded; D/M/Y read day-first unless the month part is over 12; 9:30 as 09:30. */
+function dateKey(v) {
+  const s = String(v).trim(), p2 = (n) => String(n).padStart(2, '0');
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(.*)$/.exec(s);
+  if (m) return `${m[1]}-${p2(m[2])}-${p2(m[3])}${m[4]}`;
+  m = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/.exec(s);
+  if (m) { const [d, mo] = +m[2] > 12 ? [m[2], m[1]] : [m[1], m[2]]; return `${m[3]}-${p2(mo)}-${p2(d)}`; }
+  m = /^(\d{1,2}):(.*)$/.exec(s);
+  if (m) return `${p2(m[1])}:${m[2]}`;
+  return s;
+}
 /** "AP-0012345" → "AA-9999999". Letters A, digits 9, everything else as is. */
 const patternOf = (v) => String(v).replace(/[A-Za-z]/g, 'A').replace(/\d/g, '9');
 const PII_HEADER = /e-?mail|phone|mobile|tel\b|first.?name|last.?name|surname|given.?name|full.?name|^name$|birth|dob|\bsin\b|ssn|uci|passport|address|street|postal|zip|ip.?addr|account.?(no|num)|card/i;
@@ -443,17 +477,19 @@ function conforms(family, kind) {
   if (family === 'decimal') return kind === 'integer' || kind === 'decimal';
   if (family === 'date') return kind === 'date';
   if (family === 'timestamp') return kind === 'timestamp' || kind === 'date';
+  if (family === 'time') return kind === 'time';
   if (family === 'boolean') return kind === 'boolean' || (kind === 'integer');
   return true;
 }
 
 /** Find the file a foreign key points at: given explicitly, a file named after the entity next to the table, or by its own name. */
-function lookupFile(ref, file, lookups = {}) {
+function lookupFile(ref, file, lookups = {}, root) {
   const k = normName(ref.entity);
   for (const [name, f] of Object.entries(lookups || {})) if (normName(name) === k || normName(path.basename(f, path.extname(f))).includes(k)) return f;
   const dir = path.dirname(file);
   const direct = path.resolve(dir, ref.entity);
-  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct;
+  // The entity name comes from the dictionary's text: it is only followed inside the project folder.
+  if (!outsideRoot(root || dir, direct) && fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct;
   const cands = fs.readdirSync(dir).filter((n) => /\.(csv|xlsx|xlsm)$/i.test(n) && path.resolve(dir, n) !== path.resolve(file));
   const hit = cands.find((n) => normName(path.basename(n, path.extname(n))).startsWith(k)) || cands.find((n) => normName(n).includes(k)) || cands.find((n) => normName(n).includes(k.replace(/s$/, '')));
   return hit ? path.join(dir, hit) : null;
@@ -503,6 +539,7 @@ async function profileTable(file, opts = {}) {
     if (dateish && dateish / filled.length >= 0.8) inferred = merged.timestamp ? 'timestamp' : 'date';
     const share = filled.length ? Math.max(...Object.values(merged).concat(dateish)) / filled.length : 0;
     if (filled.length && share < 0.8 && inferred !== 'text') inferred = 'mixed';
+    if (inferred === 'integer' && filled.some(([v]) => /^0\d+$/.test(v))) inferred = 'text'; // zero-padded codes (branch, postal, account) are text
     const counts = new Map();
     for (const [v] of filled) counts.set(v, (counts.get(v) || 0) + 1);
     const top = [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, 5);
@@ -519,7 +556,7 @@ async function profileTable(file, opts = {}) {
     };
     if (counts.size === filled.length && filled.length === vals.length && vals.length > 1) col.unique = true;
     // min / max
-    if (['integer', 'decimal'].includes(inferred)) {
+    if (personal.has(h)) { /* no values from personal columns, not even min/max */ } else if (['integer', 'decimal'].includes(inferred)) {
       const nums = filled.filter(([v]) => ['integer', 'decimal'].includes(kindOf(v))).map(([v, i]) => [numeric(v), i]);
       const sorted = nums.map((n) => n[0]).sort((a, b) => a - b);
       if (sorted.length) { col.min = sorted[0]; col.max = sorted[sorted.length - 1]; col.mean = +(sorted.reduce((s, x) => s + x, 0) / sorted.length).toFixed(2); }
@@ -529,16 +566,16 @@ async function profileTable(file, opts = {}) {
         const out = iqr > 0 ? nums.filter(([n]) => n < lo || n > hi) : [];
         if (out.length) { col.outliers = out.length; add({ column: h, rule: 'outlier', severity: 'Medium', count: out.length, message: `${plural(out.length, 'value')} far outside the usual range (${+lo.toFixed(2)} to ${+hi.toFixed(2)}).`, examples: out.map(([n, i]) => ({ row: rowNo(i), value: String(vals[i]) })) }); }
       }
-    } else if (['date', 'timestamp'].includes(inferred)) {
-      const ds = filled.filter(([v]) => ['date', 'timestamp'].includes(kindOf(v))).map(([v]) => v).sort();
-      if (ds.length) { col.min = ds[0]; col.max = ds[ds.length - 1]; }
+    } else if (['date', 'timestamp', 'time'].includes(inferred)) {
+      const ds = filled.filter(([v]) => (inferred === 'time' ? ['time'] : ['date', 'timestamp']).includes(kindOf(v))).map(([v]) => [dateKey(v), v]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      if (ds.length) { col.min = ds[0][1]; col.max = ds[ds.length - 1][1]; }
     } else if (filled.length) {
       const ss = filled.map(([v]) => v).sort();
-      if (!personal.has(h)) { col.min = ss[0]; col.max = ss[ss.length - 1]; }
+      col.min = ss[0]; col.max = ss[ss.length - 1];
     }
     // Values that don't fit the column's type, when no dictionary type says otherwise.
     const declared = ent && ent.fields.find((f) => f.name.toLowerCase() === h.toLowerCase());
-    if (!(declared && declared.family !== 'unknown') && ['integer', 'decimal', 'date', 'timestamp'].includes(inferred)) {
+    if (!(declared && declared.family !== 'unknown') && ['integer', 'decimal', 'date', 'timestamp', 'time'].includes(inferred)) {
       const bad = filled.filter(([v]) => !conforms(inferred, kindOf(v)));
       if (bad.length) add({ column: h, rule: 'type', severity: inferred === 'date' || inferred === 'timestamp' ? 'High' : 'Medium', count: bad.length, message: `${plural(bad.length, 'value')} ${bad.length === 1 ? 'is' : 'are'} not a valid ${inferred} (the column is otherwise ${inferred}).`, examples: bad.map(([v, i]) => ({ row: rowNo(i), value: v })) });
     }
@@ -574,7 +611,7 @@ async function profileTable(file, opts = {}) {
         flag('unique', dup, (n) => `${plural(n, 'row')} repeat${n === 1 ? 's' : ''} a value that must be unique.`);
       }
       if (r.references) {
-        const lf = lookupFile(r.references, file, opts.lookups);
+        const lf = lookupFile(r.references, file, opts.lookups, opts.root);
         if (!lf) { warnings.push(`${f.name} references ${r.references.entity}.${r.references.field}, but no file for ${r.references.entity} was found next to the table, so the foreign key was not checked.`); continue; }
         const lt = await readTable(lf);
         const li = lt.headers.findIndex((h) => h.toLowerCase() === String(r.references.field).toLowerCase());
@@ -597,6 +634,7 @@ async function profileTable(file, opts = {}) {
 }
 
 const pyStr = (s) => JSON.stringify(String(s));
+const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const sqlId = (s) => `\`${String(s).replace(/`/g, '``')}\``;
 const sqlStr = (s) => `'${String(s).replace(/'/g, "''")}'`;
 /** PySpark and Spark SQL that re-run the profile and the dictionary rules on the full table in a Fabric lakehouse. */
@@ -728,7 +766,7 @@ async function readSttm(file) {
 }
 
 // ------------------------------------------------------------------ 5. pipeline code
-const SPARK_TYPES = { string: 'string', integer: 'bigint', decimal: 'decimal(18,2)', date: 'date', timestamp: 'timestamp', boolean: 'boolean', binary: 'binary' };
+const SPARK_TYPES = { string: 'string', integer: 'bigint', decimal: 'decimal(18,2)', date: 'date', timestamp: 'timestamp', time: 'string', boolean: 'boolean', binary: 'binary' }; // Spark has no time-of-day type
 const sparkType = (t) => { const f = typeFamily(t); if (f === 'decimal') { const s = sizeOf(t); return s ? `decimal(${s.length},${s.scale ?? 0})` : 'decimal(18,2)'; } return SPARK_TYPES[f] || 'string'; };
 const ident = (s) => String(s || '').replace(/[^A-Za-z0-9_]/g, '_').replace(/^(\d)/, '_$1');
 const snake = (s) => words(String(s || '')).length ? String(s).replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').toLowerCase().replace(/^_|_$/g, '') : 'table';
@@ -750,15 +788,17 @@ function translateRule(rule, src, targetType) {
   if (/\bupper/i.test(r)) { p = `F.upper(${p})`; s = `UPPER(${s})`; known = true; }
   if (/\blower/i.test(r)) { p = `F.lower(${p})`; s = `LOWER(${s})`; known = true; }
   const fmt = (/(?:format|as|from)\s+['"]([^'"]+)['"]/i.exec(r) || [])[1];
-  if (/\b(to|parse|cast( to)?|convert( to)?)\s+(a\s+)?timestamp/i.test(r)) { p = `F.to_timestamp(${p}${fmt ? `, ${pyStr(fmt)}` : ''})`; s = `TO_TIMESTAMP(${s}${fmt ? `, ${sqlStr(fmt)}` : ''})`; known = true; }
-  else if (/\b(to|parse|cast( to)?|convert( to)?)\s+(a\s+)?date/i.test(r)) { p = `F.to_date(${p}${fmt ? `, ${pyStr(fmt)}` : ''})`; s = `TO_DATE(${s}${fmt ? `, ${sqlStr(fmt)}` : ''})`; known = true; }
+  let cast = false;
+  if (/\b(to|parse|cast( to)?|convert( to)?)\s+(a\s+)?timestamp/i.test(r)) { cast = true; p = `F.to_timestamp(${p}${fmt ? `, ${pyStr(fmt)}` : ''})`; s = `TO_TIMESTAMP(${s}${fmt ? `, ${sqlStr(fmt)}` : ''})`; known = true; }
+  else if (/\b(to|parse|cast( to)?|convert( to)?)\s+(a\s+)?date/i.test(r)) { cast = true; p = `F.to_date(${p}${fmt ? `, ${pyStr(fmt)}` : ''})`; s = `TO_DATE(${s}${fmt ? `, ${sqlStr(fmt)}` : ''})`; known = true; }
   else {
     const c = /\b(?:cast|convert)\s+(?:to|as)\s+([a-z]+(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?)/i.exec(r);
-    if (c) { const ty = sparkType(c[1]); p = `${p}.cast(${pyStr(ty)})`; s = `CAST(${s} AS ${ty.toUpperCase()})`; known = true; }
+    if (c) { cast = true; const ty = sparkType(c[1]); p = `${p}.cast(${pyStr(ty)})`; s = `CAST(${s} AS ${ty.toUpperCase()})`; known = true; }
   }
-  if (/\b(default|coalesce|if (blank|null|empty))\b/i.test(r) && lit != null) { p = `F.coalesce(${p}, F.lit(${pyStr(lit)}))`; s = `COALESCE(${s}, ${sqlStr(lit)})`; known = true; }
+  const dflt = (/\b(?:default|coalesce|if (?:blank|null|empty))\b[^'"]*['"]([^'"]*)['"]/i.exec(r) || [])[1];
+  if (dflt != null) { p = `F.coalesce(${p}, F.lit(${pyStr(dflt)}))`; s = `COALESCE(${s}, ${sqlStr(dflt)})`; known = true; }
   const tt = targetType ? sparkType(targetType) : null;
-  if (tt && tt !== 'string' && !/cast|to_date|to_timestamp/i.test(p)) { p = `${p}.cast(${pyStr(tt)})`; s = `CAST(${s} AS ${tt.toUpperCase()})`; }
+  if (tt && tt !== 'string' && !cast) { p = `${p}.cast(${pyStr(tt)})`; s = `CAST(${s} AS ${tt.toUpperCase()})`; }
   return { py: p, sql: s, recognised: known, ...(known ? {} : { todo: r }) };
 }
 
@@ -791,19 +831,20 @@ async function generatePipelineCode(sttmFile, opts = {}) {
     const name = snake(entity);
     const sources = [...new Set(rs.map((r) => r.sourceEntity).filter(Boolean))];
     const tableOf = (e) => (opts.sourceTables && opts.sourceTables[e]) || `${srcLayer(layer)}.${snake(e)}`;
-    const target = `${layer.toLowerCase()}.${name}`;
+    const lay = words(layer).length ? snake(layer) : 'silver'; // the layer cell never reaches a file name or SQL text as typed
+    const target = `${lay}.${name}`;
     const main = sources[0];
     const cols = rs.map((r) => ({ r, t: translateRule(r.rule, r.sourceField, r.targetType) }));
     for (const c of cols) if (c.t.todo) todo.push({ id: c.r.id, at: c.r.at, target: `${entity}.${c.r.targetField}`, rule: c.t.todo });
     const dq = rs.filter((r) => r.dqRule);
-    const header = (lang) => [`${lang} Generated by Lumen from ${path.basename(sttmFile)} (Approved rows only: ${rs.map((r) => r.id).join(', ')}).`, `${lang} Review it, then run it in a lower-environment Fabric workspace. Source: ${sources.map(tableOf).join(', ') || '(none)'} → target: ${target}.`];
-    const joinNote = sources.length > 1 ? [`# TODO: ${sources.length} source entities (${sources.join(', ')}). Add the join between them below.`] : [];
+    const header = (lang) => [`${lang} Generated by Lumen from ${path.basename(sttmFile)} (Approved rows only: ${oneLine(rs.map((r) => r.id).join(', '))}).`, `${lang} Review it, then run it in a lower-environment Fabric workspace. Source: ${sources.map(tableOf).join(', ') || '(none)'} → target: ${target}.`];
+    const joinNote = sources.length > 1 ? [`# TODO: ${sources.length} source entities (${oneLine(sources.join(', '))}). Add the join between them below.`] : [];
     const py = [
       ...header('#'), '', '# %%', 'from pyspark.sql import functions as F', '',
       '# %% Parameters', `source_table = ${pyStr(main ? tableOf(main) : 'bronze.source')}`, `target_table = ${pyStr(target)}`, '',
       '# %% Read', 'src = spark.read.table(source_table)', ...joinNote, '',
       '# %% Transform (one line per approved STTM row)', 'out = src.select(',
-      ...cols.map(({ r, t }) => `    ${t.py}.alias(${pyStr(r.targetField)}),  # ${r.id}${r.rule ? `: ${r.rule.replace(/\n/g, ' ')}` : ''}${t.todo ? '  TODO: implement this rule' : ''}`),
+      ...cols.map(({ r, t }) => `    ${t.py}.alias(${pyStr(r.targetField)}),  # ${oneLine(r.id)}${r.rule ? `: ${oneLine(r.rule)}` : ''}${t.todo ? '  TODO: implement this rule' : ''}`),
       ')', '',
       '# %% Data quality rules from the STTM (rows that fail are counted; decide whether to stop the load)',
       'dq_failures = {',
@@ -814,10 +855,10 @@ async function generatePipelineCode(sttmFile, opts = {}) {
     const sql = [
       ...header('--'), '',
       `CREATE TABLE IF NOT EXISTS ${target} (`, cols.map(({ r }) => `  ${sqlId(r.targetField)} ${sparkType(r.targetType || r.sourceType).toUpperCase()}`).join(',\n'), ') USING DELTA;', '',
-      `INSERT OVERWRITE ${target}`, 'SELECT', cols.map(({ r, t }, i) => `  ${t.sql} AS ${sqlId(r.targetField)}${i < cols.length - 1 ? ',' : ''}  -- ${r.id}${t.todo ? ' TODO: implement this rule' : ''}`).join('\n'), `FROM ${main ? tableOf(main) : 'bronze.source'};`, '',
+      `INSERT OVERWRITE ${target}`, 'SELECT', cols.map(({ r, t }, i) => `  ${t.sql} AS ${sqlId(r.targetField)}${i < cols.length - 1 ? ',' : ''}  -- ${oneLine(r.id)}${t.todo ? ' TODO: implement this rule' : ''}`).join('\n'), `FROM ${main ? tableOf(main) : 'bronze.source'};`, '',
     ].join('\n');
     const adf = {
-      name: `pl_${layer.toLowerCase()}_${name}`,
+      name: `pl_${lay}_${name}`,
       properties: {
         description: `Load ${target} from ${sources.map(tableOf).join(', ')}. Generated by Lumen from ${path.basename(sttmFile)} (Approved rows only).`,
         activities: [
@@ -834,18 +875,18 @@ async function generatePipelineCode(sttmFile, opts = {}) {
       'def transform(src):', '    return src.select(', ...cols.map(({ r, t }) => `        ${t.py}.alias(${pyStr(r.targetField)}),`), '    )', '',
       'def sample(spark):', `    cols = ${JSON.stringify([...new Set(rs.map((r) => r.sourceField).filter(Boolean))])}`, '    # TODO: replace with a few rows from the profiled sample (no personal data).', '    return spark.createDataFrame([tuple(None for _ in cols)], ", ".join(f"{c} string" for c in cols))', '',
       'def test_target_columns(spark):', `    assert transform(sample(spark)).columns == ${JSON.stringify(rs.map((r) => r.targetField))}`, '',
-      ...dq.map((r) => [`def test_${ident(r.id).toLowerCase()}_${ident(r.targetField).toLowerCase()}_dq(spark):`, `    # ${r.dqRule}`, '    # TODO: add a row that breaks the rule and check it is caught.', `    out = transform(sample(spark))`, `    assert ${pyStr(r.targetField)} in out.columns`, ''].join('\n')),
+      ...dq.map((r) => [`def test_${ident(r.id).toLowerCase()}_${ident(r.targetField).toLowerCase()}_dq(spark):`, `    # ${oneLine(r.dqRule)}`, '    # TODO: add a row that breaks the rule and check it is caught.', `    out = transform(sample(spark))`, `    assert ${pyStr(r.targetField)} in out.columns`, ''].join('\n')),
     ].join('\n');
     const direct = cols.filter(({ r, t }) => r.sourceField && /^F\.col\(/.test(t.py) && !t.todo).map(({ r }) => r);
     const recon = [
       ...header('--'), '-- Row counts and checksums per layer. The checksum covers the directly mapped columns only.', '',
       `SELECT 'source' AS layer, COUNT(*) AS row_count${direct.length ? `, SUM(xxhash64(${direct.map((r) => `CAST(${sqlId(r.sourceField)} AS STRING)`).join(', ')})) AS checksum` : ''} FROM ${main ? tableOf(main) : 'bronze.source'}`,
       'UNION ALL',
-      `SELECT '${layer.toLowerCase()}' AS layer, COUNT(*) AS row_count${direct.length ? `, SUM(xxhash64(${direct.map((r) => `CAST(${sqlId(r.targetField)} AS STRING)`).join(', ')})) AS checksum` : ''} FROM ${target};`, '',
+      `SELECT '${lay}' AS layer, COUNT(*) AS row_count${direct.length ? `, SUM(xxhash64(${direct.map((r) => `CAST(${sqlId(r.targetField)} AS STRING)`).join(', ')})) AS checksum` : ''} FROM ${target};`, '',
     ].join('\n');
     const dir = path.join(outDir, `${layer} - ${entity}`.replace(/[<>:"/\\|?*]/g, '_'));
     fs.mkdirSync(dir, { recursive: true });
-    for (const [f, body] of [[`${name}_load.py`, py], [`${name}_load.sql`, sql], [`pl_${layer.toLowerCase()}_${name}.json`, JSON.stringify(adf, null, 2) + '\n'], [`test_${name}_load.py`, test], [`${name}_reconciliation.sql`, recon]]) {
+    for (const [f, body] of [[`${name}_load.py`, py], [`${name}_load.sql`, sql], [`pl_${lay}_${name}.json`, JSON.stringify(adf, null, 2) + '\n'], [`test_${name}_load.py`, test], [`${name}_reconciliation.sql`, recon]]) {
       const out = freeName(path.join(dir, f));
       fs.writeFileSync(out, body, 'utf8');
       written.push(rel(opts.root, out));
@@ -866,7 +907,7 @@ function dqPy(r) {
   if (/valid date|is a date/i.test(d)) return `${c}.isNull()  # an unparseable date becomes null`;
   const gt = /(>=?|<=?)\s*(-?\d+(?:\.\d+)?)/.exec(d);
   if (gt) return `~(${c} ${gt[1]} ${gt[2]})`;
-  return `F.lit(False)  # TODO: ${d.replace(/\n/g, ' ')}`;
+  return `F.lit(False)  # TODO: ${oneLine(d)}`;
 }
 
 module.exports = {

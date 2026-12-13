@@ -117,3 +117,12 @@ test('custom document properties are written and can be read back', async () => 
     assert.equal(props.title, 'T');
   }
 });
+
+test('"$&" and "$\'" in a link or title are written as typed, not expanded', async () => {
+  const r = await mdExport.toDocx('# T\n\nSee [the report](https://example.com/q?a=$&b=$\'c).\n', { title: 'Costs $& savings $\'', template: FDD, fields: FIELDS });
+  const zip = await JSZip.loadAsync(r.buffer);
+  const rels = await zip.file('word/_rels/document.xml.rels').async('string');
+  assert.match(rels, /Target="https:\/\/example\.com\/q\?a=\$&amp;b=\$&apos;c" TargetMode="External"\/><\/Relationships>$/);
+  assert.equal((rels.match(/<\/Relationships>/g) || []).length, 1);
+  assert.match(await zip.file('docProps/core.xml').async('string'), /<dc:title>Costs \$&amp; savings \$&apos;<\/dc:title>/);
+});

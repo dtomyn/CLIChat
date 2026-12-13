@@ -35,7 +35,7 @@ test('WorkIQ settings distinguish sign-in launch from connection and discovery',
   await expect(page.locator('#wqConnectionHelp')).toContainText('existing Work IQ connector');
   await expect(page.locator('#wqConnectionHelp')).toContainText('workiqmcp');
   await expect(page.locator('#wqConnectionHelp')).toContainText('GitHub sign-in');
-  await expect(page.locator('#wqConnectionHelp')).toContainText('no separate Work IQ CLI sign-in');
+  await expect(page.locator('#wqConnectionHelp')).toContainText('no separate Work IQ sign-in');
   await page.locator('#wqConnect').click();
   await expect(page.locator('#wqStatus')).toContainText('Connection window opened');
   await expect(page.locator('#wqStatus')).not.toContainText('Engine connected to Microsoft 365');

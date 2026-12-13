@@ -619,7 +619,7 @@ async function toPptx(markdown, { title, template, label, properties } = {}) {
   if (core && t.zip) {
     const now = nowIso();
     const titleRe = /<dc:title\s*\/>|<dc:title>[\s\S]*?<\/dc:title>/;
-    let c = titleRe.test(core) ? core.replace(titleRe, `<dc:title>${x(docTitle)}</dc:title>`) : core.replace('</cp:coreProperties>', `<dc:title>${x(docTitle)}</dc:title></cp:coreProperties>`);
+    let c = titleRe.test(core) ? core.replace(titleRe, () => `<dc:title>${x(docTitle)}</dc:title>`) : core.replace('</cp:coreProperties>', () => `<dc:title>${x(docTitle)}</dc:title></cp:coreProperties>`); // functions: a "$&" in the title stays as typed
     c = c.replace(/(<dcterms:created[^>]*>)[^<]*/, `$1${now}`).replace(/(<dcterms:modified[^>]*>)[^<]*/, `$1${now}`);
     zip.file('docProps/core.xml', c);
   } else zip.file('docProps/core.xml', coreXml(docTitle));

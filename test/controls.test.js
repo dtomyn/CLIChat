@@ -201,3 +201,24 @@ test('security agents, prompts and skill are wired up', () => {
   assert.match(labels.officeLabel('write_sctm', { rows: [{}, {}] }).label, /Proposing 2 SCTM rows/);
   assert.equal(labels.officeLabel('write_sctm', { rows: [], remediation: [{}, {}, {}] }).label, 'Saving 3 remediation items for Azure DevOps');
 });
+
+test('statuses that say the work is still to do are Planned or Gap, not Implemented', () => {
+  const cases = { 'Pending implementation': 'Planned', 'To be implemented': 'Planned', 'Implementation planned': 'Planned', 'Not started': 'Planned', 'Incomplete': 'Gap', 'Not complete': 'Gap', 'Not in place': 'Gap', 'Implemented as planned': 'Implemented', 'Fully implemented': 'Implemented', 'Completed': 'Implemented', 'In place': 'Implemented' };
+  assert.deepEqual(Object.keys(cases).map(ctl.statusOf), Object.values(cases));
+});
+
+test('a workbook named "register" or "list" is evidence unless it has File and Control columns; index paths stay in the folder', async () => {
+  const root = path.join(temp, 'reg'), ev = path.join(root, 'Evidence');
+  fs.mkdirSync(ev, { recursive: true });
+  const book = async (file, rows) => { const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Sheet1'); rows.forEach((r) => ws.addRow(r)); await wb.xlsx.writeFile(path.join(ev, file)); };
+  await book('CM-8 - asset register 2026-10-01.xlsx', [['Asset', 'Owner'], ['web-01', 'Ops']]);
+  await book('AC-2 - privileged user list 2026-10-02.xlsx', [['User', 'Role'], ['a.admin', 'Domain admin']]);
+  await book('Evidence index.xlsx', [['File', 'Control', 'Date'], ['..\\..\\secret.md', 'SC-7', '2026-10-03']]);
+  fs.writeFileSync(path.join(temp, 'secret.md'), 'outside the project folder');
+  const rows = [{ control: 'CM-8', evidence: [], at: 'SCTM!A2' }, { control: 'AC-2', evidence: [], at: 'SCTM!A3' }, { control: 'SC-8', evidence: ['../../secret.md'], at: 'SCTM!A4' }];
+  const r = await ctl.indexEvidence(ev, rows, { known: ['CM-8', 'AC-2', 'SC-7', 'SC-8'], asOf: '2026-11-07', root });
+  assert.equal(r.files, 2, 'the register and the user list are evidence; the real index is not');
+  assert.deepEqual(r.perControl.filter((p) => ['CM-8', 'AC-2'].includes(p.control)).map((p) => [p.control, p.found.map((f) => f.file)]), [['CM-8', ['Evidence/CM-8 - asset register 2026-10-01.xlsx']], ['AC-2', ['Evidence/AC-2 - privileged user list 2026-10-02.xlsx']]]);
+  assert.ok(!(r.warnings || []).some((w) => /evidence index/.test(w)));
+  assert.deepEqual(r.missing.map((m) => [m.control, m.ref]).sort(), [['SC-7', '..\\..\\secret.md'], ['SC-8', '../../secret.md']], 'a path that leaves the project folder is not followed');
+});

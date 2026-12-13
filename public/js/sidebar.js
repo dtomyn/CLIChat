@@ -18,7 +18,7 @@ function pinnedAgentIds() {
 }
 async function togglePinAgent(id) {
   const ids = pinnedAgentIds();
-  await saveSettings({ pinnedAgents: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] });
+  try { await saveSettings({ pinnedAgents: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] }); } catch (e) { toast(e.message, 'alert'); return; }
   renderConvList();
   toast(ids.includes(id) ? 'Removed from the sidebar' : 'Pinned to the sidebar', 'pin');
 }
@@ -45,7 +45,7 @@ function renderConvList() {
   el.innerHTML = groups.filter(([, items]) => items.length).map(([name, items]) => `
     <div class="conv-group">${name}</div>
     ${items.map((c) => `
-      <div class="conv ${S.current?.id === c.id ? 'active' : ''}" data-cid="${esc(c.id)}" title="${esc(c.title)}">
+      <div class="conv ${S.current?.id === c.id ? 'active' : ''}" data-cid="${esc(c.id)}" title="${esc(c.title)}" role="button" tabindex="0">
         <span class="conv-emoji">${esc(assistantById(c.assistantId).emoji)}</span>
         <span class="conv-title">${esc(c.title)}</span>
         ${c.scheduled ? '<span title="Scheduled chat" aria-label="Scheduled chat">🕘</span>' : ''}
@@ -79,7 +79,7 @@ function convMenu(cid, anchor) {
   if (!c) return;
   openMenu(anchor, [
     { icon: 'edit', label: 'Rename', run: () => renameConv(cid) },
-    { icon: 'pin', label: c.pinned ? 'Unpin' : 'Pin to top', run: async () => { await api(`/api/conversations/${cid}`, { method: 'PATCH', body: { pinned: !c.pinned } }); refreshConvs(); } },
+    { icon: 'pin', label: c.pinned ? 'Unpin' : 'Pin to top', run: async () => { try { await api(`/api/conversations/${cid}`, { method: 'PATCH', body: { pinned: !c.pinned } }); await refreshConvs(); } catch (e) { toast(e.message, 'alert'); } } },
     { sep: true },
     { icon: 'trash', label: 'Delete', danger: true, run: () => deleteConv(cid) },
   ]);
@@ -89,7 +89,7 @@ function renameConv(cid) {
   const c = S.convs.find((x) => x.id === cid);
   modal({
     title: 'Rename chat',
-    body: `<input class="input" id="renameInput" value="${esc(c.title)}" maxlength="80">`,
+    body: `<input class="input" id="renameInput" value="${esc(c.title)}" maxlength="80" aria-label="Chat name">`,
     actions: [{ label: 'Cancel' }, { label: 'Save', primary: true, run: async () => {
       const title = $('#renameInput').value.trim(); if (!title) return false;
       await api(`/api/conversations/${cid}`, { method: 'PATCH', body: { title } });

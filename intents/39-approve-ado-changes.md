@@ -41,6 +41,9 @@ written to our shared backlog or wiki until I click **Apply**, and my name is re
   - Links: ≤ 50; parent, child, related, predecessor, successor, hyperlink (`https://`); existing links are skipped;
     no self-links; changing an existing parent is refused.
   - Comments: ≤ 10,000 characters.
+  - Work item numbers (parent, related, link source and target, the item to comment on) must be whole numbers above
+    zero; a missing or non-numeric one is refused by name ("targetId is missing", "parentId "abc" isn't a work item
+    number") instead of being dropped or staged as `NaN`.
   - Wiki pages: not on code wikis; an existing page needs the etag from `ado_read_wiki_page` and must not have changed;
     content ≤ 500,000 characters, not empty, not identical; Markdown saved exactly as given.
 - **Approve card** (built from the stored change set, never from the AI's prose): title, project, **Why:**, a table
@@ -78,7 +81,10 @@ written to our shared backlog or wiki until I click **Apply**, and my name is re
   becomes an Approve card; only Apply writes, once, and the AI hears the outcome; › discard writes nothing; a changed
   connection blocks apply; read-only chats get no proposals; › an approved lifecycle stage hands off to Azure DevOps
   in an edit chat that ends in proposals.
-- `test/ado-units.test.js` › mdToHtml strips scripts, handlers and javascript: links; › lineDiff shows removals
+- `test/ado-changesets.test.js` › proposals refuse work item numbers that are missing or not numbers, in plain
+  language.
+- `test/ado-units.test.js` › mdToHtml strips scripts, handlers and javascript: links; › mdToHtml also neutralises
+  unquoted and entity-encoded script links (`javascript:`, `vbscript:`, non-image `data:`); › lineDiff shows removals
   before additions and collapses unchanged runs.
 
 ## Decisions

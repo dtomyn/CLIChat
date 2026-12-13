@@ -608,6 +608,50 @@ test('a stage that runs another workflow is checked: the workflow exists, isn\'t
   assert.equal(listed.stages[1].runsWorkflow, 'Child flow');
 });
 
+test('a stage that runs another workflow passes on only values that workflow accepts', async () => {
+  const child = await newPipeline({ name: 'Regional flow', inputs: [{ id: 'region', label: 'Region', choices: ['EU', 'UK'] }], stages: [stage('c1')] });
+  const bad = async (inputs) => { const r = await request('/api/pipelines', 'POST', { name: 'Bad flow', inputs, stages: [flow('sub', child.id)] }); assert.equal(r.status, 400, JSON.stringify(r.data)); return r.data.error; };
+  assert.equal(await bad([{ id: 'region', label: 'Region' }]), '"Regional flow" accepts only "EU", "UK" for the run setting "region" (Region). Give this workflow\'s "region" choices from that list, so "Stage sub" can pass it on.');
+  assert.match(await bad([{ id: 'region', label: 'Region', choices: ['EU', 'US'] }]), /accepts only "EU", "UK" for the run setting "region"/);
+  // Choices from that list (in any case), or no such setting here at all, are fine; the child run gets its own spelling.
+  const parent = await newPipeline({ name: 'Parent in the EU', inputs: [{ id: 'region', label: 'Where', choices: ['eu'] }], stages: [flow('sub', child.id)] });
+  await newPipeline({ name: 'Parent without a region', stages: [flow('sub', child.id)] });
+  const made = await createRun(parent, { inputs: { region: 'eu' } });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  const started = await request(`/api/runs/${made.data.id}/stages/sub/start`, 'POST');
+  assert.equal(started.status, 200, JSON.stringify(started.data));
+  assert.deepEqual(store.runs.get(stageOf(store.runs.get(made.data.id), 'sub').childRunId).inputs, { region: 'EU' });
+});
+
+test('a stage whose workflow was deleted says to skip it or start a new run; the runs still using a workflow are listed', async () => {
+  const child = await newPipeline({ name: 'Gone flow', stages: [stage('g1')] });
+  const parent = await newPipeline({ name: 'Keeps a gone flow', stages: [flow('sub', child.id, { optional: true }), flow('must', child.id, { after: [] })] });
+  const made = await createRun(parent);
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  // The run keeps its copy of the workflow, which still names the deleted one.
+  store.pipelines.remove(child.id);
+  const optional = await request(`/api/runs/${made.data.id}/stages/sub/start`, 'POST');
+  assert.equal(optional.status, 400);
+  assert.equal(optional.data.error, 'The workflow that "Stage sub" runs has been deleted. This run keeps its workflow as it was when the run started, so it can\'t use another one: skip this stage, or start a new run.');
+  const needed = await request(`/api/runs/${made.data.id}/stages/must/start`, 'POST');
+  assert.match(needed.data.error, /so it can't use another one: start a new run instead\.$/);
+
+  const { unfinishedRunsUsing, runsUsingMessage } = require('../lib/server/sub-workflows');
+  const runOf = (name, pipelineId, statuses) => ({ name, pipelineDefinition: { stages: [stage('a'), flow('sub', pipelineId)] }, stages: [{ id: 'a', status: statuses[0] }, { id: 'sub', status: statuses[1] }] });
+  const open = runOf('Open', 'child', ['approved', 'pending']);
+  const done = runOf('Done', 'child', ['approved', 'skipped']);
+  const other = runOf('Other', 'another', ['pending', 'pending']);
+  const plain = { name: 'Plain', pipelineDefinition: { stages: [{ ...stage('sub'), pipelineId: 'child' }] }, stages: [{ id: 'sub', status: 'pending' }] };
+  const old = { name: 'Old', stages: [{ id: 'a', status: 'pending' }] }; // saved before runs kept a copy of their workflow
+  assert.deepEqual(unfinishedRunsUsing('child', [open, done, other, plain, old, null]), [open]);
+  assert.deepEqual(unfinishedRunsUsing('child', undefined), []);
+  assert.deepEqual(unfinishedRunsUsing(child.id, store.runs.list()).map((r) => r.id), [made.data.id]);
+  assert.equal(runsUsingMessage([]), '');
+  assert.equal(runsUsingMessage([open]), 'The run "Open" still uses this workflow for one of its stages. Finish that run before deleting it.');
+  assert.equal(runsUsingMessage([open, other]), 'The run "Open" and 1 other run still use this workflow for one of their stages. Finish those runs before deleting it.');
+  assert.equal(runsUsingMessage([open, other, done]), 'The run "Open" and 2 other runs still use this workflow for one of their stages. Finish those runs before deleting it.');
+});
+
 test('a sub-workflow runs as a child run with the parent\'s sources and settings, hands its final output back, and goes back with the parent stage', async () => {
   const child = await newPipeline({ name: 'Design pack', inputs: [{ id: 'release', label: 'Release', required: true }, { id: 'audience', label: 'Audience' }], stages: [stage('c1', { prompt: 'Write c1 for {{input.release}} from {{sources}}' }), stage('c2')] });
   const parent = await newPipeline({ name: 'Delivery', inputs: [{ id: 'release', label: 'Release', required: true }, { id: 'region', label: 'Region' }], stages: [stage('a'), flow('sub', child.id), stage('b', { prompt: 'Write b from {{prev}}' })] });
@@ -928,7 +972,8 @@ test('one reset for every new attempt: a send-back forgets the last attempt, and
   const defs = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
   const attempt = (id, status) => ({ id, status, outputPath: path.join(workspace, 'no-such-folder', `${id}.md`), conversationId: `chat-${id}`, round: 2, loopHistory: [{ at: 1 }], version: 3,
     error: 'old', approvedBy: 'Pat', approvedAt: 1, approvedAuto: true, decision: 'Go', decisionBy: 'Pat', decisionReason: 'why', gateOverride: { reason: 'x' }, gateUnchecked: true,
-    facts: { values: {} }, factsUncounted: true, carriedFrom: { runId: 'old' }, provided: { how: 'note' }, childStageId: 'k', loopFeedback: { from: 'c', file: 'f.md' } });
+    facts: { values: {} }, factsUncounted: true, carriedFrom: { runId: 'old' }, provided: { how: 'note' }, childStageId: 'k', loopFeedback: { from: 'c', file: 'f.md' },
+    checkSummary: 'Findings about the last output', gateConversationId: `check-${id}` });
   const run = { id: 'reset-run', workspace, stages: [attempt('a', 'approved'), attempt('b', 'review'), { id: 'c', status: 'pending' }] };
   const sent = lc.sendBack(run, defs, 'a');
   assert.equal(sent.error, undefined);
@@ -943,7 +988,12 @@ test('one reset for every new attempt: a send-back forgets the last attempt, and
   s.childRunId = 'child';
   lc.resetAttempt(s);
   assert.deepEqual(Object.keys(s).sort(), [...kept, 'childRunId'].sort());
-  for (const [file, call] of [['lifecycle.js', 'resetAttempt(stage)'], ['sub-workflows.js', 'lc.resetAttempt(stage)'], ['person-stages.js', 'lc.resetAttempt(stage)'], ['rebaseline.js', 'lc.resetAttempt(stage)']]) {
+  // A traceability check still running keeps its chat, so its end is recorded (Send back waits for it).
+  const checking = { ...attempt('y', 'rework'), checkRunning: true };
+  lc.resetAttempt(checking);
+  assert.deepEqual([checking.checkRunning, checking.gateConversationId], [true, 'check-y']);
+  // Starting a stage keeps a reviewer's findings until the new attempt reaches review.
+  for (const [file, call] of [['lifecycle.js', 'resetAttempt(stage, { keepLoopFeedback: true })'], ['sub-workflows.js', 'lc.resetAttempt(stage)'], ['person-stages.js', 'lc.resetAttempt(stage)'], ['rebaseline.js', 'lc.resetAttempt(stage)']]) {
     assert.ok(fs.readFileSync(path.join(__dirname, '..', 'lib', 'server', file), 'utf8').includes(call), file);
   }
 });

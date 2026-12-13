@@ -27,8 +27,9 @@ that the reply is based on my real files rather than on what I paste into the me
   characters become `_`, trailing dots/spaces are removed, and it is cut to 200 characters (`file` if empty). Files are
   written with the `wx` flag, so an existing file is never replaced: a clash becomes `name (2).ext`, `name (3).ext`…
   (up to 999). The notebook is the open chat's folder, else the default one ([02](02-choose-notebook-folder.md)).
-- While a file uploads its chip shows a spinner and does not count toward enabling **Send**; a failed upload removes the
-  chip and shows "Couldn't attach <name>".
+- While a file uploads its chip shows a spinner and does not count toward enabling **Send**; sending before it has
+  finished (Enter with text typed) is refused with "Wait for the file to finish attaching", so the file is not left out.
+  A failed upload removes only its own chip and shows "Couldn't attach <name>".
 - **`/` mention** (`fileMention`): the trigger is `/` followed by text without spaces or slashes. The list comes from
   `GET /api/folder/files?all=1` (whole notebook, recursive, skipping dot-files/folders and `node_modules`), cached for
   30 s per folder. Files whose name starts with the typed text come first, then the most recently changed. Picking a
@@ -60,7 +61,10 @@ that the reply is based on my real files rather than on what I paste into the me
 
 ## Limits
 - No automated test covers upload, `/` mention or drag-and-drop; the behaviour above is from the code.
-- Uploads over 25 MB are refused by the server with a generic error ("Couldn't attach …").
+- Uploads over 25 MB are refused by the server (413 "That is too large. The limit is 25 MB."); the app shows its
+  generic error ("Couldn't attach …").
+- The whole-notebook list (`all=1`) stops at 5,000 files and 12 folders deep; the answer then has `truncated: true`,
+  which the app doesn't show yet.
 - Attachments must be existing files inside the chat's notebook folder (`workspaceFile`); any other path is dropped
   silently rather than reported.
 - Removing a chip does not delete the uploaded copy.

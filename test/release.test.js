@@ -193,3 +193,87 @@ test('the runbook is saved as Word in the program runbook template', async () =>
   assert.match(doc, /Overview and contacts/);
   assert.doesNotMatch(doc, /\{\{content\}\}/);
 });
+
+test('readiness follows the link behind a cell and never looks outside the notebook', async () => {
+  const root = fs.mkdtempSync(path.join(temp, 'links-'));
+  const nb = path.join(root, 'Notebook');
+  fs.mkdirSync(path.join(nb, 'Evidence'), { recursive: true });
+  fs.writeFileSync(path.join(nb, 'Evidence', 'signoff.md'), '# Signed off');
+  fs.writeFileSync(path.join(root, 'outside.md'), 'not in the notebook');
+  const file = path.join(nb, 'Checklist.xlsx');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Checklist');
+  ws.addRows([
+    ['ID', 'Gate item', 'Owner', 'Evidence', 'Status', 'Must have'],
+    ['C-1', 'UAT signed off', 'Grace', null, 'Done', 'Yes'],
+    ['C-2', 'Comms approved', 'Marcus', null, 'Done', 'Yes'],
+    ['C-3', 'Backups tested', 'Ben', '\\\\fileserver\\ops\\backup test.pdf', 'Done', 'Yes'],
+    ['C-4', 'DR plan', 'Ben', '../outside.md', 'Done', 'Yes'],
+    ['C-5', 'Plan agreed', 'Priya', null, 'Done', 'Yes'],
+  ]);
+  ws.getCell('D2').value = { text: 'UAT sign-off', hyperlink: 'Evidence/signoff.md' };
+  ws.getCell('D3').value = { text: 'Approval email', hyperlink: 'https://contoso.example/approval.msg' };
+  ws.getCell('D6').value = { text: { richText: [{ text: 'Sign-off ' }, { font: { bold: true }, text: 'v2' }] }, hyperlink: 'Evidence/signoff.md' };
+  const info = wb.addWorksheet('Info');
+  info.getCell('A1').value = { text: { richText: [{ text: 'Release ' }, { text: 'notes' }] }, hyperlink: 'https://contoso.example/notes' };
+  info.getCell('A2').value = 'Go-live date';
+  info.getCell('B2').value = new Date(Date.UTC(2027, 2, 31));
+  await wb.xlsx.writeFile(file);
+
+  const r = await release.readinessCheck(file, { asOf: '2027-02-01' });
+  const ev = Object.fromEntries(r.items.map((i) => [i.id, i.evidence.map((e) => e.found)]));
+  assert.deepEqual(ev['C-1'], [path.join('Evidence', 'signoff.md')], 'the link target, not the label, is looked up');
+  assert.deepEqual(ev['C-2'], ['Link: not checked (outside the notebook)']);
+  assert.deepEqual(ev['C-3'], ['Network location: not checked (outside the notebook)']);
+  assert.deepEqual(ev['C-4'], ['missing'], 'a file next to the notebook is not counted as evidence');
+  assert.deepEqual(ev['C-5'], [path.join('Evidence', 'signoff.md')]);
+  assert.equal(r.items.find((i) => i.id === 'C-5').evidence[0].ref, 'Sign-off v2');
+  assert.equal(r.goLive.date, '2027-03-31');
+  await assert.rejects(release.readinessCheck(file, { asOf: '2027-02-01', redDays: 'ten' }), (e) => e.friendly && /"ten" isn't a number/.test(e.message));
+});
+
+test('cutover: times use the Date column or a "Cutover date" cell, durations can be written in words', async () => {
+  const t = (h, m) => new Date(Date.UTC(1899, 11, 30, h, m)); // how Excel stores a time without a date
+  const timed = await book(path.join(temp, 'timed.xlsx'), { 'Run-sheet': [
+    ['ID', 'Step', 'Date', 'Start time', 'End time', 'Status'],
+    ['1', 'Freeze', new Date(Date.UTC(2027, 0, 2)), t(18, 0), t(18, 30), 'Done'],
+    ['2', 'Backup', new Date(Date.UTC(2027, 0, 2)), t(18, 30), t(20, 0), 'In progress'],
+    ['3', 'Smoke test', new Date(Date.UTC(2027, 0, 2)), t(23, 30), t(0, 30), ''],
+  ] });
+  const r = await release.cutoverStatus(timed, { asOf: '2027-01-02 19:00' });
+  assert.equal(r.plannedFinish, '2027-01-03 00:30', 'a step past midnight ends the next day');
+  assert.equal(r.rag.rating, 'Green');
+
+  const noDate = { 'Run-sheet': [['ID', 'Step', 'Start time', 'End time', 'Status'], ['1', 'Freeze', t(18, 0), t(18, 30), 'Done'], ['2', 'Backup', t(18, 30), t(20, 0), '']] };
+  await assert.rejects(release.cutoverStatus(await book(path.join(temp, 'nodate.xlsx'), noDate), { asOf: '2027-01-02 19:00' }), (e) => e.friendly && /the times have no date/.test(e.message));
+  const withCell = await book(path.join(temp, 'cell.xlsx'), { ...noDate, About: [['Cutover date', new Date(Date.UTC(2027, 0, 2))]] });
+  assert.equal((await release.cutoverStatus(withCell, { asOf: '2027-01-02 19:00' })).plannedFinish, '2027-01-02 20:00');
+
+  const words = await book(path.join(temp, 'words.xlsx'), { Steps: [
+    ['Step', 'Planned start', 'Duration', 'Status'],
+    ['Freeze', '2027-01-02 18:00', '1h 30m', 'Done'],
+    ['Backup', '2027-01-02 19:30', '2 h', ''],
+    ['Load', '2027-01-02 21:30', '1:30', ''],
+    ['Check', '2027-01-02 23:00', 'about an hour', ''],
+  ] });
+  const w = await release.cutoverStatus(words, { asOf: '2027-01-02 18:00' });
+  assert.equal(w.plannedFinish, '2027-01-02 23:00', '1h 30m, 2 h and 1:30 are read; the unreadable one has no end');
+  assert.ok(w.warnings.some((x) => /duration "about an hour" that couldn't be read/.test(x)));
+  await assert.rejects(release.cutoverStatus(words, { toleranceMinutes: 'lots' }), (e) => e.friendly && /tolerance in minutes "lots"/.test(e.message));
+
+  const empty = await book(path.join(temp, 'empty-run.xlsx'), { 'Run-sheet': [['ID', 'Step', 'Planned start', 'Planned end', 'Status']] });
+  await assert.rejects(release.cutoverStatus(empty), (e) => e.friendly && /has no steps under its headings/.test(e.message));
+});
+
+test('exit criteria read "Sev-1", and "older than 14 days" counts whole days', async () => {
+  assert.equal(release.parseCriterion('No Sev-1 open for 10 days').maxSeverity, 1);
+  assert.equal(release.parseCriterion('No Sev-1 or Sev-2 open').maxSeverity, 2);
+  const f = await book(path.join(temp, 'ages.xlsx'), { 'Query 1': [
+    ['ID', 'Work Item Type', 'Title', 'State', 'Severity', 'Created Date', 'Closed Date'],
+    ['101', 'Bug', 'Login fails for SSO users', 'Active', '3 - Medium', '2027-01-18', ''],
+    ['102', 'Bug', 'Report totals off', 'Active', '3 - Medium', '2027-01-17', ''],
+  ] });
+  const r = await release.hypercareTrends(f, { asOf: '2027-02-01', exitCriteria: ['No open defect older than 14 days', 'No Sev-1 open for 10 days'] });
+  assert.deepEqual(r.exitCriteria[0].defects.map((d) => [d.id, d.ageDays]), [['102', 15]]);
+  assert.equal(r.exitCriteria[1].result, 'Pass');
+});

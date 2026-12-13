@@ -13,11 +13,11 @@ changes: each one waits for you to click Apply."
 | Control | Effect |
 |---|---|
 | **Organisation address** | e.g. `https://dev.azure.com/your-organisation`; "Cloud (dev.azure.com) only." |
-| **How should Lumen sign in?** | **Use my Azure sign-in** (Azure CLI, `az login`) or **Use an access token** (disabled off Windows: "Only available on Windows"). |
-| Access token field + **Save token** / **Remove it** | Stores or deletes the personal access token; shows "A token is saved". |
+| **How should Lumen sign in?** | **Use my Azure sign-in** (Azure command-line tools, `az login`) or **Use an access key** (an Azure DevOps personal access token; disabled off Windows: "Only available on Windows"). |
+| Access key field + **Save access key** / **Remove it** | Stores or deletes the personal access token; shows "An access key is saved". The help text names the Azure DevOps page where it is created (User settings › Personal access tokens). |
 | **Check connection** | Signs in and lists projects; shows "Connected as <name>" or the reason it failed. |
 | **Project**, **Team** (for "current sprint"), **Wikis to search first** | Appear after a successful check; changing the project re-checks. |
-| **Save** / **Disconnect** | Save needs a project when an address is given; Disconnect clears the address, disables the connection and deletes any saved token. |
+| **Save** / **Disconnect** | Save needs a project when an address is given; Disconnect clears the address, disables the connection and deletes any saved access key ("Any saved access key was removed."). |
 
 ## Behaviour (as implemented)
 - **Address**: `normalizeOrgUrl` accepts `https://dev.azure.com/<org>`, `dev.azure.com/<org>/…` and
@@ -25,11 +25,11 @@ changes: each one waits for you to click Apply."
   Azure DevOps Server isn't supported"); a missing or invalid organisation name is refused.
 - **Azure CLI sign-in**: runs `az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798` with fixed
   arguments (found in the standard install paths or `AZ_CLI_PATH`); the token is cached until 5 minutes before it
-  expires. Not installed → "The Azure CLI isn't installed…"; not signed in or expired → "Run "az login" once, then
+  expires. Not installed → "The Azure command-line tools (az) aren't installed…"; not signed in or expired → "Run "az login" once, then
   choose Check again." Lumen stores nothing for this method.
 - **Access token**: Windows only. Saved with DPAPI for the current Windows user (`ConvertFrom-SecureString`, passed
   to PowerShell on stdin) in `data/secrets/ado-pat.dpapi`; useless to other users or computers. Help text asks for
-  **Work Items: Read & write** and **Wiki: Read & write**. A missing token → "No access token is saved for Azure
+  **Work Items: Read & write** and **Wiki: Read & write**. A missing token → "No access key is saved for Azure
   DevOps. Open Settings › Connections to add one."
 - **What is saved**: `settings.ado = { orgUrl, project, team, auth, wikis (≤ 20), enabled }`, never the token. The
   general settings endpoint ignores `ado`; only `/api/connections/ado` changes it. `GET` returns `hasPat`,

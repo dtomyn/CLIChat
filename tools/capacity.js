@@ -8,8 +8,7 @@ const excel = require('./excel');
 const project = require('./project');
 const backlogTools = require('./backlog');
 
-const { iso, toDate, isWorkday } = project;
-const DAY = 86400000;
+const { iso, toDate, isWorkday, addDays } = project;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 const round1 = (n) => Math.round(n * 10) / 10;
 
@@ -69,15 +68,21 @@ async function readCapacity(file) {
     if (share == null) warnings.push(`${r.ref}: no availability for ${r.person}; 100% assumed.`);
     return { person: String(r.person).trim(), role: String(r.role || '').trim() || '(no role)', hoursPerWeek: Number.isFinite(hours) ? hours : 40, availability: share ?? 1, source: r.ref };
   });
-  const leave = leaveWs ? sheetRows(leaveWs, LEAVE).rows.map((r) => ({ person: String(r.person || '').trim(), from: asDate(r.from), to: asDate(r.to) || asDate(r.from), reason: String(r.reason || ''), source: r.ref }))
-    .filter((l) => { if (l.person && l.from) return true; if (l.person) warnings.push(`${l.source}: leave for ${l.person} has no start date; ignored.`); return false; }) : [];
+  const leave = leaveWs ? sheetRows(leaveWs, LEAVE).rows.map((r) => {
+    const l = { person: String(r.person || '').trim(), from: asDate(r.from), to: asDate(r.to) || asDate(r.from), reason: String(r.reason || ''), source: r.ref };
+    // An end date that can't be read must not quietly turn a fortnight's leave into one day.
+    if (l.person && l.from && String(r.to ?? '').trim() && !asDate(r.to)) warnings.push(`${l.source}: the leave end date "${r.to}" for ${l.person} isn't a date (use YYYY-MM-DD); only the first day was counted.`);
+    return l;
+  }).filter((l) => { if (l.person && l.from) return true; if (l.person) warnings.push(`${l.source}: leave for ${l.person} has no start date; ignored.`); return false; }) : [];
   const sprints = sprintWs ? sheetRows(sprintWs, SPRINTS).rows.map((r) => ({ sprint: String(r.sprint || '').trim(), start: asDate(r.start), end: asDate(r.end), source: r.ref })).filter((s) => s.sprint && s.start && s.end) : [];
   return { people, leave, sprints, sheets: { team: teamWs.name, leave: leaveWs?.name || null, sprints: sprintWs?.name || null }, warnings };
 }
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const mondayOf = (d) => { const x = new Date(d); const k = (x.getDay() + 6) % 7; return new Date(+x - k * DAY); };
-const workdays = (from, to) => { const out = []; for (let d = new Date(from); d <= to; d = new Date(+d + DAY)) if (isWorkday(d)) out.push(d); return out; };
+// Calendar-day steps (project.addDays), so weeks stay on Mondays and ranges keep their last day across a clock change.
+const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
+const workdays = (from, to) => { const out = []; for (let d = addDays(from, 0); d <= to; d = addDays(d, 1)) if (isWorkday(d)) out.push(d); return out; };
+const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);
 
 /**
  * Weekly demand vs. capacity, conflicts and estimate outliers.
@@ -86,15 +91,31 @@ const workdays = (from, to) => { const out = []; for (let d = new Date(from); d 
 async function analyzeCapacity(capacityFile, opts = {}) {
   const cap = await readCapacity(capacityFile);
   const warnings = [...cap.warnings];
+  const from = project.dateArg(opts.from, '"from" date');
   const p = opts.plan ? project.load(opts.plan) : null;
-  const status = toDate(opts.from) || p?.statusDate || toDate(iso(new Date()));
+  const status = from || p?.statusDate || toDate(iso(new Date()));
   const start = mondayOf(status);
-  const nWeeks = Math.max(1, Math.min(26, +opts.weeks || 8));
-  const weeks = Array.from({ length: nWeeks }, (_, i) => new Date(+start + i * 7 * DAY));
-  const end = new Date(+weeks.at(-1) + 4 * DAY);
+  const nWeeks = Math.max(1, Math.min(26, Math.round(+opts.weeks) || 8));
+  const weeks = Array.from({ length: nWeeks }, (_, i) => addDays(start, 7 * i));
+  const end = addDays(weeks.at(-1), 4);
   const key = (d) => iso(mondayOf(d));
 
-  const byName = (name) => { const n = String(name || '').toLowerCase().trim(); return n ? cap.people.find((x) => x.person.toLowerCase() === n) || cap.people.find((x) => x.person.toLowerCase().includes(n) || n.includes(x.person.toLowerCase())) : null; };
+  // A plan resource or backlog assignee is matched to one person: the exact name, else the only person whose name
+  // words all appear in it (or the other way round: "Tom Becker <tom@…>" is Tom Becker). "Ann" never matches
+  // "Joanne"; a name that fits several people is left unassigned with a warning rather than guessed.
+  const ambiguous = new Map();
+  const byName = (name) => {
+    const n = String(name || '').toLowerCase().trim();
+    if (!n) return null;
+    const exact = cap.people.find((x) => x.person.toLowerCase() === n);
+    if (exact) return exact;
+    const w = words(n);
+    const hits = cap.people.filter((x) => { const pw = words(x.person); return pw.length && (w.every((t) => pw.includes(t)) || pw.every((t) => w.includes(t))); });
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) ambiguous.set(String(name).trim(), hits.map((x) => x.person));
+    return null;
+  };
+  const isAmbiguous = (name) => ambiguous.has(String(name || '').trim());
   const onLeave = (person, d) => cap.leave.find((l) => l.person.toLowerCase() === person.toLowerCase() && d >= l.from && d <= l.to);
   const dailyCap = (x, d) => (onLeave(x.person, d) ? 0 : (x.hoursPerWeek / 5) * x.availability);
   const capacityBetween = (x, a, b) => workdays(a, b).reduce((s, d) => s + dailyCap(x, d), 0);
@@ -111,7 +132,7 @@ async function analyzeCapacity(capacityFile, opts = {}) {
       if (!t || !r || t.summary || r.type !== 'Work' || t.percent >= 100 || !t.start || !t.finish) continue;
       const x = byName(r.name);
       const days = workdays(t.start > start ? t.start : start, t.finish < end ? t.finish : end);
-      if (!x) { if (days.length) notInCapacity.set(r.name, (notInCapacity.get(r.name) || 0) + days.length * a.units * p.hoursPerDay); continue; }
+      if (!x) { if (days.length && !isAmbiguous(r.name)) notInCapacity.set(r.name, (notInCapacity.get(r.name) || 0) + days.length * a.units * p.hoursPerDay); continue; }
       for (const d of days) {
         const k = key(d);
         demand.get(x.person).set(k, (demand.get(x.person).get(k) || 0) + a.units * p.hoursPerDay);
@@ -135,8 +156,8 @@ async function analyzeCapacity(capacityFile, opts = {}) {
   const people = cap.people.map((x) => ({
     person: x.person, role: x.role, hoursPerWeek: x.hoursPerWeek, availability: `${Math.round(x.availability * 100)}%`, source: x.source,
     weeks: weeks.map((w) => {
-      const c = round1(capacityBetween(x, w, new Date(+w + 4 * DAY))), dmd = round1(demand.get(x.person).get(iso(w)) || 0);
-      const leaveDays = workdays(w, new Date(+w + 4 * DAY)).filter((d) => onLeave(x.person, d)).length;
+      const c = round1(capacityBetween(x, w, addDays(w, 4))), dmd = round1(demand.get(x.person).get(iso(w)) || 0);
+      const leaveDays = workdays(w, addDays(w, 4)).filter((d) => onLeave(x.person, d)).length;
       return { week: iso(w), capacityHours: c, planDemandHours: dmd, loadPercent: c ? Math.round((dmd / c) * 100) : dmd ? null : 0, ...(leaveDays ? { leaveDays } : {}) };
     }),
   }));
@@ -165,7 +186,7 @@ async function analyzeCapacity(capacityFile, opts = {}) {
       if (!s) { dq.unknownSprints.push({ item: it.id, title: it.title, iteration: it.iteration, source: cite(it) }); continue; }
       if (!it.assigned) { dq.unassignedOpenItems.push({ item: it.id, title: it.title, sprint: s.sprint, points: it.points, remainingHours: it.remaining, source: cite(it) }); continue; }
       const x = byName(it.assigned);
-      if (!x) { dq.assigneesNotInCapacityFile.push({ item: it.id, assigned: it.assigned, source: cite(it) }); continue; }
+      if (!x) { if (!isAmbiguous(it.assigned)) dq.assigneesNotInCapacityFile.push({ item: it.id, assigned: it.assigned, source: cite(it) }); continue; }
       const k = `${s.sprint}|${x.person}`;
       if (!table.has(k)) table.set(k, { sprint: s, person: x, items: [], points: 0, remaining: 0, converted: 0, noHours: 0 });
       const e = table.get(k);
@@ -188,11 +209,14 @@ async function analyzeCapacity(capacityFile, opts = {}) {
     for (const [type, list] of byType) {
       if (list.length < 3) continue;
       const med = median(list.map((x) => x.points));
-      for (const it of list) if (it.points >= 2 * med || it.points <= med / 2) estimateOutliers.push({ item: it.id, title: it.title, type, points: it.points, typeMedian: med, ratio: round1(it.points / med), direction: it.points > med ? 'large' : 'small', state: it.state, source: cite(it) });
+      // Two decimals: 1 point against a median of 21 is 0.05, not "0".
+      for (const it of list) if (it.points >= 2 * med || it.points <= med / 2) estimateOutliers.push({ item: it.id, title: it.title, type, points: it.points, typeMedian: med, ratio: Math.round((it.points / med) * 100) / 100, direction: it.points > med ? 'large' : 'small', state: it.state, source: cite(it) });
     }
-    estimateOutliers.sort((a, b) => Math.abs(Math.log(b.ratio)) - Math.abs(Math.log(a.ratio)));
+    const spread = (x) => Math.abs(Math.log(x.points / x.typeMedian));
+    estimateOutliers.sort((a, b) => spread(b) - spread(a));
     noEstimate = open.filter((it) => !(it.points > 0) && it.remaining == null).map((it) => ({ item: it.id, title: it.title, type: it.type, state: it.state, source: cite(it) }));
   }
+  for (const [name, candidates] of ambiguous) warnings.push(`"${name}" fits more than one person in the capacity file (${candidates.join(', ')}), so their work was left unassigned. Use the full name in the plan or backlog.`);
   const sprintOverloads = (sprints || []).filter((s) => s.capacityHours != null && s.demandHours > s.capacityHours + 0.05).map(({ items, ...s }) => ({ ...s, overByHours: round1(s.demandHours - s.capacityHours), items }));
 
   const who = (xs) => [...new Set(xs.map((x) => x.person))];

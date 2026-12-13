@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm start                                   # node server.js → http://localhost:4317 (127.0.0.1 only)
-node --test test/*.test.js                  # all unit/tool tests
+npm test                                    # all unit/tool tests (node --test test/*.test.js)
 node --test test/variance-gantt.test.js     # one test file
 node --test --test-name-pattern="<regex>" test/scenario.test.js   # one test by name
 npm run test:e2e                            # Playwright (uses installed MS Edge), throw-away server on :4391

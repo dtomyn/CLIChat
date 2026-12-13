@@ -23,7 +23,9 @@ All three run with **Create & edit files**. `analyze_controls` also takes `docum
 - **Reading**: the catalogue (Control ID, Family, Title, Statement, Baseline/Profile) and the SCTM (Control ID,
   Applicability, Implementation statement, Responsible party, Design reference, Evidence references, Status). Control
   IDs, statuses (Planned, Implemented, Partially implemented, Gap, Needs input, Not applicable) and applicability
-  (Applicable, Not applicable, Inherited, Shared) are normalised.
+  (Applicable, Not applicable, Inherited, Shared) are normalised. Wording that says the work is still to do is never
+  Implemented: "Pending implementation", "To be implemented", "Implementation planned" and "Not started" are Planned;
+  "Incomplete", "Not complete" and "Not in place" are Gap.
 - **Analysis** (`analyze_controls`, read-only): controls in the profile not yet in the SCTM, SCTM controls not in the
   catalogue, counts by status and applicability, applicable controls with no statement, statements whose design
   reference is not a real heading (needs input), rows without status or responsible party, and remediation candidates
@@ -32,7 +34,10 @@ All three run with **Create & edit files**. `analyze_controls` also takes `docum
   (`Technical Design - Security.md > 3.2 Encryption at rest`, `TDD §3.2`); the document can be named by file name or as
   TDD/FDD/SDD. Without design documents references are not checked and the tool says so.
 - **Evidence** (`indexEvidence`): files tie to controls by an ID in the file name (`AC-2 - …`), by an evidence index
-  workbook in the folder (a file named like *index* with File, Control(s), Date columns), or by the SCTM's references.
+  workbook in the folder (a file named like *index*, *register* or *list* that has File and Control(s) columns, and
+  optionally Date), or by the SCTM's references. A workbook with such a name but without those columns ("CM-8 - asset
+  register.xlsx") is evidence like any other file. A path in an index or SCTM reference is only followed inside the
+  project folder.
   **Missing** = named but not in the folder, or an applicable Implemented / Partially implemented control with no
   evidence; **stale** = older than
   `staleDays` (date from the index, then a `YYYY-MM-DD` in the name, then the file date); **orphan** = a file no control
@@ -68,7 +73,9 @@ All three run with **Create & edit files**. `analyze_controls` also takes `docum
   normalised); catalogue and SCTM are read with cells (› the catalogue and SCTM are read with their cells).
 - Design references must cite a real heading (› design references must cite a real heading in the FDD/TDD).
 - Evidence check reports exactly the missing, stale and orphan items (› the evidence check reports the missing, stale and
-  orphan items exactly); analysis covers mapping, needs-input and remediation (› the analysis covers mapping, statements
+  orphan items exactly; › a workbook named "register" or "list" is evidence unless it has File and Control columns;
+  index paths stay in the folder); statuses that say the work is still to do are not Implemented (› statuses that say
+  the work is still to do are Planned or Gap, not Implemented); analysis covers mapping, needs-input and remediation (› the analysis covers mapping, statements
   needing input and remediation).
 - Proposals go to a `(proposed)` copy with uncited statements Needs input (› SCTM proposals go to a (proposed) copy;
   uncited statements are marked Needs input); remediation alone writes no `(proposed)` copy (› remediation items alone
@@ -83,8 +90,8 @@ All three run with **Create & edit files**. `analyze_controls` also takes `docum
 - No scanning of live Azure, Fabric or Purview configuration.
 
 ## Source
-`tools/controls.js` (`readControlCatalogue`, `readSctm`, `writeSctm`, `citation`, `indexEvidence`, `analyzeControls`,
-`proposeSctm`), `tools/office-mcp.js` (`analyze_controls`, `write_sctm`, `save_draft_document`, `create_spreadsheet`),
+`tools/controls.js` (`readControlCatalogue`, `readSctm`, `writeSctm`, `citation`, `statusOf`, `indexEvidence`,
+`analyzeControls`, `proposeSctm`), `tools/confine.js` (`outsideRoot`), `tools/office-mcp.js` (`analyze_controls`, `write_sctm`, `save_draft_document`, `create_spreadsheet`),
 `lib/tool-labels.js`, `agents/<id>.json` (agents **Security Control Mapper**, **Security Documentation**,
 **CAE Evidence**), `defaults/recipes.json` (prompts **Draft the SCTM**, **Security design document**, **Evidence gap
 check**), `skills/security-saa/SKILL.md`, `samples/security/`.

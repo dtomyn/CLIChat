@@ -201,3 +201,38 @@ test('engineering agents, prompts, skills and labels are wired up', () => {
   const prompt = require('../lib/skills').promptFor([skills.find((x) => x.id === 'dev-pack')], 'read');
   assert.match(prompt, /references\/coding-standards\.md = .*coding-standards\.md/);
 });
+
+test('a password in a Kubernetes env list is hidden, and rules apply to env-list names', () => {
+  const dep = (pw, host) => `kind: Deployment\nmetadata:\n  name: api\nspec:\n  template:\n    spec:\n      containers:\n        - name: api\n          env:\n            - name: DB_PASSWORD\n              value: ${pw}\n            - name: DB_HOST\n              value: ${host}\n`;
+  const a = put('k8s/UAT/deployment.yaml', dep('uatPass123', 'uat-db'));
+  const b = put('k8s/PRD/deployment.yaml', dep('prodPass456', 'prd-db'));
+  const r = drift.compareConfigs([a, b], { root: temp, rules: '| Key | Rule |\n|---|---|\n| DB_HOST | env-specific |\n' });
+  const out = JSON.stringify(r);
+  assert.ok(!out.includes('uatPass123') && !out.includes('prodPass456'), 'the passwords never appear');
+  assert.equal(r.secrets.length, 1);
+  assert.match(r.secrets[0].key, /env\[DB_PASSWORD\]\.value$/);
+  assert.ok(!r.findings.some((f) => /DB_HOST/.test(f.key)), 'DB_HOST is env-specific by rule');
+  assert.equal(drift.ruleFor('Deployment/api.spec.template.spec.containers[api].env[DB_HOST].value', [{ pattern: 'DB_HOST', rule: 'env-specific' }]), 'env-specific');
+});
+
+test('rule wording is read the way it is meant, and keys like DB_NAME or KEYVAULT_URI are not taken for a header', () => {
+  const { rules } = drift.parseRules([
+    '| Setting | Rule |', '|---|---|',
+    '| FEATURE_FLAGS | Same in every environment |', '| PHOTO_MAX_AGE | Must not differ |', '| DB_HOST | Environment-specific |',
+    '| SERVICE_HOSTNAME | Expected to differ |', '| DB_NAME | Varies per environment |', '| KEYVAULT_URI | Must match |', '| AppSettings__Mode | Optional |', '| BUILD_ID | Ignore |',
+  ].join('\n'));
+  assert.deepEqual(rules.map((r) => [r.pattern, r.rule]), [
+    ['FEATURE_FLAGS', 'must-match'], ['PHOTO_MAX_AGE', 'must-match'], ['DB_HOST', 'env-specific'], ['SERVICE_HOSTNAME', 'env-specific'],
+    ['DB_NAME', 'env-specific'], ['KEYVAULT_URI', 'must-match'], ['AppSettings__Mode', 'optional'], ['BUILD_ID', 'ignore'],
+  ]);
+});
+
+test('the folder a file sits in names its environment before a word in the file name', () => {
+  assert.equal(drift.envFromPath('Environments/PRD/integration.env').env, 'PRD');
+  assert.equal(drift.envFromPath('PRD/test-values.yaml').env, 'PRD');
+  assert.equal(drift.envFromPath('UAT/local.settings.json').env, 'UAT');
+  assert.equal(drift.envFromPath('test/fixtures/app.prd.env').env, 'PRD', 'a folder further up does not beat the file name');
+  const a = put('fn/UAT/local.settings.json', '{"Values":{"Mode":"a"}}');
+  const b = put('fn/PRD/local.settings.json', '{"Values":{"Mode":"b"}}');
+  assert.deepEqual(drift.compareConfigs([a, b], { root: temp }).environments.map((e) => e.name), ['UAT', 'PRD']);
+});

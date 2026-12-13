@@ -40,8 +40,9 @@ PowerPoint deck, or keep it as a Markdown file, so that I can hand over a real f
   the next heading becomes speaker notes. A slide with more than 8 paragraphs or a table with too many rows continues
   on "<title> (cont.)" slides, repeating the table header. No PowerPoint installation needed.
 - The saved path is added to the reply's files, so a file card ("Saved to your project folder · Click to open")
-  appears and survives a reload; the toast says "Saved <name> to your folder". If a reply in that chat is still
-  running, the card shows now but is not stored.
+  appears and survives a reload; the toast says "Saved <name> to your folder". The card is added to the chat as saved
+  after the file is written, so a reply that finished or is still running in that chat is kept, and the card too (a
+  running reply takes earlier messages from the saved chat when it ends).
 
 ## Outputs
 - A `.docx`, `.xlsx` or `.pptx` in the notebook's `Exports/` folder, with a file card under the reply.

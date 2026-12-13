@@ -29,8 +29,9 @@ weekend, so that the go/no-go call and the bridge updates rest on evidence rathe
 - Done means a status such as Done, Complete, Closed, Yes, Passed, Approved, Signed off, Ready, Met, N/A or ✓.
 - Without a must-have column every item counts as must-have.
 - **Evidence**: each reference (split on `;` or new lines) is looked up by path from the notebook and the checklist's folder,
-  then by file name anywhere in the notebook (4 levels deep). Links (`http…`) are not checked. Paths outside the notebook
-  do not count.
+  then by file name anywhere in the notebook (4 levels deep). A cell that is a link is followed to where it points
+  (its label is shown). Web links (`http…`) and network locations (`\\server\share`) are not checked. Paths outside the
+  notebook (another drive included) do not count and are never opened. `redDays` must be a number.
 - **Rating**, returned with its rule text:
   - **Red** if a must-have item is marked complete but its evidence is not in the notebook, a must-have item is overdue,
     or any must-have item is open `redDays` (10) days or fewer before go-live.
@@ -42,7 +43,11 @@ weekend, so that the go/no-go call and the bridge updates rest on evidence rathe
   environment. Every item cites its `Sheet!Cell`.
 - **Run-sheet reading** (`cutoverStatus`): needs Step, Planned start and Planned end (or Duration (min)). Optional: ID,
   Owner, Actual start/end, Forecast end, Status, Depends on, Notes. Times are wall-clock times read as typed (an Excel
-  date-time or `YYYY-MM-DD HH:MM`), with no time-zone conversion.
+  date-time or `YYYY-MM-DD HH:MM`), with no time-zone conversion. Columns that hold only a time (20:00) take their
+  date from a **Date** column or a "Cutover date" cell, and an end before its start runs past midnight; times with no
+  date are left out with a warning. Durations may be minutes (`90`), hours when the column says so, "1h 30m",
+  "1.5 h", "90 min" or `1:30`; others are warned about. A run-sheet with no steps, or none with a readable planned
+  start or end, is refused with a plain message; `aheadMinutes` and `toleranceMinutes` must be numbers.
 - States: Done (or an actual end with no status), Skipped, Blocked, In progress (or an actual start), Not started.
 - **Projection** (minutes, over the *Depends on* links):
   - Done steps end at their actual end.
@@ -104,6 +109,8 @@ weekend, so that the go/no-go call and the bridge updates rest on evidence rathe
 - With the real engine: `e2e/real-engine-plans.spec.js` › Release: readiness check is Red because of the missing PRD-04
   evidence; `e2e/real-engine-plans-2.spec.js` › Release: the cutover checklist is drafted in the run-sheet layout the
   status check reads, › Release: cutover status at 23:30 is Red because C04 is late, with a saved snapshot.
+- `test/release.test.js` › readiness follows the link behind a cell and never looks outside the notebook; › cutover:
+  times use the Date column or a "Cutover date" cell, durations can be written in words.
 
 ## Decisions
 - Readiness has its own rule (not the plan-slippage RAG rules), returned with the rating.

@@ -167,3 +167,65 @@ test('the status pack still works without a backlog file', async () => {
   assert.doesNotMatch(status.renderMarkdown(m), /Delivery progress/);
   assert.doesNotMatch(status.renderHtml(m), /Delivery progress/);
 });
+
+const ExcelJS = require('exceljs');
+async function book(file, sheets) {
+  const wb = new ExcelJS.Workbook();
+  for (const [name, rows] of Object.entries(sheets)) { const ws = wb.addWorksheet(name); rows.forEach((r) => ws.addRow(r)); }
+  await wb.xlsx.writeFile(file);
+  return file;
+}
+const utc = (s) => new Date(`${s}T00:00:00Z`); // how Excel stores a date
+
+test('readRaid: a Type column wins on a combined sheet, received and validated items are closed, text dates are never overdue', async () => {
+  const root = workspace();
+  const file = await book(path.join(root, 'RAID mixed.xlsx'), {
+    'Risks & Issues': [['ID', 'Type', 'Title', 'Status', 'Due'], ['RI-1', 'Issue', 'Sandbox down', 'Open', utc('2026-10-01')], ['RI-2', 'Risk', 'Vendor late', 'Open', '15/11/2026']],
+    Dependencies: [['ID', 'Dependency', 'On whom', 'Needed by', 'Status'], ['D-01', 'Test data', 'ERP team', utc('2026-10-01'), 'Received'], ['D-02', 'SSO', 'Identity', utc('2026-10-02'), 'Open']],
+    Assumptions: [['ID', 'Assumption', 'Owner', 'Validated?'], ['A-01', 'Budget holds', 'Priya', 'Yes'], ['A-02', 'Team stays', 'Priya', 'No']],
+  });
+  const items = await status.readRaid(file);
+  const by = Object.fromEntries(items.map((x) => [x.id, x]));
+  assert.equal(by['RI-1'].kind, 'issue');
+  assert.equal(by['RI-2'].kind, 'risk');
+  assert.deepEqual([by['RI-2'].due, by['RI-2'].dueDate], ['15/11/2026', null]);
+  assert.deepEqual([by['D-01'].open, by['D-01'].due], [false, '2026-10-01']);
+  assert.equal(by['D-02'].due, '2026-10-02', '"Needed by" is the due date');
+  assert.deepEqual([by['A-01'].open, by['A-02'].open], [false, true]);
+
+  const m = await status.buildModel(path.join(root, 'Plan.xml'), { raid: file, root, statusDate: '2026-10-30', decisionsNeeded: 'Approve the extra week' });
+  assert.deepEqual(m.attention.overdueRaid.map((x) => x.id).sort(), ['D-02', 'RI-1']);
+  assert.deepEqual(m.ai.decisionsNeeded, ['Approve the extra week']);
+});
+
+test('readRaid reads a CSV by its file name and finds the header row under a title banner', async () => {
+  const root = workspace();
+  const csv = path.join(root, 'Risk register.csv');
+  fs.writeFileSync(csv, 'ID,Risk,Owner,Status,Due\nR-1,Data loss,Ben,Open,2026-10-01\nR-2,Late vendor,Ana,Closed,2026-10-02\n');
+  const items = await status.readRaid(csv);
+  assert.deepEqual(items.map((x) => [x.id, x.kind, x.open, x.due]), [['R-1', 'risk', true, '2026-10-01'], ['R-2', 'risk', false, '2026-10-02']]);
+
+  const banner = await book(path.join(root, 'RAID banner.xlsx'), { Issues: [['CRM Migration: issues log'], [], ['ID', 'Issue', 'Owner', 'Status'], ['I-1', 'Sandbox down', 'Aisha', 'Open']] });
+  const b = await status.readRaid(banner);
+  assert.deepEqual(b.map((x) => [x.id, x.source.ref]), [['I-1', 'Issues!A4']]);
+
+  const none = await book(path.join(root, 'Notes.xlsx'), { Notes: [['Anything'], ['else']] });
+  const n = await status.readRaid(none);
+  assert.equal(n.length, 0);
+  assert.match(n.warnings[0], /No RAID items were read from Notes\.xlsx/);
+  const m = await status.buildModel(path.join(root, 'Plan.xml'), { raid: none, root });
+  assert.ok(m.raidInput.notes.some((x) => /No RAID items were read/.test(x)), 'the pack says the log gave nothing');
+});
+
+test('the cost tile escapes the currency symbol, and a bad status date is refused in plain words', async () => {
+  const html = status.renderHtml({
+    project: 'P', statusDate: '2026-10-23', generatedAt: new Date().toISOString(),
+    rag: { rating: 'Green', reasons: ['ok'], rule: 'r' }, schedule: { forecastFinish: null, baselineFinish: null, slipWorkingDays: 0, percentComplete: 0, expectedByNow: 0 },
+    cost: { currency: '<b>x</b>', forecast: 1000, baseline: 1000, variance: -2000 },
+    milestones: [], changesSinceLast: null, attention: { late: [], behind: [], overallocated: [], overdueRaid: [] }, risks: [], issues: [],
+    ai: { narrative: '', warnings: [], decisionsNeeded: [] }, provenance: { sources: [], review: { status: 'Draft' }, generatedBy: 'test' },
+  });
+  assert.doesNotMatch(html, /<b>x<\/b>/);
+  const root = workspace();
+  await assert.rejects(status.buildModel(path.join(root, 'Plan.xml'), { root, statusDate: '30 Oct 2026' }), (e) => e.friendly && /isn't a date\. Use YYYY-MM-DD/.test(e.message));
+});

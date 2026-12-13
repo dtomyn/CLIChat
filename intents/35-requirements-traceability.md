@@ -28,6 +28,11 @@ I know what is missing or needs review before a gate, with every finding pointin
   columns are recognised by name. Layers: business requirements (BR), refined (RR), functional design (FD), technical
   design (TD), delivery backlog (BL: epics, features, stories by type or ID prefix), test cases (TC). Sheets that
   match no layer (other than change logs, lookups, readme, glossary) are listed as `sheetsNotRecognised`.
+- The header row is found in the first 10 rows (a merged title banner above it is skipped); blank rows and blank
+  columns don't cut the sheet short. IDs are letters then a number (`BR-012`); plain numbers (Azure DevOps IDs) are
+  accepted on backlog sheets. Rows with content but an ID in another form are listed under `rowsNotRead`.
+- "Last changed" comes from a change column (Last changed, Modified, Updated, Revised), else a column named just
+  "Date"; never from "Created date" or "Due date".
 - **Findings** (each with a `Sheet!Cell` of the item's ID cell): `duplicateIds`, `brokenLinks` (IDs that don't exist),
   `coverageGaps` (an item with nothing below it; an FD with no story below it), `untracedItems` (no upstream link;
   epics and features may stand alone), `storiesTracingStraightToRequirements` (a story linking BR/RR with no FD/TD),
@@ -48,7 +53,11 @@ I know what is missing or needs review before a gate, with every finding pointin
 - **Live backlog**: `ado_export_backlog` reads epics, features and stories (Removed excluded unless `includeClosed`),
   writes ID `ADO-<number>`, Type, Title, Status, Parent, **Traces To** (from tags like `FD-012`, `BR-004.1`), Last
   Changed and the link. With `workbook` it saves `<name> (with Azure DevOps).xlsx` with the backlog sheets replaced;
-  the original is untouched. It needs **Create & edit files** and never writes to Azure DevOps.
+  the original is untouched. It saves `.xlsx` only, never replaces a file (an existing name, the TRM itself included,
+  gets a numbered copy such as `backlog (2).xlsx`), keeps titles that start with `=`, `+`, `-` or `@` as text, and
+  refuses paths outside the project folder, links and junctions included. It needs **Create & edit files** and
+  never writes to Azure DevOps (`test/ado-changesets.test.js` › backlog export keeps titles as text, never
+  overwrites, and stays inside the project folder).
 
 ## Outputs
 - A chat report: RAG with one line, coverage per layer, findings grouped by what to do (fix a broken link, design
@@ -63,6 +72,8 @@ I know what is missing or needs review before a gate, with every finding pointin
   can read.
 - `e2e/real-engine-plans-2.spec.js` › Quality engineering: coverage gaps lists the untested items and the test on the
   withdrawn requirement.
+- `test/tests.test.js` › traceability reads past blank rows and columns, under a merged title banner, and says which
+  rows it left out.
 
 ## Limits
 - No unit test covers the non-test findings (duplicates, broken links, impact, RAG) directly.

@@ -30,7 +30,8 @@ plan before and after, cell by cell or task by task, so that I can check what th
   2. for `<name> (updated).<ext>`, the original `<name>.<ext>`;
   3. for an original, its `<name> (updated).<ext>` copy.
 - **Snapshots**: when a reply runs with **Create & edit** access, the office tools get a per-reply snapshot folder.
-  Before the first in-place Excel update in that reply (`excel.update` without `saveAs`), the original workbook is
+  Before the reply first replaces an existing workbook (an in-place `excel.update`, a `saveAs` onto an existing file,
+  `create_spreadsheet` over an existing path, or `project_plan_to_spreadsheet` over an older tracker), the original is
   copied there once, so later edits in the same reply still compare against the true original. The snapshot folder
   must stay inside the project folder, even through links. Project plan updates are always written to an
   "(updated)" copy, so they pair by name ([24](24-update-plan-and-track-changes.md)).
@@ -74,5 +75,5 @@ plan before and after, cell by cell or task by task, so that I can check what th
   `openDrawer` (**Files changed in this chat**), `bindChrome` (`data-jump-message`), `LUMEN_ONLY_TIP`.
 - `lib/server/chat.js`, `lib/server/routes/files.js`, `lib/server/lifecycle.js`, `lib/server/workspace.js`: `runTurn` (`asstMsg.files`, `LUMEN_SNAPSHOT_DIR`), `/api/file-pair`, `/api/diff`, `diffFiles`,
   `/api/file-status`, `workspaceFile`.
-- `tools/excel.js`: `update` (snapshot), `open`. `tools/project.js`: `load`.
+- `tools/excel.js`: `snapshotBeforeOverwrite` (used by `update`, `write` and `projectToWorkbook`), `open`. `tools/project.js`: `load`.
 - `providers/claude-cli.js`, `providers/copilot-cli.js`: tool events with `writes`.

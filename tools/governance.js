@@ -110,8 +110,8 @@ function parseAdr(text, file = 'adr.md') {
   const statusText = fm.status || (/^[*-]?\s*\**status\**\s*:\s*(.+)$/im.exec(body) || [])[1] || (sec(/^status$/i).split('\n').find((l) => l.trim()) || '').replace(/^[*-]\s*/, '');
   const date = fm.date || (/^[*-]?\s*\**date\**\s*:\s*(\d{4}-\d{2}-\d{2})/im.exec(body) || [])[1] || (/\b(\d{4}-\d{2}-\d{2})\b/.exec(sec(/^status$/i)) || [])[1] || null;
   const ids = (s) => [...String(s || '').matchAll(ADR_RE)].map((m) => adrId(m[1]));
-  const supersedes = [...new Set([...ids(fm.supersedes), ...[...body.matchAll(/\b(?:supersedes|replaces)\s+((?:ADR[-_ ]?\d+(?:\s*(?:,|and)\s*)?)+)/gi)].flatMap((m) => ids(m[1]))])].filter((x) => x !== id);
-  const supersededBy = (ids(fm['superseded-by'] || fm.superseded_by)[0]) || (/\bsuperseded\s+by\s+(ADR[-_ ]?\d+)/i.exec(`${statusText}\n${body}`) || [])[1];
+  const supersedes = [...new Set([...ids(fm.supersedes), ...[...body.matchAll(/\b(?:supersedes|replaces)\s+((?:\[?ADR[-_ ]?\d+\]?(?:\([^)]*\))?(?:\s*(?:,|and)\s*)?)+)/gi)].flatMap((m) => ids(m[1]))])].filter((x) => x !== id);
+  const supersededBy = (ids(fm['superseded-by'] || fm.superseded_by)[0]) || (/\bsuperseded\s+by\s+\[?(ADR[-_ ]?\d+)/i.exec(`${statusText}\n${body}`) || [])[1];
   const refs = adrRefs(body).filter((r) => r.id !== id);
   return {
     id, title, status: statusOf(statusText), statusText: String(statusText || '').trim(), date,
@@ -406,7 +406,7 @@ async function assembleGatePack(manifest, { root, template, raid, now = new Date
 
   const dir = path.join(root, 'Gate packs', gate);
   fs.mkdirSync(path.join(dir, 'Artefacts'), { recursive: true });
-  const day = now.toISOString().slice(0, 10);
+  const day = require('./project').iso(now); // the local date: just after midnight UTC it is still yesterday in the Americas
   for (const i of included) { const dest = freeName(path.join(dir, 'Artefacts', path.basename(i._abs))); fs.copyFileSync(i._abs, dest); i.copy = rel(root, dest); }
   const ready = !missing.some((m) => m.required) && approvals.every((a) => a.status === 'Approved');
   const cell = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');

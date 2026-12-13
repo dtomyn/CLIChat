@@ -78,3 +78,33 @@ test('model_scenario is exposed and read-only', () => {
   assert.match(call.result.content[0].text, /Go-live moves \+10 working days/);
   assert.deepEqual(fs.readdirSync(root), ['Plan.xml']);
 });
+
+/** Build → UAT (a summary task, linked as a whole) → Go-live, which follows "UAT testing" beneath it. */
+function summaryLinkPlan() {
+  const task = (uid, name, wbs, level, start, finish, hours, { summary = 0, milestone = 0, pred } = {}) => `<Task><UID>${uid}</UID><ID>${uid}</ID><Name>${name}</Name><WBS>${wbs}</WBS><OutlineLevel>${level}</OutlineLevel><Start>${start}</Start><Finish>${finish}</Finish><Duration>PT${hours}H0M0S</Duration><Summary>${summary}</Summary><Milestone>${milestone}</Milestone><PercentComplete>0</PercentComplete>${pred ? `<PredecessorLink><PredecessorUID>${pred}</PredecessorUID><Type>1</Type></PredecessorLink>` : ''}</Task>`;
+  const xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<Project xmlns="http://schemas.microsoft.com/project">', '<Name>Summary link</Name><MinutesPerDay>480</MinutesPerDay>', '<Tasks>',
+    task(1, 'Build', '1', 1, '2026-11-02T08:00:00', '2026-11-06T17:00:00', 40),
+    task(2, 'UAT', '2', 1, '2026-11-09T08:00:00', '2026-11-13T17:00:00', 40, { summary: 1, pred: 1 }),
+    task(3, 'UAT testing', '2.1', 2, '2026-11-09T08:00:00', '2026-11-13T17:00:00', 40),
+    task(4, 'Go-live', '3', 1, '2026-11-13T17:00:00', '2026-11-13T17:00:00', 0, { milestone: 1, pred: 3 }),
+    '</Tasks>', '</Project>'].join('\n');
+  const file = path.join(temp, 'Summary link.xml');
+  fs.writeFileSync(file, xml);
+  return file;
+}
+
+test('a link into a summary task holds the tasks beneath it, and removing that link frees them', () => {
+  const file = summaryLinkPlan();
+  assert.equal(scenario.runScenario(file, []).movedTasks.length, 0, 'the plan as it stands needs no moves');
+  const slip = scenario.runScenario(file, [{ task: 'Build', durationDelta: 10 }]);
+  assert.equal(ms(slip, 'Go-live').movedWorkingDays, 10);
+  const unlinked = scenario.runScenario(file, [{ task: 'Build', durationDelta: 10 }, { removeDependency: 'Build -> UAT' }]);
+  assert.deepEqual(unlinked.changesApplied.map((a) => a.change).slice(-1), ['Remove the link #1 Build → #2 UAT']);
+  assert.equal(ms(unlinked, 'Go-live').movedWorkingDays, 0);
+});
+
+test('a status date that is not a real YYYY-MM-DD date is refused in plain words', () => {
+  assert.throws(() => scenario.runScenario(PLAN, [], { statusDate: 'next Friday' }), /"next Friday" isn't a date\. Give the status date as YYYY-MM-DD\./);
+  assert.throws(() => scenario.runScenario(PLAN, [], { statusDate: '2026-02-30' }), /isn't a date/);
+  assert.equal(scenario.runScenario(PLAN, [], { statusDate: '2026-11-02' }).statusDate, '2026-11-02');
+});

@@ -34,6 +34,9 @@ Microsoft Project by hand.
 - Task states match the health check ([22](22-plan-health-check.md)): late, behind (≥ 25 points under expected),
   in progress, not started, complete; `should_have_started` is a separate flag.
 - Task references: digits = task ID; otherwise exact name, then the first name containing the text.
+- `statusDate`, `from`, `to` and `changedSince` (other than `last`) must be `YYYY-MM-DD`; anything else is refused
+  with a plain message instead of silently matching nothing. The look-ahead window counts calendar days, so a clock
+  change never shortens it.
 - An `under` or `relatedTo` anchor that is not found returns **no rows** plus a warning, never the whole plan; unknown
   status words produce a warning listing the valid ones.
 - Rows are sorted by ID (by links away for dependency queries) unless `sort` is given; `limit` defaults to 50, max 500,
@@ -63,6 +66,8 @@ filters used and a follow-up suggestion; for the look-ahead, a one-page per-work
 - `test/plan-reports.test.js` › look-ahead can be narrowed and handles unknown branches.
 - `e2e/project-prompts.spec.js` › Weekly look-ahead: plan is preselected, steps and answer show.
 - `e2e/real-engine.spec.js` › Weekly look-ahead.
+- `test/plan-reports.test.js` › plan tools refuse dates and numbers they cannot read, in plain words, before changing
+  anything.
 
 ## Limits
 - Questions must map onto the filters above; anything else falls back to `read_project_plan` and the model's reading.

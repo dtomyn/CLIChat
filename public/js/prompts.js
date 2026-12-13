@@ -21,7 +21,7 @@ function renderRecipesPage() {
   $('#view').innerHTML = `
     <div class="page"><div class="page-inner">
       <div class="page-head">
-        <div><h1>Guided tasks</h1><p>Answer a few simple questions, choose your files, and the right agent produces a finished deliverable. For a quick prompt you can change yourself, see <a data-go-prompts>Prompts</a>.</p></div>
+        <div><h1>Guided tasks</h1><p>Answer a few simple questions, choose your files, and the right agent produces a finished deliverable. For a quick prompt you can change yourself, see <a href="#/prompts" data-go-prompts>Prompts</a>.</p></div>
         <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn soft" data-export-prompts title="Save every prompt as plain text you can use in Microsoft 365 Copilot">${icon('external')}Export to Copilot</button><button class="btn grad" data-new-recipe>${icon('plus')}New guided task</button></div>
       </div>
       <div class="tabs">${cats.map((c) => `<button class="tab ${c === S.recipeTab ? 'active' : ''}" data-tab="${esc(c)}">${esc(c === 'Scheduled' ? 'Scheduled' : c)}</button>`).join('')}</div>
@@ -71,8 +71,8 @@ function openRecipeRunner(id, { conv = null } = {}) {
     return vals;
   };
   const m = modal({
-    head: `<div class="modal-head"><span class="recipe-emoji" style="font-size:24px;width:48px;height:48px;border-radius:14px;margin:0">${esc(r.emoji)}</span><div><h2>${esc(r.name)}</h2><p>${esc(r.description || '')}</p></div><button class="icon-btn" data-x>${icon('x')}</button></div>`,
-    body: `${(r.fields || []).map((f) => `<div class="field"><label>${esc(f.label)}</label>${fieldInput(f)}</div>`).join('')}
+    head: `<div class="modal-head"><span class="recipe-emoji" style="font-size:24px;width:48px;height:48px;border-radius:14px;margin:0">${esc(r.emoji)}</span><div><h2>${esc(r.name)}</h2><p>${esc(r.description || '')}</p></div><button class="icon-btn" data-x aria-label="Close" title="Close">${icon('x')}</button></div>`,
+    body: `${(r.fields || []).map((f) => `<div class="field"><label${f.type === 'select' ? '' : ` for="rf-${esc(f.key)}"`}>${esc(f.label)}</label>${fieldInput(f)}</div>`).join('')}
       <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:4px" data-color="${esc(a.color)}"><span class="a-badge sm">${esc(a.emoji)}</span>${esc(a.name)} will take it from here${r.access === 'edit' ? ' and save the result to your project folder' : ''}.</div>
       ${conv && built.id !== a.id ? `<div class="prompt-agent-hint">Built for ${esc(built.emoji)} ${esc(built.name)}. <button class="link" data-switch-agent>Switch to ${esc(built.name)}</button></div>` : ''}
       <div class="prompt-agent-hint"><button class="link" data-just-prompt>Just give me the prompt</button> to change it yourself in the message box.</div>
@@ -130,9 +130,20 @@ function openRecipeRunner(id, { conv = null } = {}) {
           + '<option value="__upload">⬆ Upload from my computer…</option>';
         if (pick) files[f.key] = { path: pick.path, name: pick.name };
       }
-    }).catch(() => {});
+    }).catch((e) => {
+      // Without the folder's file list, a file can still be uploaded.
+      for (const f of fileFields) { const sel = $(`[data-file-select="${f.key}"]`, m.el); if (sel) sel.innerHTML = '<option value="">Couldn’t list your project folder</option><option value="__upload">⬆ Upload from my computer…</option>'; }
+      toast(e.message, 'alert');
+    });
   }
   m.el.addEventListener('click', async (e) => {
+    const opt = e.target.closest('[data-seg-opt]');
+    if (opt) {
+      const seg = opt.parentElement;
+      seg.querySelectorAll('button').forEach((x) => { x.classList.toggle('active', x === opt); x.setAttribute('aria-pressed', String(x === opt)); });
+      seg.nextElementSibling.value = opt.textContent;
+      return;
+    }
     if (e.target.closest('[data-just-prompt]')) {
       // Answers so far go in; blank questions stay as [blanks]; chosen files are attached and named in the text.
       const q = quickFromRecipe(r);
@@ -156,13 +167,19 @@ function openRecipeRunner(id, { conv = null } = {}) {
     if (sel.value !== '__upload') { files[key] = sel.value ? { path: sel.value, name: sel.selectedOptions[0].textContent.split(/[\\/]/).pop() } : null; return; }
     const input = document.createElement('input'); input.type = 'file';
     const f = fileFields.find((x) => x.key === key); if (f?.accept) input.accept = f.accept;
+    // Until a file is uploaded, the list shows the file chosen before (or none), not "Upload…".
+    const before = files[key]?.path || '';
+    sel.value = [...sel.options].some((o) => o.value === before) ? before : '';
     input.onchange = async () => {
-      const file = input.files[0]; if (!file) { sel.value = ''; return; }
-      const res = await fetch(`/api/upload?workspace=${encodeURIComponent(ws)}&name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
-      const data = await res.json();
-      files[key] = data;
-      sel.insertAdjacentHTML('afterbegin', `<option value="${esc(data.path)}">${esc(data.name)}</option>`);
-      sel.value = data.path;
+      const file = input.files[0]; if (!file) return;
+      try {
+        const res = await fetch(`/api/upload?workspace=${encodeURIComponent(ws)}&name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.path) throw new Error(data.error || `Couldn't upload ${file.name}`);
+        files[key] = { path: data.path, name: data.name };
+        sel.insertAdjacentHTML('afterbegin', `<option value="${esc(data.path)}">${esc(data.name)}</option>`);
+        sel.value = data.path;
+      } catch (err) { toast(err.message, 'alert'); }
     };
     input.click();
   });
@@ -192,11 +209,17 @@ function openScheduleForm(recipe, values, onSaved) {
   $('#scheduleKind', m.el).addEventListener('change', (e) => { $('#scheduleDays', m.el).hidden = e.target.value !== 'weekly'; $('#scheduleMonth', m.el).hidden = e.target.value !== 'monthly'; $('#scheduleWindow', m.el).hidden = e.target.value !== 'interval'; $('#scheduleTimeField', m.el).hidden = e.target.value === 'interval'; });
 }
 
+// A question's control. "Pick one" choices are picked by the runner's click handler ([data-seg-opt]): the page's
+// Content-Security-Policy blocks inline onclick. The id ties the question's <label> to its control.
 function fieldInput(f) {
-  if (f.type === 'textarea') return `<textarea class="textarea" data-field="${f.key}" placeholder="${esc(f.placeholder || '')}" rows="4"></textarea>`;
-  if (f.type === 'select') return `<div class="seg" data-seg="${f.key}">${(f.options || []).map((o) => `<button type="button" class="${o === (f.default || f.options[0]) ? 'active' : ''}" onclick="this.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('active'));this.classList.add('active');this.parentElement.nextElementSibling.value=this.textContent">${esc(o)}</button>`).join('')}</div><input type="hidden" data-field="${f.key}" value="${esc(f.default || f.options?.[0] || '')}">`;
-  if (f.type === 'file') return `<select class="select" data-file-select="${f.key}"><option value="">Looking in your project folder…</option></select>${f.optional ? '<div class="help">Optional</div>' : ''}`;
-  return `<input class="input" data-field="${f.key}" placeholder="${esc(f.placeholder || '')}">`;
+  const k = esc(f.key), id = `rf-${k}`;
+  if (f.type === 'textarea') return `<textarea class="textarea" id="${id}" data-field="${k}" placeholder="${esc(f.placeholder || '')}" rows="4"></textarea>`;
+  if (f.type === 'select') {
+    const chosen = f.default || f.options?.[0] || '';
+    return `<div class="seg" data-seg="${k}" role="group" aria-label="${esc(f.label)}">${(f.options || []).map((o) => `<button type="button" data-seg-opt class="${o === chosen ? 'active' : ''}" aria-pressed="${o === chosen}">${esc(o)}</button>`).join('')}</div><input type="hidden" data-field="${k}" value="${esc(chosen)}">`;
+  }
+  if (f.type === 'file') return `<select class="select" id="${id}" data-file-select="${k}"><option value="">Looking in your project folder…</option></select>${f.optional ? '<div class="help">Optional</div>' : ''}`;
+  return `<input class="input" id="${id}" data-field="${k}" placeholder="${esc(f.placeholder || '')}">`;
 }
 
 function openRecipeBuilder(existing, prefill) {
@@ -204,26 +227,26 @@ function openRecipeBuilder(existing, prefill) {
   const TYPES = { text: 'Short answer', textarea: 'Long answer', select: 'Pick one', file: 'A file' };
   const keyOf = (label, i) => (label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || `field${i + 1}`);
   const fieldsHTML = () => r.fields.map((f, i) => `
-    <div class="field-row"><input class="input" data-fl="${i}" value="${esc(f.label)}" placeholder="Question to ask">
-      <select class="select" data-ft="${i}">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    <div class="field-row"><input class="input" data-fl="${i}" value="${esc(f.label)}" placeholder="Question to ask" aria-label="Question ${i + 1}">
+      <select class="select" data-ft="${i}" aria-label="Answer type for question ${i + 1}">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <button class="icon-btn" data-rmf="${i}" title="Remove">${icon('trash')}</button></div>
-    ${f.type === 'select' ? `<input class="input" data-fo="${i}" value="${esc((f.options || []).join(', '))}" placeholder="Choices, separated by commas" style="margin:-2px 0 10px">` : ''}`).join('');
-  const chipsHTML = () => r.fields.map((f) => `<button class="chip" data-insert="${f.key}">+ ${esc(f.label || f.key)}</button>`).join('');
+    ${f.type === 'select' ? `<input class="input" data-fo="${i}" aria-label="Choices for question ${i + 1}" value="${esc((f.options || []).join(', '))}" placeholder="Choices, separated by commas" style="margin:-2px 0 10px">` : ''}`).join('');
+  const chipsHTML = () => r.fields.map((f) => `<button class="chip" data-insert="${esc(f.key)}">+ ${esc(f.label || f.key)}</button>`).join('');
   const m = modal({
     title: existing ? 'Edit prompt' : 'New prompt', sub: 'Ask a few questions, then send a prompt built from the answers.', wide: true,
     body: `
       <div class="row">
-        <div class="field" style="flex:0 0 90px"><label>Icon</label><input class="input" id="rEmoji" value="${esc(r.emoji)}" maxlength="4" style="text-align:center;font-size:20px;padding:6px"></div>
-        <div class="field" style="flex:2"><label>Name</label><input class="input" id="rName" value="${esc(r.name)}" placeholder="e.g. Prepare for a stakeholder interview"></div>
-        <div class="field"><label>Category</label><input class="input" id="rCat" value="${esc(r.category || '')}"></div>
+        <div class="field" style="flex:0 0 90px"><label for="rEmoji">Icon</label><input class="input" id="rEmoji" value="${esc(r.emoji)}" maxlength="4" style="text-align:center;font-size:20px;padding:6px"></div>
+        <div class="field" style="flex:2"><label for="rName">Name</label><input class="input" id="rName" value="${esc(r.name)}" placeholder="e.g. Prepare for a stakeholder interview"></div>
+        <div class="field"><label for="rCat">Category</label><input class="input" id="rCat" value="${esc(r.category || '')}"></div>
       </div>
-      <div class="field"><label>Short description</label><input class="input" id="rDesc" value="${esc(r.description || '')}" placeholder="What does it produce?"></div>
+      <div class="field"><label for="rDesc">Short description</label><input class="input" id="rDesc" value="${esc(r.description || '')}" placeholder="What does it produce?"></div>
       <div class="row">
-        <div class="field"><label>Agent</label><select class="select" id="rAsst">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === r.assistantId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></div>
-        <div class="field"><label>File access</label><select class="select" id="rAccess"><option value="">Use my default</option>${Object.entries(ACCESS).map(([k, v]) => `<option value="${k}" ${r.access === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+        <div class="field"><label for="rAsst">Agent</label><select class="select" id="rAsst">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === r.assistantId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="rAccess">File access</label><select class="select" id="rAccess"><option value="">Use my default</option>${Object.entries(ACCESS).map(([k, v]) => `<option value="${k}" ${r.access === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
       </div>
       <div class="field"><label>Questions to ask</label><div id="rFields">${fieldsHTML()}</div><button class="btn ghost sm" id="addField">${icon('plus')}Add a question</button></div>
-      <div class="field"><label>The request to send</label>
+      <div class="field"><label for="rTemplate">The request to send</label>
         <div class="chip-list" id="rChips" style="margin-bottom:8px">${chipsHTML()}</div>
         <textarea class="textarea" id="rTemplate" rows="6" placeholder="Write the request. Click the chips above to drop in the answers. e.g. Prepare 10 interview questions about {{topic}}...">${esc(r.template)}</textarea>
         <div class="help">Answers are inserted wherever you see {{like_this}}.</div></div>`,
@@ -268,7 +291,7 @@ async function exportPromptsToCopilot() {
       title: `${r.count} prompts are ready for Microsoft 365 Copilot`,
       sub: 'Saved as Prompts.md in your notebook. Fill in the [blanks], paste into Copilot, then choose Save prompt to keep the ones you use often.',
       body: `<div class="help" style="word-break:break-all">${esc(r.file)}</div>`,
-      actions: [{ label: 'Open file', icon: 'external', run: () => { api('/api/folder/open', { method: 'POST', body: { path: r.file, workspace: currentWorkspace() } }); return false; } }, { label: 'Done', primary: true }],
+      actions: [{ label: 'Open file', icon: 'external', run: () => { api('/api/folder/open', { method: 'POST', body: { path: r.file, workspace: currentWorkspace() } }).catch((e) => toast(e.message, 'alert')); return false; } }, { label: 'Done', primary: true }],
     });
   } catch (e) { toast(e.message, 'alert'); }
 }

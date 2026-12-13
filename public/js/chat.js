@@ -14,19 +14,25 @@ import { saveEdit, setEditing } from './chat-actions.js';
 import { folderMenu, openDrawer } from './folder.js';
 
 async function openConversation(id) {
+  // The person may have moved on (another chat or page) while this one loaded: then draw nothing.
+  const stale = () => location.hash.replace(/^#\/?/, '') !== `c/${id}`;
   if (S.current?.id !== id) {
     const live = S.live.get(id);
-    if (live) S.current = live.conv; // in-flight: keep the live object so streaming keeps painting
-    else {
-      try { S.current = await api(`/api/conversations/${id}`); }
-      catch { toast('That chat could not be found', 'alert'); return go(''); }
+    let conv = live?.conv; // in-flight: keep the live object so streaming keeps painting
+    if (!conv) {
+      try { conv = await api(`/api/conversations/${id}`); }
+      catch { if (stale()) return; toast('That chat could not be found', 'alert'); return go(''); }
+      if (stale()) return;
     }
+    S.current = conv;
     S.draft = { text: '', attachments: [], assistantId: null, access: null };
     S.editing = null;
   }
-  if (S.current.unread) {
-    try { await api(`/api/conversations/${id}`, { method: 'PATCH', body: { unread: false } }); S.current.unread = false; await refreshConvs(); }
+  const c = S.current;
+  if (c.unread) {
+    try { await api(`/api/conversations/${id}`, { method: 'PATCH', body: { unread: false } }); c.unread = false; await refreshConvs(); }
     catch (e) { toast(`Couldn't mark this chat as read: ${e.message}`, 'alert'); }
+    if (stale() || S.current !== c) return;
   }
   renderChat();
   if (S.current.running && !S.live.has(id)) waitForBackground(id);
@@ -80,7 +86,7 @@ function renderChat() {
   $('#folderPill').addEventListener('click', (e) => folderMenu(e.currentTarget));
   $('#chatMenuBtn').addEventListener('click', (e) => openMenu(e.currentTarget, [
     { icon: 'edit', label: 'Rename', run: () => renameConv(c.id) },
-    { icon: 'copy', label: 'Copy whole conversation', run: () => { navigator.clipboard.writeText(c.messages.map((m) => `${m.role === 'user' ? 'You' : a.name}:\n${m.content}`).join('\n\n---\n\n')); toast('Conversation copied'); } },
+    { icon: 'copy', label: 'Copy whole conversation', run: () => navigator.clipboard.writeText(c.messages.map((m) => `${m.role === 'user' ? 'You' : a.name}:\n${m.content}`).join('\n\n---\n\n')).then(() => toast('Conversation copied'), () => toast("Couldn't copy the conversation", 'alert')) },
     { icon: 'book', label: 'Open notebook', run: () => openDrawer() },
     { sep: true },
     { icon: 'trash', label: 'Delete chat', danger: true, run: () => deleteConv(c.id) },
@@ -97,7 +103,7 @@ function renderChat() {
 function forkedFromHTML(c) {
   if (!c.forkedFrom) return '';
   const src = S.convs.find((x) => x.id === c.forkedFrom.id);
-  return `<div class="forked-from">${icon('branch')}<span>Branched from ${src ? `<a data-go-conv="${esc(src.id)}">${esc(src.title)}</a>` : `<i>${esc(c.forkedFrom.title || 'a deleted chat')}</i>`}</span></div>`;
+  return `<div class="forked-from">${icon('branch')}<span>Branched from ${src ? `<a href="#/c/${esc(src.id)}" data-go-conv="${esc(src.id)}">${esc(src.title)}</a>` : `<i>${esc(c.forkedFrom.title || 'a deleted chat')}</i>`}</span></div>`;
 }
 
 function emptyChatHTML(a) {

@@ -24,7 +24,7 @@ recorded and current and we don't build what already exists.
   - Status is read from a `Status:` line or a Status section and mapped to Accepted, Proposed, Superseded, Deprecated or
     Rejected.
   - Also read: date, context, decision (or *Decision outcome*), consequences, "Supersedes/Replaces ADR-n" and
-    "Superseded by ADR-n".
+    "Superseded by ADR-n", also written as Markdown links (`[ADR-0005](0005-x.md)`, as MADR 2 does).
 - **Index** (`readAdrs`): `.md`/`.markdown` files up to 3 folders deep, skipping README, index and template files. A
   folder without ADR files is refused. It reports:
   - ADRs with no ID or no status, and duplicate IDs.

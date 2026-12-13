@@ -20,11 +20,13 @@ Tool-only options: `validate_openapi` `requireTraces`; `generate_api_scaffold` `
 like "C# on .NET 8") and `outDir`.
 
 ## Behaviour (as implemented)
-- **YAML**: an in-house subset parser (block mappings and sequences, flow `[..]`/`{..}`, quoted/plain scalars, `|`/`>`
-  text, comments) that records the line of every key. Anchors, aliases, tags and multi-document files are refused; a
+- **YAML**: an in-house subset parser (block mappings and sequences, flow `[..]`/`{..}`, quoted/plain scalars, plain
+  text that carries on over more-indented lines, `|`/`>` text in which `#` lines such as Markdown headings are kept,
+  comments) that records the line of every key. Anchors, aliases, tags and multi-document files are refused; a
   file that can't be read is reported as one error with its line.
 - **Structure checks** (`validateSpec`): `openapi` 3.0.x (Swagger 2 is an error, other 3.x a warning), `info` title and
-  version, at least one path, every local `$ref` resolves (external refs are a warning), paths start with `/`, path
+  version, at least one path, every local `$ref` resolves (external refs are a warning; a bad `%` escape or a built-in
+  name such as `#/constructor` is reported as not resolving), paths start with `/`, path
   parameters declared and `required: true` (and no extra ones), parameters have name and `in`, request and response
   bodies have a schema, valid response codes with a 2xx, unique operationIds, a body on GET/DELETE/HEAD is a warning.
 - **Standards** (`readStandards`): the Rule | Value table of e.g. `Knowledge/API Standards.md`, a Word file, or JSON.
@@ -44,6 +46,9 @@ like "C# on .NET 8") and `outDir`.
   route stubs that return **501**, DTOs from `components.schemas`, and contract tests that are skipped until
   implemented, each carrying the operation's `x-traces-to` IDs. Stacks: C# / ASP.NET Core (xUnit), Node.js / Express
   (node:test), Python / FastAPI (pytest); the stack is read from `stack`, else the Blueprint text, else C# with a note.
+  The operationId and status in a mock file name are cleaned to letters, digits, `-` and `_` (an operationId like
+  `../../x` can't write outside the folder; two IDs that clean to the same name get `-2`), while `mock/index.json` and
+  the README keep the real operationId. Generated Node test names are quoted safely.
 - `validate_openapi` is read-only; the Review prompt does not change the spec.
 
 ## Outputs
@@ -67,7 +72,10 @@ like "C# on .NET 8") and `outDir`.
   schemas).
 - Scaffolding is refused with errors and generated for a valid spec (› scaffolding is refused for a spec with errors
   and generated for a valid one); write tools need edit access (› integration tools are exposed; write tools need edit
-  access).
+  access); a hostile operationId stays in the mock folder (› an operationId or status key is never a path: mock files
+  stay in the mock folder and generated tests still parse).
+- Multi-line plain text, `#` lines in `|` text and unresolvable references are handled (› YAML: plain text that carries
+  on to the next line, # lines inside | text, and references that cannot resolve).
 - With the real engine (`e2e/real-engine-plans.spec.js` › Integration: OpenAPI review finds the broken reference and the
   missing 400; `e2e/real-engine-plans-2.spec.js` › Integration: the notification API spec is saved with no errors and
   traces every operation; › Integration: scaffolding from a spec with no errors is C# with 501 stubs, traced to

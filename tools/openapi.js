@@ -20,6 +20,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const rel = (root, f) => (root ? path.relative(root, f).split(path.sep).join('/') : path.basename(f));
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const METHODS = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options', 'trace'];
+const fileSafe = (s) => String(s).replace(/[^\w-]+/g, '_') || '_';
 
 function freeName(file) {
   if (!fs.existsSync(file)) return file;
@@ -124,7 +125,7 @@ function parseYaml(text, { lines } = {}) {
     const out = []; let ind = null;
     while (p < rows.length) {
       const r = rows[p];
-      if (r.blank) { out.push(''); p++; continue; }
+      if (r.blank) { const ri = r.raw.length - r.raw.trimStart().length; if (r.raw.trim() && ri > parentIndent) { if (ind == null) ind = ri; out.push(r.raw.slice(Math.min(ind, ri))); } else out.push(''); p++; continue; }
       if (r.indent <= parentIndent) break;
       if (ind == null) ind = r.indent;
       out.push(r.raw.slice(Math.min(ind, r.indent))); p++;
@@ -152,7 +153,9 @@ function parseYaml(text, { lines } = {}) {
       while (depth > 0 && p < rows.length) { const r = rows[p++]; if (r.blank) continue; t += ` ${r.text}`; depth = bal(t); }
       return parseFlow(t, line);
     }
-    return scalar(v, line);
+    let s = v;
+    while (next() && rows[p].indent > indent && !splitKey(rows[p].text, rows[p].line)) { s += ` ${rows[p].text}`; p++; } // a scalar continued on more-indented lines
+    return scalar(s, line);
   }
 
   function splitKey(t, line) {
@@ -323,9 +326,9 @@ function readStandards(file) {
 // ------------------------------------------------------------------ 3. validation
 function pointer(doc, ref) {
   if (typeof ref !== 'string' || !ref.startsWith('#')) return { external: true };
-  const parts = ref.replace(/^#\/?/, '').split('/').filter((x, i, a) => !(x === '' && i === a.length - 1)).map((x) => decodeURIComponent(x).replace(/~1/g, '/').replace(/~0/g, '~'));
+  const parts = ref.replace(/^#\/?/, '').split('/').filter((x, i, a) => !(x === '' && i === a.length - 1)).map((x) => { try { x = decodeURIComponent(x); } catch { /* not %-encoded */ } return x.replace(/~1/g, '/').replace(/~0/g, '~'); });
   let cur = doc;
-  for (const k of parts) { if (cur == null || typeof cur !== 'object' || !(k in cur)) return { missing: true }; cur = cur[k]; }
+  for (const k of parts) { if (cur == null || typeof cur !== 'object' || !Object.prototype.hasOwnProperty.call(cur, k)) return { missing: true }; cur = cur[k]; }
   return { value: cur };
 }
 function deref(doc, v, seen = 0) {
@@ -509,7 +512,14 @@ const PLACEHOLDER = /^(tbd|tbc|todo|to do|to be (confirmed|determined|completed|
 function sectionsOf(text) {
   const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
   const heads = [];
-  lines.forEach((l, i) => { const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(l); if (m) heads.push({ level: m[1].length, text: m[2].replace(/[*_`]/g, '').trim(), line: i + 1 }); });
+  let fence = null;
+  lines.forEach((l, i) => {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(l);
+    if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; return; }
+    if (fence) return;
+    const m = /^(#{1,6})[ \t]+(\S.*)$/.exec(l);
+    if (m) heads.push({ level: m[1].length, text: m[2].trimEnd().replace(/(^|[ \t])#+$/, '').replace(/[*_`]/g, '').trim(), line: i + 1 });
+  });
   return heads.map((h, k) => {
     let end = lines.length;
     for (let j = k + 1; j < heads.length; j++) if (heads[j].level <= h.level) { end = heads[j].line - 1; break; }
@@ -572,7 +582,7 @@ function checkIcd(file, opts = {}) {
 }
 
 // ------------------------------------------------------------------ 5. components.schemas from a schema
-const FAMILY_TYPE = { string: { type: 'string' }, integer: { type: 'integer' }, decimal: { type: 'number' }, date: { type: 'string', format: 'date' }, timestamp: { type: 'string', format: 'date-time' }, boolean: { type: 'boolean' }, binary: { type: 'string', format: 'binary' }, unknown: { type: 'string' } };
+const FAMILY_TYPE = { string: { type: 'string' }, integer: { type: 'integer' }, decimal: { type: 'number' }, date: { type: 'string', format: 'date' }, timestamp: { type: 'string', format: 'date-time' }, time: { type: 'string', format: 'time' }, boolean: { type: 'boolean' }, binary: { type: 'string', format: 'binary' }, unknown: { type: 'string' } };
 const pascal = (s) => String(s).replace(/[^A-Za-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : '')).replace(/^./, (c) => c.toUpperCase());
 const camel = (s) => { const p = pascal(String(s).toLowerCase() === String(s) || String(s).toUpperCase() === String(s) ? String(s).toLowerCase() : s); return p.charAt(0).toLowerCase() + p.slice(1); };
 
@@ -717,7 +727,7 @@ function scaffoldFiles(doc, stack, ops) {
         const args = params(o).map((p) => `[From${p.in === 'path' ? 'Route' : 'Query'}] ${typeIn('dotnet', doc, p.schema)} ${camel(p.name)}`);
         const b = bodyRef(o); if (b) args.push(`[FromBody] ${typeIn('dotnet', doc, b)} body`);
         const rt = resSchema(o) ? typeIn('dotnet', doc, resSchema(o)) : null;
-        return `    /// <summary>${o.op.summary || name(o)}</summary>\n    /// <remarks>Traces to: ${trace(o)}</remarks>\n    [Http${pascal(o.method.toLowerCase())}("${o.path.replace(/^\//, '')}")]\n    [ProducesResponseType(${success(o)})]\n    public ActionResult${rt ? `<${rt}>` : ''} ${pascal(name(o))}(${args.join(', ')})\n    {\n        // TODO: implement. See the mock response in mock/${name(o)}.${success(o)}.json\n        return StatusCode(501);\n    }`;
+        return `    /// <summary>${o.op.summary || name(o)}</summary>\n    /// <remarks>Traces to: ${trace(o)}</remarks>\n    [Http${pascal(o.method.toLowerCase())}("${o.path.replace(/^\//, '')}")]\n    [ProducesResponseType(${success(o)})]\n    public ActionResult${rt ? `<${rt}>` : ''} ${pascal(name(o))}(${args.join(', ')})\n    {\n        // TODO: implement. See the mock response in mock/${fileSafe(name(o))}.${success(o)}.json\n        return StatusCode(501);\n    }`;
       });
       files[`src/Controllers/${g}Controller.cs`] = `// Controller stubs generated from the OpenAPI spec. Every action returns 501 until implemented.\nusing Api.Models;\nusing Microsoft.AspNetCore.Mvc;\n\nnamespace Api.Controllers;\n\n[ApiController]\n[Route("")]\npublic class ${g}Controller : ControllerBase\n{\n${actions.join('\n\n')}\n}\n`;
       const tests = list.map((o) => `    [Fact(Skip = "Enable when ${name(o)} is implemented")]\n    // Traces to: ${trace(o)}\n    public async Task ${pascal(name(o))}_returns_${success(o)}()\n    {\n        using var client = new HttpClient { BaseAddress = new Uri(Environment.GetEnvironmentVariable("API_BASE_URL") ?? "http://localhost") };\n        var response = await client.SendAsync(new HttpRequestMessage(HttpMethod.${pascal(o.method.toLowerCase())}, "${o.path.replace(/^\//, '').replace(/\{[^}]+\}/g, 'TEST-ID')}"));\n        Assert.Equal(${success(o)}, (int)response.StatusCode);${required(o).length ? `\n        var json = await response.Content.ReadAsStringAsync();\n${required(o).map((k) => `        Assert.Contains("\\"${k}\\"", json);`).join('\n')}` : ''}\n    }`);
@@ -727,16 +737,16 @@ function scaffoldFiles(doc, stack, ops) {
     const typedefs = Object.entries(schemas).map(([n, s0]) => { const s = deref(doc, s0) || {}; const req = new Set(s.required || []); return `/**\n * ${pascal(n)} (components.schemas.${n})\n * @typedef {object} ${pascal(n)}\n${Object.entries(s.properties || {}).map(([k, v]) => ` * @property {${typeIn('node', doc, v)}} ${req.has(k) ? k : `[${k}]`}`).join('\n')}\n */`; });
     files['src/models.js'] = `// DTO type definitions generated from components.schemas. Review before use.\n\n${typedefs.join('\n\n')}\n\nmodule.exports = {};\n`;
     for (const [g, list] of Object.entries(groups)) {
-      const routes = list.map((o) => `// ${o.op.summary || name(o)}\n// Traces to: ${trace(o)}\nrouter.${o.method.toLowerCase()}('${o.path.replace(/\{([^}]+)\}/g, ':$1')}', (req, res) => {\n  // TODO: implement. See the mock response in mock/${name(o)}.${success(o)}.json\n  res.status(501).json({ title: 'Not implemented', status: 501 });\n});`);
+      const routes = list.map((o) => `// ${o.op.summary || name(o)}\n// Traces to: ${trace(o)}\nrouter.${o.method.toLowerCase()}('${o.path.replace(/\{([^}]+)\}/g, ':$1')}', (req, res) => {\n  // TODO: implement. See the mock response in mock/${fileSafe(name(o))}.${success(o)}.json\n  res.status(501).json({ title: 'Not implemented', status: 501 });\n});`);
       files[`src/routes/${camel(g)}.js`] = `// Route stubs generated from the OpenAPI spec. Every route returns 501 until implemented.\nconst express = require('express');\n\nconst router = express.Router();\n\n${routes.join('\n\n')}\n\nmodule.exports = router;\n`;
-      const tests = list.map((o) => `// Traces to: ${trace(o)}\ntest('${name(o)} returns ${success(o)}', { skip: 'enable when implemented' }, async () => {\n  const res = await fetch(\`\${BASE}${o.path.replace(/\{[^}]+\}/g, 'TEST-ID')}\`, { method: '${o.method}' });\n  assert.equal(res.status, ${success(o)});${required(o).length ? `\n  const body = await res.json();\n${required(o).map((k) => `  assert.ok('${k}' in body);`).join('\n')}` : ''}\n});`);
+      const tests = list.map((o) => `// Traces to: ${trace(o)}\ntest(${JSON.stringify(`${name(o)} returns ${success(o)}`)}, { skip: 'enable when implemented' }, async () => {\n  const res = await fetch(\`\${BASE}${o.path.replace(/\{[^}]+\}/g, 'TEST-ID')}\`, { method: '${o.method}' });\n  assert.equal(res.status, ${success(o)});${required(o).length ? `\n  const body = await res.json();\n${required(o).map((k) => `  assert.ok('${k}' in body);`).join('\n')}` : ''}\n});`);
       files[`test/${camel(g)}.contract.test.js`] = `// Contract tests generated from the OpenAPI spec: status codes and required fields. Point API_BASE_URL at a test environment.\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\n\nconst BASE = process.env.API_BASE_URL || 'http://localhost';\n\n${tests.join('\n\n')}\n`;
     }
   } else {
     const models = Object.entries(schemas).map(([n, s0]) => { const s = deref(doc, s0) || {}; const req = new Set(s.required || []); const props = Object.entries(s.properties || {}).map(([k, v]) => `    ${k}: ${req.has(k) ? typeIn('python', doc, v) : `Optional[${typeIn('python', doc, v)}] = None`}`); return `class ${pascal(n)}(BaseModel):\n    """components.schemas.${n}"""\n${props.join('\n') || '    pass'}`; });
     files['app/models.py'] = `# DTOs generated from components.schemas. Review before use.\nfrom __future__ import annotations\n\nfrom datetime import date, datetime\nfrom typing import List, Optional\n\nfrom pydantic import BaseModel\n\n\n${models.join('\n\n\n')}\n`;
     for (const [g, list] of Object.entries(groups)) {
-      const routes = list.map((o) => { const args = params(o).map((p) => `${p.name.replace(/\W/g, '_')}: ${typeIn('python', doc, p.schema)}`); const b = bodyRef(o); if (b) args.push(`body: ${typeIn('python', doc, b)}`); return `@router.${o.method.toLowerCase()}("${o.path}", status_code=${success(o)})\ndef ${name(o).replace(/\W/g, '_')}(${args.join(', ')}):\n    """${o.op.summary || name(o)}\n\n    Traces to: ${trace(o)}\n    """\n    # TODO: implement. See the mock response in mock/${name(o)}.${success(o)}.json\n    raise HTTPException(status_code=501, detail="Not implemented")`; });
+      const routes = list.map((o) => { const args = params(o).map((p) => `${p.name.replace(/\W/g, '_')}: ${typeIn('python', doc, p.schema)}`); const b = bodyRef(o); if (b) args.push(`body: ${typeIn('python', doc, b)}`); return `@router.${o.method.toLowerCase()}("${o.path}", status_code=${success(o)})\ndef ${name(o).replace(/\W/g, '_')}(${args.join(', ')}):\n    """${o.op.summary || name(o)}\n\n    Traces to: ${trace(o)}\n    """\n    # TODO: implement. See the mock response in mock/${fileSafe(name(o))}.${success(o)}.json\n    raise HTTPException(status_code=501, detail="Not implemented")`; });
       files[`app/routers/${camel(g)}.py`] = `# Route stubs generated from the OpenAPI spec. Every route returns 501 until implemented.\nfrom fastapi import APIRouter, HTTPException\n\nfrom app.models import *  # noqa: F401,F403\n\nrouter = APIRouter()\n\n\n${routes.join('\n\n\n')}\n`;
       const tests = list.map((o) => `# Traces to: ${trace(o)}\n@pytest.mark.skip(reason="enable when implemented")\ndef test_${name(o).replace(/\W/g, '_')}_returns_${success(o)}():\n    res = requests.request("${o.method}", f"{BASE}${o.path.replace(/\{[^}]+\}/g, 'TEST-ID')}")\n    assert res.status_code == ${success(o)}${required(o).length ? `\n    body = res.json()\n${required(o).map((k) => `    assert "${k}" in body`).join('\n')}` : ''}`);
       files[`tests/test_${camel(g)}_contract.py`] = `# Contract tests generated from the OpenAPI spec: status codes and required fields. Point API_BASE_URL at a test environment.\nimport os\n\nimport pytest\nimport requests\n\nBASE = os.environ.get("API_BASE_URL", "http://localhost")\n\n\n${tests.join('\n\n\n')}\n`;
@@ -778,7 +788,9 @@ function generateScaffold(file, opts = {}) {
       const r = deref(doc, r0) || {};
       const m = isObj(r.content) ? r.content['application/json'] || Object.values(r.content)[0] : null;
       const body = m ? mediaExample(doc, m, '') : null;
-      const f = `mock/${id}.${code}.json`;
+      // operationId and the status key are spec text: never a path. Two ids that clean to the same name both keep a file.
+      let f = `mock/${fileSafe(id)}.${fileSafe(code)}.json`;
+      for (let k = 2; files[f]; k++) f = `mock/${fileSafe(id)}-${k}.${fileSafe(code)}.json`;
       files[f] = `${JSON.stringify({ request: { method: o.method, path: o.path }, response: { status: /^\d+$/.test(code) ? +code : code, description: r.description || '', body } }, null, 2)}\n`;
       index.push({ operationId: id, method: o.method, path: o.path, status: code, file: f, tracesTo: o.tracesTo });
     }

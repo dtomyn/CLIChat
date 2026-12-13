@@ -34,7 +34,9 @@ works to the same standards outside Lumen.
   `lint_pipeline`, `generate_playwright_tests`).
 - Refused: "Choose the code repository folder first.", "That folder doesn't exist.", and "The engineering agents were
   removed. Restore the built-in agents in Settings first." when all three were deleted.
-- Existing files with the same names are replaced.
+- Existing agent and skill files with the same names are replaced. `.mcp.json` and `.vscode/mcp.json` are merged:
+  Lumen's `office` (and `ado`) entries are added or updated and any other servers already listed are kept. A settings
+  file that isn't plain JSON (for example one with comments) is left unchanged and listed in the answer's `skipped`.
 - Installing a demo or sample pack writes the same kit for its agents (see [04](04-install-demo-and-samples.md)).
 
 ## Outputs

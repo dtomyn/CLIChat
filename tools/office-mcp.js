@@ -25,42 +25,25 @@ const controls = require('./controls');
 const data = require('./data');
 const openapi = require('./openapi');
 const drift = require('./drift');
+const confine = require('./confine');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
 const READ_ONLY = process.env.OFFICE_MCP_READONLY === '1';
 
-/**
- * Where `full` really is on disk: the nearest existing ancestor with links and junctions resolved, plus the parts
- * that don't exist yet. So "linked-folder/new/report.xlsx" counts as wherever "linked-folder" points.
- */
-function realOf(full) {
-  const rest = [];
-  let dir = full;
-  for (;;) {
-    try { return path.join(fs.realpathSync(dir), ...rest); } catch {}
-    const up = path.dirname(dir);
-    if (up === dir) return full;
-    rest.unshift(path.basename(dir)); dir = up;
-  }
-}
-const outsideRoot = (full) => {
-  const rel = path.relative(ROOT, full);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return true;
-  let realRoot = ROOT; try { realRoot = fs.realpathSync(ROOT); } catch {}
-  const realRel = path.relative(realRoot, realOf(full));
-  return realRel.startsWith('..') || path.isAbsolute(realRel); // a link inside the folder that points outside it counts as outside
-};
+const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
+const outsideRoot = (full) => confine.outsideRoot(ROOT, full);
 
 function resolveIn(p, { mustExist = true } = {}) {
-  if (!p) throw Object.assign(new Error('A file path is required.'), { friendly: true });
+  if (!p) throw friendly('A file path is required.');
   const full = path.resolve(ROOT, String(p).replace(/^["']|["']$/g, ''));
-  if (outsideRoot(full)) throw Object.assign(new Error(`"${p}" is outside the project folder (${ROOT}).`), { friendly: true });
+  if (outsideRoot(full)) throw friendly(`"${p}" is outside the project folder (${ROOT}).`);
   if (mustExist && !fs.existsSync(full)) {
-    // Be forgiving: match by file name anywhere in the folder.
+    // Be forgiving: match by file name anywhere in the folder, but only when exactly one file has that name.
     const want = path.basename(full).toLowerCase();
-    const hit = walk(ROOT).find((f) => path.basename(f).toLowerCase() === want);
-    if (hit) return hit;
-    throw Object.assign(new Error(`Can't find "${p}" in the project folder.`), { friendly: true });
+    const hits = walk(ROOT).filter((f) => path.basename(f).toLowerCase() === want && !outsideRoot(f));
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) throw friendly(`"${p}" isn't there, and ${hits.length} files in the project folder have that name: ${hits.slice(0, 5).map((f) => `"${path.relative(ROOT, f)}"`).join(', ')}${hits.length > 5 ? ', …' : ''}. Give the path of the one you mean.`);
+    throw friendly(`Can't find "${p}" in the project folder.`);
   }
   return full;
 }
@@ -68,7 +51,7 @@ function resolveIn(p, { mustExist = true } = {}) {
 function outputIn(p, base = ROOT) {
   if (p == null || p === '') return undefined;
   const full = path.resolve(base, String(p).replace(/^["']|["']$/g, ''));
-  if (!path.relative(ROOT, full) || outsideRoot(full)) throw Object.assign(new Error(`"${p}" is outside the project folder (${ROOT}).`), { friendly: true });
+  if (!path.relative(ROOT, full) || outsideRoot(full)) throw friendly(`"${p}" is outside the project folder (${ROOT}).`);
   return full;
 }
 function walk(dir, depth = 0, out = []) {
@@ -76,10 +59,12 @@ function walk(dir, depth = 0, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name.startsWith('.') || e.name === 'node_modules') continue;
     const f = path.join(dir, e.name);
+    if (e.isSymbolicLink() && outsideRoot(f)) continue; // a link or junction that leads out of the project folder
     if (e.isDirectory()) walk(f, depth + 1, out); else out.push(f);
   }
   return out;
 }
+const statOf = (f) => { try { return fs.statSync(f); } catch { return null; } }; // null for a broken link
 
 const write = (fn) => (READ_ONLY ? () => { throw Object.assign(new Error('Editing files is turned off for this chat. Switch "What can Lumen do?" to "Create & edit files".'), { friendly: true }); } : fn);
 
@@ -90,7 +75,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
     run: () => {
       const files = walk(ROOT).filter((f) => /\.(xlsx|xlsm|csv|mpp|xml|docx|docm|md|txt|pdf|vtt|yaml|yml|env|properties)$/i.test(f) && !/[\\/]\.?(claude|github|vscode)[\\/]/i.test(f));
-      return files.map((f) => `${path.relative(ROOT, f)}  (${Math.round(fs.statSync(f).size / 1024)} KB, modified ${new Date(fs.statSync(f).mtimeMs).toISOString().slice(0, 10)})`).join('\n') || 'No documents, workbooks or plans found.';
+      return files.map((f) => { const st = statOf(f); return st && `${path.relative(ROOT, f)}  (${Math.round(st.size / 1024)} KB, modified ${new Date(st.mtimeMs).toISOString().slice(0, 10)})`; }).filter(Boolean).join('\n') || 'No documents, workbooks or plans found.';
     },
   },
   {
@@ -113,7 +98,7 @@ const TOOLS = [
   },
   {
     name: 'create_spreadsheet',
-    description: 'Create a new, nicely formatted Excel workbook (bold coloured header row, filters, frozen header, sized columns). Cell values that start with "=" become formulas. Column formats: currency, currency2, percent (0.25 = 25%), number, decimal, date (YYYY-MM-DD), text. Optional totals row per column: "sum" | "average" | "count" | null.',
+    description: 'Create a new, nicely formatted Excel workbook (bold coloured header row, filters, frozen header, sized columns). Save as .xlsx (or .csv). Cell values that start with "=" become formulas, except in text columns. Column formats: currency, currency2, percent (0.25 = 25%), number, decimal, date (YYYY-MM-DD), text. Optional totals row per column: "sum" | "average" | "count" | null.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -127,11 +112,15 @@ const TOOLS = [
       },
       required: ['path', 'sheets'],
     },
-    run: write((a) => excel.write(resolveIn(a.path, { mustExist: false }), a.sheets)),
+    run: write((a) => {
+      const file = resolveIn(a.path, { mustExist: false });
+      if (!/\.(xlsx|csv)$/i.test(file)) throw friendly('Save the workbook as an .xlsx file (or .csv).');
+      return excel.write(file, a.sheets);
+    }),
   },
   {
     name: 'update_spreadsheet',
-    description: 'Change specific cells and/or append rows in an existing workbook while keeping its formatting and formulas. Use cell addresses from read_spreadsheet. Saves over the file unless saveAs is given.',
+    description: 'Change specific cells and/or append rows in an existing workbook while keeping its formatting and formulas. Use cell addresses from read_spreadsheet. Saves over the file unless saveAs is given. A macro-enabled .xlsm can\'t be saved without losing its macros: give saveAs an .xlsx name.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -702,13 +691,22 @@ const TOOLS = [
       },
       required: ['path', 'updates'],
     },
-    run: write((a) => project.updatePlan(resolveIn(a.path), { ...a, saveAs: outputIn(a.saveAs) }, ROOT)),
+    run: write((a) => {
+      const file = resolveIn(a.path), saveAs = outputIn(a.saveAs);
+      // A .mpp target is written as .xml first, so that name must not be the plan either.
+      if (saveAs && (!path.relative(file, saveAs) || !path.relative(file, saveAs.replace(/\.mpp$/i, '.xml')))) throw friendly('saveAs names the plan itself. Give a new file name: the original plan is never overwritten.');
+      return project.updatePlan(file, { ...a, saveAs }, ROOT);
+    }),
   },
   {
     name: 'project_plan_to_spreadsheet',
     description: 'Export a Microsoft Project plan to a formatted Excel tracker: Summary, Tasks (status colour-coded), a weekly variance Gantt (baseline drawn under each bar, weeks past the baseline finish hatched red, a variance column, a status-date line, baseline vs. forecast milestones), Milestone variance, and Resources. Lumen keeps a dated version of the plan each time a tracker is built or progress is recorded, and compares against the most recent earlier versions automatically; pass history only to compare against specific files.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The project plan' }, output: { type: 'string', description: 'Output .xlsx path' }, history: { type: 'array', items: { type: 'string' }, description: "Optional earlier versions of the same plan (.mpp/.xml), e.g. last week's copy, for the milestone slip trend" } }, required: ['path', 'output'] },
-    run: write((a) => excel.projectToWorkbook(resolveIn(a.path), resolveIn(a.output, { mustExist: false }), { history: (a.history || []).map((h) => resolveIn(h)), historyRoot: ROOT })),
+    run: write((a) => {
+      const out = outputIn(a.output);
+      if (!out || !/\.xlsx$/i.test(out)) throw friendly('Save the tracker as an .xlsx file.');
+      return excel.projectToWorkbook(resolveIn(a.path), out, { history: (a.history || []).map((h) => resolveIn(h)), historyRoot: ROOT });
+    }),
   },
   {
     name: 'check_freshness',

@@ -32,9 +32,14 @@ can send a trustworthy status after a PMO review instead of assembling it by han
   days), working days to go, and up to 6 unfinished upstream tasks (late, behind, not started on zero float…).
 - **What changed** since the last saved version (`query_plan` `changedSince`), **Needs attention** (late, behind,
   over-allocated, overdue RAID items), top risks and issues by score, recent decisions and open dependencies.
-- **RAID reading** (`readRaid`): one sheet per type or a Type column; columns found by header; score = Score column or
-  H/M/L probability × impact; closed words (closed, resolved, done, mitigated…) mark items closed; each item cites
-  `Sheet!A<row>`.
+- **RAID reading** (`readRaid`): one sheet per type or a Type column (the Type column wins, so a combined "Risks &
+  Issues" sheet is read row by row); the header row may sit under a title banner (first 10 rows); columns found by
+  header ("Needed by" counts as the due date, "Validated?" as an assumption's status); score = Score column or H/M/L
+  probability × impact; closed words (closed, resolved, done, mitigated, received, delivered…) mark items closed, and a
+  validated assumption (Yes) is closed; each item cites `Sheet!A<row>`. Dates are read as typed (also from formulas).
+  A CSV log is read with its file name as the sheet name ("Risk register.csv" holds risks) and dates kept as typed.
+  Only real dates (YYYY-MM-DD) are compared for "overdue"; a due date typed as text is shown but never counted.
+  When a RAID file gives no items, the pack says so under "RAID log: what was used".
 - **Approved RAID only** (`latestRaid`): uses `<RAID> (updated).xlsx` when it is newer than the original, never a
   `(proposed)` copy, and lists huddle changes still awaiting review or approved but not applied
   ([28](28-huddle-to-raid.md)); the prompt tells the agent to report which file was used and what is pending.
@@ -64,6 +69,11 @@ In `Status reports/<status date>/` (re-running on the same date replaces them):
 - `e2e/real-engine.spec.js` › Weekly executive status says which RAID log it used and what is still pending.
 - `e2e/real-engine-plans-2.spec.js` › Planning: the executive status pack includes delivery progress and is saved as
   a draft.
+- `test/status-report.test.js` › readRaid: a Type column wins on a combined sheet, received and validated items are
+  closed, text dates are never overdue; › readRaid reads a CSV by its file name and finds the header row under a title
+  banner; › the cost tile escapes the currency symbol, and a bad status date is refused in plain words.
+- `test/dst-dates.test.js` › a RAID date from a formula is read as typed, not a day early; `test/csv-dates.test.js`
+  (runs in Paris time) › a RAID log saved as CSV keeps its dates and numbers.
 
 ## Decisions
 - Facts and rating are code; the model only writes the narrative and asks. A disagreeing narrative is flagged, not

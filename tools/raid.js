@@ -183,6 +183,13 @@ function applyOne(wb, p, { mark = true } = {}) {
   if (p.change === 'close') { if (!fields.status) fields.status = CLOSED_WORD[kind] || 'Closed'; }
 
   let row, id, created = false;
+  if (p.change === 'add' && !mark && fields.title) {
+    // Applying again (a decision changed after an earlier apply) must not add the same item twice.
+    const want = String(fields.title).trim().toLowerCase();
+    for (let r = 2; r <= lastRow(ws); r++) {
+      if (cellText(ws.getRow(r).getCell(map.title)).trim().toLowerCase() === want) throw new Error(`"${fields.title}" is already in the ${ws.name} sheet as ${cellText(ws.getRow(r).getCell(map.id || 1)).trim() || `row ${r}`}`);
+    }
+  }
   if (p.change === 'add') {
     row = lastRow(ws) + 1;
     id = nextId(ws, map, kind);
@@ -211,7 +218,7 @@ function applyOne(wb, p, { mark = true } = {}) {
     const before = cellText(cell);
     let v = value;
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) && (field === 'due' || field === 'date')) v = new Date(`${v}T00:00:00Z`);
-    if (field === 'action' && p.change !== 'add' && before && !String(value).includes(before)) v = `${before}; ${value}`; // add to the mitigation, don't replace it
+    if (field === 'action' && p.change !== 'add' && before && !String(value).includes(before)) v = before.includes(String(value)) ? before : `${before}; ${value}`; // add to the mitigation, don't replace it (or repeat it)
     cell.value = v;
     if (mark) cell.fill = created ? NEW_ROW : HIGHLIGHT;
     changes.push(created ? `${field}: ${value}` : `${field}: ${before || '(empty)'} → ${cellText(cell)}`);
@@ -247,7 +254,7 @@ async function propose(raidFile, transcriptFile, proposals = [], { meetingDate }
   rs.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   rs.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } };
   for (const a of accepted) {
-    const r = rs.addRow([a.n, '', a.p.change, a.p.kind, a.done.id, a.done.sheet, a.done.row, a.done.changes.join('\n'), `"${a.p.evidence.quote}"`, a.seg.speaker, a.seg.time, a.p.reason || '', JSON.stringify({ change: a.p.change, kind: a.p.kind, id: a.p.change === 'add' ? undefined : a.p.id, fields: a.p.fields, meetingDate })]);
+    const r = rs.addRow([a.n, '', a.p.change, a.p.kind, a.done.id, a.done.sheet, a.done.row, a.done.changes.join('\n'), `"${a.p.evidence.quote}"`, a.seg.speaker, a.seg.time, a.p.reason || '', JSON.stringify({ change: a.p.change, kind: a.p.kind, id: a.p.change === 'add' ? undefined : a.p.id, fields: a.p.fields, meetingDate, source: path.basename(raidFile) })]);
     r.alignment = { vertical: 'top' };
     for (const col of [8, 9, 12]) r.getCell(col).alignment = { wrapText: true, vertical: 'top' };
     r.getCell(2).fill = HIGHLIGHT;
@@ -304,19 +311,29 @@ async function applyApproved(proposedFile, { original } = {}) {
   const undecided = items.filter((x) => !/^(y|yes|n|no)$/.test(x.decision));
   if (undecided.length) return { saved: null, applied: 0, undecided: undecided.map((x) => x.n), note: `Rows ${undecided.map((x) => x.n).join(', ')} have no Yes/No in "Approve?". Nothing was applied. Mark every row, save the workbook and try again.` };
 
-  const src = original || path.join(path.dirname(proposedFile), `${path.basename(proposedFile, '.xlsx').replace(/\s*\(proposed\)\s*$/i, '')}.xlsx`);
+  // Replay onto the log the proposals were made from (recorded since the proposal carries `source`): when that was the
+  // "(updated)" copy from an earlier huddle, its approved changes are kept and this huddle's are added. Older proposed
+  // copies have no source and replay onto the original, as before.
+  const dir = path.dirname(proposedFile);
+  const recorded = items.map((x) => x.data?.source).find((s) => typeof s === 'string' && s && path.basename(s) === s);
+  const fallback = path.join(dir, `${path.basename(proposedFile, '.xlsx').replace(/\s*\(proposed\)\s*$/i, '')}.xlsx`);
+  const src = original || (recorded && fs.existsSync(path.join(dir, recorded)) ? path.join(dir, recorded) : fallback);
   if (!fs.existsSync(src)) throw Object.assign(new Error(`Can't find the original RAID log "${path.basename(src)}" next to the proposed copy.`), { friendly: true });
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(src);
-  const applied = [], skipped = [];
+  const applied = [], skipped = [], failed = [];
   for (const x of items) {
     if (!/^y/.test(x.decision)) { skipped.push(x.n); continue; }
     try { const d = applyOne(wb, x.data, { mark: false }); applied.push({ n: x.n, id: d.id, sheet: d.sheet, what: d.changes, evidence: `${x.speaker} at ${x.time}: ${x.evidence}` }); }
-    catch (e) { skipped.push(x.n); applied.push({ n: x.n, error: e.message }); }
+    catch (e) { failed.push(x.n); applied.push({ n: x.n, error: e.message }); }
   }
   const out = outPath(src, 'updated');
   await wb.xlsx.writeFile(out);
-  return { saved: out, applied: applied.filter((a) => !a.error).length, rejectedByReviewer: skipped, details: applied, note: 'Approved changes were written to the "(updated)" copy. The original RAID log is unchanged.' };
+  return {
+    saved: out, appliedTo: path.basename(src), applied: applied.filter((a) => !a.error).length, rejectedByReviewer: skipped,
+    ...(failed.length ? { couldNotApply: failed } : {}), details: applied,
+    note: `Approved changes were written to "${path.basename(out)}", starting from "${path.basename(src)}". The original RAID log is unchanged.${failed.length ? ` Rows ${failed.join(', ')} were approved but could not be applied (see details).` : ''}`,
+  };
 }
 
 /**

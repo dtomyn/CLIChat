@@ -229,7 +229,9 @@ Windows-only features don't work in the container: saving the Azure DevOps token
 
 ## Tests
 
-`node --test test/*.test.js` runs the unit and tool tests.
+`npm test` (`node --test test/*.test.js`) runs the unit and tool tests. On Node 18 and 20 in a Windows command prompt, run `node --test` with the file names from a shell that expands `*`, such as Git Bash: Node only expands the pattern itself from version 21.
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs the unit tests and the browser tests on every push to `main` and on pull requests.
 
 `npm run test:e2e` runs browser tests ([Playwright](https://playwright.dev), using the Microsoft Edge already installed) against a throw-away copy of Lumen on 127.0.0.1:4391. It uses a stand-in engine that calls the real plan tools but has no AI, so it checks the screens, file pickers and tool results, not the wording of a real reply. Data goes to a temporary folder, and screenshots are saved in `e2e/screenshots/`. Set `E2E_ENGINE=claude` or `E2E_ENGINE=copilot` to also run the opt-in real-engine tests (slow, and they use the real CLI).
 

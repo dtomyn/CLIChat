@@ -31,12 +31,24 @@ function recalc(file) {
 }
 async function save(wb, file, { recalculate = true } = {}) {
   wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
-  if (path.extname(file).toLowerCase() === '.csv') await wb.csv.writeFile(file);
+  if (path.extname(file).toLowerCase() === '.csv') await wb.csv.writeFile(file, { dateUTC: true }); // dates are UTC, as csvValue reads them
   else { await wb.xlsx.writeFile(file); if (recalculate) recalc(file); }
 }
 
 const colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 
+/** Any part of a cell value as plain text: rich text runs joined, a hyperlink's text (else its address), an error code. */
+function plainText(x) {
+  if (x == null) return '';
+  if (typeof x !== 'object') return String(x);
+  if (x instanceof Date) return x.toISOString().slice(0, 10);
+  if (Array.isArray(x.richText)) return x.richText.map((t) => plainText(t.text)).join('');
+  if ('text' in x || 'hyperlink' in x) return plainText(x.text) || String(x.hyperlink || ''); // the text may itself be rich text
+  if (x.error) return String(x.error);
+  return '';
+}
+
+/** A cell as text, always a string: dates as YYYY-MM-DD, numbers to 4 decimals, formulas as "value ⟨=formula⟩". */
 function cellText(cell) {
   const v = cell.value;
   if (v == null) return '';
@@ -46,24 +58,48 @@ function cellText(cell) {
       const f = cell.formula || v.formula || v.sharedFormula; // cell.formula translates shared formulas to this cell
       let r = cell.result ?? v.result;
       if (r === undefined && cell.value.sharedFormula) r = 0; // Excel omits zero results on shared formulas
-      const shown = r instanceof Date ? r.toISOString().slice(0, 10) : r && typeof r === 'object' && r.error ? r.error : r;
+      const shown = r != null && typeof r === 'object' ? plainText(r) : r;
       return shown == null ? `=${f}` : `${typeof shown === 'number' ? +shown.toFixed(4) : shown} ⟨=${f}⟩`;
     }
-    if (v.richText) return v.richText.map((t) => t.text).join('');
-    if (v.text) return v.text;
-    if (v.error) return v.error;
+    return plainText(v);
   }
   return typeof v === 'number' ? String(+v.toFixed(4)) : String(v);
+}
+
+// CSV values as exceljs reads them (numbers, error codes, text), except that dates are UTC midnight, like dates read
+// from an .xlsx. exceljs makes them local midnight, so east of UTC getUTC* gave the day before.
+const CSV_ERRORS = new Set(['#N/A', '#REF!', '#NAME?', '#DIV/0!', '#NULL!', '#VALUE!', '#NUM!']);
+function csvValue(datum) {
+  if (datum === '') return null;
+  const n = Number(datum);
+  if (!Number.isNaN(n) && n !== Infinity) return n;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2}))?$/.exec(datum) || /^(\d{2})-(\d{2})-(\d{4})$/.exec(datum);
+  if (m) {
+    const [y, mo, d] = m[0].indexOf('-') === 4 ? [+m[1], +m[2], +m[3]] : [+m[3], +m[1], +m[2]]; // YYYY-MM-DD or MM-DD-YYYY
+    const [h = 0, mi = 0, s = 0] = m[0].indexOf('-') === 4 ? [m[4], m[5], m[6]].map((x) => +(x || 0)) : [];
+    const dt = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+    if (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d && h < 24 && mi < 60 && s < 60) return dt; // not 2026-02-30
+  }
+  if (datum === 'true' || datum === 'false') return datum === 'true';
+  return CSV_ERRORS.has(datum) ? { error: datum } : datum;
 }
 
 async function open(file) {
   const ext = path.extname(file).toLowerCase();
   const wb = new ExcelJS.Workbook();
-  if (ext === '.csv') await wb.csv.readFile(file);
+  if (ext === '.csv') await wb.csv.readFile(file, { map: csvValue }); // the sheet keeps exceljs's name ("sheet1"): callers pick sheets by name
   else if (['.xlsx', '.xlsm'].includes(ext)) await wb.xlsx.readFile(file);
   else if (ext === '.xls') { const e = new Error(`"${path.basename(file)}" is an old .xls file. Open it in Excel and save it as .xlsx first.`); e.friendly = true; throw e; }
   else { const e = new Error(`"${path.basename(file)}" isn't a spreadsheet (.xlsx, .xlsm or .csv).`); e.friendly = true; throw e; }
   return wb;
+}
+
+/** A date cell as read_spreadsheet shows it: "2026-03-05", "2026-03-05 14:30", or "14:30" for a time of day on its own. */
+function dateText(d) {
+  const iso = new Date(Math.round(d.getTime() / 1000) * 1000).toISOString(); // whole seconds: serials carry float noise
+  const time = iso.slice(11, 19).replace(/:00$/, '');
+  if (iso.startsWith('1899-12-30')) return time; // Excel's day 0: a time-only cell
+  return time === '00:00' ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${time}`;
 }
 
 /** Text rendering of sheets with real cell addresses so the AI can cite and update cells. */
@@ -81,7 +117,13 @@ async function read(file, { sheet, maxRows = 300, showFormulas = true } = {}) {
     ws.eachRow({ includeEmpty: false }, (row, r) => {
       if (shown >= maxRows) return;
       const cells = [];
-      for (let c = 1; c <= cols; c++) { let t = cellText(row.getCell(c)); if (!showFormulas) t = t.replace(/ ⟨=.*⟩$/, ''); cells.push(t.replace(/\|/g, '/').replace(/\n/g, ' ')); }
+      for (let c = 1; c <= cols; c++) {
+        const cell = row.getCell(c);
+        // The other cells of a merged range report the first cell's value; show them once, so totals aren't counted twice.
+        let t = cell.isMerged && cell.master !== cell ? `(merged with ${cell.master.address})` : cell.value instanceof Date ? dateText(cell.value) : cellText(cell);
+        if (!showFormulas) t = t.replace(/ ⟨=.*⟩$/, '');
+        cells.push(t.replace(/\|/g, '/').replace(/\n/g, ' '));
+      }
       out.push([r, ...cells].join(' | '));
       shown++;
     });
@@ -94,8 +136,10 @@ async function read(file, { sheet, maxRows = 300, showFormulas = true } = {}) {
 const FORMATS = { currency: '"$"#,##0', currency2: '"$"#,##0.00', percent: '0%', percent1: '0.0%', number: '#,##0', decimal: '#,##0.00', date: 'yyyy-mm-dd', text: '@' };
 const HEADER_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF5B3FD9' } };
 
-function coerce(v, fmt) {
-  if (typeof v === 'string' && v.startsWith('=')) return { formula: v.slice(1) };
+// A leading "=" makes a formula, except in text columns and in data that isn't ours to run (formulas: false, e.g. work
+// item titles from Azure DevOps), where it is kept as text.
+function coerce(v, fmt, formulas = true) {
+  if (typeof v === 'string' && v.startsWith('=')) return formulas && fmt !== 'text' ? { formula: v.slice(1) } : { richText: [{ text: v }] };
   if (fmt === 'date' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return new Date(v.slice(0, 10) + 'T00:00:00Z');
   return v;
 }
@@ -117,15 +161,41 @@ function styleSheet(ws, columns, rowCount) {
   });
 }
 
-/** Create (or replace) a workbook. sheets: [{ name, columns: [{header, format?, width?}] | ["A","B"], rows: [[...]], totals?: ["sum"|"average"|null,...] }] */
-async function write(file, sheets, { recalculate = true } = {}) {
+/**
+ * Before a tool replaces an existing file in an editing chat, keep the original once under the reply's snapshot folder
+ * (LUMEN_SNAPSHOT_DIR), so "See changes" can show and recover it.
+ */
+function snapshotBeforeOverwrite(target) {
+  if (!process.env.LUMEN_SNAPSHOT_DIR || !process.env.OFFICE_MCP_ROOT || !fs.existsSync(target) || !fs.statSync(target).isFile()) return;
+  const root = path.resolve(process.env.OFFICE_MCP_ROOT);
+  const rel = path.relative(root, path.resolve(target));
+  const snapshot = path.resolve(process.env.LUMEN_SNAPSHOT_DIR, rel);
+  const snapshotRel = path.relative(root, snapshot);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !snapshotRel || snapshotRel.startsWith('..') || path.isAbsolute(snapshotRel)) throw new Error('Cannot snapshot a file outside the project folder.');
+  const realRoot = fs.realpathSync(root);
+  let dir = root;
+  for (const part of path.dirname(snapshotRel).split(path.sep)) {
+    dir = path.join(dir, part);
+    fs.mkdirSync(dir, { recursive: true });
+    const actual = path.relative(realRoot, fs.realpathSync(dir));
+    if (!actual || actual.startsWith('..') || path.isAbsolute(actual)) throw new Error('Snapshot folder must stay inside the project folder.');
+  }
+  if (!fs.existsSync(snapshot)) fs.copyFileSync(target, snapshot, fs.constants.COPYFILE_EXCL);
+}
+
+/**
+ * Create (or replace) a workbook. sheets: [{ name, columns: [{header, format?, width?}] | ["A","B"], rows: [[...]], totals?: ["sum"|"average"|null,...] }]
+ * formulas: false keeps values that start with "=" as text (for data from elsewhere, e.g. Azure DevOps).
+ */
+async function write(file, sheets, { recalculate = true, formulas = true } = {}) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Lumen';
+  const csv = path.extname(file).toLowerCase() === '.csv'; // a CSV has no cell types: text stays the plain string
   for (const s of sheets) {
     const ws = wb.addWorksheet(String(s.name || 'Sheet1').slice(0, 31));
     const columns = (s.columns || []).map((c) => (typeof c === 'string' ? { header: c } : c));
     ws.addRow(columns.map((c) => c.header));
-    for (const r of s.rows || []) ws.addRow(r.map((v, i) => coerce(v, columns[i]?.format)));
+    for (const r of s.rows || []) ws.addRow(r.map((v, i) => { const c = coerce(v, columns[i]?.format, formulas); return csv && c?.richText ? v : c; }));
     if (s.totals && (s.rows || []).length) {
       const last = ws.rowCount;
       const t = ws.addRow(columns.map((c, i) => {
@@ -139,12 +209,18 @@ async function write(file, sheets, { recalculate = true } = {}) {
     styleSheet(ws, columns, (s.rows || []).length);
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  snapshotBeforeOverwrite(file);
   await save(wb, file, { recalculate }); // recalculate: false skips the Excel round trip when there are no formulas
   return { saved: file, sheets: sheets.map((s) => `${s.name} (${(s.rows || []).length} rows)`) };
 }
 
 /** Change cells in an existing workbook (formatting preserved). updates: [{ sheet?, cell: "C7", value }], appendRows: [{ sheet, rows }] */
 async function update(file, { updates = [], appendRows = [], saveAs } = {}) {
+  const out = saveAs ? path.resolve(path.dirname(file), saveAs) : file;
+  if (/\.xlsm$/i.test(out)) {
+    const e = new Error(`Lumen can't save a macro-enabled workbook (.xlsm) without losing its macros, so "${path.basename(out)}" was not changed. Save the changes as a copy instead: give saveAs a name ending in .xlsx.`);
+    e.friendly = true; throw e;
+  }
   const wb = await open(file);
   const sheetOf = (name) => (name ? wb.getWorksheet(name) : wb.worksheets[0]);
   const done = [];
@@ -161,23 +237,7 @@ async function update(file, { updates = [], appendRows = [], saveAs } = {}) {
     if (!ws) { done.push(`sheet "${a.sheet}" not found`); continue; }
     for (const r of a.rows || []) { const row = ws.addRow(r.map((v) => coerce(v))); done.push(`${ws.name}: added row ${row.number}`); }
   }
-  const out = saveAs ? path.resolve(path.dirname(file), saveAs) : file;
-  if (path.resolve(out) === path.resolve(file) && process.env.LUMEN_SNAPSHOT_DIR && process.env.OFFICE_MCP_ROOT) {
-    const root = path.resolve(process.env.OFFICE_MCP_ROOT);
-    const rel = path.relative(root, path.resolve(file));
-    const snapshot = path.resolve(process.env.LUMEN_SNAPSHOT_DIR, rel);
-    const snapshotRel = path.relative(root, snapshot);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !snapshotRel || snapshotRel.startsWith('..') || path.isAbsolute(snapshotRel)) throw new Error('Cannot snapshot a file outside the project folder.');
-    const realRoot = fs.realpathSync(root);
-    let dir = root;
-    for (const part of path.dirname(snapshotRel).split(path.sep)) {
-      dir = path.join(dir, part);
-      fs.mkdirSync(dir, { recursive: true });
-      const actual = path.relative(realRoot, fs.realpathSync(dir));
-      if (!actual || actual.startsWith('..') || path.isAbsolute(actual)) throw new Error('Snapshot folder must stay inside the project folder.');
-    }
-    if (!fs.existsSync(snapshot)) fs.copyFileSync(file, snapshot, fs.constants.COPYFILE_EXCL);
-  }
+  snapshotBeforeOverwrite(out); // the original, or whatever file saveAs is about to replace
   await save(wb, out);
   return { saved: out, changes: done };
 }
@@ -313,6 +373,7 @@ async function projectToWorkbook(planFile, outFile, { history = [], historyRoot 
   for (const l of lines) ss.addRow(l);
   ss.getColumn(1).width = 30; ss.getColumn(2).width = 40; ss.getColumn(1).font = { bold: true };
 
+  snapshotBeforeOverwrite(outFile);
   await save(wb, outFile, { recalculate: false }); // no formulas, so no Excel round trip needed
   return {
     saved: outFile, sheets: ['Summary', 'Tasks', 'Gantt', 'Milestone variance', 'Resources'], tasks: p.tasks.length,

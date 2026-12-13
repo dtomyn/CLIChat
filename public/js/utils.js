@@ -15,6 +15,8 @@ const baseName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || 
 const extOf = (p) => (baseName(p).match(/\.([a-z0-9]+)$/i) || [, 'file'])[1].slice(0, 4);
 const fmtSize = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 const timeAgo = (t) => { const s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)}m ago`; if (s < 86400) return `${Math.floor(s / 3600)}h ago`; return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+// Shown above a file list when the server stopped listing a very large folder (GET /api/folder/files?all=1 → truncated).
+const truncatedNote = (list) => (list?.truncated ? '<p class="pipeline-help">This folder has a lot of files, so only the first 5,000 are listed.</p>' : '');
 const firstName = () => (S.settings.userName || '').split(' ')[0];
 
 function toast(text, ic = 'check') {
@@ -25,4 +27,4 @@ function toast(text, ic = 'check') {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, 2800);
 }
 
-export { $, $$, api, baseName, esc, extOf, firstName, fmtSize, timeAgo, toast };
+export { $, $$, api, baseName, esc, extOf, firstName, fmtSize, timeAgo, toast, truncatedNote };

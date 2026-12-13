@@ -111,13 +111,13 @@ function saveEdit(id) {
 
 // Resend from the user message at `idx` with new text, dropping it and everything after. If later turns would be
 // lost, offer to branch into a new chat instead.
-function rewind(c, idx, text, { retryNote } = {}) {
+function rewind(c, idx, text) {
   const attachments = (c.messages[idx].attachments || []).map((a) => ({ path: a.path, name: a.name }));
   const replace = () => {
     const truncateFrom = c.messages[idx].id;
     S.editing = null;
     c.messages.splice(idx);
-    sendMessage({ text, attachments, retryNote, truncateFrom });
+    sendMessage({ text, attachments, truncateFrom });
   };
   const laterTurns = c.messages.slice(idx + 1).some((x) => x.role === 'user');
   if (!laterTurns) return replace();
@@ -166,4 +166,4 @@ async function switchAgent(conv, a) {
   return true;
 }
 
-export { saveAsPrompt, switchAgent, branchFrom, rateReply, rerenderCurrent, rewind, saveAsRecipe, saveEdit, saveReplyMenu, setEditing };
+export { saveAsPrompt, switchAgent, branchFrom, rateReply, rerenderCurrent, rewind, saveEdit, saveReplyMenu, setEditing };

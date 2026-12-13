@@ -132,3 +132,34 @@ test('stages can fan out to run side by side and fan back in', async () => {
   assert.equal(status(after, 'd'), 'rework');
   assert.equal(status(after, 'b'), 'approved');
 });
+
+test('removing a workflow\'s run settings and ID pattern sticks', async () => {
+  const stage = { id: 'a', name: 'A', assistantId: 'lumen', output: 'a.md', prompt: 'Plan {{input.release}}' };
+  const definition = { name: 'Settings removed', emoji: '', inputs: [{ id: 'release', label: 'Release', required: true }], idPattern: 'REQ-\\d+', stages: [stage] };
+  const created = await request('/api/pipelines', 'POST', definition);
+  assert.equal(created.status, 200);
+  assert.equal(created.data.inputs.length, 1);
+  const saved = await request(`/api/pipelines/${created.data.id}`, 'PUT', { ...definition, inputs: [], idPattern: '', stages: [{ ...stage, prompt: 'Plan it' }] });
+  assert.equal(saved.status, 200);
+  const stored = store.pipelines.get(created.data.id);
+  assert.equal(stored.inputs, undefined);
+  assert.equal(stored.idPattern, undefined);
+  assert.equal(saved.data.inputs, undefined);
+});
+
+test('a workflow that a stage of an unfinished run still runs cannot be deleted', async () => {
+  const source = path.join(workspace, 'brief.md');
+  fs.writeFileSync(source, '# Brief');
+  const child = await request('/api/pipelines', 'POST', { name: 'Child flow', emoji: '', stages: [{ id: 'c', name: 'C', assistantId: 'lumen', output: 'c.md', prompt: 'Write c' }] });
+  assert.equal(child.status, 200);
+  const parent = await request('/api/pipelines', 'POST', { name: 'Parent flow', emoji: '', stages: [{ id: 'sub', name: 'Sub', kind: 'workflow', pipelineId: child.data.id, output: 'sub.md' }] });
+  assert.equal(parent.status, 200);
+  const run = await request('/api/runs', 'POST', { pipelineId: parent.data.id, name: 'Parent run', workspace, sources: [source] });
+  assert.equal(run.status, 200);
+  // The saved parent no longer runs the child, but the run keeps the workflow as it was when it started.
+  assert.equal((await request(`/api/pipelines/${parent.data.id}`, 'DELETE')).status, 200);
+  const refused = await request(`/api/pipelines/${child.data.id}`, 'DELETE');
+  assert.equal(refused.status, 400);
+  assert.match(refused.data.error, /The run "Parent run" still uses this workflow/);
+  assert.ok(store.pipelines.get(child.data.id));
+});

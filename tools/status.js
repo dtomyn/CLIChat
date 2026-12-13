@@ -13,60 +13,103 @@ const backlogTools = require('./backlog');
 
 const iso = project.iso;
 const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16);
-const CLOSED = /\b(closed|resolved|done|complete[d]?|retired|cancel+ed|mitigated)\b/i;
+// "Received"/"Delivered" are how the huddle flow (raid.js) closes a dependency.
+const CLOSED = /\b(closed|resolved|done|complete[d]?|retired|cancel+ed|mitigated|received|delivered)\b/i;
+const VALIDATED = /^(y|yes|true|validated|confirmed)$/i; // an assumption's "Validated?" answer
 const HML = { h: 3, high: 3, m: 2, med: 2, medium: 2, l: 1, low: 1 };
 
 // ------------------------------------------------------------------ RAID log
+// Excel dates are stored as UTC midnight: read their UTC fields, also for a formula's result (local getters put
+// a date one day early west of UTC).
+const utcIso = (d) => iso(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 function cellValue(c) {
   const v = c.value;
   if (v == null) return '';
-  if (v instanceof Date) return iso(new Date(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate()));
+  if (v instanceof Date) return utcIso(v);
   if (typeof v === 'object') {
-    if ('result' in v) return v.result instanceof Date ? iso(v.result) : v.result ?? '';
+    if ('result' in v || 'formula' in v || 'sharedFormula' in v) { const r = v.result; return r instanceof Date ? utcIso(r) : r == null || (typeof r === 'object' && r.error) ? '' : r; }
     if (v.richText) return v.richText.map((r) => r.text).join('');
-    if (v.text) return v.text;
+    if (v.text) return typeof v.text === 'object' ? (v.text.richText || []).map((r) => r.text).join('') : v.text; // a hyperlink, maybe with formatted text
+    if (v.error) return '';
   }
   return v;
+}
+
+// CSV cells as exceljs reads them (numbers stay numbers), except that YYYY-MM-DD dates become UTC midnight like an
+// .xlsx date; exceljs's own CSV reader makes them local midnight, which reads a day early east of UTC.
+function csvCell(v) {
+  if (v == null || v === '') return null;
+  const s = String(v).trim();
+  if (s !== '' && Number.isFinite(Number(s))) return Number(s);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?Z?$/.exec(s);
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0))) : v;
+}
+async function readBook(file) {
+  const wb = new ExcelJS.Workbook();
+  // A CSV has no sheet names; name its sheet after the file so "Risk register.csv" is read as risks.
+  if (/\.csv$/i.test(file)) await wb.csv.readFile(file, { sheetName: path.basename(file, path.extname(file)).replace(/[*?:\\/[\]]/g, ' ').slice(0, 31).trim() || 'CSV', map: csvCell });
+  else await wb.xlsx.readFile(file);
+  return wb;
 }
 
 const KINDS = [['risk', /risk/i], ['issue', /issue/i], ['decision', /decision/i], ['dependency', /depend/i], ['assumption', /assum/i], ['action', /action/i]];
 const kindOf = (s) => (KINDS.find(([, re]) => re.test(String(s))) || [null])[0];
 
-/** Read a RAID workbook: one sheet per type, or one sheet with a Type column. Columns are recognised by header name. */
-async function readRaid(file) {
-  const wb = new ExcelJS.Workbook();
-  if (/\.csv$/i.test(file)) await wb.csv.readFile(file); else await wb.xlsx.readFile(file);
-  const items = [];
-  for (const ws of wb.worksheets) {
+/** The header row (in the first 10 rows, so a title banner above it is fine) and its columns, or null. */
+function raidColumns(ws, sheetKind) {
+  for (let hr = 1; hr <= Math.min(10, ws.rowCount); hr++) {
     const headers = [];
-    ws.getRow(1).eachCell((c, n) => { headers[n] = String(cellValue(c)).trim(); });
+    ws.getRow(hr).eachCell((cell, n) => { headers[n] = String(cellValue(cell)).trim(); });
     const col = (...res) => headers.findIndex((h) => h && res.some((re) => re.test(h)));
     const c = {
       id: col(/^id$/i, /\bref\b/i, /^#$/), type: col(/^type$/i, /category type/i),
       title: col(/^(risk|issue|decision|dependency|assumption|action|title|summary)$/i, /description/i),
       prob: col(/probab|likelihood/i), impact: col(/impact/i), score: col(/score|rating|severity/i), priority: col(/priority/i),
-      owner: col(/owner/i), status: col(/status/i), due: col(/^due|next review|target|date needed/i), action: col(/mitigation|action|response/i),
+      owner: col(/owner/i), status: col(/status/i, /^validated\??$/i), due: col(/^due|next review|target|date needed|needed by/i), action: col(/mitigation|action|response/i),
       task: col(/related task|task id|plan task|milestone/i),
     };
+    if (c.title > 0 && (sheetKind || c.type > 0)) return { hr, c };
+  }
+  return null;
+}
+
+/**
+ * Read a RAID workbook (.xlsx or .csv): one sheet per type, or one sheet with a Type column. Columns are recognised by
+ * header name. The returned array carries `warnings` (not enumerable) when sheets or the whole file gave no items.
+ */
+async function readRaid(file) {
+  const wb = await readBook(file);
+  const items = [], warnings = [];
+  for (const ws of wb.worksheets) {
     const sheetKind = kindOf(ws.name);
-    if (!sheetKind && c.type < 0) continue;
-    for (let r = 2; r <= ws.rowCount; r++) {
+    const found = raidColumns(ws, sheetKind);
+    if (!found) {
+      if (sheetKind && ws.rowCount) warnings.push(`Sheet "${ws.name}" of ${path.basename(file)} has no column Lumen recognises as the item title (Risk, Issue, Action, Title, Summary or Description) in its first 10 rows, so it was not read.`);
+      continue;
+    }
+    const { hr, c } = found;
+    for (let r = hr + 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       const get = (i) => (i > 0 ? cellValue(row.getCell(i)) : '');
       const title = String(get(c.title) || '').trim();
       if (!title) continue;
-      const kind = sheetKind || kindOf(get(c.type)) || 'risk';
+      // A Type column says what each row is, also on a combined "Risks & Issues" sheet; the sheet name is the fallback.
+      const kind = kindOf(get(c.type)) || sheetKind || 'risk';
       const score = +get(c.score) || ((HML[String(get(c.prob)).toLowerCase()] || 0) * (HML[String(get(c.impact)).toLowerCase()] || 0)) || null;
       const priority = String(get(c.priority) || '');
       const status = String(get(c.status) || '');
+      const dueText = String(get(c.due) ?? '').trim();
+      const dueDate = /^\d{4}-\d{2}-\d{2}/.test(dueText) ? dueText.slice(0, 10) : null; // only real dates count as overdue
       items.push({
         kind, id: String(get(c.id) || `${ws.name}-${r}`), title, owner: String(get(c.owner) || ''), status,
-        open: !CLOSED.test(status), score, priority, severity: severity(kind, score, priority),
-        due: get(c.due) ? String(get(c.due)).slice(0, 10) : null, action: String(get(c.action) || ''),
+        open: !(CLOSED.test(status) || (kind === 'assumption' && VALIDATED.test(status.trim()))), score, priority, severity: severity(kind, score, priority),
+        due: dueDate || dueText || null, dueDate, action: String(get(c.action) || ''),
         relatedTask: get(c.task) ? String(get(c.task)) : null, source: { type: 'raid', ref: `${ws.name}!A${r}` },
       });
     }
   }
+  if (!items.length) warnings.push(`No RAID items were read from ${path.basename(file)}. Lumen looks for sheets named after a RAID type (Risks, Issues, Actions, Decisions, Dependencies, Assumptions) or with a Type column, each with a title column such as Risk, Issue or Title.`);
+  Object.defineProperty(items, 'warnings', { value: warnings, enumerable: false });
   return items;
 }
 
@@ -126,10 +169,13 @@ async function deliveryProgress(backlogFile, p, a, opts = {}) {
  */
 async function buildModel(planFile, opts = {}) {
   const root = opts.root;
-  const a = project.analyze(planFile, opts.statusDate);
+  project.dateArg(opts.statusDate, 'status date'); // a bad date is refused before the plan is read
+  // Read the plan once: every milestone below runs a query, and re-reading (or re-converting an .mpp) each time made
+  // the pack take minutes on large plans.
   const p = project.load(planFile);
+  const a = project.analyze(planFile, opts.statusDate, p);
   const status = project.toDate(a.statusDate);
-  const q = (o) => project.queryPlan(planFile, { statusDate: a.statusDate, limit: 500, ...o }, root);
+  const q = (o) => project.queryPlan(planFile, { statusDate: a.statusDate, limit: 500, ...o }, root, p);
 
   // Milestones with week-over-week movement against the last saved version.
   const versions = root ? project.earlierVersions(root, planFile, status, 1) : [];
@@ -153,11 +199,12 @@ async function buildModel(planFile, opts = {}) {
   const raidInput = opts.raid ? await raidTools.latestRaid(opts.raid) : null;
   const raidFile = raidInput?.used || null;
   const raid = raidFile ? await readRaid(raidFile) : [];
+  if (raidInput && raid.warnings?.length) raidInput.notes.push(...raid.warnings);
   const open = raid.filter((x) => x.open);
   const bySeverity = (x, y) => (y.score ?? { High: 6, Medium: 3, Low: 1 }[y.severity] ?? 0) - (x.score ?? { High: 6, Medium: 3, Low: 1 }[x.severity] ?? 0);
   const risks = open.filter((x) => x.kind === 'risk').sort(bySeverity);
   const issues = open.filter((x) => x.kind === 'issue').sort(bySeverity);
-  const overdueRaid = open.filter((x) => x.due && x.due < a.statusDate);
+  const overdueRaid = open.filter((x) => x.dueDate && x.dueDate < a.statusDate); // text like "15/11/2026" is shown, never compared
 
   // RAG: the plan's suggested rating, raised by severe open RAID items. Reasons are listed so a reviewer can disagree with a rule, not a feeling.
   const reasons = [];
@@ -208,7 +255,7 @@ async function buildModel(planFile, opts = {}) {
       note: 'Written by the AI from the facts above. Check it before sending.',
       narrative,
       warnings,
-      decisionsNeeded: (opts.decisionsNeeded || []).map(String).filter(Boolean),
+      decisionsNeeded: [].concat(opts.decisionsNeeded || []).filter((d) => d != null).map((d) => String(d).trim()).filter(Boolean),
     },
     provenance: { generatedBy: 'Lumen build_status_report', sources, review: { status: 'Draft', reviewedBy: null, reviewedAt: null }, author: opts.author || null },
   };
@@ -358,7 +405,7 @@ ${tile('Forecast finish', fmtDate(m.schedule.forecastFinish), `Baseline ${esc(fm
 ${tile('Schedule slip', `${signed(m.schedule.slipWorkingDays)} days`, 'working days vs. baseline', m.schedule.slipWorkingDays > 10 ? 'critical-text' : '')}
 ${tile('Complete', `${m.schedule.percentComplete}%`, behindPts > 0 ? `${m.schedule.expectedByNow}% planned by now (${behindPts} points behind)` : `${m.schedule.expectedByNow}% planned by now`)}
 ${tile('Open risks and issues', String(m.risks.length + m.issues.length), `${[...m.risks, ...m.issues].filter((x) => x.severity === 'High').length} high severity`)}
-${m.cost ? tile('Cost forecast', `${m.cost.currency}${Math.round(m.cost.forecast / 1000).toLocaleString()}K`, `${m.cost.variance >= 0 ? '+' : '−'}${m.cost.currency}${Math.abs(Math.round(m.cost.variance / 1000)).toLocaleString()}K vs. baseline`) : ''}
+${m.cost ? tile('Cost forecast', `${m.cost.currency}${Math.round(m.cost.forecast / 1000).toLocaleString()}K`, `${m.cost.variance >= 0 ? '+' : '−'}${esc(m.cost.currency)}${Math.abs(Math.round(m.cost.variance / 1000)).toLocaleString()}K vs. baseline`) : ''}
 </div>
 
 ${m.ai.narrative ? `<section class="ai"><div class="tag">AI-written summary · check before sending</div>${m.ai.warnings.map((w) => `<p class="warn" role="alert">▲ ${esc(w)}</p>`).join('')}<p>${esc(m.ai.narrative).replace(/\n+/g, '</p><p>')}</p></section>` : ''}

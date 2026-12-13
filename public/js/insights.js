@@ -69,7 +69,7 @@ async function renderInsightsPage() {
       'No prompts have been run yet.')}
     <div class="section-label"><span>Recent 👎 replies</span></div>
     ${table('<th>Chat</th><th>Reason</th><th>Note</th><th>When</th>',
-      d.recentDown.map((x) => `<tr><td><a data-go-conv="${esc(x.conversationId)}" title="${esc(x.excerpt)}">${esc(assistantById(x.assistantId).emoji)} ${esc(x.title)}</a></td><td>${esc(x.reason) || '—'}</td><td>${esc(x.note) || '—'}</td><td class="nowrap">${timeAgo(x.at)}</td></tr>`),
+      d.recentDown.map((x) => `<tr><td><a href="#/c/${esc(x.conversationId)}" data-go-conv="${esc(x.conversationId)}" title="${esc(x.excerpt)}">${esc(assistantById(x.assistantId).emoji)} ${esc(x.title)}</a></td><td>${esc(x.reason) || '—'}</td><td>${esc(x.note) || '—'}</td><td class="nowrap">${timeAgo(x.at)}</td></tr>`),
       "No 👎 yet. When someone marks a reply as not helpful, it shows up here with their note.")}
     <div class="section-label"><span>Workflows</span></div>
     <p class="insights-note">Counted by Lumen from the record of each finished run (every stage approved or skipped). Click a number to see the runs behind it.</p>

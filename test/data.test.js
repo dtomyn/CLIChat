@@ -250,3 +250,98 @@ test('data agents, prompts and skill are wired up', () => {
   assert.match(labels.officeLabel('compare_schemas', { source: 'a.sql', target: 'b.json' }).label, /Comparing a\.sql with b\.json/);
   assert.match(labels.officeLabel('generate_pipeline_code', { sttm: 'STTM.xlsx' }).label, /approved rows of STTM\.xlsx/);
 });
+
+test('DDL: an unclosed [ does not hang, and ) inside comments, strings and [names] does not end the table', () => {
+  const run = spawnSync(process.execPath, ['-e', "require('./tools/data').parseDdl('CREATE TABLE t ([Id] INT, [Na')"], { cwd: path.join(__dirname, '..'), timeout: 20000 });
+  assert.equal(run.status, 0, 'parseDdl returns on a truncated file');
+  const e = data.parseDdl("CREATE TABLE t (\n  id INT,\n  status CHAR(1), -- 1) active 2) closed\n  note VARCHAR(10) DEFAULT ')',\n  [Amount (CAD)] DECIMAL(10,2),\n  amount INT,\n  created DATE\n)");
+  assert.deepEqual(e[0].fields.map((f) => f.name), ['id', 'status', 'note', 'Amount (CAD)', 'amount', 'created']);
+});
+
+test('type checks: narrower integers and decimal scale are narrowing; TIME is a time of day', () => {
+  assert.equal(data.typeCompatibility('BIGINT', 'INT').status, 'narrowing');
+  assert.equal(data.typeCompatibility('INT', 'SMALLINT').status, 'narrowing');
+  assert.equal(data.typeCompatibility('DECIMAL(18,4)', 'DECIMAL(18,2)').status, 'narrowing');
+  assert.equal(data.typeCompatibility('INT', 'BIGINT').status, 'compatible');
+  assert.equal(data.typeCompatibility('DECIMAL(10,2)', 'DECIMAL(18,2)').status, 'compatible');
+  assert.deepEqual(['TIME', 'TIME(7)', 'time with time zone', 'DATE', 'DATETIME2', 'timestamp'].map(data.typeFamily), ['time', 'time', 'time', 'date', 'timestamp', 'timestamp']);
+  assert.deepEqual(['14:30', '9:05:30', '25:00', '2026-01-02'].map(data.kindOf), ['time', 'time', 'text', 'date']);
+  assert.equal(data.typeCompatibility('DATETIME', 'TIME').status, 'narrowing');
+});
+
+test('compareSchemas pairs same-named fields within the same entity first', async () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'ent-'));
+  const a = path.join(dir, 'source.sql'), b = path.join(dir, 'target.sql');
+  fs.writeFileSync(a, 'CREATE TABLE customer (id INT, name VARCHAR(10));\nCREATE TABLE orders (id INT, total DECIMAL(10,2));\n');
+  fs.writeFileSync(b, 'CREATE TABLE orders (id INT, total DECIMAL(10,2));\nCREATE TABLE customer (id INT, name VARCHAR(10));\n');
+  const c = await data.compareSchemas(a, b);
+  const ids = c.matches.filter((m) => m.source.field === 'id').map((m) => [m.source.entity, m.target.entity]);
+  assert.deepEqual(ids.sort(), [['customer', 'customer'], ['orders', 'orders']]);
+});
+
+test('rules: the default is the literal after "default", and a column named like "forecast" still gets its cast', () => {
+  const d = data.translateRule("Parse to date from 'dd/MM/yyyy'; default '1900-01-01'", 'D');
+  assert.equal(d.py, 'F.coalesce(F.to_date(F.col("D"), "dd/MM/yyyy"), F.lit("1900-01-01"))');
+  assert.equal(data.translateRule('direct', 'forecast_amt', 'DECIMAL(18,2)').py, 'F.col("forecast_amt").cast("decimal(18,2)")');
+});
+
+test('CSV and text files: quoted delimiters, .tsv, Windows-1252 and UTF-16 text from Excel', async () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'enc-'));
+  const put = (name, buf) => { const f = path.join(dir, name); fs.writeFileSync(f, buf); return f; };
+  const semi = await data.readTable(put('semi.csv', '"Amount (CAD, net)";"Region, Area";Date\n10;"North, East";2026-01-01\n'));
+  assert.deepEqual(semi.headers, ['Amount (CAD, net)', 'Region, Area', 'Date']);
+  const tsv = await data.readTable(put('names.tsv', 'Name, first\tName, last\nAnn, B\tLee, C\n'));
+  assert.deepEqual(tsv.headers, ['Name, first', 'Name, last']);
+  const ansi = await data.readTable(put('ansi.csv', Buffer.from('Name,City\nA,Qu\xe9bec\n', 'latin1')));
+  assert.equal(ansi.rows[0][1], 'Québec');
+  const u16 = await data.readTable(put('unicode.txt', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Name\tCity\nA\tQuébec\n', 'utf16le')])));
+  assert.deepEqual([u16.headers, u16.rows[0]], [['Name', 'City'], ['A', 'Québec']]);
+});
+
+test('profiling: formula results, real date order, zero-padded codes, times, and no values from personal columns', async () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'prof-'));
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Orders');
+  ws.addRow(['Qty', 'Price', 'Total']);
+  for (let i = 1; i <= 12; i++) { const r = ws.addRow([i, 10]); r.getCell(3).value = { formula: `A${i + 1}*B${i + 1}`, result: i * 10 }; }
+  const x = path.join(dir, 'orders.xlsx'); await wb.xlsx.writeFile(x);
+  const total = (await data.profileTable(x)).columns.find((c) => c.name === 'Total');
+  assert.deepEqual([total.inferredType, total.min, total.max], ['integer', 10, 120]);
+
+  const f = path.join(dir, 'mixed.csv');
+  fs.writeFileSync(f, ['Opened,Branch,Slot,Date of birth,Phone', '15/12/2019,01234,09:30,1975-01-30,6135550101', '02/01/2020,12345,14:00,1990-11-11,6135550102', '20/06/2019,23456,8:15,1982-05-05,6135550103', '01/08/2019,34567,10:00,1985-02-02,6135550104', '11/11/2019,45678,11:00,1979-03-03,6135550105', '05/10/2019,56789,12:00,1988-04-04,6135550106'].join('\n'));
+  const p = await data.profileTable(f);
+  const col = (n) => p.columns.find((c) => c.name === n);
+  assert.deepEqual([col('Opened').min, col('Opened').max], ['20/06/2019', '02/01/2020']);
+  assert.equal(col('Branch').inferredType, 'text');
+  assert.ok(!p.findings.some((x) => x.column === 'Branch' && x.rule === 'type'));
+  assert.deepEqual([col('Slot').inferredType, col('Slot').min, col('Slot').max], ['time', '8:15', '14:00']);
+  for (const n of ['Date of birth', 'Phone']) assert.deepEqual([col(n).personal, col(n).min, col(n).max, col(n).mean], [true, undefined, undefined, undefined], n);
+});
+
+test('a foreign key named in the dictionary is not followed outside the project folder', async () => {
+  const base = fs.mkdtempSync(path.join(temp, 'fk-')), ws = path.join(base, 'ws');
+  fs.mkdirSync(ws);
+  fs.writeFileSync(path.join(base, 'outside.csv'), 'CUST_ID\nC1\n');
+  const table = path.join(ws, 'orders.csv');
+  fs.writeFileSync(table, 'ORDER_ID,CUST\n1,C1\n2,C9\n');
+  const dict = path.join(ws, 'dictionary.xlsx');
+  const wb = new ExcelJS.Workbook(); const sh = wb.addWorksheet('Fields');
+  sh.addRow(['Entity', 'Field', 'Type', 'References']); sh.addRow(['orders', 'ORDER_ID', 'Integer', '']); sh.addRow(['orders', 'CUST', 'Text', '../outside.csv > CUST_ID']);
+  await wb.xlsx.writeFile(dict);
+  const p = await data.profileTable(table, { dictionary: dict, root: ws });
+  assert.ok(!p.findings.some((x) => x.rule === 'foreign key'));
+  assert.ok(p.warnings.some((w) => /foreign key was not checked/.test(w)));
+});
+
+test('pipeline code: the layer cell never leaves the folder and a multi-line DQ rule stays a comment', async () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'inj-'));
+  const rows = [{ sourceEntity: 'APPLICATIONS', sourceField: 'APP_ID', rule: 'direct', targetLayer: 'x\\..\\..\\..\\escaped', targetEntity: 'Application', targetField: 'appId', targetType: 'string', dqRule: 'not null\nraise SystemExit("injected")' }];
+  const { saved } = await data.writeSttm(path.join(dir, 'STTM.xlsx'), rows);
+  await approve(saved, [2]);
+  const g = await data.generatePipelineCode(saved, { root: dir });
+  assert.ok(g.files.every((f) => f.startsWith('Pipelines/')), g.files.join(', '));
+  assert.ok(g.files.some((f) => /\/pl_x_escaped_application\.json$/.test(f)));
+  const test = fs.readFileSync(path.join(dir, g.files.find((f) => /test_.*\.py$/.test(f))), 'utf8');
+  assert.ok(!/^\s*raise SystemExit/m.test(test), 'no line of the rule becomes code');
+  assert.match(test, /# not null raise SystemExit\("injected"\)/);
+});

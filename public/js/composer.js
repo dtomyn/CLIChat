@@ -1,6 +1,6 @@
 // Lumen front-end: Message box: attachments, access level, "/" file picker.
 import { icon } from './icons.js';
-import { $, $$, api, baseName, esc, toast } from './utils.js';
+import { $, $$, api, baseName, esc, toast, truncatedNote } from './utils.js';
 import { ACCESS, S, assistantById, isLive, provider } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
@@ -116,8 +116,8 @@ async function setPins(conv, pins) {
   if (strip) { strip.innerHTML = pinnedHTML(conv); checkPinnedFiles(conv, $('#view')); }
 }
 async function chooseWorkspaceFiles(workspace, title, onChoose, multiple = true) {
-  const { files } = await api(`/api/folder/files?workspace=${encodeURIComponent(workspace)}&all=1`);
-  modal({ title, wide: true, body: files.length ? `<div class="file-picker">${files.map((f, i) => `<label><input type="${multiple ? 'checkbox' : 'radio'}" name="picked-file" value="${i}"> ${esc(f.rel)}</label>`).join('')}</div>` : '<p>No files found in this project folder.</p>',
+  const list = await api(`/api/folder/files?workspace=${encodeURIComponent(workspace)}&all=1`), { files } = list;
+  modal({ title, wide: true, body: files.length ? `${truncatedNote(list)}<div class="file-picker">${files.map((f, i) => `<label><input type="${multiple ? 'checkbox' : 'radio'}" name="picked-file" value="${i}"> ${esc(f.rel)}</label>`).join('')}</div>` : '<p>No files found in this project folder.</p>',
     actions: [{ label: 'Cancel' }, { label: 'Choose', primary: true, run: (el) => {
       const selected = $$('input[name="picked-file"]:checked', el).map((x) => files[+x.value]);
       if (!selected.length) { toast('Choose at least one file', 'alert'); return false; }
@@ -283,7 +283,7 @@ async function uploadFiles(files) {
       const r = await fetch(`/api/upload?workspace=${encodeURIComponent(currentWorkspace())}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
       const data = await r.json(); if (!r.ok) throw new Error(data.error);
       Object.assign(entry, { path: data.path, name: data.name, uploading: false });
-    } catch (e) { S.draft.attachments.splice(S.draft.attachments.indexOf(entry), 1); toast(`Couldn't attach ${f.name}`, 'alert'); }
+    } catch (e) { const at = S.draft.attachments.indexOf(entry); if (at >= 0) S.draft.attachments.splice(at, 1); toast(`Couldn't attach ${f.name}`, 'alert'); }
     refreshAttach();
   }
   $('#input')?.focus();
@@ -293,10 +293,11 @@ function submit(textOverride) {
   const text = (textOverride ?? S.draft.text).trim();
   const attachments = S.draft.attachments.filter((a) => !a.uploading && a.path);
   if (!text && !attachments.length) return;
+  if (S.draft.attachments.some((a) => a.uploading)) { toast('Wait for the file to finish attaching', 'alert'); return; }
   const p = provider();
   if (!p?.available) { openSettings('engine'); toast('Connect an AI engine first', 'alert'); return; }
   S.draft.text = ''; S.draft.attachments = [];
   sendMessage({ text: text || 'Please take a look at the attached file(s).', attachments });
 }
 
-export { refreshAttach, bindComposer, chooseWorkspaceFiles, composerHTML, currentWorkspace, setPins, submit, suggestedNextSteps, uploadFiles };
+export { refreshAttach, bindComposer, chooseWorkspaceFiles, composerHTML, currentWorkspace, pinsFor, setPins, submit, suggestedNextSteps, uploadFiles };

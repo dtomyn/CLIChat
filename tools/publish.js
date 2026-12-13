@@ -8,9 +8,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const ExcelJS = require('exceljs');
-const { marked } = require('marked');
+const { Marked } = require('marked');
 const excel = require('./excel');
 const mdExport = require('./md-export');
+const { outsideRoot } = require('./confine');
 
 const PUBLISHED = 'Published';
 const LOG = 'publishing-log.xlsx';
@@ -22,6 +23,13 @@ const rel = (root, p) => path.relative(root, p).split(path.sep).join('/');
 const hashText = (text) => crypto.createHash('sha256').update(String(text).replace(/\r\n/g, '\n')).digest('hex').slice(0, 16);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeName = (s) => String(s || '').replace(/[<>:"|?*\u0000-\u001F]/g, '_').replace(/[. ]+$/, '').trim();
+// Snapshot HTML: raw HTML in the Markdown is shown as text, and script links are neutralised, so a published page
+// can't run anything when opened from SharePoint or OneDrive.
+const snapshotMarked = new Marked({
+  gfm: true,
+  renderer: { html: ({ text }) => esc(text) },
+  walkTokens: (t) => { if ((t.type === 'link' || t.type === 'image') && /^(javascript|vbscript|data):/i.test(String(t.href || '').replace(/[\s\u0000-\u001f]/g, ''))) t.href = '#'; },
+});
 
 /** The approval stamp Lumen's lifecycle writes at the top of an approved output. */
 const APPROVED = /^> Approved by (.+?) on (\S+)\s*\r?\n(?:> Decision: .*\r?\n)?(?:\r?\n)?/;
@@ -43,6 +51,7 @@ function collectSources(root, sources) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (e.name.startsWith('.') || SKIP_DIRS.has(e.name)) continue;
       const f = path.join(dir, e.name);
+      if (e.isSymbolicLink() && outsideRoot(root, f)) continue; // a link or junction that leads out of the project folder
       if (e.isDirectory()) walk(f, depth + 1);
       else if (/\.(md|markdown)$/i.test(e.name)) out.push({ file: f, base: dir });
     }
@@ -80,7 +89,8 @@ async function readLog(root) {
 
 async function writeLog(root, rows) {
   const file = path.join(root, PUBLISHED, LOG);
-  await excel.write(file, [{ name: 'Log', columns: COLUMNS.map((h) => ({ header: h, format: 'text' })), rows: rows.map((r) => COLUMNS.map((h) => r[h] ?? '')) }], { recalculate: false });
+  if (outsideRoot(root, file)) throw friendly(`"${PUBLISHED}" leads outside the project folder, so nothing was published.`);
+  await excel.write(file, [{ name: 'Log', columns: COLUMNS.map((h) => ({ header: h, format: 'text' })), rows: rows.map((r) => COLUMNS.map((h) => r[h] ?? '')) }], { recalculate: false, formulas: false });
   return file;
 }
 
@@ -89,7 +99,7 @@ function htmlSnapshot(title, markdown, meta) {
   const line = [meta.version && `Version ${meta.version}`, meta.approver && `Approved by ${meta.approver}`, meta['published-at'] && `Published ${meta['published-at'].slice(0, 10)}`].filter(Boolean).join(' · ');
   return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>\n${metaTags}\n`
     + '<style>body{font-family:"Segoe UI",Arial,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#222}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:.3rem .5rem}th{background:#eef}code,pre{background:#f4f4f4}pre{padding:.6rem;overflow:auto}.meta{color:#666;font-size:.9rem;border-bottom:1px solid #ddd;padding-bottom:.5rem}</style>'
-    + `</head><body><h1>${esc(title)}</h1><p class="meta">${esc(line)}<br>Source: ${esc(meta.source)} (revision ${esc(meta.revision)})</p>\n${marked.parse(markdown, { gfm: true })}\n</body></html>\n`;
+    + `</head><body><h1>${esc(title)}</h1><p class="meta">${esc(line)}<br>Source: ${esc(meta.source)} (revision ${esc(meta.revision)})</p>\n${snapshotMarked.parse(markdown)}\n</body></html>\n`;
 }
 
 /**
@@ -123,6 +133,7 @@ async function publishSnapshot(sources, { root, library = 'Knowledge', formats =
     const title = (/^#\s+(.+)$/m.exec(stamp.body) || [])[1]?.replace(/[*_`]/g, '').trim() || stem;
     for (const fmt of fmts) {
       const dest = path.join(root, PUBLISHED, lib, sub, `${safeName(stem)}.${fmt}`);
+      if (outsideRoot(root, dest)) throw friendly(`"${rel(root, dest)}" leads outside the project folder (through a link or junction), so nothing was published there.`);
       const destRel = rel(root, dest);
       const prev = [...log].reverse().find((r) => r.Destination === destRel);
       if (prev && prev.Revision === revision && fs.existsSync(dest) && !force) { skipped.push({ source, destination: destRel, reason: 'unchanged since last published' }); continue; }
@@ -154,11 +165,13 @@ async function publishSnapshot(sources, { root, library = 'Knowledge', formats =
 async function freshnessCheck({ root, sources = [] } = {}) {
   if (!root) throw new Error('root is required');
   const log = await readLog(root);
-  const stale = [], current = [], missingSource = [], missingSnapshot = [];
+  const stale = [], current = [], missingSource = [], missingSnapshot = [], outsideFolder = [];
   const hashes = new Map();
   for (const r of log) {
     const src = path.resolve(root, r.Source || '');
     const item = { source: r.Source, destination: r.Destination, version: r.Version, publishedAt: r['Published at'], approver: r.Approver };
+    // The log is a workbook anyone can edit: a row pointing outside the project folder is reported, never read.
+    if ((r.Source && outsideRoot(root, src)) || (r.Destination && outsideRoot(root, path.resolve(root, r.Destination)))) { outsideFolder.push(item); continue; }
     if (!fs.existsSync(path.resolve(root, r.Destination || ''))) missingSnapshot.push(item);
     if (!r.Source || !fs.existsSync(src)) { missingSource.push(item); continue; }
     if (!hashes.has(src)) hashes.set(src, hashText(fs.readFileSync(src, 'utf8')));
@@ -175,14 +188,15 @@ async function freshnessCheck({ root, sources = [] } = {}) {
     if (!fs.existsSync(dir)) return;
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const f = path.join(dir, e.name);
+      if (e.isSymbolicLink() && outsideRoot(root, f)) continue;
       if (e.isDirectory()) walk(f);
       else if (!e.name.startsWith('~$') && f !== path.join(pubDir, LOG) && !dests.has(rel(root, f))) orphans.push(rel(root, f));
     }
   };
   walk(pubDir);
   const summary = !log.length && !neverPublished.length ? 'Nothing has been published yet (no Published/publishing-log.xlsx).'
-    : `${stale.length} stale, ${current.length} current, ${neverPublished.length} never published, ${orphans.length} orphan snapshot${orphans.length === 1 ? '' : 's'}, ${missingSource.length} missing source${missingSource.length === 1 ? '' : 's'}, ${missingSnapshot.length} missing snapshot${missingSnapshot.length === 1 ? '' : 's'}.`;
-  return { log: rel(root, path.join(pubDir, LOG)), summary, stale, neverPublished, orphans, missingSource, missingSnapshot, current };
+    : `${stale.length} stale, ${current.length} current, ${neverPublished.length} never published, ${orphans.length} orphan snapshot${orphans.length === 1 ? '' : 's'}, ${missingSource.length} missing source${missingSource.length === 1 ? '' : 's'}, ${missingSnapshot.length} missing snapshot${missingSnapshot.length === 1 ? '' : 's'}${outsideFolder.length ? `, ${outsideFolder.length} log row${outsideFolder.length === 1 ? '' : 's'} pointing outside the project folder (not checked)` : ''}.`;
+  return { log: rel(root, path.join(pubDir, LOG)), summary, stale, neverPublished, orphans, missingSource, missingSnapshot, current, ...(outsideFolder.length ? { outsideFolder } : {}) };
 }
 
 module.exports = { publishSnapshot, freshnessCheck, readLog, collectSources, hashText, approvalOf };

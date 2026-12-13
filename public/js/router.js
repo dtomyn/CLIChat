@@ -13,7 +13,7 @@ import { renderInsightsPage } from './insights.js';
 
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
-  $('#view').onclick = null;
+  $('#view').onclick = null; $('#view').onchange = null; $('#view').onkeydown = null;
   closeMenu();
   if (h.startsWith('c/')) return openConversation(h.slice(2));
   if (h.startsWith('run/')) { S.current = null; return renderRun(h.slice(4)); }

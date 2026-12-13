@@ -31,8 +31,13 @@ needed.
 - **Files raise "Just chat" to read**: when a turn has attachments or pinned files, a `chat` chat runs that turn as
   `read`.
 - **Claude** (`ACCESS_TOOLS`): `chat` = `WebSearch`, `WebFetch`; `read` adds `Read`, `Glob`, `Grep`; `edit` adds
-  `Write`, `Edit`, `NotebookEdit`, `TodoWrite` and `--permission-mode acceptEdits`. The list is passed as both
-  `--tools` and `--allowedTools`, so nothing else (no `Bash`) exists for the engine.
+  `Write`, `Edit`, `NotebookEdit`, `TodoWrite` and `--permission-mode acceptEdits`. The list is passed as `--tools`,
+  so nothing else (no `Bash`) exists for the engine. `--allowedTools` (`buildArgs` / `allowRules`) never names a file
+  tool bare (that would allow every path on the computer): `read` allows `Read(//<chat folder>/**)` and
+  `Read(//<Lumen's skills folder>/**)` (Read rules also cover Glob and Grep), `edit` adds `Edit(//<chat folder>/**)`
+  (covering Write and NotebookEdit). Paths use Claude Code's rule form (`C:\Users\sam` → `//c/Users/sam`); any
+  character other than letters, digits and `/ . _ ~ -` becomes `?`, so spaces, commas and brackets in folder names
+  can't split or end a rule. A file tool outside those folders isn't allowed, which in `-p` mode means it is refused.
 - **GitHub Copilot** (`ACCESS_FLAGS`): `chat` = `--available-tools=web_fetch` and denies `shell` and `write`; `read`
   allows tools but denies `shell` and `write`; `edit` denies `shell`.
 - **Lumen's document tools** follow the same level (`skills.toolConfig`): none in `chat`; read tools only in `read`
@@ -63,6 +68,10 @@ needed.
 - Scheduled runs never elevate access (`test/schedules-api.test.js` › schedule API enforces permissions and runs paused
   checks without elevating access).
 - `PATCH /api/conversations/:id` or `PUT /api/settings` with `access: 'full'` stores a permitted level instead.
+- Claude's file tools are allowed only inside the chat's folder (and the skills folder for reading), never bare, also
+  for folder names with spaces, commas, brackets and non-English letters (`test/claude-args.test.js`;
+  `test/provider-process.test.js` › Claude: file tools are allowed only inside the chat's folder on the real command
+  line).
 
 ## Limits
 - Web search and web fetch stay on in every level, including **Just chat**.
@@ -72,5 +81,5 @@ needed.
 ## Source
 `public/js/state.js`, `public/js/composer.js`, `public/js/settings.js` (`ACCESS`, `composerHTML`, `bindComposer` access and mode menus, `openSettings`); `lib/server/workspace.js`, `lib/server/chat.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js`
 (`ACCESS_LEVELS`, `cleanAccess`, `runTurn`, `PUT /api/settings`, `PATCH /api/conversations/:id`, `cleanItem`);
-`providers/claude-cli.js` (`ACCESS_TOOLS`, `models`); `providers/copilot-cli.js` (`ACCESS_FLAGS`, `models`);
+`providers/claude-cli.js` (`ACCESS_TOOLS`, `buildArgs`, `allowRules`, `rulePath`, `models`); `providers/copilot-cli.js` (`ACCESS_FLAGS`, `models`);
 `lib/skills.js` (`toolConfig`, `promptFor`); `lib/scheduler.js`.

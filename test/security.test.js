@@ -51,3 +51,42 @@ test('Office tools refuse to write through a link that points outside the projec
   assert.ok(!ok.isError, ok.content[0].text);
   assert.ok(fs.existsSync(path.join(root, 'inside', 'new', 'draft.md')));
 });
+
+test('The forgiving file-name lookup never finds files through a link out of the folder, and refuses ambiguous names', () => {
+  const root = path.join(temp, 'lookup'), outside = path.join(temp, 'lookup-outside');
+  fs.mkdirSync(path.join(outside, 'adr'), { recursive: true });
+  fs.writeFileSync(path.join(outside, 'secret.md'), '# Outside secret');
+  fs.writeFileSync(path.join(outside, 'adr', 'ADR-001 Outside.md'), '# ADR-001 Outside\n\nStatus: Accepted');
+  for (const d of ['one', 'two', 'only']) fs.mkdirSync(path.join(root, d), { recursive: true });
+  fs.writeFileSync(path.join(root, 'one', 'dup.md'), '# One');
+  fs.writeFileSync(path.join(root, 'two', 'dup.md'), '# Two');
+  fs.writeFileSync(path.join(root, 'only', 'unique.md'), '# Unique');
+  try { fs.symlinkSync(outside, path.join(root, 'linked'), 'junction'); } catch (e) { return test.skip?.(`can't create a link here: ${e.code}`); }
+  const calls = [['read_document', { path: 'missing/secret.md' }], ['index_adrs', { folder: 'missing/linked' }], ['read_document', { path: 'dup.md' }], ['read_document', { path: 'unique.md' }], ['list_office_files', {}]];
+  const input = calls.map(([name, args], i) => JSON.stringify({ jsonrpc: '2.0', id: i + 1, method: 'tools/call', params: { name, arguments: args } })).join('\n') + '\n';
+  const out = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', 'office-mcp.js')], { input, encoding: 'utf8', env: { ...process.env, OFFICE_MCP_ROOT: root, OFFICE_MCP_READONLY: '1' } });
+  const byId = new Map(out.stdout.trim().split('\n').map((l) => JSON.parse(l)).map((m) => [m.id, m.result]));
+  const [secret, adrs, dup, unique, list] = calls.map((_, i) => byId.get(i + 1));
+  assert.ok(secret.isError && /Can't find/.test(secret.content[0].text), `found through the link: ${secret.content[0].text}`);
+  assert.ok(adrs.isError || !/ADR-001/.test(adrs.content[0].text), `indexed ADRs outside the folder: ${adrs.content[0].text}`);
+  assert.ok(dup.isError, dup.content[0].text);
+  assert.match(dup.content[0].text, /2 files .*"one[\\/]dup\.md".*"two[\\/]dup\.md".*Give the path/);
+  assert.ok(!unique.isError, unique.content[0].text);
+  assert.match(unique.content[0].text, /Unique/);
+  assert.doesNotMatch(list.content[0].text, /secret|ADR-001|linked/);
+});
+
+test('a file path outside the project folder is refused before the disk is looked at', () => {
+  const { workspaceFile } = require('../lib/server/workspace');
+  const ws = fs.mkdtempSync(path.join(temp, 'ws-'));
+  fs.writeFileSync(path.join(ws, '..notes.md'), 'a name that starts with two dots is still inside');
+  const realpath = fs.realpathSync, looked = [];
+  fs.realpathSync = (p, ...rest) => { looked.push(String(p)); return realpath(p, ...rest); };
+  try {
+    // Windows would connect (and sign in) to the server a \\server\share path names, just to look it up.
+    assert.equal(workspaceFile('\\\\server.invalid\\share\\x.md', ws), false);
+    assert.equal(workspaceFile(path.join(temp, 'elsewhere.md'), ws), false);
+    assert.ok(looked.every((p) => !p.startsWith('\\\\') && !p.includes('elsewhere')), looked.join(', '));
+    assert.equal(workspaceFile('..notes.md', ws), true);
+  } finally { fs.realpathSync = realpath; }
+});

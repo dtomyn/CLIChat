@@ -140,8 +140,15 @@ async function fieldValues(c, cache, info, input) {
   return out;
 }
 
+/** A work item number from the AI's input, or a plain-language refusal (never NaN, null or a raw TypeError). */
+function workItemId(v, what) {
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
+  if (Number.isInteger(n) && n > 0) return n;
+  throw friendly(v == null || v === '' ? `${what} is missing: give the work item's number.` : `${what} "${typeof v === 'object' ? JSON.stringify(v) : v}" isn't a work item number.`);
+}
+
 async function existing(c, ids) {
-  const want = [...new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  const want = [...new Set(ids.map((x) => workItemId(x, 'A work item')))];
   if (!want.length) return new Map();
   const found = new Map((await c.workItems(want)).map((w) => [w.id, w]));
   const missing = want.filter((id) => !found.has(id));
@@ -158,7 +165,8 @@ async function proposeWorkItems(c, conversationId, args = {}) {
   if (!items.length) throw friendly('Give at least one item to create.');
   if (items.length > MAX_ITEMS) throw friendly(`Propose at most ${MAX_ITEMS} items at a time.`);
   const cache = new Map();
-  const linked = await existing(c, items.flatMap((i) => [i.parentId, ...(i.relatedIds || [])]).filter((x) => x != null && x !== ''));
+  const refs = items.map((it) => ({ parentId: it.parentId ? workItemId(it.parentId, 'parentId') : null, relatedIds: [...new Set([].concat(it.relatedIds ?? []).map((x) => workItemId(x, 'relatedIds')))] }));
+  const linked = await existing(c, refs.flatMap((r) => [r.parentId, ...r.relatedIds]).filter(Boolean));
   const out = [];
   for (const [n, it] of items.entries()) {
     if (!String(it.title || '').trim()) throw friendly(`Item ${n + 1} needs a title.`);
@@ -168,7 +176,7 @@ async function proposeWorkItems(c, conversationId, args = {}) {
     const missing = info.fields.filter((f) => f.alwaysRequired && !set.has(f.referenceName) && f.defaultValue == null && !READ_ONLY_FIELDS.test(f.referenceName) && !/^System\.(State|Reason|AreaPath|IterationPath)$/.test(f.referenceName));
     if (missing.length) throw friendly(`"${it.title}" (${info.name}) needs: ${missing.map((f) => f.name).join(', ')}. Ask the user for these rather than guessing.`);
     const wikiLinks = (it.wikiLinks || []).map((w) => ({ url: String(w.url || w), label: String(w.label || w.url || w).slice(0, 200) })).filter((w) => /^https:\/\//i.test(w.url));
-    out.push({ type: info.name, fields, tags: [...new Set([...tags(it.tags), 'Lumen'])], parentId: it.parentId ? Number(it.parentId) : null, parentTitle: it.parentId ? linked.get(Number(it.parentId))?.fields?.['System.Title'] : null, relatedIds: (it.relatedIds || []).map(Number), wikiLinks });
+    out.push({ type: info.name, fields, tags: [...new Set([...tags(it.tags), 'Lumen'])], parentId: refs[n].parentId, parentTitle: refs[n].parentId ? linked.get(refs[n].parentId)?.fields?.['System.Title'] : null, relatedIds: refs[n].relatedIds, wikiLinks });
   }
   const cs = stage(conversationId, { ...base(c, 'create', args.reason), title: `Create ${plural(out.length, 'work item')} in ${c.project}`, ops: { items: out } });
   return staged(cs);
@@ -202,18 +210,19 @@ async function proposeLinks(c, conversationId, args = {}) {
   if (!links.length) throw friendly('Give at least one link.');
   if (links.length > 50) throw friendly('Propose at most 50 links at a time.');
   for (const l of links) if (!REL_TYPES[String(l.type || '').toLowerCase()]) throw friendly(`"${l.type}" isn't a link type. Use one of: ${Object.keys(REL_TYPES).join(', ')}.`);
-  const items = await existing(c, links.flatMap((l) => [l.sourceId, String(l.type).toLowerCase() === 'hyperlink' ? null : l.targetId]).filter((x) => x != null));
+  const ids = links.map((l) => ({ source: workItemId(l.sourceId, 'sourceId'), target: String(l.type).toLowerCase() === 'hyperlink' ? null : workItemId(l.targetId, 'targetId') }));
+  const items = await existing(c, ids.flatMap((x) => [x.source, x.target]).filter(Boolean));
   const out = [], skipped = [];
-  for (const l of links) {
-    const type = String(l.type).toLowerCase(), src = items.get(Number(l.sourceId));
+  for (const [i, l] of links.entries()) {
+    const type = String(l.type).toLowerCase(), src = items.get(ids[i].source), targetId = ids[i].target;
     const rel = REL_TYPES[type];
     let url;
     if (type === 'hyperlink') { url = String(l.url || ''); if (!/^https:\/\//i.test(url)) throw friendly('A hyperlink needs an https:// address.'); }
-    else { if (Number(l.targetId) === src.id) throw friendly(`#${src.id} can't link to itself.`); url = c.workItemApiUrl(Number(l.targetId)); }
-    const already = (src.relations || []).some((r) => r.rel === rel && r.url.toLowerCase().replace(/\/$/, '').endsWith(type === 'hyperlink' ? url.toLowerCase().replace(/\/$/, '') : `/workitems/${Number(l.targetId)}`));
-    if (already) { skipped.push(`#${src.id} ${type} ${l.targetId || url}`); continue; }
+    else { if (targetId === src.id) throw friendly(`#${src.id} can't link to itself.`); url = c.workItemApiUrl(targetId); }
+    const already = (src.relations || []).some((r) => r.rel === rel && r.url.toLowerCase().replace(/\/$/, '').endsWith(type === 'hyperlink' ? url.toLowerCase().replace(/\/$/, '') : `/workitems/${targetId}`));
+    if (already) { skipped.push(`#${src.id} ${type} ${targetId || url}`); continue; }
     if (type === 'parent' && (src.relations || []).some((r) => r.rel === rel)) throw friendly(`#${src.id} already has a parent. Changing a parent isn't supported from Lumen; do it in Azure DevOps.`);
-    const target = type === 'hyperlink' ? null : items.get(Number(l.targetId));
+    const target = type === 'hyperlink' ? null : items.get(targetId);
     out.push({ sourceId: src.id, sourceTitle: src.fields['System.Title'], type, rel, url, targetId: target?.id || null, targetTitle: target?.fields['System.Title'] || null, comment: String(l.comment || '').slice(0, 200) });
   }
   if (!out.length) throw friendly(`All of those links already exist (${skipped.join(', ')}).`);
@@ -222,7 +231,7 @@ async function proposeLinks(c, conversationId, args = {}) {
 }
 
 async function proposeComment(c, conversationId, args = {}) {
-  const id = Number(args.id);
+  const id = workItemId(args.id, 'id');
   const wi = (await existing(c, [id])).get(id);
   const md = String(args.text || '').trim();
   if (!md) throw friendly('Write the comment text.');

@@ -8,7 +8,7 @@ import { bindComposer, composerHTML } from './composer.js';
 import { assistantInner, renderChat } from './chat.js';
 
 // --- streaming
-async function sendMessage({ text, attachments = [], assistantId, access, retryNote, truncateFrom, recipeId, foundryApproval }) {
+async function sendMessage({ text, attachments = [], assistantId, access, truncateFrom, recipeId, foundryApproval }) {
   let conv = S.view === 'chat' ? S.current : null;
   const aId = conv ? conv.assistantId : (assistantId || S.draft.assistantId || 'lumen');
   const a = assistantById(aId);
@@ -70,7 +70,7 @@ async function sendMessage({ text, attachments = [], assistantId, access, retryN
           if (!conv.id) {
             conv.id = ev.conversation.id;
             S.live.delete(key); key = conv.id; S.live.set(key, { ac, msg, userMsg, conv });
-            history.replaceState(null, '', `#/c/${conv.id}`);
+            if (S.current === conv) history.replaceState(null, '', `#/c/${conv.id}`); // not if the person moved to another page
             S.convs.unshift({ id: conv.id, title: conv.title, assistantId: aId, updatedAt: Date.now(), preview: text });
           }
           renderConvList();
