@@ -60,20 +60,26 @@ function rulePath(dir, platform = process.platform) {
   return `/${p.replace(/\/+$/, '').replace(/[^\p{L}\p{N}/._~-]/gu, (c) => (c.length > 1 ? '*' : '?'))}`;
 }
 
-/** The --allowedTools entries for an access level: other tools by name, file tools only inside these folders. */
-function allowRules(access, cwd, skillsDir = SKILLS_DIR, platform = process.platform) {
+/** The --allowedTools entries for an access level: other tools by name, file tools only inside these folders (the
+ *  project folder, the chat's other folders, and Lumen's skills folder for reading). */
+function allowRules(access, cwd, skillsDir = SKILLS_DIR, platform = process.platform, folders = []) {
   const tools = ACCESS_TOOLS[access] || ACCESS_TOOLS.read;
   const rules = tools.filter((t) => !FILE_TOOLS.has(t));
   if (tools.includes('Read')) { // Read rules also cover Glob and Grep
     if (cwd) rules.push(`Read(${rulePath(cwd, platform)}/**)`);
+    for (const f of folders) rules.push(`Read(${rulePath(f, platform)}/**)`);
     rules.push(`Read(${rulePath(skillsDir, platform)}/**)`);
   }
-  if (tools.includes('Edit') && cwd) rules.push(`Edit(${rulePath(cwd, platform)}/**)`); // Edit rules also cover Write and NotebookEdit
+  if (tools.includes('Edit')) { // Edit rules also cover Write and NotebookEdit
+    if (cwd) rules.push(`Edit(${rulePath(cwd, platform)}/**)`);
+    for (const f of folders) rules.push(`Edit(${rulePath(f, platform)}/**)`);
+  }
   return rules;
 }
 
 /** The command-line arguments for one turn (no side effects; tested in test/claude-args.test.js). */
-function buildArgs({ access = 'read', cwd, model, sessionId, systemPrompt, systemPromptFile, tools: extra, skillsDir = SKILLS_DIR, platform = process.platform } = {}) {
+function buildArgs({ access = 'read', cwd, folders = [], model, sessionId, systemPrompt, systemPromptFile, tools: extra, skillsDir = SKILLS_DIR, platform = process.platform } = {}) {
+  folders = access === 'chat' ? [] : (folders || []).filter((f) => typeof f === 'string' && f); // "Just chat" reaches no files
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
   if (model && model !== 'default') args.push('--model', model);
   if (sessionId) args.push('--resume', sessionId);
@@ -90,9 +96,11 @@ function buildArgs({ access = 'read', cwd, model, sessionId, systemPrompt, syste
     if (mcpAllowed.length) args.push('--allowedTools', mcpAllowed.join(','));
   } else {
     args.push('--tools', (ACCESS_TOOLS[access] || ACCESS_TOOLS.read).join(','));
-    args.push('--allowedTools', [...allowRules(access, cwd, skillsDir, platform), ...mcpAllowed].join(','));
+    args.push('--allowedTools', [...allowRules(access, cwd, skillsDir, platform, folders), ...mcpAllowed].join(','));
     if (access === 'edit') args.push('--permission-mode', 'acceptEdits');
   }
+  // The chat's other folders are working folders too (the rules above say what may be done in them).
+  for (const f of folders) args.push('--add-dir', f);
   return args;
 }
 
@@ -159,7 +167,7 @@ module.exports = {
    *         {type:'tool_done', id, ok} {type:'usage', costUsd, durationMs} {type:'error', message}
    *         {type:'session_lost'}: the conversation to continue is gone from Claude Code (runTurn starts afresh)
    */
-  run({ prompt, sessionId, systemPrompt, cwd, model, access = 'read', signal, tools: extra }, emit) {
+  run({ prompt, sessionId, systemPrompt, cwd, folders, model, access = 'read', signal, tools: extra }, emit) {
     return claudeHelp().then((helpText) => new Promise((resolve) => {
       if (signal?.aborted) return resolve(); // Stop was pressed while Lumen checked the engine's options
 
@@ -171,7 +179,7 @@ module.exports = {
       }
       const removePromptFile = () => { if (promptFile) { try { fs.rmSync(promptFile, { force: true }); } catch {} promptFile = null; } };
 
-      const args = buildArgs({ access, cwd, model, sessionId, systemPrompt, systemPromptFile: promptFile, tools: extra });
+      const args = buildArgs({ access, cwd, folders, model, sessionId, systemPrompt, systemPromptFile: promptFile, tools: extra });
       if (cli.tooLong(cli.command(BIN, args))) {
         const update = promptFile ? '' : ' Updating Claude Code may also help.';
         removePromptFile();

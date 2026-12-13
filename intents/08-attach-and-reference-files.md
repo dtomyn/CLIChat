@@ -34,12 +34,15 @@ that the reply is based on my real files rather than on what I paste into the me
   `GET /api/folder/files?all=1` (whole notebook, recursive, skipping dot-files/folders and `node_modules`), cached for
   30 s per folder. Files whose name starts with the typed text come first, then the most recently changed. Picking a
   file removes the `/text` from the message and attaches the file **by reference** (its path); nothing is copied. The
-  same file is never attached twice.
+  same file is never attached twice. The chat's other folders ([02](02-choose-notebook-folder.md)) are listed too
+  (`listChatFiles`, `GET /api/folder/files?strict=1` per folder, skipping one that can't be found); a file from one of
+  them shows that folder's name in its hint (`team\…`).
 - **Send**: Enter (or the send button) sends text plus the finished attachments. With attachments and no text the
   message is "Please take a look at the attached file(s)." Without a connected engine Lumen opens **Settings** on the
   engine section with "Connect an AI engine first" ([03](03-choose-ai-engine.md)).
-- **Server** (`runTurn`): only paths that are existing files are kept. The prompt sent to the engine gets
-  `[Attached files: "rel/path", …]` appended (paths relative to the notebook); the stored message keeps the user's own
+- **Server** (`runTurn`): only paths that are existing files in one of the chat's folders are kept (`folderFile`). The
+  prompt sent to the engine gets `[Attached files: "rel/path", …]` appended (paths relative to the notebook; a file in
+  another of the chat's folders is named in full); the stored message keeps the user's own
   text and the attachment list.
 - **Access**: when a turn has attachments (or pinned files) and the chat is on **Just chat**, that turn runs with read
   access ([06](06-control-access-and-response-mode.md)).
@@ -65,8 +68,9 @@ that the reply is based on my real files rather than on what I paste into the me
   generic error ("Couldn't attach …").
 - The whole-notebook list (`all=1`) stops at 5,000 files and 12 folders deep; the answer then has `truncated: true`,
   which the app doesn't show yet.
-- Attachments must be existing files inside the chat's notebook folder (`workspaceFile`); any other path is dropped
-  silently rather than reported.
+- Attachments must be existing files inside one of the chat's folders (`folderFile`); any other path is dropped
+  silently rather than reported (`test/chat-runtime.test.js` › files in the chat's other folders can be attached and
+  pinned; files elsewhere cannot).
 - Removing a chip does not delete the uploaded copy.
 
 ## Source

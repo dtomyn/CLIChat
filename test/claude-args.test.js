@@ -58,3 +58,27 @@ test('unknown access falls back to read; instructions go in a file when one is g
   assert.equal(viaFile.includes('--append-system-prompt'), false);
   assert.equal(after(viaFile, '--append-system-prompt-file'), path.join('C:\\tmp', 'i.md'));
 });
+
+const allowedOf = (args) => args[args.indexOf('--allowedTools') + 1].split(',');
+const addDirs = (args) => args.flatMap((a, i) => (a === '--add-dir' ? [args[i + 1]] : []));
+
+test('other folders become working folders with the same file rules as the project folder', () => {
+  const edit = buildArgs({ access: 'edit', cwd: 'C:\\P', folders: ['D:\\Team', 'E:\\Shared'], platform: 'win32' });
+  assert.deepEqual(addDirs(edit), ['D:\\Team', 'E:\\Shared']);
+  for (const rule of ['Read(//d/Team/**)', 'Edit(//d/Team/**)', 'Read(//e/Shared/**)', 'Edit(//e/Shared/**)']) assert.ok(allowedOf(edit).includes(rule), rule);
+  const read = buildArgs({ access: 'read', cwd: 'C:\\P', folders: ['D:\\Team'], platform: 'win32' });
+  assert.deepEqual(addDirs(read), ['D:\\Team']);
+  assert.ok(allowedOf(read).includes('Read(//d/Team/**)'));
+  assert.ok(!allowedOf(read).some((r) => r.startsWith('Edit(')));
+  const chat = buildArgs({ access: 'chat', cwd: 'C:\\P', folders: ['D:\\Team'], platform: 'win32' });
+  assert.deepEqual(addDirs(chat), []); // "Just chat" reaches no files in any folder
+  assert.ok(!allowedOf(chat).some((r) => r.includes('/d/Team')));
+  assert.deepEqual(addDirs(buildArgs({ access: 'read', cwd: 'C:\\P', platform: 'win32' })), []);
+  assert.ok(allowRules('edit', 'C:\\P', 'C:\\S', 'win32', ['D:\\Team']).includes('Edit(//d/Team/**)'));
+});
+
+test('a folder with spaces and accents keeps a rule that matches it', () => {
+  const args = buildArgs({ access: 'read', cwd: 'C:\\P', folders: ['D:\\Équipe Projets'], platform: 'win32' });
+  assert.deepEqual(addDirs(args), ['D:\\Équipe Projets']);
+  assert.ok(allowedOf(args).includes('Read(//d/Équipe?Projets/**)'));
+});

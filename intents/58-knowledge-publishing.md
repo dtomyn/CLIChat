@@ -45,7 +45,10 @@ the published knowledge stays trustworthy.
 - A destination whose source revision is unchanged is skipped (*unchanged since last published*) unless `force`.
   Otherwise the version goes up by one (`1.0`, `2.0`…) unless given.
 - **Log**: `Published/publishing-log.xlsx`, sheet Log, columns Source, Revision, Published at, Approver, Version,
-  Destination, Library, Format.
+  Destination, Library, Format. Sources are named relative to the project folder; a source in another of the chat's
+  folders ([02](02-choose-notebook-folder.md)) is named in full, and snapshots still go under the project folder's
+  `Published/` (`test/extra-folders-tools.test.js` › a document published from another folder can be checked for
+  freshness).
   - One row per destination: a republish replaces it.
   - The log is written only when something was published.
 - **Freshness** (`freshnessCheck`, read-only) re-hashes each logged source and reports:
@@ -55,8 +58,9 @@ the published knowledge stays trustworthy.
   - **missingSnapshot**: the logged file is gone.
   - **neverPublished**: Markdown under the given folders with no log row.
   - **orphans**: files under `Published/` no log row points at, ignoring `~$` files and the log itself.
-  - **outsideFolder** (only when there are some): log rows whose source or destination is outside the project folder
-    (the log is a workbook anyone can edit); they are counted in the summary and never read.
+  - **outsideFolder** (only when there are some): log rows whose source is outside every one of the chat's folders, or
+    whose destination is outside the project folder (the log is a workbook anyone can edit); they are counted in the
+    summary and never read.
 - With no log and no sources it says *Nothing has been published yet*.
 - The prompt leads with counts, then a table of stale snapshots (snapshot, source, version, approver, published at, source
   last changed), never-published sources, orphans and missing files, and the actions (re-approve then republish, publish,

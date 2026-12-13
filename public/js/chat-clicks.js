@@ -1,7 +1,7 @@
 // Lumen front-end: the chat page's click handler (message actions, file cards, Approve cards, copy buttons).
 import { icon } from './icons.js';
 import { $, api, toast } from './utils.js';
-import { S, isLive } from './state.js';
+import { S, folderOf, isLive } from './state.js';
 import { go } from './router.js';
 import { pinsFor, setPins, submit } from './composer.js';
 import { approvalCache, batchable, decideApproval } from './ado-approvals.js';
@@ -24,7 +24,7 @@ function chatClicks(e) {
   const c = S.current;
   const mid = t.closest('[data-mid]')?.dataset.mid;
   if (t.dataset.pinFile) setPins(c, [...new Set([...pinsFor(c), t.dataset.pinFile])]);
-  else if (t.dataset.diffFile) showDiff(t.dataset.diffFile, mid, c.workspace);
+  else if (t.dataset.diffFile) showDiff(t.dataset.diffFile, mid, folderOf(t.dataset.diffFile, c));
   else if (t.dataset.toggleSteps) { const id = t.dataset.toggleSteps; S.openSteps.has(id) ? S.openSteps.delete(id) : S.openSteps.add(id); t.parentElement.classList.toggle('open'); }
   else if ('saveAs' in t.dataset) saveReplyMenu(c, mid, t);
   else if (t.dataset.rate) rateReply(c, mid, t.dataset.rate);
@@ -49,7 +49,7 @@ function chatClicks(e) {
     const prevUser = c.messages[uIdx];
     rewind(c, uIdx, prevUser.content);
   }
-  else if (t.dataset.openFile) api('/api/folder/open', { method: 'POST', body: { path: t.dataset.openFile, workspace: c.workspace } }).catch((err) => toast(err.message, 'alert'));
+  else if (t.dataset.openFile) api('/api/folder/open', { method: 'POST', body: { path: t.dataset.openFile, workspace: folderOf(t.dataset.openFile, c) } }).catch((err) => toast(err.message, 'alert'));
 }
 const copyText = (btn, text) => navigator.clipboard.writeText(text).then(() => flash(btn, 'Copied'), () => toast("Couldn't copy", 'alert'));
 function flash(btn, text) { const html = btn.innerHTML; btn.innerHTML = `${icon('check')}${text}`; setTimeout(() => { btn.innerHTML = html; }, 1400); }

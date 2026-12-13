@@ -28,4 +28,14 @@ function outsideRoot(root, full) {
   return realRel.startsWith('..') || path.isAbsolute(realRel); // a link inside the folder that points outside it counts as outside
 }
 
-module.exports = { realOf, outsideRoot };
+/**
+ * The chat's other folders as Lumen hands them to a tool server (OFFICE_MCP_FOLDERS): a JSON list of absolute paths.
+ * JSON, not a PATH-style list, because a folder name may itself hold ';' (or ':' off Windows). Anything else means no
+ * other folders, so a mangled value can never widen what the tools reach.
+ */
+function otherFolders(value = process.env.OFFICE_MCP_FOLDERS) {
+  let list; try { list = JSON.parse(value || '[]'); } catch { return []; }
+  return Array.isArray(list) ? list.filter((f) => typeof f === 'string' && path.isAbsolute(f)).map((f) => path.resolve(f)) : [];
+}
+
+module.exports = { realOf, outsideRoot, otherFolders };

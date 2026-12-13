@@ -29,7 +29,12 @@ const RETIRE_ROW = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8CB
 const safeName = (s) => String(s || '').replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_').replace(/[. ]+$/, '').trim();
 const norm = (s) => String(s || '').toLowerCase().replace(/[`*_]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const slug = (s) => norm(s).replace(/\s+/g, '');
-const rel = (root, f) => (root ? path.relative(root, f).split(path.sep).join('/') : path.basename(f));
+// A file named relative to `root`; one outside it (in another of the chat's folders) is named in full.
+const rel = (root, f) => {
+  if (!root) return path.basename(f);
+  const r = path.relative(root, f);
+  return (r === '..' || r.startsWith(`..${path.sep}`) || path.isAbsolute(r) ? path.resolve(f) : r).split(path.sep).join('/');
+};
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function freeName(file) {

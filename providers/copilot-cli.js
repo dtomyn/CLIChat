@@ -136,6 +136,9 @@ function lineReader(onJson, onOther) {
 
 const sentInstructions = new Map(); // sessionId -> instructions already given to that session
 
+/** Copilot's options for the chat's other folders: each is a folder it may work in, like its working folder. */
+const folderArgs = (folders) => (Array.isArray(folders) ? folders : []).filter((f) => typeof f === 'string' && f).flatMap((f) => ['--add-dir', f]);
+
 module.exports = {
   id: 'copilot-cli',
   name: 'GitHub Copilot',
@@ -147,6 +150,7 @@ module.exports = {
   ],
   supportsResume: true,
   sessionArgs, // exported for tests
+  folderArgs, // exported for tests
   _resetHelp: () => { helpText = null; }, // test hook
 
   async connectWorkiq({ cwd }) {
@@ -167,7 +171,7 @@ module.exports = {
     });
   },
 
-  run({ prompt, sessionId, systemPrompt, cwd, model, access = 'read', signal, tools: extra }, emit) {
+  run({ prompt, sessionId, systemPrompt, cwd, folders = [], model, access = 'read', signal, tools: extra }, emit) {
     return runHelp().then((help) => new Promise((resolve) => {
       if (signal?.aborted) return resolve(); // Stop was pressed while Lumen checked the engine's options
       // A new chat's id is only kept once Copilot has answered with it (see 'close'): if this turn fails, the next one
@@ -185,6 +189,7 @@ module.exports = {
       }
 
       const args = [...COMMON, ...sessionArgs(help, session), ...(ACCESS_FLAGS[access] || ACCESS_FLAGS.read)];
+      if (access !== 'chat') args.push(...folderArgs(folders)); // the chat's other folders; "Just chat" reaches no files
       if (model && model !== 'default' && module.exports.models.some((m) => m.id === model)) args.push('--model', model);
       if (managedWorkiq) {
         try { args.push(...connectorArgs(help, extra.servers, extra.allow)); }

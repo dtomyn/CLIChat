@@ -991,3 +991,11 @@ body { font-size: 14.5px; }
 .lab-meta { font-size: 12px; color: var(--muted); }
 .lab-actions { display: flex; gap: 4px; align-items: center; padding-top: 12px; }
 @media (max-width: 700px) { .lab { grid-template-columns: 1fr; } .lab-modal .lab { height: auto; } }
+
+/* Other folders a chat can use (folder pill › Other folders…, Settings) */
+.of-list { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+.of-row { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; }
+.of-row .of-text { display:flex; flex-direction:column; min-width:0; flex:1; }
+.of-row .of-text small { color:var(--muted); overflow-wrap:anywhere; }
+.of-row.missing .of-text { opacity:.6; }
+.file-picker-group { font-weight:600; font-size:12px; color:var(--muted); padding-top:6px; }

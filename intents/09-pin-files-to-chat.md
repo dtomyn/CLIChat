@@ -23,9 +23,12 @@ considers them on every message without my attaching them each time.
   server refuses anything but a list of strings ("Pinned files must be a list of paths."). On the home screen the pins
   live in the draft (`S.draft.pinned`) and are sent as `pinned_files` with the first message, which creates the chat
   with them. Starting a new chat clears draft pins.
-- Each time the strip is drawn Lumen calls `POST /api/file-status`; a pin that no longer exists, or is outside the
-  chat's folder, is marked **missing** on its chip. It stays in the list until unpinned.
-- On every turn (`runTurn`) only pins that resolve (after following links) to a file inside the chat's folder are used:
+- Each time the strip is drawn Lumen calls `POST /api/file-status` (with the chat's other folders as `folders`); a pin
+  that no longer exists, or is outside every one of the chat's folders, is marked **missing** on its chip. It stays in
+  the list until unpinned. The **Pin files to this chat** chooser lists the chat's other folders' files after the
+  project folder's, each folder under its own heading ([02](02-choose-notebook-folder.md)).
+- On every turn (`runTurn`) only pins that resolve (after following links) to a file inside one of the chat's folders
+  are used (a pin in another folder is named in full):
   - the system prompt gets `Key files for this chat (read them when relevant): "rel1", "rel2"`, rather than the user
     message, so it doesn't clutter history;
   - file skills switch on by the pins' extensions (`skills.resolve`);

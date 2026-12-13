@@ -229,3 +229,18 @@ test('Stop also ends what the engine started (macOS and Linux)', { skip: process
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+test('Claude and Copilot: other folders are passed as working folders, except in "Just chat"', async () => {
+  assert.deepEqual(copilot.folderArgs(['D:\\A', 'E:\\B']), ['--add-dir', 'D:\\A', '--add-dir', 'E:\\B']);
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-provider-other-'));
+  const addDirs = (args) => args.flatMap((a, i) => (a === '--add-dir' ? [args[i + 1]] : []));
+  for (const provider of [claude, copilot]) {
+    setup();
+    const { echo } = await turn(provider, { access: 'edit', folders: [other] });
+    assert.deepEqual(addDirs(echo.args), [other], provider.id);
+    setup();
+    const chat = await turn(provider, { access: 'chat', folders: [other] });
+    assert.deepEqual(addDirs(chat.echo.args), [], provider.id);
+  }
+  fs.rmSync(other, { recursive: true, force: true });
+});

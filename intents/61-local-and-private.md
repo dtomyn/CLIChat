@@ -62,6 +62,10 @@ Copilot** card in the welcome, and the **Lumen only** badges.
 - **Project-folder boundary**: pinned files, lifecycle sources, diffs and file status are accepted only if their real
   path (links resolved) is inside the chat's folder (`workspaceFile`). Lumen's Office tools resolve the nearest
   existing folder through links and junctions and check "save as" targets, so writes can't escape the project folder.
+  A chat may also use **other folders** the person adds ([02](02-choose-notebook-folder.md)); each gets exactly the
+  project folder's checks (`folderFile`, `OFFICE_MCP_FOLDERS`, Claude's `--add-dir` with scoped rules, Copilot's
+  `--add-dir`). A whole drive or share can't be added, so "anywhere on the computer" stays closed, and the list is
+  always the server's own (stored on the chat and in Settings), never one an AI reply or a request names for a turn.
   Excel recalculation doubles all single and typographic quotes in the PowerShell file path.
 - **Opening files** (`/api/folder/open`): only paths inside the folder; only document types on an allowlist (`OPENABLE`:
   Office, PDF, text, Markdown, JSON, XML, YAML, `.mpp`, `.vtt`, images, HTML, …) open in their app. Anything else

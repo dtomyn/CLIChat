@@ -20,6 +20,8 @@ const SKIP_DIRS = new Set(['node_modules', PUBLISHED]);
 
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 const rel = (root, p) => path.relative(root, p).split(path.sep).join('/');
+// A source as the log records it: relative to the project folder, or in full when it is in another of the chat's folders.
+const logPath = (root, p) => { const r = path.relative(root, p); return (r.startsWith('..') || path.isAbsolute(r) ? p : r).split(path.sep).join('/'); };
 const hashText = (text) => crypto.createHash('sha256').update(String(text).replace(/\r\n/g, '\n')).digest('hex').slice(0, 16);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeName = (s) => String(s || '').replace(/[<>:"|?*\u0000-\u001F]/g, '_').replace(/[. ]+$/, '').trim();
@@ -123,7 +125,7 @@ async function publishSnapshot(sources, { root, library = 'Knowledge', formats =
 
   for (const { file, base } of files) {
     const text = fs.readFileSync(file, 'utf8');
-    const source = rel(root, file);
+    const source = logPath(root, file);
     const stamp = approvalOf(text);
     const who = approver || stamp.approver;
     if (!allowUnapproved && (!who || unapproved(text))) { skipped.push({ source, reason: unapproved(text) ? 'based on unapproved inputs' : 'not approved (no approval stamp and no approver given)' }); continue; }
@@ -162,7 +164,7 @@ async function publishSnapshot(sources, { root, library = 'Knowledge', formats =
  * missingSnapshot: logged snapshot no longer there · neverPublished: Markdown under `sources` with no log entry ·
  * orphans: files under Published/ that no log row points at.
  */
-async function freshnessCheck({ root, sources = [] } = {}) {
+async function freshnessCheck({ root, folders = [], sources = [] } = {}) {
   if (!root) throw new Error('root is required');
   const log = await readLog(root);
   const stale = [], current = [], missingSource = [], missingSnapshot = [], outsideFolder = [];
@@ -170,8 +172,9 @@ async function freshnessCheck({ root, sources = [] } = {}) {
   for (const r of log) {
     const src = path.resolve(root, r.Source || '');
     const item = { source: r.Source, destination: r.Destination, version: r.Version, publishedAt: r['Published at'], approver: r.Approver };
-    // The log is a workbook anyone can edit: a row pointing outside the project folder is reported, never read.
-    if ((r.Source && outsideRoot(root, src)) || (r.Destination && outsideRoot(root, path.resolve(root, r.Destination)))) { outsideFolder.push(item); continue; }
+    // The log is a workbook anyone can edit: a source outside the chat's folders, or a snapshot outside the project
+    // folder, is reported, never read.
+    if ((r.Source && [root, ...folders].every((f) => outsideRoot(f, src))) || (r.Destination && outsideRoot(root, path.resolve(root, r.Destination)))) { outsideFolder.push(item); continue; }
     if (!fs.existsSync(path.resolve(root, r.Destination || ''))) missingSnapshot.push(item);
     if (!r.Source || !fs.existsSync(src)) { missingSource.push(item); continue; }
     if (!hashes.has(src)) hashes.set(src, hashText(fs.readFileSync(src, 'utf8')));
@@ -180,7 +183,7 @@ async function freshnessCheck({ root, sources = [] } = {}) {
     else current.push(item);
   }
   const logged = new Set(log.map((r) => r.Source));
-  const neverPublished = sources.length ? collectSources(root, sources).map((s) => rel(root, s.file)).filter((s) => !logged.has(s)) : [];
+  const neverPublished = sources.length ? collectSources(root, sources).map((s) => logPath(root, s.file)).filter((s) => !logged.has(s)) : [];
   const orphans = [];
   const pubDir = path.join(root, PUBLISHED);
   const dests = new Set(log.map((r) => r.Destination));
@@ -195,7 +198,7 @@ async function freshnessCheck({ root, sources = [] } = {}) {
   };
   walk(pubDir);
   const summary = !log.length && !neverPublished.length ? 'Nothing has been published yet (no Published/publishing-log.xlsx).'
-    : `${stale.length} stale, ${current.length} current, ${neverPublished.length} never published, ${orphans.length} orphan snapshot${orphans.length === 1 ? '' : 's'}, ${missingSource.length} missing source${missingSource.length === 1 ? '' : 's'}, ${missingSnapshot.length} missing snapshot${missingSnapshot.length === 1 ? '' : 's'}${outsideFolder.length ? `, ${outsideFolder.length} log row${outsideFolder.length === 1 ? '' : 's'} pointing outside the project folder (not checked)` : ''}.`;
+    : `${stale.length} stale, ${current.length} current, ${neverPublished.length} never published, ${orphans.length} orphan snapshot${orphans.length === 1 ? '' : 's'}, ${missingSource.length} missing source${missingSource.length === 1 ? '' : 's'}, ${missingSnapshot.length} missing snapshot${missingSnapshot.length === 1 ? '' : 's'}${outsideFolder.length ? `, ${outsideFolder.length} log row${outsideFolder.length === 1 ? '' : 's'} pointing outside ${folders.length ? 'the folders this chat can use' : 'the project folder'} (not checked)` : ''}.`;
   return { log: rel(root, path.join(pubDir, LOG)), summary, stale, neverPublished, orphans, missingSource, missingSnapshot, current, ...(outsideFolder.length ? { outsideFolder } : {}) };
 }
 

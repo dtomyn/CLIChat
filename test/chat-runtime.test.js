@@ -215,3 +215,79 @@ test('files a reply names are kept only when they are inside the chat\'s folder'
   assert.deepEqual(stored, [inside, path.join(workspace, 'not-written-yet.md')]);
   assert.deepEqual(r.events.find((e) => e.type === 'done').message.files, [inside]);
 });
+
+// ---- Other folders the chat can use ----
+const team = path.join(temp, 'team');
+const shared = path.join(temp, 'shared');
+fs.mkdirSync(team, { recursive: true }); fs.mkdirSync(shared, { recursive: true });
+fs.writeFileSync(path.join(team, 'budget.md'), '# Budget');
+// The chats in this file start as "Just chat"; other folders matter once the chat can read files.
+const withOtherFolders = (id, folders) => { const c = store.conversations.get(id); c.extraFolders = folders; c.access = 'read'; store.conversations.save(c); };
+
+test('a chat\'s other folders reach the engine, and missing ones are skipped', async () => {
+  const id = await newChat();
+  assert.deepEqual(calls.at(-1).folders, []);
+  withOtherFolders(id, [team, path.join(temp, 'unplugged')]);
+  store.settings.set({ extraFolders: [shared] });
+  try {
+    await chat({ conversationId: id, message: 'Carry on' });
+    assert.deepEqual(calls.at(-1).folders, [team, shared]);
+  } finally { store.settings.set({ extraFolders: [] }); }
+});
+
+test('the instructions name the other folders and where new files go', async () => {
+  const id = await newChat();
+  assert.doesNotMatch(calls.at(-1).systemPrompt, /You may also use these folders/);
+  withOtherFolders(id, [team]);
+  await chat({ conversationId: id, message: 'Carry on' });
+  assert.ok(calls.at(-1).systemPrompt.includes(`You may also use these folders: "${team}".`));
+  assert.match(calls.at(-1).systemPrompt, /New files go in the project folder unless the user names one of these folders\./);
+  const c = store.conversations.get(id); c.access = 'chat'; store.conversations.save(c);
+  await chat({ conversationId: id, message: 'Just talk' });
+  assert.doesNotMatch(calls.at(-1).systemPrompt, /You may also use these folders/); // "Just chat" reaches no files anywhere
+});
+
+test('files in the chat\'s other folders can be attached and pinned; files elsewhere cannot', async () => {
+  const id = await newChat();
+  withOtherFolders(id, [team]);
+  const elsewhere = path.join(temp, 'elsewhere-attach.md');
+  fs.writeFileSync(elsewhere, 'x');
+  const budget = path.join(team, 'budget.md');
+  const c = store.conversations.get(id); c.pinned_files = [budget, elsewhere]; store.conversations.save(c);
+  await chat({ conversationId: id, message: 'Look at these', attachments: [budget, elsewhere] });
+  const sent = store.conversations.get(id).messages.at(-2);
+  assert.deepEqual(sent.attachments.map((a) => a.path), [budget]);
+  assert.ok(calls.at(-1).prompt.includes(`[Attached files: "${budget}"]`));
+  assert.ok(calls.at(-1).systemPrompt.includes(`Key files for this chat (read them when relevant): ${JSON.stringify(budget)}`));
+  assert.ok(!calls.at(-1).systemPrompt.includes('elsewhere-attach.md'));
+});
+
+test('replaying the history names a file from another folder in full, as the engine saw it', async () => {
+  const id = await newChat();
+  withOtherFolders(id, [team]);
+  const budget = path.join(team, 'budget.md');
+  await chat({ conversationId: id, message: 'Check the budget', attachments: [budget] });
+  const c = store.conversations.get(id); c.sessions = {}; store.conversations.save(c);
+  await chat({ conversationId: id, message: 'Shorter please' });
+  assert.ok(calls.at(-1).prompt.includes(`User: Check the budget\n\n[Attached files: "${budget}"]`), calls.at(-1).prompt.slice(0, 400));
+});
+
+test('a file the reply names in another of the chat\'s folders becomes a file card', async () => {
+  const id = await newChat();
+  withOtherFolders(id, [team]);
+  const budget = path.join(team, 'budget.md');
+  script = async (opts, emit) => {
+    emit({ type: 'file', path: budget });
+    emit({ type: 'file', path: path.join(temp, 'elsewhere.md') });
+    emit({ type: 'text', text: 'Saved.' });
+  };
+  await chat({ conversationId: id, message: 'Update the budget' });
+  assert.deepEqual(store.conversations.get(id).messages.at(-1).files, [budget]);
+});
+
+test('the Office tools get the other folders', () => {
+  const skills = require('../lib/skills');
+  const excel = skills.resolve(['excel'], []);
+  assert.deepEqual(JSON.parse(skills.toolConfig(excel, 'edit', workspace, { folders: [team, shared] }).servers.office.env.OFFICE_MCP_FOLDERS), [team, shared]);
+  assert.deepEqual(JSON.parse(skills.toolConfig(excel, 'read', workspace, {}).servers.office.env.OFFICE_MCP_FOLDERS), []);
+});

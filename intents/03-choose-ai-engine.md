@@ -41,7 +41,8 @@ keys or new accounts.
   engine, so an open chat can continue on another engine. Only the engine that answered last keeps its session id
   (`conv.sessions` holds one entry): the others missed that turn, so switching back to one replays the last 12 stored
   messages as text (`historyPrompt`), as for an engine with no session yet. Replayed user messages name the files that
-  were attached to them (`[Attached files: "…"]`). Each reply records its `providerId`.
+  were attached to them (`[Attached files: "…"]`), relative to the project folder or in full for a file in another of
+  the chat's folders, as the engine saw them. Each reply records its `providerId`.
 - **Conversation memory**: Claude resumes its session (`--resume`). Copilot gets a Lumen-chosen session UUID with
   `--session-id`, or `--resume=<id>` on CLIs whose help has no `--session-id` (`sessionArgs`, checked against
   `--no-auto-update --help`); a new chat's UUID is kept only when Copilot finished the turn without an error, so a

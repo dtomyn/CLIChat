@@ -6,7 +6,7 @@ import { applyTheme, openShortcuts, renderUser, saveSettings } from './main.js';
 import { go } from './router.js';
 import { modal } from './modal.js';
 import { rerenderCurrent } from './chat-actions.js';
-import { pickFolder } from './folder.js';
+import { otherFoldersList, pickFolder } from './folder.js';
 import { adoReady, openAdoSettings, openWorkiqSettings } from './connections.js';
 
 function providerCards(selected) {
@@ -43,6 +43,7 @@ function openSettings(focus) {
         <div class="help">The Contoso agents run in this Foundry project. Lumen signs in with your Azure account (run "az login" once on this computer).</div></div>
       <div class="field"><label>Default file access</label><div class="seg" id="sAccess">${Object.entries(ACCESS).map(([k, v]) => `<button data-v="${k}" class="${s.access === k ? 'active' : ''}">${v.emoji} ${esc(v.label)}</button>`).join('')}</div></div>
       <div class="field"><label>Default notebook (project folder)</label><div class="row" style="align-items:center"><input class="input" id="sFolder" value="${esc(s.workspace)}" readonly style="flex:1"><button class="btn soft" id="sFolderBtn" style="flex:0 0 auto">${icon('folder')}Change</button></div><div class="help">Your notebook: where Lumen reads and saves documents unless a chat uses a different folder. Keep it in OneDrive so Microsoft 365 Copilot can find the same files later.</div></div>
+      <div class="field"><label>Other folders Lumen can use</label><div class="of-list" id="sOtherFolders"></div><button type="button" class="btn soft sm" id="sOtherAdd">${icon('plus')}Add a folder</button><div class="help">Every chat can use these folders besides its project folder, with the chat's access. A chat can add its own from its folder menu. Changes here are saved at once.</div></div>
       <div class="field"><label>Appearance</label><div class="seg" id="sTheme">${[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-v="${k}" class="${(s.theme || 'system') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
       <details class="advanced"><summary>${icon('settings')} Advanced</summary>
         <div class="field"><label>Reply details</label><button type="button" class="option-card skill-toggle ${s.showCost ? 'active' : ''}" id="sShowCost"><span class="oc-icon">💲</span><span class="oc-text"><span class="oc-title">Show the cost of each reply</span><span class="oc-desc">When the AI engine reports it. Leave off if you're on a subscription.</span></span><span class="switch"></span></button></div>
@@ -67,6 +68,8 @@ function openSettings(focus) {
     catch (e) { toast(e.message, 'alert'); }
     finally { $('#providerCards', el).style.opacity = 1; }
   });
+  const otherFolders = otherFoldersList($('#sOtherFolders', el), null);
+  $('#sOtherAdd', el).addEventListener('click', () => otherFolders.add());
   $('#sFolderBtn', el).addEventListener('click', async () => { const p = await pickFolder(s.workspace); if (p) { s.workspace = p; $('#sFolder', el).value = p; } });
   $('#sReset', el).addEventListener('click', () => modal({ title: 'Restore defaults?', sub: 'Built-in agents and prompts go back to how they shipped. Ones you created are removed.', actions: [{ label: 'Cancel' }, { label: 'Restore', danger: true, run: async () => { await api('/api/reset', { method: 'POST' }); toast('Defaults restored'); location.reload(); } }] }));
   if (focus === 'engine') setTimeout(() => $('#engineField', el).scrollIntoView({ block: 'center' }), 50);

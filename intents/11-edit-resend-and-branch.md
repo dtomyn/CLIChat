@@ -30,7 +30,7 @@ try an alternative in a separate copy of the chat, so that I can correct course 
 - **Branch instead** forks the chat up to the message just before the edited one (an empty branch when it was the
   first message) and sends the new text there; the original is unchanged.
 - **Fork** (`POST /api/conversations/:id/fork` `{ uptoMessageId }`): a new chat with the same agent, access, folder,
-  pinned files and chat skills (such as Azure DevOps on a hand-off chat), title `<title> (branch)`, a deep copy of the messages up to and including `uptoMessageId` with new ids,
+  pinned files, other folders ([02](02-choose-notebook-folder.md)) and chat skills (such as Azure DevOps on a hand-off chat), title `<title> (branch)`, a deep copy of the messages up to and including `uptoMessageId` with new ids,
   no feedback and a `copied` flag, no engine sessions, and `forkedFrom: { id, messageId, title }`. A message no longer
   in the chat is refused ("That message isn't in this chat any more."). The app opens the branch and shows "Branched
   into a new chat".
