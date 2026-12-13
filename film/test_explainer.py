@@ -1,4 +1,5 @@
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -21,13 +22,14 @@ RESULT_PHRASES = [r"\bamber\b", r"\btrending\b", r"\bslipp", r"working days", r"
 
 class ExplainerTests(unittest.TestCase):
     def test_import_leaves_v4_alone(self):
-        import make_video as mv
+        # In a fresh process: other tests here import make_explainer first, which would hide a change made at import.
         names = ("LINES", "NAME", "VO", "WORK", "REC", "SEEDS", "RERECORD", "COLD_TITLE", "COLD_OPEN", "STAMPS")
-        before = {k: getattr(mv, k) for k in names}
-        import make_explainer  # noqa: F401
-        for k, v in before.items():
-            self.assertIs(getattr(mv, k), v, k)
-        self.assertEqual(mv.NAME, "lumen-explainer-v4")
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import make_video as mv; "
+                f"names = {names!r}; before = {{k: getattr(mv, k) for k in names}}; import make_explainer; "
+                "changed = [k for k in names if getattr(mv, k) is not before[k]]; print(','.join(changed)); "
+                "sys.exit(1 if changed or mv.NAME != 'lumen-explainer-v4' else 0)")
+        r = subprocess.run([sys.executable, "-c", code, str(HERE)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_seeds_put_v4_first(self):
         import make_explainer as ex
