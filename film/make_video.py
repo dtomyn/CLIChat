@@ -1141,7 +1141,7 @@ def main():
     ap.add_argument("--refinish", action="store_true", help="re-run only the edit (trim, audio, encode) from the last film's kept frames")
     args = ap.parse_args()
 
-    cold = [("autopilot", 1.0), ("sendback", 1.0), ("gatepack", 1.0)]  # clip speeds are tuned later
+    cold = [("autopilot", 7.0), ("sendback", 4.0), ("gatepack", 1.5)]  # about 20 s: 71 s, 24 s and 6.6 s of film
     if args.refinish:
         COLD_OPEN = cold
         make_voice()
