@@ -42,7 +42,10 @@ The message box on the home screen and at the bottom of every chat; the reply ar
   the next turn start the engine afresh from the stored history.
 - **The chat's folder** must exist: if it is missing (a disconnected drive, a renamed folder) the turn is refused with
   "This chat's project folder "<name>" can't be found. Reconnect the drive or folder, or choose another folder for
-  this chat, then send your message again." The chat never moves to another folder by itself. Moving a chat to
+  this chat, then send your message again." The chat never moves to another folder by itself. A whole drive or share
+  is never a chat's folder: a message that would start or move a chat there is refused ("Choose a folder, not a whole
+  drive."), and in a chat saved with one before, the turn is refused with "This chat's project folder is a whole drive
+  (<path>). Choose a folder for this chat, then try again." ([02](02-choose-notebook-folder.md)). Moving a chat to
   another folder (the folder button, or the message itself) forgets the engine's memory of it, which belongs to the
   old folder ([03](03-choose-ai-engine.md)).
 - **Files a reply names** become file cards only when they are inside the chat's folder, judged on the path alone

@@ -1,6 +1,6 @@
 // Lumen front-end: First-run onboarding.
 import { icon } from './icons.js';
-import { $, baseName, esc } from './utils.js';
+import { $, baseName, esc, toast } from './utils.js';
 import { S, provider } from './state.js';
 import { saveSettings } from './main.js';
 import { modal } from './modal.js';
@@ -42,7 +42,7 @@ function openOnboarding() {
     if (!e.target.closest('[data-next]')) return;
     if (step === 0) draft.userName = $('#obName', m.el).value.trim();
     if (step < steps.length - 1) { step++; draw(); return; }
-    await saveSettings({ ...draft, onboarded: true });
+    try { await saveSettings({ ...draft, onboarded: true }); } catch (err) { toast(err.message, 'alert'); return; } // such as a whole drive
     m.close(); celebrate(); rerenderCurrent();
   });
   if (!S.providers.find((p) => p.id === draft.providerId)?.available) { const ready = S.providers.find((p) => p.available && !p.agentOnly); if (ready) draft.providerId = ready.id; }

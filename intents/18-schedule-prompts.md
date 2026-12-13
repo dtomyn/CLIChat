@@ -27,7 +27,8 @@ run it.
   The schedule stores `recipeId`, `values`, the notebook folder, `when`, `allowEdit`, `enabled`.
 - Validation (`validateWhen`, `POST/PUT /api/schedules`): time `HH:MM`; weekly needs at least one day; monthly day
   1–31; interval every 5–720 minutes, window end after start and at most 14 days; answers must be text; the folder
-  must exist; the prompt must exist. A prompt that saves files must have `allowEdit: true`; `allowEdit` is refused for
+  must exist and not be a whole drive or share ("Choose a folder, not a whole drive.",
+  [02](02-choose-notebook-folder.md)); the prompt must exist. A prompt that saves files must have `allowEdit: true`; `allowEdit` is refused for
   prompts that don't save files; switching a schedule to another editing prompt needs a fresh explicit allow.
 - **Only while Lumen runs**: `scheduler.start` ticks every 60 s inside the server. On start, anything due while Lumen was
   closed runs **once** and is marked late; a run more than a minute past due is also late. Runs go one at a time
@@ -36,7 +37,8 @@ run it.
   exist in a month are skipped. Interval runs happen only inside the window and are not made up after it closes;
   `nextDue` then returns `null` and the card shows **Window finished**.
 - Each run checks again: the prompt exists, its access is `chat`/`read`/`edit`, edit has permission, the folder
-  exists, every required answer is present, each file is inside the folder (`workspaceFile`), and a **Just chat**
+  isn't a whole drive (a schedule saved with one before fails with "This schedule's project folder is a whole drive
+  (<path>). Remove it and schedule the prompt again." and starts no chat), the folder exists, every required answer is present, each file is inside the folder (`workspaceFile`), and a **Just chat**
   prompt has no file answers. It never raises the prompt's file access. Then it creates a chat titled
   `<prompt name> · <date>` with the prompt's agent, `unread: true` and `scheduled.scheduleId`, and runs the turn.
 - In scheduled chats Azure DevOps tools can read but never propose changes (`ADO_NO_PROPOSALS`, see

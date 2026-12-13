@@ -10,10 +10,13 @@ import { currentWorkspace } from './composer.js';
 import { rerenderCurrent } from './chat-actions.js';
 
 // In-app folder browser. (A native dialog started by the server can open behind the browser or on another
-// screen, which looks like a dead button, so Lumen browses folders itself.)
+// screen, which looks like a dead button, so Lumen browses folders itself.) A whole drive or share is refused, since the
+// AI would get everything on it, and the picker stays open to choose a folder in it; opts.allowDrive lets one through
+// where nothing is given to the AI (saving files into a code repository).
 function pickFolder(start = currentWorkspace(), opts = {}) {
   return new Promise((resolve) => {
     let current = '';
+    let drive = false;
     let settled = false;
     const finish = (p) => { if (!settled) { settled = true; resolve(p); } };
     modal({
@@ -27,6 +30,7 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
         </div></div>`,
       actions: [{ label: 'Cancel', run: () => finish(null) }, { label: opts.action || 'Use this folder', primary: true, run: () => {
         if (!current) { toast('Open a folder first', 'alert'); return false; }
+        if (drive && !opts.allowDrive) { toast('Choose a folder, not a whole drive.', 'alert'); return false; }
         finish(current);
       } }],
       onOpen: (el) => {
@@ -36,7 +40,7 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
           const list = $('#fpList', el);
           let r;
           try { r = await api(`/api/folder/browse?path=${encodeURIComponent(p || '')}`); } catch (e) { toast(e.message, 'alert'); return false; }
-          current = r.path;
+          current = r.path; drive = !!r.drive;
           $('#fpPath', el).value = r.path;
           $('#fpUp', el).disabled = r.parent === null;
           $('#fpUp', el).onclick = () => go(r.parent);
@@ -62,12 +66,14 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
 
 async function changeFolder() {
   const p = await pickFolder(); if (!p) return;
-  if (S.current?.id) {
-    const saved = await api(`/api/conversations/${S.current.id}`, { method: 'PATCH', body: { workspace: p } });
-    S.current.workspace = saved.workspace || p;
-    S.current.extraFolders = saved.extraFolders || [];
-    S.current.missingFolders = saved.missingFolders || [];
-  } else await saveSettings({ workspace: p });
+  try {
+    if (S.current?.id) {
+      const saved = await api(`/api/conversations/${S.current.id}`, { method: 'PATCH', body: { workspace: p } });
+      S.current.workspace = saved.workspace || p;
+      S.current.extraFolders = saved.extraFolders || [];
+      S.current.missingFolders = saved.missingFolders || [];
+    } else await saveSettings({ workspace: p });
+  } catch (e) { toast(e.message, 'alert'); return; } // such as a whole drive
   toast(`Now working in ${baseName(p)}`, 'folder');
   rerenderCurrent();
   if ($('#filesDrawer').classList.contains('open')) openDrawer();

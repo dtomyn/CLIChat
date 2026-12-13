@@ -279,7 +279,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 - **ID pattern**: a workflow may set `idPattern`. It must compile, be at most 200 characters (the guard against slow
   patterns) and not match empty text (400 otherwise). Workflows without one use the default.
 - **Creating a run** (`POST /api/runs`): the workflow definition is copied into the run so later edits or deletion
-  won't change it; sources must be existing files inside the project folder; a run folder that
+  won't change it; the project folder can't be a whole drive or share (400 "Choose a folder, not a whole drive.",
+  also for a run a chat proposes, [02](02-choose-notebook-folder.md)); sources must be existing files inside the
+  project folder; a run folder that
   already exists is refused (409); the `Lifecycle` folder must resolve inside the project folder. Runs are saved under
   `data/runs/` and survive a restart.
 - **Starting a stage**: allowed only from `pending` or `rework`. If a stage it starts after isn't approved or skipped the
