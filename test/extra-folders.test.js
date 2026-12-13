@@ -10,7 +10,7 @@ const { once } = require('node:events');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-extra-folders-'));
 process.env.LUMEN_DATA = path.join(temp, 'data');
 process.env.PORT = '0';
-const { chatFolders, cleanFolders, folderFile, folderProblem, isDriveRoot, missingFolders, rootOf, samePath } = require('../lib/server/workspace');
+const { chatFolders, cleanFolders, folderFile, folderProblem, isDriveRoot, missingFolders, samePath } = require('../lib/server/workspace');
 
 const project = path.join(temp, 'project');
 const team = path.join(temp, 'team');
@@ -94,14 +94,6 @@ test('folderFile refuses a file reached through a link in another folder that le
   const link = path.join(team, 'out');
   fs.symlinkSync(outside, link, 'junction');
   assert.equal(folderFile(path.join(link, 'secret.md'), [project, team]), null);
-});
-
-test('rootOf picks the first folder that holds the file', () => {
-  const inner = path.join(project, 'inner');
-  fs.mkdirSync(inner, { recursive: true });
-  assert.equal(rootOf(path.join(team, 'budget.md'), [project, team]), team);
-  assert.equal(rootOf(path.join(inner, 'x.md'), [project, inner]), project);
-  assert.equal(rootOf(path.join(outside, 'secret.md'), [project, team]), null);
 });
 
 // ---- Saving the lists ----

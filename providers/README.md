@@ -26,7 +26,7 @@ module.exports = {
   async detect() { return { available: true, version: '1.0' }; },  // or { available:false, message }
 
   // One turn. Call emit() as things happen; resolve when finished.
-  async run({ prompt, sessionId, systemPrompt, cwd, model, access, signal }, emit) {
+  async run({ prompt, sessionId, systemPrompt, cwd, folders, model, access, signal }, emit) {
     emit({ type: 'session', id: '...' });                         // optional
     emit({ type: 'tool', id: 't1', icon: 'file', label: 'Reading report.docx', file: '/abs/path', writes: false });
     emit({ type: 'tool_done', id: 't1', ok: true });
@@ -46,6 +46,9 @@ module.exports = {
 - `read`: read files in `cwd`
 - `edit`: read, create and edit files in `cwd`
 - `full`: no restrictions (not shown in the UI, kept for power users)
+
+`folders` lists the chat's other folders (absolute paths; `[]` in `chat`). Give the engine the same access to each of
+them as to `cwd` (Claude: `--add-dir` plus the same scoped Read/Edit rules; Copilot: `--add-dir`), and nothing beyond.
 
 Launching an engine (see `claude-cli.js` and `copilot-cli.js`): use `lib/cli-bin.js` (`resolve`, `command`; never a shell), add an `'error'` listener to `child.stdin` before writing the prompt (an engine that exits early otherwise crashes Lumen), decode output with `setEncoding('utf8')`, read a last line without a line break when the stream closes, check `signal.aborted` after any awaited step before starting the engine, stop it with `cli.stop(child)`, and refuse a command line that `cli.tooLong()` says the operating system won't start.
 
