@@ -34,50 +34,50 @@ test('samePath ignores a trailing separator, and letter case on Windows', () => 
   assert.equal(samePath(team, shared), false);
 });
 
-test('cleanFolders keeps one copy of the same folder written differently', { skip: process.platform !== 'win32' && 'letter case matters elsewhere' }, () => {
-  const r = cleanFolders([team + path.sep, team.toUpperCase()], { workspace: project });
+test('cleanFolders keeps one copy of the same folder written differently', { skip: process.platform !== 'win32' && 'letter case matters elsewhere' }, async () => {
+  const r = await cleanFolders([team + path.sep, team.toUpperCase()], { workspace: project });
   assert.equal(r.error, '');
   assert.deepEqual(r.folders, [team]);
 });
 
-test('cleanFolders refuses a whole drive, a missing folder and the project folder, with the exact messages', () => {
-  assert.equal(cleanFolders([path.parse(temp).root], { workspace: project }).error, 'Choose a folder, not a whole drive.');
-  assert.equal(cleanFolders([missing], { workspace: project }).error, "That folder doesn't exist.");
-  assert.equal(cleanFolders(['relative\\folder'], { workspace: project }).error, "That folder doesn't exist.");
-  assert.equal(cleanFolders([project], { workspace: project }).error, "That's already this chat's project folder.");
-  assert.equal(folderProblem(team, project), '');
+test('cleanFolders refuses a whole drive, a missing folder and the project folder, with the exact messages', async () => {
+  assert.equal((await cleanFolders([path.parse(temp).root], { workspace: project })).error, 'Choose a folder, not a whole drive.');
+  assert.equal((await cleanFolders([missing], { workspace: project })).error, "That folder doesn't exist.");
+  assert.equal((await cleanFolders(['relative\\folder'], { workspace: project })).error, "That folder doesn't exist.");
+  assert.equal((await cleanFolders([project], { workspace: project })).error, "That's already this chat's project folder.");
+  assert.equal(await folderProblem(team, project), '');
 });
 
-test('cleanFolders keeps a stored folder that can\'t be found, so other changes still save', () => {
-  const r = cleanFolders([missing, team], { previous: [missing], workspace: project });
+test('cleanFolders keeps a stored folder that can\'t be found, so other changes still save', async () => {
+  const r = await cleanFolders([missing, team], { previous: [missing], workspace: project });
   assert.equal(r.error, '');
   assert.deepEqual(r.folders, [missing, team]);
 });
 
-test('cleanFolders drops entries that are not text, as stored lists from older or hand-edited files may hold', () => {
-  assert.deepEqual(cleanFolders([42, null, team, { p: team }], { workspace: project, previous: [null] }), { folders: [team], error: '' });
+test('cleanFolders drops entries that are not text, as stored lists from older or hand-edited files may hold', async () => {
+  assert.deepEqual(await cleanFolders([42, null, team, { p: team }], { workspace: project, previous: [null] }), { folders: [team], error: '' });
 });
 
-test('chatFolders leaves out stored entries that are whole drives, relative paths or not text', () => {
+test('chatFolders leaves out stored entries that are whole drives, relative paths or not text', async () => {
   const conv = { workspace: project, extraFolders: [path.parse(temp).root, 'test', 42, team] };
-  assert.deepEqual(chatFolders(conv, { extraFolders: 'C:\\' }), [project, team]);
-  assert.deepEqual(chatFolders({ workspace: project, extraFolders: 5 }, { extraFolders: [shared] }), [project, shared]);
+  assert.deepEqual(await chatFolders(conv, { extraFolders: 'C:\\' }), [project, team]);
+  assert.deepEqual(await chatFolders({ workspace: project, extraFolders: 5 }, { extraFolders: [shared] }), [project, shared]);
 });
 
-test('cleanFolders refuses more than 20', () => {
+test('cleanFolders refuses more than 20', async () => {
   const many = Array.from({ length: 21 }, (_, i) => { const d = path.join(temp, `many-${i}`); fs.mkdirSync(d, { recursive: true }); return d; });
-  assert.equal(cleanFolders(many, { workspace: project }).error, 'Lumen can use at most 20 other folders.');
-  assert.equal(cleanFolders(many.slice(0, 20), { workspace: project }).folders.length, 20);
+  assert.equal((await cleanFolders(many, { workspace: project })).error, 'Lumen can use at most 20 other folders.');
+  assert.equal((await cleanFolders(many.slice(0, 20), { workspace: project })).folders.length, 20);
 });
 
-test('cleanFolders treats anything but a list as no folders', () => {
-  assert.deepEqual(cleanFolders(undefined, { workspace: project }), { folders: [], error: '' });
-  assert.deepEqual(cleanFolders('C:\\Team', { workspace: project }), { folders: [], error: '' });
+test('cleanFolders treats anything but a list as no folders', async () => {
+  assert.deepEqual(await cleanFolders(undefined, { workspace: project }), { folders: [], error: '' });
+  assert.deepEqual(await cleanFolders('C:\\Team', { workspace: project }), { folders: [], error: '' });
 });
 
-test('chatFolders puts the project folder first and skips folders that can\'t be found', () => {
-  assert.deepEqual(chatFolders({ workspace: project, extraFolders: [team, missing, shared] }, { extraFolders: [shared, team + path.sep] }), [project, team, shared]);
-  assert.deepEqual(chatFolders({ workspace: project }, {}), [project]); // older chats and settings have no list
+test('chatFolders puts the project folder first and skips folders that can\'t be found', async () => {
+  assert.deepEqual(await chatFolders({ workspace: project, extraFolders: [team, missing, shared] }, { extraFolders: [shared, team + path.sep] }), [project, team, shared]);
+  assert.deepEqual(await chatFolders({ workspace: project }, {}), [project]); // older chats and settings have no list
 });
 
 test('folderFile accepts files in any of the chat\'s folders and refuses the rest', () => {
@@ -210,7 +210,7 @@ test('Settings refuses the default notebook as an every-chat folder, in its own 
   const r = await request('/api/settings', 'PUT', { extraFolders: [project] });
   assert.equal(r.status, 400);
   assert.equal(r.data.error, "That's already your default notebook.");
-  assert.equal(cleanFolders([project], { workspace: project }).error, "That's already this chat's project folder.");
+  assert.equal((await cleanFolders([project], { workspace: project })).error, "That's already this chat's project folder.");
 });
 
 test('a file card names the folder a file was saved to', async () => {
@@ -222,8 +222,8 @@ test('a file card names the folder a file was saved to', async () => {
   assert.equal(savedTo(path.join(shared, 'x.md'), conv), 'shared'); // an every-chat folder (Review Focus 1)
 });
 
-test('missingFolders lists the stored other folders that can\'t be found now', () => {
-  assert.deepEqual(missingFolders({ workspace: project, extraFolders: [team, missing, 'relative', 42] }, { extraFolders: [missing, shared] }), [missing]);
+test('missingFolders lists the stored other folders that can\'t be found now', async () => {
+  assert.deepEqual(await missingFolders({ workspace: project, extraFolders: [team, missing, 'relative', 42] }, { extraFolders: [missing, shared] }), [missing]);
 });
 
 test('a chat is sent with its other folders that can\'t be found now, and never stores that list', async () => {

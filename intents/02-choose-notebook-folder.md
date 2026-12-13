@@ -11,7 +11,8 @@ find the same files later.
 - In a chat: the folder pill in the chat header (shows the folder name, and `+N` when the chat can use N other folders
   that can be found now; its tooltip lists them all, marking any that can't be found with "(can't be found)". The server
   sends each chat with `missingFolders`, worked out when the chat is opened or changed and never stored, so a drive that
-  comes back counts again the next time the chat is opened) › **Show files**, **Open in Explorer**, **Change folder…**, **Other folders…**.
+  comes back counts again the next time the chat is opened; a folder that doesn't answer within 2 seconds, such as a
+  network share while the VPN is off, counts as can't be found) › **Show files**, **Open in Explorer**, **Change folder…**, **Other folders…**.
 - **Settings › Other folders Lumen can use**: folders every chat can use, with **Add a folder** and **Remove**.
 - Rail **Notebook**: the Notebook drawer with **Open in Explorer** and **Change folder**.
 
@@ -61,11 +62,16 @@ find the same files later.
   default notebook."), never a whole drive
   or share (`C:\`, `/`, `\\server\share`, also written as `\\?\C:\` or `\\?\UNC\server\share`: "Choose a folder, not a
   whole drive.") and only existing folders ("That
-  folder doesn't exist."). A saved folder that can't be found now (an unplugged drive) stays in the list, marked
-  **can't be found**, can still be removed, and is skipped by chats until it is back. In a chat's window, every-chat
+  folder doesn't exist."). A saved folder that can't be found now (an unplugged drive, or a share that doesn't answer
+  within 2 seconds) stays in the list, marked **can't be found**, can still be removed, and is skipped by chats until it is back. In a chat's window, every-chat
   folders are listed as **every chat · change in Settings**. Moving a chat to one of its other folders removes that
   folder from its list. Changing the list doesn't make the engine forget the chat: the folders are given on every turn.
   What a chat may do in them follows its access level ([06](06-control-access-and-response-mode.md)).
+- **Checking folders** (`folderExists`): every check of whether a chat's folders exist (opening, changing or replying
+  in a chat, the file checks, the folder picker, Settings, scheduled prompts) looks in the background and gives up
+  after 2 seconds, counting the folder as can't be found, so the rest of Lumen keeps answering meanwhile. A folder is
+  looked at once at a time however often it is asked about; while a look that ran out of time is still out, the
+  answer is "can't be found" at once.
 - **Open in Explorer** opens the folder with `explorer.exe` (`open`/`xdg-open` elsewhere) via `/api/folder/open`.
 
 ## Outputs
@@ -79,6 +85,8 @@ find the same files later.
   refusal, a missing folder and the Settings list work in the browser (`e2e/extra-folders.spec.js`).
 - `GET /api/folder/files?strict=1` answers 404 "That folder can't be found." instead of listing the default notebook.
 - `PATCH /api/conversations/:id` with a non-folder `workspace` returns 400 and leaves the chat unchanged.
+- A folder that doesn't answer within 2 seconds counts as can't be found in every folder check, and the server keeps
+  answering other requests meanwhile (`test/folder-checks.test.js`).
 - Changing the folder from a chat does not change the default notebook, and vice versa.
 - The browse list never shows hidden (`.`/`$`) folders or `node_modules`.
 - The drawer warns when the notebook is not in OneDrive.
@@ -88,6 +96,8 @@ find the same files later.
 ## Decisions
 - **Browse in the page, not a native dialog**: a dialog spawned by the server can open behind the browser or on another
   screen and looks like a dead button.
+- **Folders are checked in the background, for at most 2 seconds**: on Windows a network share that can't be reached
+  takes about 20 seconds to fail, and a synchronous look held up every other request, the whole app, for that long.
 - **OneDrive by default**: files made in Lumen are already where Microsoft 365 Copilot can find them
   ([20](20-export-to-m365-copilot.md)).
 
@@ -97,9 +107,9 @@ find the same files later.
 - `POST /api/folder/check` exists but the UI does not use it.
 
 ## Source
-`lib/server/workspace.js`, `lib/server/folders.js`, `lib/server/routes/files.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js` (`oneDriveRoot`, `defaultWorkspace`, `resolveWorkspace`, `isDir`, `browseFolder`, `listFolder`, `openPath`,
+`lib/server/workspace.js`, `lib/server/folders.js`, `lib/server/routes/files.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js` (`oneDriveRoot`, `defaultWorkspace`, `resolveWorkspace`, `folderExists`, `browseFolder`, `listFolder`, `openPath`,
 routes `/api/folder/browse|mkdir|open|files|check`, `PUT /api/settings`, `PATCH /api/conversations/:id`);
 `public/js/folder.js`, `public/js/composer.js`, `public/js/settings.js`, `public/js/onboarding.js` (`pickFolder`, `changeFolder`, `folderMenu`, `openDrawer`, `currentWorkspace`, `openSettings`,
 `openOnboarding`, `otherFoldersWindow`, `otherFoldersList`, `listChatFiles`); `public/js/state.js` (`chatFolders`,
 `folderOf`, `pillFolders`, `savedTo`); `lib/server/workspace.js` (`cleanFolders`, `folderProblem`, `isDriveRoot`, `samePath`,
-`chatFolders`, `missingFolders`, `folderFile`); `public/index.html` (`#filesDrawer`).
+`chatFolders`, `missingFolders`, `folderFile`); `lib/scheduler.js`; `public/index.html` (`#filesDrawer`).
