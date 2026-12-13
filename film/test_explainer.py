@@ -60,6 +60,14 @@ class ExplainerTests(unittest.TestCase):
         said = set(re.findall(r'\.say\("(\w+)"\)', src))
         self.assertEqual(said | {"cold"}, set(ex.LINES))  # "cold" is placed by mv.finish, not said
 
+    def test_never_zooms_into_an_answer(self):
+        # The design: an answer is shown briefly, never enlarged to be read. Zooming on the tools it used, its action
+        # buttons, its file cards or an approval card is fine; the answer's text, a decision or counted facts are not.
+        src = (HERE / "make_explainer.py").read_text(encoding="utf-8")
+        for target in re.findall(r'\.zoom\("([^"]+)"', src):
+            self.assertIsNone(re.search(r"\.md\b|run-decision|run-facts", target), target)
+            self.assertNotEqual(target.strip(), ".msg.assistant:last-child", target)
+
 
 if __name__ == "__main__":
     unittest.main()

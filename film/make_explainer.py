@@ -382,7 +382,7 @@ def skills(d):
     d.wait(1.6)
     if d.exists(".msg.assistant:last-child .steps"):
         d.js("() => document.querySelector('.msg.assistant:last-child .steps-head')?.click()")
-        d.zoom(".msg.assistant:last-child", 1.4, 800, pad=40)
+        d.zoom(".msg.assistant:last-child .steps", 1.4, 800, pad=40)  # the tools it used, not the answer
     d.wait_reply(before)
     d.wait_voice()
     d.unzoom(600)
@@ -564,14 +564,12 @@ def lifecycle(d):
     page.wait_for_selector("[data-decision]")
     d.wait(0.6)
     d.say("life6")
-    d.reveal(".run-decision", "center", 0.6)
-    d.zoom(".run-decision", 1.4, 800, pad=30)
-    d.wait(2.0)
-    d.unzoom(500)
+    d.reveal(".run-decision", "center", 0.6)  # shown, not enlarged: the decision is the agent's, not the film's point
+    d.hover(".run-decision", 600)
+    d.wait(1.6)
     d.reveal(".run-facts", "center", 0.8)
-    d.zoom(".run-facts", 1.4, 800, pad=30)
+    d.hover(".run-facts", 600)
     d.wait_voice()
-    d.unzoom(500)
     d.say("life7")
     d.reveal("[data-decision]", "center", 0.6)
     d.click('[data-run-action="approve"]')
