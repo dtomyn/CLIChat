@@ -38,7 +38,7 @@ LINES = {
 
     "t1": "Step one. Get set up.",
     "s1a": "The first time you open Lumen, it asks three things. Your name,",
-    "s1b": "which A I engine to use. GitHub Copilot is ready, and Claude Code sits right beside it,",
+    "s1b": "which AI engine to use. GitHub Copilot is ready, and Claude Code sits right beside it,",
     "s1c": "and where your work lives. That folder is your notebook. Keep it in OneDrive, and Microsoft 365 Copilot can find the same files later.",
 
     "t2": "Step two. Find your way around.",

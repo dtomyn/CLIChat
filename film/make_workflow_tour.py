@@ -49,7 +49,7 @@ LINES = {
     "auto1": "The run is on autopilot. Ready stages start by themselves, and the run waits wherever a person's approval is needed. Assessing the change is one of those gates.",
     "auto2": "When it's done, the Lifecycle item in the rail shows what's waiting for her.",
     "dec1": "The Change Impact Analyst decides this is a major change, and now it says why. A text channel the platform doesn't have, a new outside supplier that needs a security and privacy review, and new consent data.",
-    "facts1": "Underneath, Lumen counts facts in the output itself, in code, not by asking the A I. Requirement I Ds it never mentions, new I Ds that trace to nothing, and open questions, each pointing to its file and line.",
+    "facts1": "Underneath, Lumen counts facts in the output itself, in code, not by asking the AI. Requirement I Dees it never mentions, new I Dees that trace to nothing, and open questions, each pointing to its file and line.",
     "dec2": "If Dana disagreed, she'd pick another choice and give her own reason. She agrees, and approves. The decision and its reason are stamped on the document, and autopilot starts the architecture review, because the change is major.",
     "ed1": "For the design itself, Dana built her own workflow. The editor has grown.",
     "ed2": "A stage can be done by an agent, by a person, who provides a file or marks it as done, or by another workflow, run as a run of its own.",

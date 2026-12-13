@@ -15,10 +15,10 @@ Powerful tools.
 00:27.998 --> 00:30.939
 But not everyone wants to live in a terminal.
 
-00:31.203 --> 00:31.907
+00:31.203 --> 00:31.927
 Meet Lumen.
 
-00:31.907 --> 00:37.795
+00:31.927 --> 00:37.987
 The same AI agents and skills, behind a friendly chat window that runs on your own computer.
 
 00:39.255 --> 00:40.798
@@ -297,10 +297,10 @@ The Change Impact Analyst decides this is a major change, and it says why.
 10:28.060 --> 10:36.319
 A text channel the platform doesn't have, a new outside supplier that needs a security and privacy review, and new consent data.
 
-10:37.784 --> 10:43.565
+10:37.784 --> 10:43.478
 Underneath, Lumen counts facts in the output itself, in code, not by asking the AI.
 
-10:43.565 --> 10:51.992
+10:43.478 --> 10:51.779
 Requirement IDs it never mentions, new IDs that trace to nothing, and open questions, each pointing to its file and line.
 
 10:52.874 --> 10:57.113
@@ -456,8 +456,8 @@ Through all of it, a person stays at every gate.
 16:45.759 --> 16:48.841
 Agents propose, Lumen counts, and people decide.
 
-16:49.147 --> 16:49.528
+16:49.147 --> 16:49.539
 Lumen.
 
-16:49.528 --> 16:53.521
+16:49.539 --> 16:53.649
 The power of AI agents, made friendly for everyone on the team.
