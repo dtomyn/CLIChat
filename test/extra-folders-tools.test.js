@@ -159,7 +159,11 @@ test('evidence an index names by a path in another chat folder is found; one out
     ['Proof/AC-2 access review.txt', 'AC-2', '2026-12-01'],
     [path.join(O, 'AC-3 secret.txt'), 'AC-3', '2026-12-01'],
   ] }]);
-  const r = await controls.indexEvidence(evidence, [], { known: ['AC-2', 'AC-3'], root: T, roots: [T, P], asOf: '2026-12-13' });
+  const sctm = [{ control: 'AC-2', status: 'Implemented', evidence: [], at: 'SCTM!A2' }];
+  const r = await controls.indexEvidence(evidence, sctm, { known: ['AC-2', 'AC-3'], root: T, roots: [T, P], asOf: '2026-12-13' });
+  // Credited to AC-2 (not only "not missing"): an Implemented control with indexed evidence elsewhere has no gap.
+  const ac2 = r.perControl.find((p) => p.control === 'AC-2');
+  assert.deepEqual(ac2?.found.map((f) => [f.file, f.how, f.date]), [[fwd(path.join(P, 'Proof', 'AC-2 access review.txt')), 'evidence index', '2026-12-01']]);
   assert.ok(!r.missing.some((m) => m.control === 'AC-2'), JSON.stringify(r.missing));
   assert.ok(r.missing.some((m) => m.control === 'AC-3'), JSON.stringify(r.missing));
 });

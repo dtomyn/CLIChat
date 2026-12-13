@@ -101,5 +101,5 @@ find the same files later.
 routes `/api/folder/browse|mkdir|open|files|check`, `PUT /api/settings`, `PATCH /api/conversations/:id`);
 `public/js/folder.js`, `public/js/composer.js`, `public/js/settings.js`, `public/js/onboarding.js` (`pickFolder`, `changeFolder`, `folderMenu`, `openDrawer`, `currentWorkspace`, `openSettings`,
 `openOnboarding`, `otherFoldersWindow`, `otherFoldersList`, `listChatFiles`); `public/js/state.js` (`chatFolders`,
-`folderOf`); `lib/server/workspace.js` (`cleanFolders`, `folderProblem`, `isDriveRoot`, `samePath`, `chatFolders`,
-`folderFile`, `rootOf`); `public/index.html` (`#filesDrawer`).
+`folderOf`, `pillFolders`, `savedTo`); `lib/server/workspace.js` (`cleanFolders`, `folderProblem`, `isDriveRoot`, `samePath`,
+`chatFolders`, `missingFolders`, `folderFile`); `public/index.html` (`#filesDrawer`).

@@ -79,6 +79,13 @@ if (!REAL) registry.providers.fake = {
         emit({ type: 'text', text: 'I have proposed the run. It is waiting for you to click **Apply**.' });
         return;
       }
+      // "Save "<file>" …": reports each named file as saved, the way a real engine's file event does (file cards).
+      const saves = [...(opts.message || '').matchAll(/Save "([^"]+)"/g)].map((m) => m[1]);
+      if (saves.length) {
+        for (const p of saves) emit({ type: 'file', path: p });
+        emit({ type: 'text', text: `Saved ${saves.length} file(s).` });
+        return;
+      }
       const r = await answer(opts.prompt, opts.cwd);
       if (r.tool) { emit({ type: 'tool', id: 't1', ...officeLabel(r.tool[0], r.tool[1]) }); await new Promise((s) => setTimeout(s, 150)); emit({ type: 'tool_done', id: 't1', ok: true }); }
       emit({ type: 'text', text: r.text });

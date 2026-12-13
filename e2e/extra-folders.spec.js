@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { ROOT } = require('./paths');
+const { PROJECT, ROOT } = require('./paths');
 
 const TEAM = path.join(ROOT, 'team');
 const GONE = path.join(ROOT, 'unplugged');
@@ -152,4 +152,21 @@ test('Remove buttons name their folder, and focus stays in the list after a remo
   await expect(page.getByRole('button', { name: 'Remove second' })).toBeFocused();
   await page.getByRole('button', { name: 'Remove second' }).click();
   await expect(page.getByRole('button', { name: 'Add a folder' })).toBeFocused(); // Review Focus 4
+});
+
+test('a file card says which folder a file was saved to, while the reply arrives and after the chat is reopened', async ({ page, request }) => {
+  await request.put('/api/settings', { data: { extraFolders: [TEAM] } }); // an every-chat folder (Review Focus 1)
+  fs.writeFileSync(path.join(PROJECT, 'notes.md'), '# Notes'); // a reply keeps cards only for files that exist
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await newChat(page);
+  await page.locator('#input').first().fill(`Save "notes.md" Save "${path.join(TEAM, 'budget.md')}"`);
+  await page.keyboard.press('Enter');
+  const cards = page.locator('.file-card');
+  await expect(cards.filter({ hasText: 'Saved to your project folder' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Saved to team' })).toHaveCount(1);
+  await page.reload();
+  await expect(cards.filter({ hasText: 'Saved to your project folder' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Saved to team' })).toHaveCount(1);
+  expect(errors).toEqual([]);
 });

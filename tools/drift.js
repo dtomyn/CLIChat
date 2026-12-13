@@ -172,7 +172,8 @@ const splitImage = (v) => { const s = String(v || ''); const slash = s.lastIndex
  * Compare config files across environments.
  * files: ["Environments/STE/app.env", { path, environment }]. Several files per environment are compared file by
  * file (keys are prefixed with the file name, its environment token removed).
- * opts: { rules: { rules } | text | file path, environments: ['STE','UAT','PRD'] (order), root }
+ * opts: { rules: { rules } | text | file path, environments: ['STE','UAT','PRD'] (order), root, roots (the chat's
+ * other folders: a file's environment is read only below the folder that holds it) }
  */
 function compareConfigs(files, opts = {}) {
   if (!Array.isArray(files) || files.length < 2) throw friendly('Give at least two config files, one per environment (for example STE, UAT and PRD).');

@@ -218,13 +218,15 @@ const INDEX_FIELDS = { file: [/^(file|file ?name|document|evidence|artefact|arti
 
 /**
  * folder: the Evidence/ folder. sctmRows: readSctm rows (or []). opts: { known: control IDs (Set or array) from the
- * catalogue/SCTM, asOf 'YYYY-MM-DD' (default today), staleDays (365), root (for relative paths) }.
+ * catalogue/SCTM, asOf 'YYYY-MM-DD' (default today), staleDays (365), root (for relative paths), roots (the chat's
+ * other folders, where index rows may also point) }.
  */
 async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 365, root, roots } = {}) {
   if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw friendly(`Can't find the evidence folder "${folder}".`);
   folder = path.resolve(folder);
   root = path.resolve(root || path.dirname(folder));
-  // Every folder the chat can use (the evidence folder's own first): a path in the index is followed into any of them.
+  // Every folder the chat can use (root, the chat folder that holds the first input, first): a path in the index is
+  // followed into any of them.
   const within = [root, ...(Array.isArray(roots) ? roots : []).map((r) => path.resolve(r))].filter((r, i, all) => all.indexOf(r) === i);
   const today = asOf ? wall(String(asOf).slice(0, 10)) : wall(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10));
   if (today == null) throw friendly(`"${asOf}" isn't a date. Use YYYY-MM-DD.`);
@@ -273,6 +275,13 @@ async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 3
     const date = ix?.date || dateInName(path.basename(f)) || day(fs.statSync(f).mtimeMs - new Date().getTimezoneOffset() * 60000);
     const dateFrom = ix?.date ? 'evidence index' : dateInName(path.basename(f)) ? 'file name' : 'file date';
     info.set(f, { file: rel(root, f), nameIds, controls: new Set([...nameIds.map(knownId).filter(Boolean), ...(ix ? ix.controls : [])]), unknownIds: nameIds.filter((x) => !knownId(x)), date, dateFrom, ageDays: Math.round((today - wall(date)) / DAY), referenced: false, indexed: !!ix });
+  }
+  // Index rows that point outside the evidence folder (another place in the chat's folders) count as evidence too.
+  const dateOf = (f) => dateInName(path.basename(f)) || day(fs.statSync(f).mtimeMs - new Date().getTimezoneOffset() * 60000);
+  for (const [f, ix] of indexed) {
+    if (info.has(f)) continue;
+    const date = ix.date || dateOf(f);
+    info.set(f, { file: rel(root, f), nameIds: [], controls: new Set(ix.controls), unknownIds: [], date, dateFrom: ix.date ? 'evidence index' : dateInName(path.basename(f)) ? 'file name' : 'file date', ageDays: Math.round((today - wall(date)) / DAY), referenced: false, indexed: true, outside: true });
   }
   // SCTM evidence references.
   const refsOf = new Map();

@@ -37,7 +37,7 @@ async function sendMessage({ text, attachments = [], assistantId, access, trunca
     if (!el) return;
     const msgs = $('#messages');
     const atBottom = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 120;
-    el.innerHTML = assistantInner(msg, a, S.live.has(key));
+    el.innerHTML = assistantInner(msg, a, S.live.has(key), conv);
     if (atBottom) msgs.scrollTop = msgs.scrollHeight;
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
@@ -98,7 +98,7 @@ async function sendMessage({ text, attachments = [], assistantId, access, trunca
   if (S.current === conv) {
     $('#messages')?.classList.remove('is-live');
     const el = $(`[data-mid="${msg.id}"] .msg-body`);
-    if (el) { el.innerHTML = assistantInner(msg, a, false); highlight(el); }
+    if (el) { el.innerHTML = assistantInner(msg, a, false, conv); highlight(el); }
     const foot = $('.chat-foot');
     if (foot) { foot.innerHTML = composerHTML({ conv }); bindComposer($('#view'), { conv }); $('#input')?.focus(); }
     if (msg.files?.length) toast(`Saved ${msg.files.length === 1 ? baseName(msg.files[0]) : `${msg.files.length} files`} to your folder`, 'file');
