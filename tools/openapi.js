@@ -14,10 +14,11 @@
 
 const fs = require('fs');
 const path = require('path');
+const { citePath } = require('./confine');
 
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const rel = (root, f) => (root ? path.relative(root, f).split(path.sep).join('/') : path.basename(f));
+const rel = citePath;
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const METHODS = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options', 'trace'];
 const fileSafe = (s) => String(s).replace(/[^\w-]+/g, '_') || '_';

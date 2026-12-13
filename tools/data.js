@@ -20,7 +20,7 @@ const ExcelJS = require('exceljs');
 const excel = require('./excel');
 const { readSheet } = require('./release');
 const { decodeText } = require('./text-decode');
-const { outsideRoot } = require('./confine');
+const { outsideRoot, citePath } = require('./confine');
 
 const cellText = excel.cellText;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -30,7 +30,7 @@ const MAX_ROWS = 200000;
 const EXAMPLES = 5;
 const plural = (n, w, many = `${w}s`) => `${n} ${n === 1 ? w : many}`;
 const text = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').trim());
-const rel = (root, f) => (root ? path.relative(root, f).split(path.sep).join('/') : path.basename(f));
+const rel = citePath;
 const colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 const yes = (v) => /^(y|yes|true|1|x|required|mandatory|not null|pk|primary key)$/i.test(text(v));
 const no = (v) => /^(n|no|false|0|optional|nullable|null)$/i.test(text(v));

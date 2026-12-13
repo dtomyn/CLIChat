@@ -21,7 +21,10 @@ no approval gate is caught before it causes an incident.
 
 ## Behaviour (as implemented)
 - **Environments** come from the given name, else the file's own folder (`PRD/integration.env`, `UAT/local.settings.json`),
-  else a word in the file name (`app.prd.env`), else a folder further up. Aliases are normalised: SIT/INT → STE,
+  else a word in the file name (`app.prd.env`), else a folder further up, but only inside the chat folder that holds the
+  file: a parent outside it (`C:\dev\Team configs\app.json`) never decides the environment. Files are cited relative to
+  the first file's folder; one from another of the chat's folders ([02](02-choose-notebook-folder.md)) is cited in full
+  (`test/extra-folders-tools.test.js` › comparing configs across folders…). Aliases are normalised: SIT/INT → STE,
   test/TST → QA, STG/staging/pre-prod → PREPROD, prod/production/live → PRD.
 - At least two files in two environments are needed.
 - **Parsing** (`parseConfig`) flattens each file to keys:

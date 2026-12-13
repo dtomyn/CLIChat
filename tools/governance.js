@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { citePath } = require('./confine');
 const ExcelJS = require('exceljs');
 const excel = require('./excel');
 const docx = require('./docx');
@@ -30,11 +31,7 @@ const safeName = (s) => String(s || '').replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_
 const norm = (s) => String(s || '').toLowerCase().replace(/[`*_]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const slug = (s) => norm(s).replace(/\s+/g, '');
 // A file named relative to `root`; one outside it (in another of the chat's folders) is named in full.
-const rel = (root, f) => {
-  if (!root) return path.basename(f);
-  const r = path.relative(root, f);
-  return (r === '..' || r.startsWith(`..${path.sep}`) || path.isAbsolute(r) ? path.resolve(f) : r).split(path.sep).join('/');
-};
+const rel = citePath;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function freeName(file) {

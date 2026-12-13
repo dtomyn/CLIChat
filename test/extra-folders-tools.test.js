@@ -20,6 +20,10 @@ delete process.env.LUMEN_SNAPSHOT_DIR;
 const excel = require('../tools/excel');
 const { TOOLS } = require('../tools/office-mcp');
 const tool = (name) => TOOLS.find((t) => t.name === name);
+const { citePath } = require('../tools/confine');
+const controls = require('../tools/controls');
+const drift = require('../tools/drift');
+const fwd = (p) => p.split(path.sep).join('/');
 const sheet = (value) => [{ name: 'Budget', columns: ['Item', 'Cost'], rows: [[value, 10]] }];
 test.after(() => { delete process.env.OFFICE_MCP_ROOT; delete process.env.OFFICE_MCP_FOLDERS; delete process.env.LUMEN_SNAPSHOT_DIR; fs.rmSync(temp, { recursive: true, force: true }); });
 
@@ -125,4 +129,37 @@ test('a document published from another folder can be checked for freshness', as
   assert.doesNotMatch(r.summary, /outside/);
   fs.appendFileSync(path.join(T, 'Guide.md'), 'Changed.\n');
   assert.equal((await tool('check_freshness').run({})).stale.length, 1);
+});
+
+test('citePath names a file relative to its folder, and one elsewhere in full', () => {
+  assert.equal(citePath(P, path.join(P, 'Plans', 'a.md')), 'Plans/a.md');
+  assert.equal(citePath(P, path.join(T, 'b.md')), fwd(path.join(T, 'b.md')));
+  assert.equal(citePath(P, path.join(`${P}x`, 'c.md')), fwd(path.join(`${P}x`, 'c.md'))); // a sibling whose name starts the same
+  assert.equal(citePath(null, path.join(T, 'b.md')), 'b.md');
+});
+
+test('comparing configs across folders cites the other folder\'s file in full and never reads a parent folder as its environment', () => {
+  const D = path.join(temp, 'dev', 'Team configs');
+  fs.mkdirSync(path.join(P, 'UAT'), { recursive: true });
+  fs.mkdirSync(D, { recursive: true });
+  fs.writeFileSync(path.join(P, 'UAT', 'app.json'), '{"Url":"https://uat"}');
+  fs.writeFileSync(path.join(D, 'app.json'), '{"Url":"https://other"}');
+  const r = drift.compareConfigs([path.join(P, 'UAT', 'app.json'), path.join(D, 'app.json')], { root: P, roots: [P, D] });
+  assert.ok(!r.environments.some((e) => e.name === 'DEV'), JSON.stringify(r.environments));
+  assert.deepEqual(r.environments.flatMap((e) => e.files).sort(), ['UAT/app.json', fwd(path.join(D, 'app.json'))].sort());
+});
+
+test('evidence an index names by a path in another chat folder is found; one outside every folder is not', async () => {
+  const evidence = path.join(T, 'Evidence');
+  fs.mkdirSync(path.join(P, 'Proof'), { recursive: true });
+  fs.mkdirSync(evidence, { recursive: true });
+  fs.writeFileSync(path.join(P, 'Proof', 'AC-2 access review.txt'), 'reviewed');
+  fs.writeFileSync(path.join(O, 'AC-3 secret.txt'), 'x');
+  await excel.write(path.join(evidence, 'Evidence index.xlsx'), [{ name: 'Index', columns: ['File', 'Controls', 'Date'], rows: [
+    ['Proof/AC-2 access review.txt', 'AC-2', '2026-12-01'],
+    [path.join(O, 'AC-3 secret.txt'), 'AC-3', '2026-12-01'],
+  ] }]);
+  const r = await controls.indexEvidence(evidence, [], { known: ['AC-2', 'AC-3'], root: T, roots: [T, P], asOf: '2026-12-13' });
+  assert.ok(!r.missing.some((m) => m.control === 'AC-2'), JSON.stringify(r.missing));
+  assert.ok(r.missing.some((m) => m.control === 'AC-3'), JSON.stringify(r.missing));
 });

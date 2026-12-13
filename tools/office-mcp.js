@@ -469,7 +469,7 @@ const TOOLS = [
       staleDays: { type: 'number', description: 'Evidence older than this many days is stale (default 365)' },
       asOf: { type: 'string', description: 'Date to check against, YYYY-MM-DD (default today)' },
     } },
-    run: (a) => { const files = { catalogue: a.catalogue ? resolveIn(a.catalogue) : undefined, sctm: a.sctm ? resolveIn(a.sctm) : undefined, evidence: a.evidence ? resolveIn(a.evidence) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)) }; return controls.analyzeControls(files, { root: rootFor(files.sctm, files.catalogue, files.evidence, files.documents), asOf: a.asOf, staleDays: a.staleDays }); },
+    run: (a) => { const files = { catalogue: a.catalogue ? resolveIn(a.catalogue) : undefined, sctm: a.sctm ? resolveIn(a.sctm) : undefined, evidence: a.evidence ? resolveIn(a.evidence) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)) }; return controls.analyzeControls(files, { root: rootFor(files.sctm, files.catalogue, files.evidence, files.documents), roots: ROOTS, asOf: a.asOf, staleDays: a.staleDays }); },
   },
   {
     name: 'write_sctm',
@@ -620,7 +620,7 @@ const TOOLS = [
         const rules = a.rules ? resolveIn(a.rules) : null;
         files = walk(dir).filter((f) => /\.(env|properties|json|ya?ml)$/i.test(f) && f !== rules && drift.envFromPath(path.relative(rootOf(dir), f)) && !/pipeline|workflow/i.test(path.basename(f)));
       }
-      return drift.compareConfigs(files, { rules: a.rules ? resolveIn(a.rules) : undefined, environments: a.environments, root: rootFor(files.map((x) => (typeof x === 'string' ? x : x.path))) });
+      return drift.compareConfigs(files, { rules: a.rules ? resolveIn(a.rules) : undefined, environments: a.environments, root: rootFor(files.map((x) => (typeof x === 'string' ? x : x.path))), roots: ROOTS });
     },
   },
   {

@@ -10,6 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { citePath } = require('./confine');
 const ExcelJS = require('exceljs');
 const excel = require('./excel');
 
@@ -416,7 +417,7 @@ async function generatePlaywrightTests(file, { outDir, root } = {}) {
   let dir = outDir || path.join(path.dirname(file), 'Playwright');
   // A folder that already has files gets a numbered sibling, so earlier specs (and edits to them) are kept.
   if (fs.existsSync(dir) && fs.readdirSync(dir).length) { const base = dir; for (let i = 2; fs.existsSync(dir) && fs.readdirSync(dir).length; i++) dir = `${base} (${i})`; }
-  const relOf = (f) => (root ? path.relative(root, f).split(path.sep).join('/') : f);
+  const relOf = (f) => (root ? citePath(root, f) : f);
   const { files, index } = playwrightFiles(cases, { source: `\`${root ? relOf(file) : path.basename(file)}\`` });
   const saved = [];
   for (const [f, text] of Object.entries(files)) {

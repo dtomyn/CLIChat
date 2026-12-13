@@ -38,4 +38,14 @@ function otherFolders(value = process.env.OFFICE_MCP_FOLDERS) {
   return Array.isArray(list) ? list.filter((f) => typeof f === 'string' && path.isAbsolute(f)).map((f) => path.resolve(f)) : [];
 }
 
-module.exports = { realOf, outsideRoot, otherFolders };
+/**
+ * How a tool names a file in what it reports: relative to `root` (forward slashes) when the file is inside it, in full
+ * when it is elsewhere (another of the chat's folders), and by its base name when there is no root.
+ */
+function citePath(root, file) {
+  if (!root) return path.basename(file);
+  const r = path.relative(root, file);
+  return (r === '..' || r.startsWith(`..${path.sep}`) || path.isAbsolute(r) ? path.resolve(file) : r).split(path.sep).join('/');
+}
+
+module.exports = { realOf, outsideRoot, otherFolders, citePath };
