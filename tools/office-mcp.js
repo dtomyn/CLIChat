@@ -36,6 +36,8 @@ const READ_ONLY = process.env.OFFICE_MCP_READONLY === '1';
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 // Outside every folder the chat can use, as written or once links and junctions are resolved.
 const outsideRoot = (full) => ROOTS.every((r) => confine.outsideRoot(r, full));
+// Where a name was looked for, in the words a person reads.
+const IN_FOLDERS = ROOTS.length > 1 ? "the chat's folders" : 'the project folder';
 const outside = (p) => friendly(ROOTS.length > 1 ? `"${p}" is outside the folders this chat can use (${ROOTS.join(', ')}).` : `"${p}" is outside the project folder (${ROOT}).`);
 // The folder that holds `full` (the first that does), else the project folder. Tools that keep history or file their
 // output beside their input use it, so a plan in another folder keeps its history there.
@@ -54,8 +56,8 @@ function resolveIn(p, { mustExist = true } = {}) {
     const want = path.basename(full).toLowerCase();
     const hits = everyFile().filter((f) => path.basename(f).toLowerCase() === want && !outsideRoot(f));
     if (hits.length === 1) return hits[0];
-    if (hits.length > 1) throw friendly(`"${p}" isn't there, and ${hits.length} files in the project folder have that name: ${hits.slice(0, 5).map((f) => `"${shown(f)}"`).join(', ')}${hits.length > 5 ? ', …' : ''}. Give the path of the one you mean.`);
-    throw friendly(`Can't find "${p}" in the project folder.`);
+    if (hits.length > 1) throw friendly(`"${p}" isn't there, and ${hits.length} files in ${IN_FOLDERS} have that name: ${hits.slice(0, 5).map((f) => `"${shown(f)}"`).join(', ')}${hits.length > 5 ? ', …' : ''}. Give the path of the one you mean.`);
+    throw friendly(`Can't find "${p}" in ${IN_FOLDERS}.`);
   }
   return full;
 }
@@ -83,7 +85,7 @@ const write = (fn) => (READ_ONLY ? () => { throw Object.assign(new Error('Editin
 const TOOLS = [
   {
     name: 'list_office_files',
-    description: 'List the documents (.docx/.md/.txt/.pdf), Excel workbooks (.xlsx/.xlsm/.csv) and Microsoft Project plans (.mpp/.xml) and OpenAPI specs (.yaml/.yml) in the project folder, with size and last-modified date.',
+    description: 'List the documents (.docx/.md/.txt/.pdf), Excel workbooks (.xlsx/.xlsm/.csv) and Microsoft Project plans (.mpp/.xml) and OpenAPI specs (.yaml/.yml) in the project folder and any other folders this chat can use, with size and last-modified date.',
     inputSchema: { type: 'object', properties: {} },
     run: () => {
       const files = everyFile().filter((f) => /\.(xlsx|xlsm|csv|mpp|xml|docx|docm|md|txt|pdf|vtt|yaml|yml|env|properties)$/i.test(f) && !/[\\/]\.?(claude|github|vscode)[\\/]/i.test(f));
@@ -370,7 +372,7 @@ const TOOLS = [
   },
   {
     name: 'check_readiness',
-    description: 'Release readiness check of a checklist workbook (columns like Gate item, Environment STE/UAT/STG/PRD, Owner, Due, Evidence, Status, Must have; an optional "Go-live date" cell). Checks that every evidence reference is a file in the project folder (by path, then by file name; links are not checked). Rates Red/Amber/Green with the rule: Red if a must-have item is marked complete without its evidence, a must-have item is overdue, or must-have items are open 10 days or fewer before go-live; Amber if anything is open, missing evidence or unowned. Returns findings by environment, each citing its Sheet!Cell. Read-only.',
+    description: 'Release readiness check of a checklist workbook (columns like Gate item, Environment STE/UAT/STG/PRD, Owner, Due, Evidence, Status, Must have; an optional "Go-live date" cell). Checks that every evidence reference is a file in the chat folder (project folder or other folder) that holds the checklist (by path, then by file name; links are not checked). Rates Red/Amber/Green with the rule: Red if a must-have item is marked complete without its evidence, a must-have item is overdue, or must-have items are open 10 days or fewer before go-live; Amber if anything is open, missing evidence or unowned. Returns findings by environment, each citing its Sheet!Cell. Read-only.',
     inputSchema: { type: 'object', properties: {
       path: { type: 'string', description: 'The readiness checklist (.xlsx/.csv)' },
       goLive: { type: 'string', description: 'YYYY-MM-DD; default the checklist\'s "Go-live date" cell' },
@@ -469,7 +471,7 @@ const TOOLS = [
       staleDays: { type: 'number', description: 'Evidence older than this many days is stale (default 365)' },
       asOf: { type: 'string', description: 'Date to check against, YYYY-MM-DD (default today)' },
     } },
-    run: (a) => { const files = { catalogue: a.catalogue ? resolveIn(a.catalogue) : undefined, sctm: a.sctm ? resolveIn(a.sctm) : undefined, evidence: a.evidence ? resolveIn(a.evidence) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)) }; return controls.analyzeControls(files, { root: rootFor(files.sctm, files.catalogue, files.evidence, files.documents), asOf: a.asOf, staleDays: a.staleDays }); },
+    run: (a) => { const files = { catalogue: a.catalogue ? resolveIn(a.catalogue) : undefined, sctm: a.sctm ? resolveIn(a.sctm) : undefined, evidence: a.evidence ? resolveIn(a.evidence) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)) }; return controls.analyzeControls(files, { root: rootFor(files.sctm, files.catalogue, files.evidence, files.documents), roots: ROOTS, asOf: a.asOf, staleDays: a.staleDays }); },
   },
   {
     name: 'write_sctm',
@@ -620,7 +622,7 @@ const TOOLS = [
         const rules = a.rules ? resolveIn(a.rules) : null;
         files = walk(dir).filter((f) => /\.(env|properties|json|ya?ml)$/i.test(f) && f !== rules && drift.envFromPath(path.relative(rootOf(dir), f)) && !/pipeline|workflow/i.test(path.basename(f)));
       }
-      return drift.compareConfigs(files, { rules: a.rules ? resolveIn(a.rules) : undefined, environments: a.environments, root: rootFor(files.map((x) => (typeof x === 'string' ? x : x.path))) });
+      return drift.compareConfigs(files, { rules: a.rules ? resolveIn(a.rules) : undefined, environments: a.environments, root: rootFor(files.map((x) => (typeof x === 'string' ? x : x.path))), roots: ROOTS });
     },
   },
   {
@@ -746,7 +748,7 @@ const TOOLS = [
 
 // ------------------------------------------------------------------ JSON-RPC over stdio
 if (require.main === module) {
-  require('./mcp-stdio').serve({ name: 'office', instructions: 'Tools for Excel workbooks, Microsoft Project plans (including delivery scenarios and team capacity), Word documents, requirements traceability, test cases, defect triage, change impacts and training needs, bilingual QA, release readiness, cutover and hypercare, architecture reviews, ADRs, gate packs and technical inventories, security controls (SCTM and SA&A evidence), data profiling, schemas, source-to-target mappings (STTM) and pipeline code, OpenAPI specs, interface control documents (ICD) and API scaffolding, and knowledge publishing in the project folder.', tools: TOOLS });
+  require('./mcp-stdio').serve({ name: 'office', instructions: 'Tools for Excel workbooks, Microsoft Project plans (including delivery scenarios and team capacity), Word documents, requirements traceability, test cases, defect triage, change impacts and training needs, bilingual QA, release readiness, cutover and hypercare, architecture reviews, ADRs, gate packs and technical inventories, security controls (SCTM and SA&A evidence), data profiling, schemas, source-to-target mappings (STTM) and pipeline code, OpenAPI specs, interface control documents (ICD) and API scaffolding, and knowledge publishing in the project folder and any other folders this chat can use.', tools: TOOLS });
 }
 
 module.exports = { TOOLS };

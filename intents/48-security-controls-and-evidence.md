@@ -36,8 +36,10 @@ All three run with **Create & edit files**. `analyze_controls` also takes `docum
 - **Evidence** (`indexEvidence`): files tie to controls by an ID in the file name (`AC-2 - …`), by an evidence index
   workbook in the folder (a file named like *index*, *register* or *list* that has File and Control(s) columns, and
   optionally Date), or by the SCTM's references. A workbook with such a name but without those columns ("CM-8 - asset
-  register.xlsx") is evidence like any other file. A path in an index or SCTM reference is only followed inside the
-  project folder.
+  register.xlsx") is evidence like any other file. A path in an index or SCTM reference is looked for relative to the
+  evidence folder, then to each of the chat's folders ([02](02-choose-notebook-folder.md)), and only followed inside them
+  (`test/extra-folders-tools.test.js` › evidence an index names by a path in another chat folder is found; one outside
+  every folder is not).
   **Missing** = named but not in the folder, or an applicable Implemented / Partially implemented control with no
   evidence; **stale** = older than
   `staleDays` (date from the index, then a `YYYY-MM-DD` in the name, then the file date); **orphan** = a file no control

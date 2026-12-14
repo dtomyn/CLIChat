@@ -38,7 +38,20 @@ function folderOf(file, conv = S.current) {
   const k = folderKey(file), all = chatFolders(conv);
   return all.find((f) => k.startsWith(`${folderKey(f)}\\`) || k.startsWith(`${folderKey(f)}/`)) || all[0];
 }
+// The folder pill: how many other folders the chat can use now, and a tooltip listing every folder, marking those the
+// server says can't be found (conv.missingFolders).
+function pillFolders(conv = S.current) {
+  const all = chatFolders(conv), gone = listOf(conv?.missingFolders).map(folderKey);
+  const missing = (f) => gone.includes(folderKey(f));
+  return { more: all.slice(1).filter((f) => !missing(f)).length, title: all.map((f) => (missing(f) ? `${f} (can't be found)` : f)).join('\n') };
+}
+// Where a file card says a file was saved: the project folder, or the name of the chat's other folder that holds it.
+const baseOf = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+function savedTo(file, conv = S.current) {
+  const all = chatFolders(conv), holder = folderOf(file, conv);
+  return holder && all.length && folderKey(holder) !== folderKey(all[0]) ? baseOf(holder) : 'your project folder';
+}
 const COLORS = ['violet', 'teal', 'amber', 'rose', 'blue', 'green', 'slate'];
 const EMOJIS = ['✨', '🧭', '📋', '🪶', '📊', '🧠', '🚀', '🎯', '💡', '🛠️', '📈', '🧾', '🗂️', '🤝', '🔍', '🧪', '📣', '🏗️', '💬', '🌱', '⚖️', '🗓️', '🦉', '🎨'];
 
-export { ACCESS, COLORS, EMOJIS, S, assistantById, chatFolders, folderOf, isLive, provider, setAssistants };
+export { ACCESS, COLORS, EMOJIS, S, assistantById, chatFolders, folderOf, isLive, pillFolders, provider, savedTo, setAssistants };

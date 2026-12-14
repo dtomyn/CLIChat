@@ -10,10 +10,13 @@ import { currentWorkspace } from './composer.js';
 import { rerenderCurrent } from './chat-actions.js';
 
 // In-app folder browser. (A native dialog started by the server can open behind the browser or on another
-// screen, which looks like a dead button, so Lumen browses folders itself.)
+// screen, which looks like a dead button, so Lumen browses folders itself.) A whole drive or share is refused, since the
+// AI would get everything on it, and the picker stays open to choose a folder in it; opts.allowDrive lets one through
+// where nothing is given to the AI (saving files into a code repository).
 function pickFolder(start = currentWorkspace(), opts = {}) {
   return new Promise((resolve) => {
     let current = '';
+    let drive = false;
     let settled = false;
     const finish = (p) => { if (!settled) { settled = true; resolve(p); } };
     modal({
@@ -27,6 +30,7 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
         </div></div>`,
       actions: [{ label: 'Cancel', run: () => finish(null) }, { label: opts.action || 'Use this folder', primary: true, run: () => {
         if (!current) { toast('Open a folder first', 'alert'); return false; }
+        if (drive && !opts.allowDrive) { toast('Choose a folder, not a whole drive.', 'alert'); return false; }
         finish(current);
       } }],
       onOpen: (el) => {
@@ -36,7 +40,7 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
           const list = $('#fpList', el);
           let r;
           try { r = await api(`/api/folder/browse?path=${encodeURIComponent(p || '')}`); } catch (e) { toast(e.message, 'alert'); return false; }
-          current = r.path;
+          current = r.path; drive = !!r.drive;
           $('#fpPath', el).value = r.path;
           $('#fpUp', el).disabled = r.parent === null;
           $('#fpUp', el).onclick = () => go(r.parent);
@@ -62,11 +66,14 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
 
 async function changeFolder() {
   const p = await pickFolder(); if (!p) return;
-  if (S.current?.id) {
-    const saved = await api(`/api/conversations/${S.current.id}`, { method: 'PATCH', body: { workspace: p } });
-    S.current.workspace = saved.workspace || p;
-    S.current.extraFolders = saved.extraFolders || [];
-  } else await saveSettings({ workspace: p });
+  try {
+    if (S.current?.id) {
+      const saved = await api(`/api/conversations/${S.current.id}`, { method: 'PATCH', body: { workspace: p } });
+      S.current.workspace = saved.workspace || p;
+      S.current.extraFolders = saved.extraFolders || [];
+      S.current.missingFolders = saved.missingFolders || [];
+    } else await saveSettings({ workspace: p });
+  } catch (e) { toast(e.message, 'alert'); return; } // such as a whole drive
   toast(`Now working in ${baseName(p)}`, 'folder');
   rerenderCurrent();
   if ($('#filesDrawer').classList.contains('open')) openDrawer();
@@ -84,11 +91,12 @@ function folderMenu(anchor) {
 
 // ---- Other folders a chat can use besides its project folder ----
 // The list for one place: a saved chat (conv), or every chat (conv null: Settings). Adding and removing save at once.
-function otherFoldersList(container, conv) {
+// addButton: the place's "Add a folder" button, where focus goes when the last folder is removed.
+function otherFoldersList(container, conv, { addButton } = {}) {
   const own = () => { const l = conv ? conv.extraFolders : S.settings.extraFolders; return Array.isArray(l) ? l.filter((f) => typeof f === 'string') : []; };
   const where = conv ? 'in this chat' : 'in every chat';
   const save = async (list) => {
-    if (conv) { const r = await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { extraFolders: list } }); conv.extraFolders = r.extraFolders || []; }
+    if (conv) { const r = await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { extraFolders: list } }); conv.extraFolders = r.extraFolders || []; conv.missingFolders = r.missingFolders || []; }
     else await saveSettings({ extraFolders: list });
     rerenderCurrent();
     if ($('#filesDrawer').classList.contains('open')) openDrawer();
@@ -97,13 +105,18 @@ function otherFoldersList(container, conv) {
     const mine = own();
     const rows = [...mine.map((f) => ({ f, own: true })), ...(conv ? chatFolders(conv).slice(1).filter((f) => !mine.includes(f)).map((f) => ({ f, own: false })) : [])];
     const found = await Promise.all(rows.map((r) => api(`/api/folder/browse?path=${encodeURIComponent(r.f)}`).then(() => true, () => false)));
-    container.innerHTML = rows.length ? rows.map((r, i) => `<div class="of-row${found[i] ? '' : ' missing'}" title="${esc(r.f)}">${icon('folder')}<span class="of-text"><b>${esc(baseName(r.f) || r.f)}</b><small>${esc(r.f)}</small></span>${found[i] ? '' : '<span class="status-tag">can\'t be found</span>'}${r.own ? `<button type="button" class="btn ghost sm" data-of-rm="${esc(r.f)}">Remove</button>` : '<span class="status-tag">every chat · change in Settings</span>'}</div>`).join('')
+    container.innerHTML = rows.length ? rows.map((r, i) => `<div class="of-row${found[i] ? '' : ' missing'}" title="${esc(r.f)}">${icon('folder')}<span class="of-text"><b>${esc(baseName(r.f) || r.f)}</b><small>${esc(r.f)}</small></span>${found[i] ? '' : '<span class="status-tag">can\'t be found</span>'}${r.own ? `<button type="button" class="btn ghost sm" data-of-rm="${esc(r.f)}" aria-label="Remove ${esc(baseName(r.f) || r.f)}">Remove</button>` : '<span class="status-tag">every chat · change in Settings</span>'}</div>`).join('')
       : `<div class="help">${conv ? 'This chat uses only its project folder.' : 'Chats use only their project folder.'}</div>`;
   };
   container.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-of-rm]'); if (!b) return;
-    const f = b.dataset.ofRm;
-    try { await save(own().filter((x) => x !== f)); toast(`Lumen no longer uses ${baseName(f) || f} ${where}`, 'folder'); await draw(); } catch (err) { toast(err.message, 'alert'); }
+    const f = b.dataset.ofRm, at = [...container.querySelectorAll('[data-of-rm]')].indexOf(b);
+    try {
+      await save(own().filter((x) => x !== f)); toast(`Lumen no longer uses ${baseName(f) || f} ${where}`, 'folder'); await draw();
+      // Keep focus in the list: the folder now in that row, else the one before it, else "Add a folder".
+      const left = container.querySelectorAll('[data-of-rm]');
+      (left[at] || left[at - 1] || addButton?.())?.focus();
+    } catch (err) { toast(err.message, 'alert'); }
   });
   const add = async () => {
     const p = await pickFolder(currentWorkspace(), { title: 'Choose another folder', sub: `Lumen will be able to use this folder ${where} too, with the same access as the project folder.`, action: 'Use this folder too' });
@@ -125,7 +138,7 @@ function otherFoldersWindow() {
     leftAction: { label: 'Add a folder', icon: 'plus', run: () => { list.add(); return false; } },
     actions: [{ label: 'Close' }],
   });
-  list = otherFoldersList($('#ofList', m.el), conv);
+  list = otherFoldersList($('#ofList', m.el), conv, { addButton: () => [...m.el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add a folder') });
 }
 
 async function openDrawer() {
@@ -148,7 +161,7 @@ async function drawFiles() {
   const changed = new Map();
   for (const msg of S.current?.messages || []) for (const file of msg.files || []) changed.set(file, msg.id);
   const paths = [...changed.keys()];
-  const status = paths.length ? await api('/api/file-status', { method: 'POST', body: { workspace: r.workspace, folders: others, paths } }) : { mtime: [] };
+  const status = paths.length ? await api('/api/file-status', { method: 'POST', body: { conversationId: S.current?.id, workspace: r.workspace, paths } }) : { mtime: [] };
   const section = paths.length ? `<div class="conv-group">Files changed in this chat</div>` + paths.map((p, i) => `<button class="file-row" data-jump-message="${esc(changed.get(p))}" title="Go to the reply that changed this file"><span class="file-icon">${esc(extOf(p))}</span><span class="file-info"><b>${esc(baseName(p))}</b><small>${status.mtime[i] ? esc(timeAgo(status.mtime[i])) : 'Missing'} · Go to reply</small></span></button>`).join('') : '';
   const otherHTML = others.map((f, i) => `<div class="conv-group" title="${esc(f)}">${esc(baseName(f) || f)}</div>` + (!extra[i] ? '<div class="conv-empty">This folder can\'t be found.</div>'
     : extra[i].files.length ? extra[i].files.map(fileRowHTML).join('') : '<div class="conv-empty">No files in this folder yet.</div>')).join('');

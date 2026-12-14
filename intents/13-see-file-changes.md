@@ -5,7 +5,8 @@ As a project manager, I want to see which files Lumen created or changed in a ch
 plan before and after, cell by cell or task by task, so that I can check what the AI actually did before I rely on it.
 
 ## Where
-- **File cards** under a reply ("Saved to your project folder · Click to open"); on `.xlsx` and `.xml` cards the button
+- **File cards** under a reply ("Saved to your project folder · Click to open", or "Saved to <folder name>" for a file in
+  another of the chat's folders, [02](02-choose-notebook-folder.md)); on `.xlsx` and `.xml` cards the button
   **See changes / Compare with…** (Lumen only).
 - The notebook drawer (**Open notebook** in the chat's **⋯** menu, or the files button in the sidebar): the section
   **Files changed in this chat** above **Recently changed**.

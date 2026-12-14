@@ -23,7 +23,10 @@ considers them on every message without my attaching them each time.
   server refuses anything but a list of strings ("Pinned files must be a list of paths."). On the home screen the pins
   live in the draft (`S.draft.pinned`) and are sent as `pinned_files` with the first message, which creates the chat
   with them. Starting a new chat clears draft pins.
-- Each time the strip is drawn Lumen calls `POST /api/file-status` (with the chat's other folders as `folders`); a pin
+- Each time the strip is drawn Lumen calls `POST /api/file-status` with the chat's id; the server checks the pins against
+  the chat's folders as it keeps them (for a draft on the home screen: the folder plus the every-chat folders), and
+  ignores any folder list the request names (`test/extra-folders.test.js` › checking files covers the chat's folders as
+  the server knows them, never a list the request names); a pin
   that no longer exists, or is outside every one of the chat's folders, is marked **missing** on its chip. It stays in
   the list until unpinned. The **Pin files to this chat** chooser lists the chat's other folders' files after the
   project folder's, each folder under its own heading ([02](02-choose-notebook-folder.md)).

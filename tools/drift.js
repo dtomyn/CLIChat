@@ -14,11 +14,18 @@
 
 const fs = require('fs');
 const path = require('path');
+const { citePath } = require('./confine');
 const { parseYaml, jsonPath } = require('./openapi');
 
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const rel = (root, f) => (root ? path.relative(root, f).split(path.sep).join('/') : path.basename(f));
+const rel = citePath;
+// The path an environment is read from: inside the chat folder that holds the file, so a parent folder outside it
+// ("C:\dev\Team configs\app.json") never decides the environment.
+const envPathOf = (roots, file) => {
+  for (const root of roots) { const r = path.relative(root, file); if (r && r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r)) return r; }
+  return path.basename(file);
+};
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 // ------------------------------------------------------------------ environments
@@ -165,7 +172,8 @@ const splitImage = (v) => { const s = String(v || ''); const slash = s.lastIndex
  * Compare config files across environments.
  * files: ["Environments/STE/app.env", { path, environment }]. Several files per environment are compared file by
  * file (keys are prefixed with the file name, its environment token removed).
- * opts: { rules: { rules } | text | file path, environments: ['STE','UAT','PRD'] (order), root }
+ * opts: { rules: { rules } | text | file path, environments: ['STE','UAT','PRD'] (order), root, roots (the chat's
+ * other folders: a file's environment is read only below the folder that holds it) }
  */
 function compareConfigs(files, opts = {}) {
   if (!Array.isArray(files) || files.length < 2) throw friendly('Give at least two config files, one per environment (for example STE, UAT and PRD).');
@@ -175,7 +183,7 @@ function compareConfigs(files, opts = {}) {
     const file = typeof f === 'string' ? f : f && f.path;
     if (!file) continue;
     if (!fs.existsSync(file)) throw friendly(`Can't find "${file}".`);
-    const guess = envFromPath(rel(opts.root, file));
+    const guess = envFromPath(envPathOf([opts.root, ...(Array.isArray(opts.roots) ? opts.roots : [])].filter(Boolean), file));
     const env = (typeof f === 'object' && f.environment ? canonicalEnv(f.environment) || String(f.environment).toUpperCase() : null) || (guess && guess.env) || path.basename(file, path.extname(file));
     const token = guess ? guess.token : '';
     // The file's name with its environment token removed, so "app.uat.env" and "app.prd.env" line up.

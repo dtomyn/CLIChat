@@ -68,7 +68,7 @@ function openSettings(focus) {
     catch (e) { toast(e.message, 'alert'); }
     finally { $('#providerCards', el).style.opacity = 1; }
   });
-  const otherFolders = otherFoldersList($('#sOtherFolders', el), null);
+  const otherFolders = otherFoldersList($('#sOtherFolders', el), null, { addButton: () => $('#sOtherAdd', el) });
   $('#sOtherAdd', el).addEventListener('click', () => otherFolders.add());
   $('#sFolderBtn', el).addEventListener('click', async () => { const p = await pickFolder(s.workspace); if (p) { s.workspace = p; $('#sFolder', el).value = p; } });
   $('#sReset', el).addEventListener('click', () => modal({ title: 'Restore defaults?', sub: 'Built-in agents and prompts go back to how they shipped. Ones you created are removed.', actions: [{ label: 'Cancel' }, { label: 'Restore', danger: true, run: async () => { await api('/api/reset', { method: 'POST' }); toast('Defaults restored'); location.reload(); } }] }));

@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, extOf, toast } from './utils.js';
 import { highlight, md } from './markdown.js';
-import { assistantById, chatFolders, isLive, S } from './state.js';
+import { assistantById, isLive, pillFolders, savedTo, S } from './state.js';
 import { go, setNav } from './router.js';
 import { deleteConv, refreshConvs, renameConv, renderConvList } from './sidebar.js';
 import { openMenu } from './menu.js';
@@ -67,7 +67,7 @@ function renderChat() {
         <span class="a-badge md" data-color="${esc(a.color)}">${esc(a.emoji)}</span>
         <button class="chat-title" id="chatTitle" title="Click to rename">${esc(c.title)}</button>
         <span class="grow"></span>
-        <button class="pill outline" id="folderPill" title="${esc(chatFolders(c).join('\n'))}">${icon('folder')}<span class="lbl">${esc(baseName(c.workspace) || 'Project folder')}${chatFolders(c).length > 1 ? ` +${chatFolders(c).length - 1}` : ''}</span></button>
+        <button class="pill outline" id="folderPill" title="${esc(pillFolders(c).title)}">${icon('folder')}<span class="lbl">${esc(baseName(c.workspace) || 'Project folder')}${pillFolders(c).more ? ` +${pillFolders(c).more}` : ''}</span></button>
         <button class="icon-btn" id="chatMenuBtn" title="More">${icon('dots')}</button>
       </div>
       <div class="messages ${isLive(c) ? 'is-live' : ''}" id="messages"><div class="messages-inner" id="msgInner">
@@ -128,11 +128,12 @@ function msgHTML(m, c) {
   const live = [...S.live.values()].some((l) => l.msg === m);
   return `<div class="msg assistant" data-mid="${m.id}" data-color="${esc(a.color)}">
     <span class="a-badge">${esc(a.emoji)}</span>
-    <div class="msg-body">${assistantInner(m, a, live)}</div>
+    <div class="msg-body">${assistantInner(m, a, live, c)}</div>
   </div>`;
 }
 
-function assistantInner(m, a, live) {
+// conv: the chat the message belongs to (file cards name the folder each file was saved to).
+function assistantInner(m, a, live, conv = S.current) {
   const tools = m.tools || [];
   const running = tools.filter((t) => t.ok === undefined && live).length;
   const open = S.openSteps.has(m.id);
@@ -151,7 +152,7 @@ function assistantInner(m, a, live) {
       <div class="steps-list">${tools.map((t) => `<div class="step ${t.ok === false ? 'fail' : ''}"><span class="step-state">${t.ok === undefined && live ? '<span class="spinner"></span>' : icon(t.ok === false ? 'x' : 'check')}</span>${icon(t.icon)}<span>${esc(t.label)}</span></div>`).join('')}</div>
     </div>` : ''}
     ${m.content ? `<div class="md">${md(m.content, live)}</div>` : live && !running ? `<div class="thinking"><span class="orb"></span><span class="shimmer">${esc(a.name)} is thinking…</span></div>` : ''}
-    ${files.length ? `<div class="file-cards">${files.map((f) => `<div><button class="file-card" data-open-file="${esc(f)}" title="Open ${esc(f)}"><span class="file-icon">${esc(extOf(f))}</span><span class="file-info"><b>${esc(baseName(f))}</b><small>Saved to your project folder · Click to open</small></span></button>${/\.(xlsx|xml)$/i.test(f) ? `<button class="btn ghost sm" data-diff-file="${esc(f)}" title="${esc(LUMEN_ONLY_TIP)}">See changes / Compare with…</button>` : ''}</div>`).join('')}</div>` : ''}
+    ${files.length ? `<div class="file-cards">${files.map((f) => `<div><button class="file-card" data-open-file="${esc(f)}" title="Open ${esc(f)}"><span class="file-icon">${esc(extOf(f))}</span><span class="file-info"><b>${esc(baseName(f))}</b><small>Saved to ${esc(savedTo(f, conv))} · Click to open</small></span></button>${/\.(xlsx|xml)$/i.test(f) ? `<button class="btn ghost sm" data-diff-file="${esc(f)}" title="${esc(LUMEN_ONLY_TIP)}">See changes / Compare with…</button>` : ''}</div>`).join('')}</div>` : ''}
     ${(m.approvals || []).length ? `<div class="approval-cards">${m.approvals.map((id) => approvalCard(id, m)).join('')}</div>` : ''}
     ${m.error ? `<div class="error-card">${icon('alert')}<div><b>Something went wrong.</b><div style="color:var(--text-2);font-size:13.5px">${esc(friendlyError(m.error))}</div><button class="btn soft sm" data-retry="${m.id}">${icon('retry')}Try again</button></div></div>` : ''}
     ${m.stopped ? `<div class="msg-meta" style="margin:6px 0 0">Stopped</div>` : ''}

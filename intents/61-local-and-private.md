@@ -69,7 +69,13 @@ Copilot** card in the welcome, and the **Lumen only** badges.
   A chat may also use **other folders** the person adds ([02](02-choose-notebook-folder.md)); each gets exactly the
   project folder's checks (`folderFile`, `OFFICE_MCP_FOLDERS`, Claude's `--add-dir` with scoped rules, Copilot's
   `--add-dir`). A whole drive or share can't be added, so "anywhere on the computer" stays closed, and the list is
-  always the server's own (stored on the chat and in Settings), never one an AI reply or a request names for a turn.
+  always the server's own (stored on the chat and in Settings), never one an AI reply or a request names, for a turn or
+  for the file check (`/api/file-status` works the folders out from the chat).
+  The project folder itself can't be a whole drive or share either (`workspaceProblem`: "Choose a folder, not a whole
+  drive."): not the default notebook in Settings, a chat's folder (changed, or named by a message), a schedule's or a
+  workflow run's, and the folder picker refuses one. The path is judged as written, so a share is never looked up. A
+  whole drive saved before this rule still loads, but no reply, branch or scheduled run uses it: the chat asks for a
+  folder, and Settings falls back to the default notebook ([02](02-choose-notebook-folder.md)).
   Excel recalculation doubles all single and typographic quotes in the PowerShell file path.
 - **Opening files** (`/api/folder/open`): only paths inside the folder; only document types on an allowlist (`OPENABLE`:
   Office, PDF, text, Markdown, JSON, XML, YAML, `.mpp`, `.vtt`, images, HTML, …) open in their app. Anything else
@@ -123,6 +129,8 @@ Copilot** card in the welcome, and the **Lumen only** badges.
   completions: Claude runs with no tools and none of the person's own tool servers).
 - A file a reply names outside the chat's folder, including a `\\server\share` path, is never stored or looked at
   (`test/chat-runtime.test.js` › files a reply names are kept only when they are inside the chat's folder).
+- No project folder is ever a whole drive or share, through any route, and one saved before never reaches the AI
+  engine (`test/notebook-drive.test.js`); the folder picker refuses one (`e2e/notebook-drive.spec.js`).
 
 ## Decisions
 - **Say it isn't Copilot**: Lumen copies Microsoft 365 Copilot's look on purpose, so every message box names the real
@@ -145,7 +153,8 @@ Copilot** card in the welcome, and the **Lumen only** badges.
 `public/js/markdown.js`, `public/js/composer.js`, `public/js/home.js`, `public/js/onboarding.js` (`md`, DOMPurify hook, `boundaryNote`, `lumenOnlyBadge`, `openOnboarding`); `public/index.html` (theme
 script); `lib/store.js` (`DATA`, `writeJson`); `lib/secrets.js` (`save`, `load`, `has`, `clear`, `supported`);
 `lib/windows-powershell.js` (`windowsPowerShellEnv`);
-`lib/cli-bin.js` (`resolve`, `command`, `cmdArg`); `lib/skills.js` (`toolConfig`); `providers/claude-cli.js`
+`lib/cli-bin.js` (`resolve`, `command`, `cmdArg`); `lib/server/workspace.js` (`isDriveRoot`, `workspaceProblem`,
+`resolveWorkspace`); `lib/skills.js` (`toolConfig`); `providers/claude-cli.js`
 (`buildArgs`, `allowRules`, `rulePath`, `run`, `complete`), `providers/copilot-cli.js`; `lib/server/chat.js` (`runTurn`
 file filter); `tools/office-mcp.js` (`realOf`, `outsideRoot`, `resolveIn`, `outputIn`);
 `tools/excel.js` (`recalc`); `test/security.test.js` (commit `1db5dc1` "fix: security review hardening").

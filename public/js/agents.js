@@ -143,7 +143,7 @@ async function exportAssistant(a) {
 
 // The developer, test automation and pipeline skill packs, saved into a code repository for VS Code.
 async function exportEngineeringPacks() {
-  const folder = await pickFolder(currentWorkspace(), { title: 'Choose the code repository', sub: 'The packs are saved in its .github and .claude folders, ready to commit for the whole team.', action: 'Save packs here' });
+  const folder = await pickFolder(currentWorkspace(), { title: 'Choose the code repository', sub: 'The packs are saved in its .github and .claude folders, ready to commit for the whole team.', action: 'Save packs here', allowDrive: true });
   if (!folder) return;
   let r;
   try { r = await api('/api/assistants/export-engineering', { method: 'POST', body: { folder } }); } catch (e) { toast(e.message, 'alert'); return; }

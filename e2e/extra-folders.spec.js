@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { ROOT } = require('./paths');
+const { PROJECT, ROOT } = require('./paths');
 
 const TEAM = path.join(ROOT, 'team');
 const GONE = path.join(ROOT, 'unplugged');
@@ -77,6 +77,14 @@ test('a folder that can\'t be found is shown as such and can still be removed', 
   expect(saved.ok(), await saved.text()).toBeTruthy();
   fs.rmSync(GONE, { recursive: true, force: true });
   await page.reload();
+  const pill = page.locator('#folderPill');
+  await expect(pill).not.toContainText('+');
+  await expect(pill).toHaveAttribute('title', /can't be found/);
+  fs.mkdirSync(GONE, { recursive: true }); // the drive is back (Review Focus 2)
+  await page.reload();
+  await expect(pill).toContainText('+1');
+  fs.rmSync(GONE, { recursive: true, force: true });
+  await page.reload();
   await openOtherFolders(page);
   const row = page.locator('.of-row', { hasText: 'unplugged' });
   await expect(row).toContainText("can't be found");
@@ -129,4 +137,36 @@ test('moving the project folder to one of the chat\'s other folders still lets y
   await pick(page, shared);
   await expect(page.locator('.toast', { hasText: 'Lumen can now use shared in this chat' })).toBeVisible();
   await expect(page.locator('.of-row', { hasText: 'shared' })).toBeVisible();
+});
+
+test('Remove buttons name their folder, and focus stays in the list after a remove', async ({ page }) => {
+  const second = path.join(ROOT, 'second');
+  fs.mkdirSync(second, { recursive: true });
+  await newChat(page);
+  await openOtherFolders(page);
+  await pick(page, TEAM);
+  await expect(page.locator('.of-row', { hasText: 'team' })).toBeVisible();
+  await pick(page, second);
+  await expect(page.locator('.of-row', { hasText: 'second' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove team' }).click();
+  await expect(page.getByRole('button', { name: 'Remove second' })).toBeFocused();
+  await page.getByRole('button', { name: 'Remove second' }).click();
+  await expect(page.getByRole('button', { name: 'Add a folder' })).toBeFocused(); // Review Focus 4
+});
+
+test('a file card says which folder a file was saved to, while the reply arrives and after the chat is reopened', async ({ page, request }) => {
+  await request.put('/api/settings', { data: { extraFolders: [TEAM] } }); // an every-chat folder (Review Focus 1)
+  fs.writeFileSync(path.join(PROJECT, 'notes.md'), '# Notes'); // a reply keeps cards only for files that exist
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await newChat(page);
+  await page.locator('#input').first().fill(`Save "notes.md" Save "${path.join(TEAM, 'budget.md')}"`);
+  await page.keyboard.press('Enter');
+  const cards = page.locator('.file-card');
+  await expect(cards.filter({ hasText: 'Saved to your project folder' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Saved to team' })).toHaveCount(1);
+  await page.reload();
+  await expect(cards.filter({ hasText: 'Saved to your project folder' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Saved to team' })).toHaveCount(1);
+  expect(errors).toEqual([]);
 });

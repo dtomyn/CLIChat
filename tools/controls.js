@@ -20,7 +20,7 @@ const ExcelJS = require('exceljs');
 const excel = require('./excel');
 const { readSheet, wall } = require('./release');
 const { scan, readText } = require('./governance');
-const { outsideRoot } = require('./confine');
+const { outsideRoot, citePath } = require('./confine');
 
 const DAY = 86400000;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -29,7 +29,7 @@ const HIGHLIGHT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2C
 const NEW_ROW = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2F0D9' } };
 const NEEDS_INPUT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8CBAD' } };
 const norm = (s) => String(s || '').toLowerCase().replace(/[`*_]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const rel = (root, f) => (root ? path.relative(root, f).split(path.sep).join('/') : path.basename(f));
+const rel = citePath;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const text = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').trim());
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -218,12 +218,16 @@ const INDEX_FIELDS = { file: [/^(file|file ?name|document|evidence|artefact|arti
 
 /**
  * folder: the Evidence/ folder. sctmRows: readSctm rows (or []). opts: { known: control IDs (Set or array) from the
- * catalogue/SCTM, asOf 'YYYY-MM-DD' (default today), staleDays (365), root (for relative paths) }.
+ * catalogue/SCTM, asOf 'YYYY-MM-DD' (default today), staleDays (365), root (for relative paths), roots (the chat's
+ * other folders, where index rows may also point) }.
  */
-async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 365, root } = {}) {
+async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 365, root, roots } = {}) {
   if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw friendly(`Can't find the evidence folder "${folder}".`);
   folder = path.resolve(folder);
   root = path.resolve(root || path.dirname(folder));
+  // Every folder the chat can use (root, the chat folder that holds the first input, first): a path in the index is
+  // followed into any of them.
+  const within = [root, ...(Array.isArray(roots) ? roots : []).map((r) => path.resolve(r))].filter((r, i, all) => all.indexOf(r) === i);
   const today = asOf ? wall(String(asOf).slice(0, 10)) : wall(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10));
   if (today == null) throw friendly(`"${asOf}" isn't a date. Use YYYY-MM-DD.`);
   staleDays = +staleDays || 365;
@@ -236,8 +240,8 @@ async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 3
   const locate = (ref) => {
     const r = ref.replace(/^["']|["']$/g, '').trim();
     if (/^https?:\/\//i.test(r)) return { link: true };
-    // The index is workbook text: a path in it is only followed inside the project folder ("..\..\secret.xlsx" is not).
-    for (const base of [folder, root]) { const full = path.resolve(base, r); if (!outsideRoot(root, full) && fs.existsSync(full) && fs.statSync(full).isFile()) return { file: full }; }
+    // The index is workbook text: a path in it is only followed inside the chat's folders ("..\..\secret.xlsx" is not).
+    for (const base of [folder, ...within]) { const full = path.resolve(base, r); if (within.some((w) => !outsideRoot(w, full)) && fs.existsSync(full) && fs.statSync(full).isFile()) return { file: full }; }
     const hit = byName.get(path.basename(r).toLowerCase());
     return hit ? { file: hit } : { file: null };
   };
@@ -271,6 +275,13 @@ async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 3
     const date = ix?.date || dateInName(path.basename(f)) || day(fs.statSync(f).mtimeMs - new Date().getTimezoneOffset() * 60000);
     const dateFrom = ix?.date ? 'evidence index' : dateInName(path.basename(f)) ? 'file name' : 'file date';
     info.set(f, { file: rel(root, f), nameIds, controls: new Set([...nameIds.map(knownId).filter(Boolean), ...(ix ? ix.controls : [])]), unknownIds: nameIds.filter((x) => !knownId(x)), date, dateFrom, ageDays: Math.round((today - wall(date)) / DAY), referenced: false, indexed: !!ix });
+  }
+  // Index rows that point outside the evidence folder (another place in the chat's folders) count as evidence too.
+  const dateOf = (f) => dateInName(path.basename(f)) || day(fs.statSync(f).mtimeMs - new Date().getTimezoneOffset() * 60000);
+  for (const [f, ix] of indexed) {
+    if (info.has(f)) continue;
+    const date = ix.date || dateOf(f);
+    info.set(f, { file: rel(root, f), nameIds: [], controls: new Set(ix.controls), unknownIds: [], date, dateFrom: ix.date ? 'evidence index' : dateInName(path.basename(f)) ? 'file name' : 'file date', ageDays: Math.round((today - wall(date)) / DAY), referenced: false, indexed: true, outside: true });
   }
   // SCTM evidence references.
   const refsOf = new Map();
@@ -317,7 +328,7 @@ async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 3
  * inputs: { catalogue, sctm, evidence (folder), documents: [FDD/TDD files] }. opts: { root, asOf, staleDays }.
  * Read-only: coverage, statements that need input, gaps and the evidence check, each citing its cell or file.
  */
-async function analyzeControls({ catalogue, sctm, evidence, documents = [] } = {}, { root, asOf, staleDays } = {}) {
+async function analyzeControls({ catalogue, sctm, evidence, documents = [] } = {}, { root, roots, asOf, staleDays } = {}) {
   if (!catalogue && !sctm) throw friendly('Give the control catalogue, the SCTM, or both.');
   const cat = catalogue ? await readControlCatalogue(catalogue) : null;
   const matrix = sctm ? await readSctm(sctm) : null;
@@ -345,7 +356,7 @@ async function analyzeControls({ catalogue, sctm, evidence, documents = [] } = {
   if (!docs.length && live.some((r) => r.statement)) notes.push('No FDD/TDD was given, so design references were not checked against real headings.');
   const noStatus = rows.filter((r) => !r.status).map((r) => ({ control: r.control, at: r.at }));
   const noResponsible = live.filter((r) => !r.responsible && r.statement).map((r) => ({ control: r.control, at: r.at }));
-  const ev = evidence ? await indexEvidence(evidence, rows, { known: [...catIds], asOf, staleDays, root }) : null;
+  const ev = evidence ? await indexEvidence(evidence, rows, { known: [...catIds], asOf, staleDays, root, roots }) : null;
   if (!evidence && rows.some(needsEvidence)) notes.push('No evidence folder was given, so evidence was not checked.');
   const remediation = [];
   for (const r of rows.filter((x) => x.status === 'Gap')) remediation.push({ control: r.control, title: titleOf(r.control) || r.title, reason: `Control gap${r.notes ? `: ${r.notes}` : ''}`, at: r.at });

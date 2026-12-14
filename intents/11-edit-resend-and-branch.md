@@ -32,7 +32,9 @@ try an alternative in a separate copy of the chat, so that I can correct course 
 - **Fork** (`POST /api/conversations/:id/fork` `{ uptoMessageId }`): a new chat with the same agent, access, folder,
   pinned files, other folders ([02](02-choose-notebook-folder.md)) and chat skills (such as Azure DevOps on a hand-off chat), title `<title> (branch)`, a deep copy of the messages up to and including `uptoMessageId` with new ids,
   no feedback and a `copied` flag, no engine sessions, and `forkedFrom: { id, messageId, title }`. A message no longer
-  in the chat is refused ("That message isn't in this chat any more."). The app opens the branch and shows "Branched
+  in the chat is refused ("That message isn't in this chat any more."), and so is a chat whose project folder is a
+  whole drive, saved before Lumen refused them ("This chat's project folder is a whole drive (<path>). Choose a folder
+  for this chat, then try again.", [02](02-choose-notebook-folder.md)). The app opens the branch and shows "Branched
   into a new chat".
 - **Branched from** links to the source chat; if it was deleted the stored title shows in italics ("a deleted chat" if
   none).
