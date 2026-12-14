@@ -28,7 +28,9 @@ changes: each one waits for you to click Apply."
   expires. Not installed → "The Azure command-line tools (az) aren't installed…"; not signed in or expired → "Run "az login" once, then
   choose Check again." Lumen stores nothing for this method.
 - **Access token**: Windows only. Saved with DPAPI for the current Windows user (`ConvertFrom-SecureString`, passed
-  to PowerShell on stdin) in `data/secrets/ado-pat.dpapi`; useless to other users or computers. Help text asks for
+  to PowerShell on stdin) in `data/secrets/ado-pat.dpapi`; useless to other users or computers. Windows PowerShell is
+  started with its own module path (`windowsPowerShellEnv`), so this also works when Lumen was started from
+  PowerShell 7. Help text asks for
   **Work Items: Read & write** and **Wiki: Read & write**. A missing token → "No access key is saved for Azure
   DevOps. Open Settings › Connections to add one."
 - **What is saved**: `settings.ado = { orgUrl, project, team, auth, wikis (≤ 20), enabled }`, never the token. The
@@ -55,6 +57,7 @@ changes: each one waits for you to click Apply."
 - `test/ado-units.test.js` › normalizeOrgUrl accepts cloud addresses only; › client refreshes sign-in once on 401,
   then reports a friendly error; › client treats a 203 HTML sign-in page as an auth failure; › PAT auth without a
   saved token asks the user to add one; › secrets round-trip through DPAPI on Windows.
+- `test/windows-powershell.test.js` › the access key is still kept when Lumen was started from PowerShell 7.
 
 ## Decisions
 - D1 own tool server, D2 Azure CLI first with an encrypted access token as fallback, D6 cloud only
@@ -69,5 +72,5 @@ changes: each one waits for you to click Apply."
 `public/js/connections.js` (`openAdoSettings`, `adoReady`, Settings **Connections** card), `lib/server/routes/connections.js` (`/api/connections/ado`,
 `/test`, `/pat`), `tools/ado/client.js` (`normalizeOrgUrl`, `createClient` `request`), `tools/ado/auth.js`
 (`createAuth`, `azToken`, `ADO_RESOURCE`, `PAT_SECRET`, `hasAz`), `tools/ado/connection.js` (`fromSettings`,
-`fromEnv`, `configured`), `lib/secrets.js` (`save`, `load`, `has`, `clear`, `supported`), `lib/skills.js`
-(`adoReady`, `toolConfig`, `promptFor`).
+`fromEnv`, `configured`), `lib/secrets.js` (`save`, `load`, `has`, `clear`, `supported`), `lib/windows-powershell.js`
+(`windowsPowerShellEnv`), `lib/skills.js` (`adoReady`, `toolConfig`, `promptFor`).

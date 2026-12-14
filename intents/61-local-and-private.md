@@ -44,6 +44,10 @@ Copilot** card in the welcome, and the **Lumen only** badges.
   to PowerShell on stdin, never on a command line, never in `settings.json`, never returned by the API (only
   `hasPat`), and never given to the AI: the tool configuration on the CLI command line holds no credentials, and
   exported VS Code files hold none ([37](37-connect-azure-devops.md)). Saving a token is Windows-only.
+- **Windows PowerShell** (`lib/windows-powershell.js`): every `powershell.exe` Lumen starts (the token above, Excel
+  recalculation, Microsoft Project conversion, the Work IQ sign-in window) gets its own module path
+  (`windowsPowerShellEnv` leaves out `PSModulePath`). Started from PowerShell 7, Lumen would otherwise pass on
+  PowerShell 7's module path, and Windows PowerShell's built-in commands such as `ConvertTo-SecureString` fail to load.
 - **No shell**: the API accepts only `chat`, `read`, `edit` (`cleanAccess`); the providers' `full` level is never
   reachable. Claude gets an explicit tool list without `Bash` (`--tools`), file tools allowed only inside the chat's
   folder and Lumen's skills folder (`--allowedTools` rules such as `Read(//c/Users/sam/Plans/**)`, never a bare
@@ -109,7 +113,9 @@ Copilot** card in the welcome, and the **Lumen only** badges.
   activates skills and ignores removed and outside files).
 - The connection API never returns a secret, and a token round-trips through DPAPI (`test/ado-integration.test.js` ›
   connection settings: cloud addresses are normalised, on-premises refused, no secret returned;
-  `test/ado-units.test.js` › secrets round-trip through DPAPI on Windows).
+  `test/ado-units.test.js` › secrets round-trip through DPAPI on Windows), also when Lumen was started from PowerShell 7
+  (`test/windows-powershell.test.js` › the access key is still kept when Lumen was started from PowerShell 7; › every
+  place Lumen starts Windows PowerShell gives it its own module path).
 - An API request with a foreign `Origin`, a cross-site `Sec-Fetch-Site` or a `Host` other than localhost/127.0.0.1
   gets 403, and a target that only parses to `/api/` gets 400 (`test/request-guard.test.js` › another site cannot
   reach the API through a path that only parses to /api/; › a Host header with a port out of range is answered and
@@ -146,6 +152,7 @@ Copilot** card in the welcome, and the **Lumen only** badges.
 `inside`, `OPENABLE`, `openPath`, `readBody`, `/api/upload`, `/api/folder/open`, `/api/connections/ado`);
 `public/js/markdown.js`, `public/js/composer.js`, `public/js/home.js`, `public/js/onboarding.js` (`md`, DOMPurify hook, `boundaryNote`, `lumenOnlyBadge`, `openOnboarding`); `public/index.html` (theme
 script); `lib/store.js` (`DATA`, `writeJson`); `lib/secrets.js` (`save`, `load`, `has`, `clear`, `supported`);
+`lib/windows-powershell.js` (`windowsPowerShellEnv`);
 `lib/cli-bin.js` (`resolve`, `command`, `cmdArg`); `lib/server/workspace.js` (`isDriveRoot`, `workspaceProblem`,
 `resolveWorkspace`); `lib/skills.js` (`toolConfig`); `providers/claude-cli.js`
 (`buildArgs`, `allowRules`, `rulePath`, `run`, `complete`), `providers/copilot-cli.js`; `lib/server/chat.js` (`runTurn`
