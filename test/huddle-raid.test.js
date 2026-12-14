@@ -158,3 +158,68 @@ test('latestRaid prefers the approved copy, never the proposed one, and reports 
   assert.equal(stale.used, orig);
   assert.match(stale.notes[0], /older than "RAID\.xlsx"/);
 });
+
+async function decideAll(file, answer = 'Yes') {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(file);
+  const rs = wb.getWorksheet('Proposed changes');
+  for (let r = 2; r <= rs.rowCount; r++) if (String(rs.getRow(r).getCell(13).value || '').startsWith('{')) rs.getRow(r).getCell(2).value = answer;
+  await wb.xlsx.writeFile(file);
+}
+
+test('a second huddle builds on the first: apply replays onto the log the proposals were made from', async () => {
+  const root = workspace();
+  const orig = path.join(root, 'RAID.xlsx'), vtt = path.join(root, 'huddle.vtt');
+  // Huddle 1 adds R-08, approved and applied.
+  const one = await raid.propose(orig, vtt, PROPOSALS.slice(1, 2), { meetingDate: '2026-10-30' });
+  await decideAll(one.saved);
+  const first = await raid.applyApproved(one.saved);
+  assert.equal(first.appliedTo, 'RAID.xlsx');
+  // Huddle 2 works from the newest approved log and updates R-08.
+  const latest = await raid.latestRaid(orig);
+  assert.equal(latest.used, first.saved);
+  const two = await raid.propose(latest.used, vtt, [
+    { change: 'update', kind: 'risk', id: 'R-08', fields: { status: 'Monitoring' }, evidence: { quote: "the performance environment won't be ready before performance testing starts" } },
+    PROPOSALS[0],
+  ], { meetingDate: '2026-11-06' });
+  assert.equal(two.proposed, 2, JSON.stringify(two.notProposed));
+  await decideAll(two.saved);
+  const second = await raid.applyApproved(two.saved);
+  assert.equal(second.appliedTo, 'RAID (updated).xlsx');
+  assert.equal(second.applied, 2);
+  assert.equal(second.couldNotApply, undefined);
+  const u = new ExcelJS.Workbook();
+  await u.xlsx.readFile(second.saved);
+  assert.equal(u.getWorksheet('Risks').getRow(9).getCell(1).value, 'R-08', 'huddle 1 is kept');
+  assert.equal(u.getWorksheet('Risks').getRow(9).getCell(9).value, 'Monitoring');
+  assert.equal(u.getWorksheet('Issues').getRow(2).getCell(7).value, 'Closed');
+
+  // Applying the same review copy again (huddle 2 overwrote huddle 1's) changes nothing twice.
+  const twice = await raid.applyApproved(two.saved);
+  assert.deepEqual(twice.rejectedByReviewer, []);
+  assert.equal(twice.couldNotApply, undefined);
+  const t = new ExcelJS.Workbook();
+  await t.xlsx.readFile(twice.saved);
+  assert.equal(t.getWorksheet('Risks').getRow(10).getCell(1).value, null, 'no second R-08');
+});
+
+test('a review copy from an older version (no recorded source) still applies to the original', async () => {
+  const root = workspace();
+  const res = await raid.propose(path.join(root, 'RAID.xlsx'), path.join(root, 'huddle.vtt'), PROPOSALS.slice(0, 2), { meetingDate: '2026-10-30' });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(res.saved);
+  const rs = wb.getWorksheet('Proposed changes');
+  for (let r = 2; r <= rs.rowCount; r++) {
+    const c = rs.getRow(r).getCell(13);
+    if (String(c.value || '').startsWith('{')) { const d = JSON.parse(c.value); delete d.source; c.value = JSON.stringify(d); rs.getRow(r).getCell(2).value = 'Yes'; }
+  }
+  // An approved add that can't be applied (the same title is already in the log) is reported separately.
+  rs.addRow([3, 'Yes', 'add', 'risk', '', 'Risks', '', '', '', '', '', '', JSON.stringify({ change: 'add', kind: 'risk', fields: { title: 'Performance environment not ready' } })]);
+  await wb.xlsx.writeFile(res.saved);
+  const done = await raid.applyApproved(res.saved);
+  assert.equal(done.appliedTo, 'RAID.xlsx');
+  assert.equal(done.applied, 2);
+  assert.deepEqual(done.rejectedByReviewer, []);
+  assert.deepEqual(done.couldNotApply, [3]);
+  assert.match(done.details.find((d) => d.n === 3).error, /already in the Risks sheet as R-08/);
+});

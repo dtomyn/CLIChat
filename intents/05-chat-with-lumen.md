@@ -13,7 +13,7 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 |---|---|
 | Message box (placeholder "Message Lumen · type / to add a file" on home, "Message <agent>…" in a chat) | Enter sends, Shift+Enter adds a line; grows up to 280 px. |
 | Send button | Disabled until there is text or a finished attachment; turns into **Stop** while a reply runs. |
-| **Stop** / Esc | Stops the running reply (Esc only when no menu, dialog or drawer is open). |
+| **Stop** / Esc | Stops the running reply (Esc only when no menu, dialog or drawer is open, and not while typing in another box such as the chats search). |
 | **N steps completed** | Expands the list of steps the AI took. |
 | **Try again** (on an error card) | Re-runs the turn ([11](11-edit-resend-and-branch.md)). |
 
@@ -37,12 +37,25 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 - **Closing the tab does not cancel**: the server keeps the engine running and saves the reply when it ends. Opening
   the chat again while it runs (`running: true`) shows a placeholder reply and polls every 2 s until it lands
   (`waitForBackground`); **Stop** still works.
+- **Deleting a chat while it replies** stops the reply, and the finished turn doesn't bring the chat back
+  (`store.conversations.exists`). Access and folder changed while a reply runs are kept; a folder change also makes
+  the next turn start the engine afresh from the stored history.
+- **The chat's folder** must exist: if it is missing (a disconnected drive, a renamed folder) the turn is refused with
+  "This chat's project folder "<name>" can't be found. Reconnect the drive or folder, or choose another folder for
+  this chat, then send your message again." The chat never moves to another folder by itself. Moving a chat to
+  another folder (the folder button, or the message itself) forgets the engine's memory of it, which belongs to the
+  old folder ([03](03-choose-ai-engine.md)).
+- **Files a reply names** become file cards only when they are inside the chat's folder, judged on the path alone
+  ([61](61-local-and-private.md)).
+- **Outcomes told to the AI** (applied or discarded proposals, `adoNotes`) are cleared only after a turn that went
+  through, not one that failed or was stopped.
 - **What the engine is told** (`buildSystemPrompt`): the agent's instructions, the user's name, that it runs inside
   Lumen for non-technical users, to answer in GitHub-flavoured Markdown, never ask the user to run terminal commands,
   call the working directory "your project folder", today's date, and optionally to end with
   "**Suggested next step:** …" ([10](10-act-on-a-reply.md)), plus active skill instructions and pinned files.
-- **Memory**: the engine's own session is resumed per chat; when there is none (new engine, after a rewind) the last 12
-  messages are replayed as text ([03](03-choose-ai-engine.md)).
+- **Memory**: the engine's own session is resumed per chat; when there is none (new engine, after a rewind, after a
+  folder change, or when the engine has lost it) the last 12 messages are replayed as text, naming the files attached
+  to them ([03](03-choose-ai-engine.md)).
 - **Rendering**: `marked` (GFM) + DOMPurify + highlight.js; tables get **Copy table**, code blocks **Copy**; links open
   in a new tab ([61](61-local-and-private.md)).
 - **Errors** show **Something went wrong.** with a plain-language reason and **Try again**; a failed request shows
@@ -66,6 +79,11 @@ The message box on the home screen and at the bottom of every chat; the reply ar
   context persists, activates skills and ignores removed and outside files, and `test/ado-integration.test.js` › a
   proposal becomes an Approve card; only Apply writes, once, and the AI hears the outcome. The browser-side streaming,
   Stop and background polling have no automated test.
+- `test/chat-runtime.test.js`: a lost conversation is retried once only before anything was shown; one engine keeps
+  its memory; moving a chat to another folder starts afresh; a missing folder is reported and the chat isn't moved;
+  outcomes are kept until a turn goes through; deleting a chat mid-reply stops it and it stays deleted; access and
+  folder changed mid-reply are kept; replayed history names attached files; files outside the folder (including
+  `\\server\share` paths) are dropped.
 
 ## Limits
 - Only the last 12 messages are replayed when the engine has no session, so older context is dropped after an engine

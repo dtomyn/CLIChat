@@ -38,7 +38,9 @@ the schedule and its variance.
   compares with up to 4 earlier saved versions (status date before this one); the result says `historySource`
   (`given`, `saved versions` or `none`). See [24](24-update-plan-and-track-changes.md).
 - The workbook holds values only (no formulas), so no Excel recalculation pass is run. The output path must be inside
-  the project folder; an existing file at that path is replaced.
+  the project folder (links and junctions included) and end in `.xlsx`; an existing file at that path is replaced,
+  and in an editing chat the old tracker is first kept in the reply's snapshot folder
+  ([13](13-see-file-changes.md)).
 - Write tool: needs **Create & edit files**.
 
 ## Outputs

@@ -26,6 +26,16 @@ test('mdToHtml strips scripts, handlers and javascript: links', () => {
   assert.match(html, /<table>/);
 });
 
+test('mdToHtml also neutralises unquoted and entity-encoded script links', () => {
+  for (const md of ['<a href=javascript:alert(1)>x</a>', '<a href="jav&#x61;script:alert(1)">x</a>', '<a href="jav&#97script:alert(1)">x</a>', '<a href="java&Tab;script&colon;alert(1)">x</a>', "<a href=' VBScript:x'>x</a>", '<a href="data:text/html,x">x</a>']) {
+    const html = mdToHtml(md);
+    assert.match(html, /href="#"/, md);
+    assert.doesNotMatch(html, /script:|data:text/i, md);
+  }
+  assert.match(mdToHtml('[ok](https://example.com/a?b=1)'), /href="https:\/\/example\.com\/a\?b=1"/);
+  assert.match(mdToHtml('![chart](data:image/png;base64,AAAA)'), /src="data:image\/png;base64,AAAA"/);
+});
+
 test('lineDiff shows removals before additions and collapses unchanged runs', () => {
   const d = lineDiff('a\nb\nc\nd\ne\nf\ng\nh\ni', 'a\nb\nC\nd\ne\nf\ng\nh\ni');
   assert.equal(d.added, 1); assert.equal(d.removed, 1);

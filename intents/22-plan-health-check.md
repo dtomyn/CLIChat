@@ -23,7 +23,12 @@ reading every task.
 - Reads Project XML (MSPDI) with `fast-xml-parser`. A `.mpp` is converted to XML through Microsoft Project (COM, via
   PowerShell) when `HKCR\MSProject.Application` exists; otherwise the friendly error tells the user to use **File ›
   Save As › XML Format (*.xml)**. Any other extension is refused.
-- Working days are Monday to Friday; the plan's calendars and holidays are not used.
+- Working days are Monday to Friday; the plan's calendars and holidays are not used. Day counts step by calendar
+  date, so a clock change (daylight saving) never shifts or drops a day.
+- A `statusDate` must be `YYYY-MM-DD`; anything else ("30 Oct 2026") is refused with a plain message rather than
+  read as no date.
+- A `.mpp` is converted once per version of the file (same modified time and size) and the temporary XML is removed
+  when the tool server exits, so the status pack does not start Microsoft Project for every query.
 - Leaf tasks only (summaries excluded). Metrics in `analyze`:
   - **% complete**: duration-weighted; **expected by now**: each task's share of working days elapsed to the status
     date; `varianceVsPlan` = the difference.
@@ -32,7 +37,8 @@ reading every task.
   - **Should have started**: start before the status date, 0%, not a milestone.
   - **Biggest slips**: top 10 by working days between baseline finish (baseline 0) and finish.
   - **Critical path**: a backward pass over the file's dates and links (FS/SS/FF/SF with lag); incomplete tasks with
-    zero float, each with `floatDays`.
+    zero float, each with `floatDays`. A link into a summary task holds every task under it (by WBS), and a finish
+    link out of a summary waits for all of them, as Microsoft Project schedules them.
   - **Over-allocated resources** in the 6 weeks after the status date: Work resources whose summed assignment units on
     a working day exceed their max units, with peak load, first/last day and clashing tasks.
   - **Cost**: forecast vs. baseline only when the plan has baseline cost.
@@ -58,6 +64,9 @@ reading every task.
 - The same RAG rule drives the status pack (see [27](27-weekly-executive-status.md)) and the tracker's Summary sheet
   (see [25](25-excel-tracker-and-variance-gantt.md)): `test/status-report.test.js` › the status model is calculated
   from the files, with reasons and sources.
+- `test/plan-reports.test.js` › links into and out of a summary task hold the tasks under it on the critical path.
+- `test/dst-dates.test.js` (runs in New York time) › day arithmetic counts calendar days across the clock change, › the
+  look-ahead window and over-allocation keep their last day.
 
 ## Limits
 - No dedicated unit test for `analyze` itself; it is exercised through the status, tracker and scenario tests.

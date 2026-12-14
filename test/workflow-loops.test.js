@@ -14,13 +14,15 @@ const registry = require('../providers');
 const calls = [];
 // What the stand-in engine says after writing its output; tests set it to make the agent decide.
 let reply = 'Done';
+// Set to make the stand-in engine end its turn without saving the output.
+let noOutput = false;
 const fake = {
   id: 'fake', models: [], supportsResume: false,
   complete: async () => 'Test chat',
   run: async (opts, emit) => {
     calls.push(opts);
     const output = /Save your final output as a Markdown file at ("(?:[^"\\]|\\.)*")/.exec(opts.prompt);
-    if (output) fs.writeFileSync(path.resolve(opts.cwd, JSON.parse(output[1])), '# Test output\n');
+    if (output && !noOutput) fs.writeFileSync(path.resolve(opts.cwd, JSON.parse(output[1])), '# Test output\n');
     emit({ type: 'text', text: reply });
   },
 };
@@ -242,6 +244,11 @@ test('sendBack is the same send back the route uses, and refuses stages that are
   const pipeline = store.runs.get(run.id).pipelineDefinition;
   assert.match(sendBack(saved, pipeline.stages, 'review').error, /cannot be sent back/);
   assert.match(sendBack(saved, pipeline.stages, 'nope').error, /cannot be sent back/);
+  // A traceability check still running on the stage: its findings would land on the next attempt.
+  const checking = store.runs.get(run.id);
+  stageOf(checking, 'design').checkRunning = true;
+  assert.equal(sendBack(checking, pipeline.stages, 'design').error, 'Wait for the traceability check to finish first.');
+  assert.equal(stageOf(checking, 'design').status, 'approved');
   const done = sendBack(saved, pipeline.stages, 'design');
   assert.equal(done.error, undefined);
   assert.equal(stageOf(done.run, 'design').status, 'rework');
@@ -279,6 +286,31 @@ test('the loop note goes when the author is approved, and a one-round review ask
   const approved = await go('design', 'approve');
   assert.equal(approved.status, 200);
   assert.equal(stageOf(approved.data, 'design').loopFeedback, undefined);
+});
+
+test('a rerun that fails keeps the findings, so the next run is still told about them', async () => {
+  const { readAudit } = require('../lib/server/run-audit');
+  const { run, go, finish } = await newRun();
+  await finish('design');
+  await finish('review', 'Decision: Needs changes', false);
+  assert.equal((await go('review', 'approve')).status, 200);
+  const findings = stageOf(await get(run.id), 'review').outputPath;
+  // The author runs again but saves no output: it goes back for rework and keeps the findings.
+  fs.rmSync(stageOf(await get(run.id), 'design').outputPath);
+  noOutput = true;
+  assert.equal((await go('design', 'start')).status, 200);
+  const failed = await runState(run.id, (r) => stageOf(r, 'design').status === 'rework').finally(() => { noOutput = false; });
+  assert.equal(stageOf(failed, 'design').error, 'The stage did not create its output file.');
+  assert.deepEqual(stageOf(failed, 'design').loopFeedback.file, findings);
+  // The next run gets them in its instructions with the review file pinned, and they are used up once it reaches review.
+  const before = calls.length;
+  assert.equal((await go('design', 'start')).status, 200);
+  const rerun = await runState(run.id, (r) => stageOf(r, 'design').status === 'review');
+  const prompt = calls.slice(before).map((c) => c.prompt).find((p) => p.includes('Write design from'));
+  assert.match(prompt.slice(prompt.lastIndexOf('Write design from')), /A reviewer sent this back\. Address the findings in "Lifecycle\/Loop run \d+\/review\.md", then save the output again\./);
+  assert.ok(store.conversations.get(stageOf(rerun, 'design').conversationId).pinned_files.includes(findings));
+  assert.equal(stageOf(rerun, 'design').loopFeedback, undefined);
+  assert.deepEqual(readAudit(run.id).filter((e) => e.event === 'started' && e.stage === 'design').map((e) => !!e.detail.feedback), [false, true, true]);
 });
 
 test('on autopilot, resuming after a loop runs the author again with the findings, then the reviewer', async () => {

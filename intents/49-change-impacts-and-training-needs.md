@@ -33,15 +33,22 @@ that the change plan rests on what people actually said and training goes where 
   Impact ID) to the CIA's impact sheet, with a **Proposed changes** sheet (#, **Approve? (Yes/No)**, Impact ID, group,
   process, change, level, quoted evidence, speaker, time, source, why). Saved as `<CIA> (proposed).xlsx`, or
   `Change impacts (proposed).xlsx` next to the first transcript (with the template columns) when no CIA is given.
-  Rejected impacts are listed under "Not proposed (could not be checked)". The original CIA is not changed.
+  Rejected impacts are listed under "Not proposed (could not be checked)". The original CIA is not changed. A hidden
+  "Based on" cell on the Proposed changes sheet records which CIA workbook the proposal was made from.
 - **Applying** (`apply_change_impacts`, only after the person says they reviewed it): if any row lacks Yes/No nothing
-  is applied and the rows are named; otherwise only Yes rows are written to `<CIA> (updated).xlsx` with Status
-  **Approved**. The original is never overwritten.
+  is applied and the rows are named; otherwise only Yes rows are added, with Status **Approved**, to the workbook the
+  proposal was made from (the "Based on" cell; else the proposal's name without `(proposed)` or `(proposed) (2)`), saved
+  as `<CIA> (updated).xlsx`. A proposal made from an `(updated)` copy adds to that copy; any other existing
+  `(updated)` copy is kept and a numbered one is saved, so earlier approved impacts are never lost. The original is never
+  overwritten. If the base workbook can't be told, it stops with a plain message asking for the original CIA.
+- **Status words**: Rejected, Withdrawn, Declined, Cancelled and No are rejected; Proposed, Draft, Pending, In review,
+  Not approved, Unapproved, On hold, Awaiting…, TBD and TBC are not yet approved; anything else, including a blank
+  status in an older CIA, counts as approved.
 - **Consolidating** (`consolidateCia`): reads every sheet with Stakeholder group, Change description and Impact level
   columns (other wording tolerated; a file without one is skipped with a note). Rejected impacts are left out; a missing
   level counts as Medium with a note. Duplicates = same group and process and description similarity ≥ 0.5 (Jaccard on
   stemmed words, the measure defect triage uses); the higher level is kept and sources are merged. Proposed impacts count in the heat
-  map but not in the TNA; a `(proposed)` review copy is noted as such.
+  map but not in the TNA; a `(proposed)` or numbered `(proposed) (2)` review copy is noted as such.
 - **TNA**: one row per approved impact and role (roles from the impact, else every role of that group in the role list,
   else "All <group>"), with headcount from the role list, skill gap, training type (default by level: H instructor-led
   session + job aid, M walkthrough or e-learning + job aid, L communication + quick reference) and priority.
@@ -67,7 +74,10 @@ that the change plan rests on what people actually said and training goes where 
 - Invented quotes and bad levels are rejected and the CIA is unchanged (› proposeImpacts rejects invented quotes and
   bad levels, and never changes the CIA).
 - Only approved rows are applied, and nothing while rows are undecided (› applyImpacts writes only approved rows to the
-  (updated) copy, and refuses while rows are undecided).
+  (updated) copy, and refuses while rows are undecided); later batches add to the workbook they were proposed from and
+  never replace an earlier `(updated)` copy (› applyImpacts adds to the workbook the proposal was made from and never
+  replaces an earlier (updated) copy); not-yet-approved status words are not approved (› impact statuses that are not
+  yet approved stay out of the approved count).
 - The seeded duplicate is merged, heat map and TNA are built, sources untouched (› consolidateCia merges the seeded
   duplicate, builds the heat map and TNA, and leaves the sources alone); other wording and missing levels are tolerated
   (› consolidateCia tolerates other column wording, missing levels and a workbook with no impact sheet).
@@ -81,7 +91,8 @@ that the change plan rests on what people actually said and training goes where 
 - Approval follows the RAID pattern: propose to a `(proposed)` copy, apply only Yes rows to an `(updated)` copy.
 
 ## Limits
-- Re-applying replaces the earlier `(updated)` copy.
+- Applying the same proposal twice adds its impacts twice when the proposal was made from an `(updated)` copy (otherwise
+  the second apply saves a numbered `(updated)` copy); Impact IDs are given at apply time, so repeats are not detected.
 - Duplicate detection is by words, not meaning; near-synonyms are not merged.
 - Training actions are an import file; nothing is written to Azure DevOps directly.
 

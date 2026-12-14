@@ -233,3 +233,38 @@ test('integration agents, prompts and skill are wired up', () => {
   assert.match(labels.officeLabel('check_icd', { path: 'ICD.md' }).label, /missing ICD sections/);
   assert.match(labels.officeLabel('generate_api_scaffold', { spec: 'a.yaml' }).label, /mock and code stubs from a\.yaml/);
 });
+
+test('an operationId or status key is never a path: mock files stay in the mock folder and generated tests still parse', () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'evil-')), ws = path.join(dir, 'ws');
+  fs.mkdirSync(ws);
+  const spec = path.join(ws, 'evil.yaml');
+  fs.writeFileSync(spec, [
+    'openapi: 3.0.3', 'info:', '  title: Evil', '  version: 1.0.0', 'paths:', '  /things:', '    get:', "      operationId: ../../../../it's-pwned", '      summary: a thing',
+    '      responses:', "        '200':", '          description: OK', '          content:', '            application/json:', '              schema:', '                type: object',
+  ].join('\n'));
+  const r = oa.generateScaffold(spec, { stack: 'node', root: ws });
+  assert.equal(r.written, true);
+  assert.ok(!fs.existsSync(path.join(dir, "it's-pwned.200.json")) && !fs.readdirSync(dir).some((f) => /pwned/.test(f)), 'nothing is written outside the folder');
+  assert.ok(r.saved.every((f) => f.startsWith('API/Evil/')));
+  assert.ok(r.saved.some((f) => /^API\/Evil\/mock\/[\w-]+\.200\.json$/.test(f)));
+  const index = JSON.parse(fs.readFileSync(path.join(ws, 'API', 'Evil', 'mock', 'index.json'), 'utf8'));
+  assert.equal(index.responses[0].operationId, "../../../../it's-pwned", 'the index keeps the real operationId');
+  const testFile = path.join(ws, r.saved.find((f) => /contract\.test\.js$/.test(f)));
+  assert.equal(spawnSync(process.execPath, ['--check', testFile]).status, 0, 'a quote in the operationId does not break the generated test');
+});
+
+test('YAML: plain text that carries on to the next line, # lines inside | text, and references that cannot resolve', () => {
+  assert.deepEqual(oa.parseYaml('description: A long description that\n  carries on here\nnext: 1\n'), { description: 'A long description that carries on here', next: 1 });
+  assert.deepEqual(oa.parseYaml('notes: |\n  # Heading\n  text\n'), { notes: '# Heading\ntext\n' });
+  assert.throws(() => oa.parseYaml('a: 1\n  b: 2'), /unexpected indentation/);
+  const doc = { openapi: '3.0.3', info: { title: 't', version: '1' }, paths: { '/a': { get: { operationId: 'a', responses: { 200: { description: 'ok', content: { 'application/json': { schema: { $ref: '#/components/schemas/100%' } } } } } } }, '/b': { get: { operationId: 'b', responses: { 200: { $ref: '#/constructor' } } } } }, components: { schemas: {} } };
+  const r = oa.validateSpec(doc);
+  assert.equal(r.errors.filter((e) => /does not resolve/.test(e.message)).length, 2);
+});
+
+test('ICD sections: a # line inside a code block is not a heading, and a long heading line is read quickly', () => {
+  assert.deepEqual(oa.sectionsOf('# Doc\n\n```yaml\n# Retry policy: 3 attempts\n```\n\n## Error handling ##\nx').map((s) => [s.text, s.level]), [['Doc', 1], ['Error handling', 2]]);
+  const t0 = Date.now();
+  oa.sectionsOf(`# a${' '.repeat(3000)}b\n`); // took about 5 s before
+  assert.ok(Date.now() - t0 < 1000);
+});

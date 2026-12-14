@@ -104,3 +104,22 @@ test('the engineering packs bundle names three shipped agents and explains how t
   assert.match(readme, /Developer Copilot .*\.github\/agents\/developer-copilot\.agent\.md/);
   assert.match(readme, /GitHub Copilot:.*agent list/);
 });
+
+test('exporting adds Lumen to existing MCP settings files and leaves one with comments alone', () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-mcp-merge-'));
+  try {
+    const repo = path.join(temp, 'repo'), vscode = path.join(repo, '.vscode', 'mcp.json'), commented = '// team servers\n{ "servers": {} }\n';
+    fs.mkdirSync(path.dirname(vscode), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.mcp.json'), JSON.stringify({ mcpServers: { github: { command: 'gh-mcp' } }, other: 1 }));
+    fs.writeFileSync(vscode, commented);
+    const code = `console.log(JSON.stringify(require('./lib/server/exports').exportEngineeringPacks(${JSON.stringify(repo)}).skipped))`;
+    const r = require('node:child_process').spawnSync(process.execPath, ['-e', code], { cwd: path.join(__dirname, '..'), env: { ...process.env, LUMEN_DATA: path.join(temp, 'data') }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout.trim().split('\n').pop()), [vscode]);
+    const mcp = JSON.parse(fs.readFileSync(path.join(repo, '.mcp.json'), 'utf8'));
+    assert.deepEqual(Object.keys(mcp.mcpServers).sort(), ['github', 'office']);
+    assert.equal(mcp.mcpServers.github.command, 'gh-mcp');
+    assert.equal(mcp.other, 1);
+    assert.equal(fs.readFileSync(vscode, 'utf8'), commented);
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+});

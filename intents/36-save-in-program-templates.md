@@ -41,8 +41,8 @@ so that they look like program documents without retyping, and without Word, Pow
   file is open in Word: "Close <file> in Word and try again."
 - **Drafts** (`save_draft_document` → `saveDraft`): needs **Create & edit files**; the path must be inside the project
   folder. Never overwrites: an existing name gets ` (2)`, ` (3)`… The label is a quote line at the top and the
-  `Status` custom property. A draft starting with `# Heading` uses it as the Word title (not repeated without a
-  template). Warns when nothing cites a source.
+  `Status` custom property. A draft starting with `# Heading` (closing `#`s dropped) uses it as the Word title (not
+  repeated without a template); a very long first line is read in a moment. Warns when nothing cites a source.
 - **PowerPoint** (`toPptx`): `# Title` is the title slide (next paragraph the subtitle, then the label in italics),
   each `##` a slide with bullets (nested), numbered lists, paragraphs and real tables; a paragraph starting `Notes:`
   (or `**Notes:**`, `Speaker notes:`, `> Notes:`) up to the next heading becomes speaker notes. Over 8 paragraphs, or
@@ -76,7 +76,8 @@ so that they look like program documents without retyping, and without Word, Pow
 ## Decisions
 - No Pandoc: `md-export.js` does what Pandoc's `--reference-doc` does (`docs/plans/18-document-templates-publishing.md`).
 - A draft saved in the runbook template has no `{{version}}`, `{{date}}` or `{{approver}}` left (`test/change.test.js` ›
-  saveDraft fills the Word template version, date and approver so no {{placeholder}} is left).
+  saveDraft fills the Word template version, date and approver so no {{placeholder}} is left); a very long first line
+  doesn't slow saving (› saveDraft reads a "# Title #" heading quickly, even when the line is very long).
 
 ## Limits
 - A draft's `{{version}}` is **Draft** and its `{{approver}}` **Not yet approved** unless the person gives them; the

@@ -27,8 +27,8 @@ The prompt runs with **Create & edit files** (**Saves a file**); the agent defau
 - **Open** means the state is not closed/done/resolved/removed/rejected/duplicate/won't fix/cancelled.
 - **Probable duplicates**: Jaccard similarity of normalised, lightly stemmed title words ≥ threshold, in the same area
   path (when there is one), with at least one of the pair open. The older defect (created date, else row) is the one to
-  keep.
-- **Severity–priority mismatch**: both ranked 1–4 (from "1 - Critical", "High", "P1"…) and two or more steps apart, on
+  keep. Each title is split into words once, so an export of a few thousand defects takes seconds.
+- **Severity–priority mismatch**: both ranked 1–4 (from "1 - Critical", "High", "P1", "S2", "Sev 2", "Severity-2"…) and two or more steps apart, on
   open defects; the note says which way it is wrong.
 - Also: counts by severity and state (open by area), age buckets of open defects (0-7, 8-30, 31-90, over 90 days, no
   created date), the 10 oldest open, open without owner or severity, and not changed for `staleDays`.
@@ -38,7 +38,8 @@ The prompt runs with **Create & edit files** (**Saves a file**); the agent defau
 - **Recording** (`proposeDefectChanges`): fields severity, priority, state (status), owner (assigned to), area, tags.
   Writes `<export> (proposed).xlsx` with the changed cells highlighted and a **Proposed changes** sheet (#,
   **Approve? (Yes/No)** with a Yes/No list, Defect, Field, Current, Proposed, Why, Cell). Unknown IDs, unknown fields,
-  a missing column or a blank value go under **Not proposed** with the reason. The original export is never changed.
+  a missing column or a blank value go under **Not proposed** with the reason. When two changes touch the same cell,
+  both show the export's value as **Current**. The original export is never changed.
 - There is no apply step: people make the approved changes in Azure DevOps (or via [39](39-approve-ado-changes.md)).
 - **Re-runs keep the review copy**: if a `(proposed)` copy already exists (someone may be marking it up), a re-run
   saves `<name> (proposed) (2).xlsx` and so on instead of replacing it.
@@ -54,7 +55,9 @@ The prompt runs with **Create & edit files** (**Saves a file**); the agent defau
   analyzeDefects finds both duplicate pairs and the mismatch, and never changes the export).
 - CSV exports, title similarity and severity ranks work (› defect exports as CSV, title similarity and severity ranks).
 - Proposals go to a `(proposed)` copy with an Approve column (› proposeDefectChanges writes a (proposed) copy with an
-  Approve column and leaves the export alone).
+  Approve column and leaves the export alone; › two changes to the same cell both show the export value as "Current").
+- More rank wordings are read (› rank reads P2, S2, Sev 2 and Severity-2 as well as "2 - High"), and a large export
+  is checked for duplicates quickly (› duplicate detection stays quick on a large export with no area column).
 - `propose_defect_changes` needs edit access (› quality tools are exposed; writing needs edit access).
 - With the real engine the triage names the seeded defects and records nothing unasked (`e2e/real-engine-plans.spec.js`
   › Quality engineering: triage defects finds the duplicates and the mismatch, and records nothing unasked).

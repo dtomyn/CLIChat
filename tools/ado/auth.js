@@ -25,20 +25,20 @@ function az() {
 /** Runs `az account get-access-token` for Azure DevOps. The arguments are fixed, so the shell fallback for az.cmd is safe. */
 function azToken() {
   const bin = az();
-  if (!bin.found) return Promise.reject(friendly('The Azure CLI isn\'t installed on this computer. Install it and run "az login", or use an access token instead.', { code: 'NO_AZ' }));
+  if (!bin.found) return Promise.reject(friendly('The Azure command-line tools (az) aren\'t installed on this computer. Install them and run "az login", or use an access key instead.', { code: 'NO_AZ' }));
   return new Promise((resolve, reject) => {
     const c = cli.command(bin, ['account', 'get-access-token', '--resource', ADO_RESOURCE, '--output', 'json']);
     execFile(c.command, c.args, { ...c.options, windowsHide: true, timeout: 60000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) {
           const e = String(stderr || err.message);
           if (/az login|not logged in|no subscription|AADSTS|refresh token|expired/i.test(e)) return reject(friendly('Your Azure sign-in has expired or isn\'t set up. Run "az login" once, then choose Check again.', { code: 'AZ_LOGIN' }));
-          return reject(friendly(`The Azure CLI couldn't get a sign-in token: ${e.trim().split('\n').pop().slice(0, 200)}`, { code: 'AZ_FAILED' }));
+          return reject(friendly(`Azure couldn't sign you in: ${e.trim().split('\n').pop().slice(0, 200)}`, { code: 'AZ_FAILED' }));
         }
         try {
           const t = JSON.parse(stdout);
           const expires = t.expires_on ? Number(t.expires_on) * 1000 : Date.parse(t.expiresOn);
           resolve({ header: `Bearer ${t.accessToken}`, expires: Number.isFinite(expires) ? expires : Date.now() + 30 * 60000 });
-        } catch { reject(friendly('The Azure CLI returned an unexpected answer.')); }
+        } catch { reject(friendly('Azure sign-in returned an unexpected answer. Run "az login" again, then choose Check again.')); }
       });
   });
 }
@@ -52,7 +52,7 @@ function createAuth(method, { tokenSource } = {}) {
   const source = tokenSource || (method === 'pat'
     ? async () => {
       const pat = await secrets.load(PAT_SECRET);
-      if (!pat) throw friendly('No access token is saved for Azure DevOps. Open Settings › Connections to add one.', { code: 'NO_PAT' });
+      if (!pat) throw friendly('No access key is saved for Azure DevOps. Open Settings › Connections to add one.', { code: 'NO_PAT' });
       return { header: `Basic ${Buffer.from(`:${pat}`).toString('base64')}`, expires: Infinity };
     }
     : azToken);

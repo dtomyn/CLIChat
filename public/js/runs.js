@@ -1,6 +1,6 @@
 // Lumen front-end: Guided lifecycle runs and the workflow editor.
 import { icon } from './icons.js';
-import { $, $$, api, baseName, esc, extOf, toast } from './utils.js';
+import { $, $$, api, baseName, esc, extOf, toast, truncatedNote } from './utils.js';
 import { highlight, md } from './markdown.js';
 import { S } from './state.js';
 import { go, setNav } from './router.js';
@@ -785,9 +785,9 @@ async function startNewRun(pipelineId) {
   try {
     const pipeline = S.pipelines.find((p) => p.id === pipelineId);
     if (!pipeline) throw new Error('The lifecycle pipeline is not available.');
-    const { files } = await api(`/api/folder/files?workspace=${encodeURIComponent(S.settings.workspace)}&all=1`);
+    const list = await api(`/api/folder/files?workspace=${encodeURIComponent(S.settings.workspace)}&all=1`), { files } = list;
     modal({ title: `Start ${pipeline.name}`, sub: 'Choose a unique run name and the source documents in your project folder.', wide: true,
-      body: `<label>Run name<input class="input" id="runName" maxlength="80"></label>${runInputsHTML(pipeline)}<div class="section-label"><span>Source files</span></div><div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="run-source" value="${i}"> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>
+      body: `<label>Run name<input class="input" id="runName" maxlength="80"></label>${runInputsHTML(pipeline)}<div class="section-label"><span>Source files</span></div>${truncatedNote(list)}<div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="run-source" value="${i}"> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>
         <label class="pipeline-check run-autopilot-choice"><input type="checkbox" id="runAutopilot"> Run automatically until a gate</label>
         <p class="pipeline-help">Ready stages start by themselves, and stages that don't need a person's approval (${pipeline.stages.filter((s) => s.gate === false).length} of ${pipeline.stages.length} in this workflow) are approved automatically. The run waits for you at every other stage, and pauses if a stage needs attention.</p>`,
       actions: [{ label: 'Cancel' }, { label: 'Create run', primary: true, run: async (el) => {
@@ -1022,11 +1022,11 @@ function carriedHTML(run, pipeline, stage, depsOf) {
 
 // "Start a new version of this run": choose the updated sources, see the impact preview, choose what to carry forward.
 async function startNewVersion(run) {
-  let files;
-  try { ({ files } = await api(`/api/folder/files?workspace=${encodeURIComponent(run.workspace)}&all=1`)); } catch (e) { toast(e.message, 'alert'); return; }
+  let files, list;
+  try { list = await api(`/api/folder/files?workspace=${encodeURIComponent(run.workspace)}&all=1`); ({ files } = list); } catch (e) { toast(e.message, 'alert'); return; }
   const was = new Set((run.sources || []).map((p) => p.toLowerCase()));
   modal({ title: 'Start a new version of this run', sub: `Choose the updated source files. Lumen then shows which approved outputs of "${run.name}" the changes reach, before anything starts.`, wide: true,
-    body: `<div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="version-source" value="${i}" ${was.has(String(f.path).toLowerCase()) ? 'checked' : ''}> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>`,
+    body: `${truncatedNote(list)}<div class="file-picker">${files.map((f, i) => `<label><input type="checkbox" name="version-source" value="${i}" ${was.has(String(f.path).toLowerCase()) ? 'checked' : ''}> ${esc(f.rel)}</label>`).join('') || 'No files found.'}</div>`,
     actions: [{ label: 'Cancel' }, { label: 'See the impact', primary: true, run: async (el) => {
       const sources = $$('input[name="version-source"]:checked', el).map((x) => files[+x.value].path);
       if (!sources.length) { toast('Choose the source files', 'alert'); return false; }
@@ -1101,7 +1101,7 @@ async function renderRun(id, selected = null) {
     const blockers = stage.status === 'review' && !loopHere ? [...(pipeline.gateCheck?.blockOn || []).filter((c) => (!c.of || c.of === stage.id) && factHolds(stage.facts, c) === true)
       .map((c) => `${OPS[c.op]} ${c.value} ${FACTS[c.fact]} (now ${stage.facts.values[c.fact]})`), ...(def.requires ? (stage.facts?.checks || []).map((c) => c.text) : [])] : [];
     $('#view').innerHTML = `<div class="page"><div class="page-inner">
-      <a data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
+      <a href="#/runs" data-back-runs>← Lifecycle runs</a><h1>${esc(run.name)}</h1><p>${esc(pipeline.name)} · ${esc(run.workspace)}</p>
       ${versionsHTML(run)}
       ${run.parentRun ? (run.parentRun.replaced
         ? `<p class="run-parent">Was part of the run <a href="#/run/${esc(run.parentRun.id)}">${esc(run.parentRun.name)}</a>, as its stage "${esc(run.parentRun.stageName)}". That stage has started a newer run of this workflow since, so this run's output no longer goes back there.</p>`
@@ -1215,7 +1215,7 @@ async function renderRun(id, selected = null) {
       }
       if (b.dataset.stage) { runTabs.set(id, 'stages'); return renderRun(id, b.dataset.stage); }
       if (b.dataset.openChat) return go(`c/${b.dataset.openChat}`);
-      if (b.dataset.runFile) return api('/api/folder/open', { method: 'POST', body: { path: b.dataset.runFile, workspace: run.workspace } });
+      if (b.dataset.runFile) return api('/api/folder/open', { method: 'POST', body: { path: b.dataset.runFile, workspace: run.workspace } }).catch((err) => toast(err.message, 'alert'));
       if ('runWord' in b.dataset) {
         b.disabled = true;
         try {

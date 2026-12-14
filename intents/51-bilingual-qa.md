@@ -32,7 +32,8 @@ publishing.
   quote markers stripped) and aligned with a Needleman–Wunsch pass scoring shared numbers, IDs and glossary terms plus a
   length ratio (French ~15% longer), so one missing paragraph doesn't shift the rest. Findings:
   - **terminology**: a glossary term in the English paragraph whose approved French term is missing (or a
-    do-not-translate term that was changed);
+    do-not-translate term that was changed). Each word of a term may be plural (`demandes de renouvellement`,
+    `bureaux`) and a line break inside a paragraph counts as a space;
   - **untranslated**: a glossary term left in English, or two or more English function words (the, and, with, your…);
   - **numbers**: numbers, dates (ISO and EN/FR month names), amounts and capitalised IDs (`BR-002`, `IMM 5444`) that
     differ, normalised per language so `$1,250.50` equals `1 250,50 $`;
@@ -58,7 +59,8 @@ publishing.
 - Numbers, amounts, dates and IDs compare across language formats (› numbers, amounts, dates and IDs are compared in
   each language format); untranslated English, kept terms and missing paragraphs on either side are found
   (› untranslated English, kept terms and missing paragraphs on either side); glossaries need both columns (› glossary
-  sheets need English and French columns).
+  sheets need English and French columns); plural and wrapped terms are still matched (› a glossary term in the plural
+  or wrapped onto the next line is still the glossary term).
 - A French draft saved by `save_draft_document` is checked without its label and sources (› a French draft saved by
   save_draft_document is checked without its label and sources, and its title appears once).
 - With the real engine (`e2e/real-engine-plans.spec.js` › Change & training: bilingual QA finds the term, the number and

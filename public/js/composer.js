@@ -1,7 +1,7 @@
 // Lumen front-end: Message box: attachments, access level, "/" file picker.
 import { icon } from './icons.js';
-import { $, $$, api, baseName, esc, toast } from './utils.js';
-import { ACCESS, S, assistantById, isLive, provider } from './state.js';
+import { $, $$, api, baseName, esc, toast, truncatedNote } from './utils.js';
+import { ACCESS, S, assistantById, chatFolders, isLive, provider } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
 import { openMenu } from './menu.js';
@@ -97,7 +97,7 @@ async function checkPinnedFiles(conv, root) {
   const pins = pinsFor(conv).slice();
   if (!pins.length) return;
   try {
-    const r = await api('/api/file-status', { method: 'POST', body: { workspace: conv?.workspace || S.settings.workspace, paths: pins } });
+    const r = await api('/api/file-status', { method: 'POST', body: { workspace: conv?.workspace || S.settings.workspace, folders: chatFolders(conv || null).slice(1), paths: pins } });
     $$('#pinnedStrip [data-pin-path]', root).forEach((el) => {
       const i = pins.indexOf(el.dataset.pinPath);
       if (i >= 0 && !r.exists[i]) { el.classList.add('missing'); $('.pin-missing', el).textContent = 'missing'; }
@@ -115,9 +115,22 @@ async function setPins(conv, pins) {
   const strip = $('#pinnedStrip');
   if (strip) { strip.innerHTML = pinnedHTML(conv); checkPinnedFiles(conv, $('#view')); }
 }
+// Files in each of the chat's folders, the project folder's first. Files in other folders carry `folder` (its name),
+// and their `rel` starts with it; a folder that can't be found is skipped.
+async function listChatFiles(folders) {
+  const [ws, ...others] = Array.isArray(folders) ? folders : [folders];
+  const first = await api(`/api/folder/files?workspace=${encodeURIComponent(ws)}&all=1`);
+  const rest = await Promise.all(others.map((f) => api(`/api/folder/files?workspace=${encodeURIComponent(f)}&all=1&strict=1`).then((r) => {
+    const name = baseName(f) || f, sep = f.includes('\\') ? '\\' : '/';
+    return { ...r, files: r.files.map((x) => ({ ...x, folder: name, rel: `${name}${sep}${x.rel}` })) };
+  }, () => null)));
+  const lists = [first, ...rest.filter(Boolean)];
+  return { workspace: first.workspace, files: lists.flatMap((l) => l.files), truncated: lists.some((l) => l.truncated) };
+}
+// `workspace`: one folder, or a chat's folders (chatFolders), each after the first under its own heading.
 async function chooseWorkspaceFiles(workspace, title, onChoose, multiple = true) {
-  const { files } = await api(`/api/folder/files?workspace=${encodeURIComponent(workspace)}&all=1`);
-  modal({ title, wide: true, body: files.length ? `<div class="file-picker">${files.map((f, i) => `<label><input type="${multiple ? 'checkbox' : 'radio'}" name="picked-file" value="${i}"> ${esc(f.rel)}</label>`).join('')}</div>` : '<p>No files found in this project folder.</p>',
+  const list = await listChatFiles(workspace), { files } = list;
+  modal({ title, wide: true, body: files.length ? `${truncatedNote(list)}<div class="file-picker">${files.map((f, i) => `${f.folder && f.folder !== files[i - 1]?.folder ? `<div class="file-picker-group">${esc(f.folder)}</div>` : ''}<label><input type="${multiple ? 'checkbox' : 'radio'}" name="picked-file" value="${i}"> ${esc(f.rel)}</label>`).join('')}</div>` : '<p>No files found in this project folder.</p>',
     actions: [{ label: 'Cancel' }, { label: 'Choose', primary: true, run: (el) => {
       const selected = $$('input[name="picked-file"]:checked', el).map((x) => files[+x.value]);
       if (!selected.length) { toast('Choose at least one file', 'alert'); return false; }
@@ -125,7 +138,7 @@ async function chooseWorkspaceFiles(workspace, title, onChoose, multiple = true)
     } }] });
 }
 function pickPinnedFiles(conv) {
-  chooseWorkspaceFiles(conv?.workspace || S.settings.workspace, 'Pin files to this chat', (files) => setPins(conv, [...new Set([...pinsFor(conv), ...files.map((f) => f.path)])])).catch((e) => toast(e.message, 'alert'));
+  chooseWorkspaceFiles(chatFolders(conv || null), 'Pin files to this chat', (files) => setPins(conv, [...new Set([...pinsFor(conv), ...files.map((f) => f.path)])])).catch((e) => toast(e.message, 'alert'));
 }
 
 function bindComposer(root, { conv = null } = {}) {
@@ -145,7 +158,7 @@ function bindComposer(root, { conv = null } = {}) {
     send.classList.toggle('go', !live && !!ready);
   };
   autosize(); syncSend();
-  const mention = fileMention(input, () => conv?.workspace || currentWorkspace());
+  const mention = fileMention(input, () => chatFolders(conv || null));
   input.addEventListener('input', () => { S.draft.text = input.value; autosize(); syncSend(); mention.update(); });
   input.addEventListener('keydown', (e) => {
     if (mention.key(e)) return;
@@ -199,13 +212,14 @@ function bindComposer(root, { conv = null } = {}) {
   root._sync = syncSend;
 }
 
-// "/" in the message box: pick a file from the notebook (project folder), the way "/" references a file in
+// "/" in the message box: pick a file from the notebook (project folder) or the chat's other folders, the way "/" references a file in
 // Microsoft 365 Copilot. The chosen file is attached by reference: nothing is copied.
 const fileCache = { ws: '', at: 0, files: [] };
-async function notebookFiles(ws) {
-  if (fileCache.ws === ws && Date.now() - fileCache.at < 30000) return fileCache.files;
-  const { files } = await api(`/api/folder/files?workspace=${encodeURIComponent(ws)}&all=1`);
-  Object.assign(fileCache, { ws, at: Date.now(), files });
+async function notebookFiles(folders) {
+  const key = [].concat(folders).join('|');
+  if (fileCache.ws === key && Date.now() - fileCache.at < 30000) return fileCache.files;
+  const { files } = await listChatFiles(folders);
+  Object.assign(fileCache, { ws: key, at: Date.now(), files });
   return files;
 }
 function fileMention(input, workspace) {
@@ -283,7 +297,7 @@ async function uploadFiles(files) {
       const r = await fetch(`/api/upload?workspace=${encodeURIComponent(currentWorkspace())}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
       const data = await r.json(); if (!r.ok) throw new Error(data.error);
       Object.assign(entry, { path: data.path, name: data.name, uploading: false });
-    } catch (e) { S.draft.attachments.splice(S.draft.attachments.indexOf(entry), 1); toast(`Couldn't attach ${f.name}`, 'alert'); }
+    } catch (e) { const at = S.draft.attachments.indexOf(entry); if (at >= 0) S.draft.attachments.splice(at, 1); toast(`Couldn't attach ${f.name}`, 'alert'); }
     refreshAttach();
   }
   $('#input')?.focus();
@@ -293,10 +307,11 @@ function submit(textOverride) {
   const text = (textOverride ?? S.draft.text).trim();
   const attachments = S.draft.attachments.filter((a) => !a.uploading && a.path);
   if (!text && !attachments.length) return;
+  if (S.draft.attachments.some((a) => a.uploading)) { toast('Wait for the file to finish attaching', 'alert'); return; }
   const p = provider();
   if (!p?.available) { openSettings('engine'); toast('Connect an AI engine first', 'alert'); return; }
   S.draft.text = ''; S.draft.attachments = [];
   sendMessage({ text: text || 'Please take a look at the attached file(s).', attachments });
 }
 
-export { refreshAttach, bindComposer, chooseWorkspaceFiles, composerHTML, currentWorkspace, setPins, submit, suggestedNextSteps, uploadFiles };
+export { refreshAttach, bindComposer, chooseWorkspaceFiles, composerHTML, currentWorkspace, pinsFor, setPins, submit, suggestedNextSteps, uploadFiles };

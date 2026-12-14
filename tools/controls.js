@@ -20,6 +20,7 @@ const ExcelJS = require('exceljs');
 const excel = require('./excel');
 const { readSheet, wall } = require('./release');
 const { scan, readText } = require('./governance');
+const { outsideRoot } = require('./confine');
 
 const DAY = 86400000;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -67,10 +68,10 @@ function statusOf(s) {
   if (!t) return '';
   if (/needs? input|^tb[cd]$|to be confirmed/i.test(t)) return 'Needs input';
   if (/not applicable|^n\/?a$/i.test(t)) return 'Not applicable';
-  if (/gap|not (yet )?implemented|missing|non.?compliant|not met/i.test(t)) return 'Gap';
+  if (/gap|not (yet )?(implemented|in place|met|complete|done)|incomplete|missing|non.?compliant/i.test(t)) return 'Gap';
   if (/partial/i.test(t)) return 'Partially implemented';
+  if (!/^(fully )?(implemented|in place|completed?|done)\b/i.test(t) && /plan|progress|scheduled|to ?do|open|pending|to be|will be|not (yet )?started/i.test(t)) return 'Planned';
   if (/implement|in place|complete|done|^met$|compliant/i.test(t)) return 'Implemented';
-  if (/plan|progress|scheduled|to ?do|open/i.test(t)) return 'Planned';
   return t;
 }
 function applicabilityOf(s) {
@@ -229,14 +230,14 @@ async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 3
   const ids = new Set([...(known || []), ...sctmRows.map((r) => r.control)].map(normId));
   const knownId = (id) => (ids.has(id) ? id : ids.has(baseId(id)) ? baseId(id) : null);
   const all = walk(folder);
-  const indexBooks = all.filter(isIndexBook);
-  const files = all.filter((f) => !indexBooks.includes(f));
-  const byName = new Map(); for (const f of files) { const k = path.basename(f).toLowerCase(); if (!byName.has(k)) byName.set(k, f); }
+  const indexBooks = []; // workbooks used as an evidence index; any other workbook is evidence ("CM-8 - asset register.xlsx")
+  const byName = new Map(); for (const f of all) { const k = path.basename(f).toLowerCase(); if (!byName.has(k)) byName.set(k, f); }
   const warnings = [];
   const locate = (ref) => {
     const r = ref.replace(/^["']|["']$/g, '').trim();
     if (/^https?:\/\//i.test(r)) return { link: true };
-    for (const base of [folder, root]) { const full = path.resolve(base, r); if (fs.existsSync(full) && fs.statSync(full).isFile()) return { file: full }; }
+    // The index is workbook text: a path in it is only followed inside the project folder ("..\..\secret.xlsx" is not).
+    for (const base of [folder, root]) { const full = path.resolve(base, r); if (!outsideRoot(root, full) && fs.existsSync(full) && fs.statSync(full).isFile()) return { file: full }; }
     const hit = byName.get(path.basename(r).toLowerCase());
     return hit ? { file: hit } : { file: null };
   };
@@ -244,10 +245,11 @@ async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 3
   // Evidence index workbooks: File, Control(s), Date.
   const indexed = new Map(); // file → { controls, date, at }
   const missing = [];
-  for (const book of indexBooks) {
+  for (const book of all.filter(isIndexBook)) {
     let sheet;
     try { sheet = readSheet(await excel.open(book), INDEX_FIELDS, ['file']); } catch (e) { warnings.push(`The evidence index "${path.basename(book)}" could not be read: ${e.message}`); continue; }
-    if (!sheet || !sheet.map.controls) { warnings.push(`"${path.basename(book)}" was not used as an evidence index: it needs "File" and "Control" columns.`); continue; }
+    if (!sheet || !sheet.map.controls) continue; // not an index: it is counted as evidence below
+    indexBooks.push(book);
     for (const r of sheet.rows) {
       const ref = text(r.file), controls = idsIn(text(r.controls)).map((x) => knownId(x) || x);
       if (!ref) continue;
@@ -260,6 +262,7 @@ async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 3
     }
   }
 
+  const files = all.filter((f) => !indexBooks.includes(f));
   // Every file: controls from its name and the index, and its date.
   const info = new Map();
   for (const f of files) {
@@ -276,7 +279,7 @@ async function indexEvidence(folder, sctmRows = [], { known, asOf, staleDays = 3
       const loc = locate(ref);
       if (loc.link) continue;
       if (!loc.file) { missing.push({ control: r.control, ref, reason: `named in the SCTM (${r.at}) but not in the evidence folder`, at: r.at }); continue; }
-      if (!info.has(loc.file)) { const d = dateInName(path.basename(loc.file)) || day(fs.statSync(loc.file).mtimeMs); info.set(loc.file, { file: rel(root, loc.file), nameIds: [], controls: new Set(), unknownIds: [], date: d, dateFrom: dateInName(path.basename(loc.file)) ? 'file name' : 'file date', ageDays: Math.round((today - wall(d)) / DAY), referenced: false, outside: true }); }
+      if (!info.has(loc.file)) { const d = dateInName(path.basename(loc.file)) || day(fs.statSync(loc.file).mtimeMs - new Date().getTimezoneOffset() * 60000); info.set(loc.file, { file: rel(root, loc.file), nameIds: [], controls: new Set(), unknownIds: [], date: d, dateFrom: dateInName(path.basename(loc.file)) ? 'file name' : 'file date', ageDays: Math.round((today - wall(d)) / DAY), referenced: false, outside: true }); }
       const i = info.get(loc.file);
       i.referenced = true; i.controls.add(r.control);
       if (!refsOf.has(r.control)) refsOf.set(r.control, new Set());
@@ -427,7 +430,7 @@ async function proposeSctm(sctmFile, rows = [], { catalogue, documents = [], rem
       cell.value = want[k];
       cell.alignment = { vertical: 'top', wrapText: true };
       if (!isNew) cell.fill = k === 'status' && want[k] === 'Needs input' ? NEEDS_INPUT : HIGHLIGHT;
-      changes.push({ change: isNew ? 'New row' : 'Changed', control: id, field: FIELD_LABEL[k], current: before, proposed: want[k], check: k === 'statement' || k === 'status' || k === 'design' ? check : '', at: `${ws.name}!${String.fromCharCode(64 + Math.min(map[k], 26))}${rowObj.number}` });
+      changes.push({ change: isNew ? 'New row' : 'Changed', control: id, field: FIELD_LABEL[k], current: before, proposed: want[k], check: k === 'statement' || k === 'status' || k === 'design' ? check : '', at: `${ws.name}!${rowObj.getCell(map[k]).address}` });
     }
     if (isNew) { for (let i = 1; i <= width; i++) rowObj.getCell(i).fill = NEW_ROW; if (want.status === 'Needs input') rowObj.getCell(map.status).fill = NEEDS_INPUT; }
     results.push({ control: id, status: want.status || cur?.status || '', at: `${ws.name}!A${rowObj.number}`, isNew, check });

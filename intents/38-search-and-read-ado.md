@@ -27,7 +27,7 @@ the real items and pages, so that I don't have to build queries or browse the wi
 - **Read tools** (progress steps in brackets):
   | Tool | Does |
   |---|---|
-  | `ado_search_work_items` ("Searching Azure DevOps for …") | Full-text search over the project, narrowed by type and state; person filters are applied to the results |
+  | `ado_search_work_items` ("Searching Azure DevOps for …") | Full-text search over the project, narrowed by type and state; person filters (`@me`, `unassigned` or a name) are applied to the results |
   | `ado_query_work_items` ("Looking through work items" / "Looking at the current sprint") | Structured filters only |
   | `ado_get_work_items` ("Reading work item #…") | Up to 25 items in full: fields, rev, description and acceptance criteria as Markdown, links with titles, optional comments (5 by default, ≤ 20) and history (last 10 updates) |
   | `ado_describe_work_item_type` | Types and which one is the epic, feature, story, task and bug; or a type's fields, required fields, allowed values and states |
@@ -39,7 +39,8 @@ the real items and pages, so that I don't have to build queries or browse the wi
   id, backlog). Literals are validated and quoted; control characters and over-long values are refused.
 - **Limits**: 50 results by default, at most 200; when more exist the result says it was cut off.
 - **Fallbacks**: if full-text work item search isn't available, the WIQL title/description search is used and the
-  answer says so; if wiki search isn't available, up to the first 60 pages are read and matched word by word.
+  answer says so; if wiki search isn't available, up to the first 60 pages are read and matched word by word, each
+  hit quoting the page text around the first word (the page start when only the path matched).
 - **Wikis**: the wikis chosen in **Wikis to search first** are used first, then the project wiki. Code wikis are
   listed as read-only.
 - **Untrusted text**: descriptions, comments, history, titles and wiki pages are wrapped in "content from … (written

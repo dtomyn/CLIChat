@@ -27,13 +27,18 @@ that I can fix resourcing and cost problems before they show up as slips.
 - **Capacity workbook**: a team sheet with a **Person** column (Role, Hours per week, Availability % recognised by
   header; missing hours = 40 and missing availability = 100%, each with a warning citing the cell), optional
   **Leave** sheet (Person, From, To, Reason) and **Sprints** sheet (Sprint, Start, End). No team sheet is a clear error.
+  A leave **To** date that can't be read counts only the first day, with a warning citing the row.
+- **Names**: a plan resource or backlog assignee matches a person by exact name, else when all the words of one name
+  are in the other ("Tom Becker <tom@…>" is Tom Becker; "Ann" never matches "Joanne"). A name that fits more than one
+  person is left unassigned, with a warning naming the candidates. `from` must be `YYYY-MM-DD`. Weeks and ranges step
+  by calendar date, so a clock change never moves a week off Monday.
 - **Capacity** = hours per week × availability ÷ 5 per working day, 0 on leave days. **Plan demand** = assignment units
   × hours per day on each working day an unfinished task is active. Weekly rows per person and per role with load %.
 - **Conflicts**: overloaded weeks (demand > capacity, with tasks), **leave clashes** over the whole remaining task
   (critical-path clashes sorted first, with float), and overloaded sprints (open items' Remaining Work, or story
   points × `hoursPerPoint`, against the person's capacity between the sprint dates).
 - With a backlog: **estimate outliers** (story points ≥ 2× or ≤ ½ the median of the same work item type, at least 3
-  estimates), open items without an estimate, and data quality: plan resources missing from the capacity file,
+  estimates; the ratio to the median has two decimals), open items without an estimate, and data quality: plan resources missing from the capacity file,
   unknown sprints, unassigned open items, assignees not in the capacity file. Every row cites a cell or plan task.
 - The prompt leads with leave on critical-path work, then overloaded weeks (Person · Week · Capacity · Demand · Over by ·
   Tasks), sprints and outliers, offers two or three fixes per problem and checks the most important one with
@@ -59,6 +64,9 @@ Chat answers with tables and cited cells; `analyze_capacity` JSON (`summary`, `c
 - `test/capacity.test.js` › analyze_capacity is exposed through the office tools.
 - `e2e/real-engine-plans-2.spec.js` › Planning: who is overloaded uses the capacity workbook and finds the leave clash
   on the critical path.
+- `test/capacity.test.js` › names match whole words only; a name that fits two people is left unassigned with a
+  warning.
+- `test/dst-dates.test.js` › capacity weeks stay on Mondays with full capacity after the clock change.
 
 ## Limits
 - Plan demand and sprint demand are reported separately so the same work is not counted twice; they are not merged.

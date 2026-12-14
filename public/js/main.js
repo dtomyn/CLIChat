@@ -1,12 +1,12 @@
 // Lumen front-end: Entry point: boot, theme, settings save, user badge, global key and drop bindings.
 import { hydrateIcons } from './icons.js';
 import { $, $$, api, esc, toast } from './utils.js';
-import { S, assistantById, isLive, provider, setAssistants } from './state.js';
+import { assistantById, folderOf, isLive, provider, S, setAssistants } from './state.js';
 import { go, route } from './router.js';
 import { convMenu, pollSchedules, renderConvList } from './sidebar.js';
 import { closeMenu, menuEl } from './menu.js';
 import { modal } from './modal.js';
-import { currentWorkspace, setPins, uploadFiles } from './composer.js';
+import { currentWorkspace, pinsFor, setPins, uploadFiles } from './composer.js';
 import { stopConv } from './streaming.js';
 import { changeFolder, closeDrawer, openDrawer } from './folder.js';
 import { openSettings } from './settings.js';
@@ -94,13 +94,16 @@ function bindChrome() {
     if (menu) { e.stopPropagation(); return convMenu(menu.dataset.convMenu, menu); }
     const c = e.target.closest('[data-cid]'); if (c) go(`c/${c.dataset.cid}`);
   });
+  $('#convList').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-cid]')) { e.preventDefault(); go(`c/${e.target.dataset.cid}`); }
+  });
   $('[data-close-drawer]').addEventListener('click', closeDrawer);
-  $('#drawerOpenFolder').addEventListener('click', () => api('/api/folder/open', { method: 'POST', body: { workspace: currentWorkspace() } }));
+  $('#drawerOpenFolder').addEventListener('click', () => api('/api/folder/open', { method: 'POST', body: { workspace: currentWorkspace() } }).catch((err) => toast(err.message, 'alert')));
   $('#drawerChangeFolder').addEventListener('click', changeFolder);
   $('#drawerFiles').addEventListener('click', (e) => {
     const pin = e.target.closest('[data-pin-file]'); if (pin) return setPins(S.current, [...new Set([...pinsFor(S.current), pin.dataset.pinFile])]);
     const jump = e.target.closest('[data-jump-message]'); if (jump) { closeDrawer(); const el = $$('[data-mid]').find((x) => x.dataset.mid === jump.dataset.jumpMessage); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    const f = e.target.closest('[data-open-file]'); if (f) api('/api/folder/open', { method: 'POST', body: { path: f.dataset.openFile, workspace: currentWorkspace() } });
+    const f = e.target.closest('[data-open-file]'); if (f) api('/api/folder/open', { method: 'POST', body: { path: f.dataset.openFile, workspace: folderOf(f.dataset.openFile) } }).catch((err) => toast(err.message, 'alert'));
   });
 
   document.addEventListener('keydown', (e) => {
@@ -108,10 +111,11 @@ function bindChrome() {
     const typing = e.target.closest?.('input,textarea,select,[contenteditable="true"]');
     const modalOpen = $('#modalRoot').children.length > 0;
     if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); newChat(); }
-    else if (e.key === 'Escape') {
+    else if (e.key === 'Escape' && !e.defaultPrevented) {
       const open = menuEl || modalOpen || $('#filesDrawer').classList.contains('open');
       closeMenu(); closeDrawer();
-      if (!open && S.view === 'chat' && isLive(S.current)) { e.preventDefault(); stopConv(S.current); }
+      // Esc stops the reply from the page or the message box, not from another box (e.g. the chats search).
+      if (!open && S.view === 'chat' && isLive(S.current) && (!typing || e.target.id === 'input')) { e.preventDefault(); stopConv(S.current); }
     }
     else if (mod && e.shiftKey && e.code === 'KeyC') {
       e.preventDefault();

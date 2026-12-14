@@ -30,9 +30,12 @@ const COL = {
   title: /title|name|summary|statement|requirement$/i,
   type: /^type$|item\s*type|work\s*item\s*type|category/i,
   status: /\bstatus\b|\bstate\b/i,
-  changed: /changed|modified|updated|last\s*change|revised|date/i,
+  // When the item last changed: an explicit change column first; a column called just "Date" only as a fallback,
+  // never "Created date" or "Due date".
+  changed: [/last\s*(change|modified|updated)|changed|modified|updated|revised/i, /^(date|last date)$/i],
 };
 const ID_TOKEN = /^[A-Za-z]{1,8}[-_.]?\d+(?:[.-]\d+)*$/;
+const NUMERIC_ID = /^\d+$/; // Azure DevOps work item IDs, accepted on backlog sheets
 const CHANGED_STATUS = /chang|revis|updat|supersed|withdraw|delet|reject|conflict|re-?open/i;
 const DEAD_STATUS = /withdraw|delet|reject|supersed|cancel|descop|out of scope/i;
 
@@ -47,11 +50,20 @@ function backlogKind(type, id) {
   return 'story';
 }
 
+// Text of a cell; exceljs can hand back an object for a hyperlink whose text is formatted.
+const textOf = (cell) => { const t = cellText(cell); return typeof t === 'string' ? t : t && t.richText ? t.richText.map((x) => x.text).join('') : String(t ?? ''); };
+
+// rowCount / columnCount are the last used row and column. actualRowCount / actualColumnCount only count the non-empty
+// ones, so a blank separator row or a blank column cut off the rows and columns after it.
 function headerRow(ws) {
-  for (let r = 1; r <= Math.min(10, ws.actualRowCount || 10); r++) {
+  for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
     const row = ws.getRow(r);
     const cells = [];
-    for (let c = 1; c <= (ws.actualColumnCount || ws.columnCount); c++) cells.push(clean(cellText(row.getCell(c))));
+    for (let c = 1; c <= ws.columnCount; c++) {
+      const cell = row.getCell(c);
+      // The other cells of a merged title banner repeat its text; count it once so the banner isn't taken as headers.
+      cells.push(cell.isMerged && cell.master && cell.master.address !== cell.address ? '' : clean(textOf(cell)));
+    }
     if (cells.filter(Boolean).length >= 2) return { r, cells };
   }
   return null;
@@ -62,6 +74,7 @@ async function analyze(file, { changed = [] } = {}) {
   const nodes = new Map(); // id -> node
   const dupes = [];
   const unrecognised = [];
+  const skippedIds = []; // rows with content whose ID doesn't look like one
 
   const add = (id, layer, ref, extra = {}) => {
     const key = id.toUpperCase();
@@ -83,9 +96,9 @@ async function analyze(file, { changed = [] } = {}) {
     const sheetLayer = layerOf(ws.name);
 
     if (isMatrix) {
-      for (let r = hr + 1; r <= ws.actualRowCount; r++) {
+      for (let r = hr + 1; r <= ws.rowCount; r++) {
         const row = ws.getRow(r);
-        const chain = layerCols.map((c) => ({ ...c, ids: clean(cellText(row.getCell(c.i))).split(/[\s,;/]+/).filter((t) => ID_TOKEN.test(t)) })).filter((c) => c.ids.length)
+        const chain = layerCols.map((c) => ({ ...c, ids: clean(textOf(row.getCell(c.i))).split(/[\s,;/]+/).filter((t) => ID_TOKEN.test(t)) })).filter((c) => c.ids.length)
           .sort((a, b) => RANK[a.layer] - RANK[b.layer]);
         for (let k = 1; k < chain.length; k++) {
           for (const down of chain[k].ids) for (const up of chain[k - 1].ids) {
@@ -103,13 +116,19 @@ async function analyze(file, { changed = [] } = {}) {
     const idCol = Math.max(0, find(COL.id));
     const traceCols = cells.map((h, i) => (i !== idCol && h && COL.trace.test(h) ? i : -1)).filter((i) => i >= 0);
     const titleCol = find(COL.title, [idCol, ...traceCols]);
-    const typeCol = find(COL.type), statusCol = find(COL.status), changedCol = find(COL.changed, [idCol, ...traceCols]);
+    const typeCol = find(COL.type), statusCol = find(COL.status);
+    const changedCol = COL.changed.map((re) => find(re, [idCol, ...traceCols])).find((i) => i >= 0) ?? -1;
 
-    for (let r = hr + 1; r <= ws.actualRowCount; r++) {
+    for (let r = hr + 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
-      const val = (i) => (i >= 0 ? clean(cellText(row.getCell(i + 1))) : '');
+      const val = (i) => (i >= 0 ? clean(textOf(row.getCell(i + 1))) : '');
       const id = val(idCol);
-      if (!id || !ID_TOKEN.test(id)) continue;
+      if (!id) continue;
+      if (!ID_TOKEN.test(id) && !(sheetLayer === 'BL' && NUMERIC_ID.test(id))) {
+        // Say which rows were left out rather than silently dropping them (a note, a heading, an ID in another style).
+        if (cells.some((h, i) => i !== idCol && h && val(i))) skippedIds.push({ id: id.slice(0, 40), at: `${ws.name}!${colLetter(idCol + 1)}${r}` });
+        continue;
+      }
       const ref = `${ws.name}!${colLetter(idCol + 1)}${r}`;
       const n = add(id, sheetLayer, ref, {
         defined: true, sheet: ws.name, row: r, title: val(titleCol).slice(0, 90), status: val(statusCol),
@@ -247,6 +266,7 @@ async function analyze(file, { changed = [] } = {}) {
       possiblyStaleAfterUpstreamChange: stale,
       ...(unknownChanged.length ? { changedIdsNotFound: unknownChanged } : {}),
       ...(unrecognised.length ? { sheetsNotRecognised: unrecognised } : {}),
+      ...(skippedIds.length ? { rowsNotRead: { count: skippedIds.length, note: 'These rows have content but their ID is not in a recognised form (letters then a number, like BR-012; plain numbers only on backlog sheets), so they were left out.', rows: skippedIds.slice(0, 20) } } : {}),
     },
     note: 'Cell references (Sheet!A12) point at the ID cell of each item. This analysis is read-only; record agreed fixes in the workbook (or a "(proposed)" copy) for human approval.',
   };

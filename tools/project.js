@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
+const { windowsPowerShellEnv } = require('../lib/windows-powershell');
 const { XMLParser } = require('fast-xml-parser');
 
 // ------------------------------------------------------------------ dates & durations
@@ -13,13 +14,29 @@ const DAY = 86400000;
 const toDate = (s) => (s ? new Date(String(s).slice(0, 10) + 'T00:00:00') : null);
 const iso = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);
 const isWorkday = (d) => d.getDay() !== 0 && d.getDay() !== 6;
-function workdaysBetween(a, b) { // signed count of working days from a to b (b exclusive)
+// Calendar days, not 24-hour steps: adding 86,400,000 ms to a local midnight lands on 23:00 the day before once the
+// clocks go back in autumn, which shifted weeks onto Sundays and dropped the last day of inclusive ranges.
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const dayNumber = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY;
+function workdaysBetween(a, b) { // signed count of working days from a to b (b exclusive), by calendar date
   if (!a || !b) return 0;
   let sign = 1; if (b < a) { [a, b] = [b, a]; sign = -1; }
-  let n = 0; for (let d = new Date(a); d < b; d = new Date(+d + DAY)) if (isWorkday(d)) n++;
+  const days = dayNumber(b) - dayNumber(a);
+  if (!Number.isFinite(days)) return 0;
+  let n = Math.floor(days / 7) * 5;
+  for (let i = 0, dow = a.getDay(); i < days % 7; i++, dow = (dow + 1) % 7) if (dow !== 0 && dow !== 6) n++;
   return n * sign;
 }
-function addWorkdays(d, n) { let x = new Date(d); let k = 0; while (k < n) { x = new Date(+x + DAY); if (isWorkday(x)) k++; } return x; }
+function addWorkdays(d, n) { let x = new Date(d); let k = 0; while (k < n) { x = addDays(x, 1); if (isWorkday(x)) k++; } return x; }
+const friendlyError = (msg) => Object.assign(new Error(msg), { friendly: true });
+/** A YYYY-MM-DD date given to a tool, as local midnight; null when not given. Anything else is refused, never guessed. */
+function dateArg(s, label = 'date') {
+  if (s == null || s === '') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(String(s).trim());
+  const d = m ? toDate(m[0].slice(0, 10)) : null;
+  if (!d || Number.isNaN(+d) || iso(d) !== m[0].slice(0, 10)) throw friendlyError(`The ${label} "${s}" isn't a date. Use YYYY-MM-DD, for example 2026-10-30.`);
+  return d;
+}
 function durHours(s) { const m = /PT(\d+(?:\.\d+)?)H(\d+)M/.exec(String(s || '')); return m ? +m[1] + +m[2] / 60 : 0; }
 const durDays = (s, hpd = 8) => Math.round((durHours(s) / hpd) * 10) / 10;
 const pt = (hours) => `PT${Math.round(hours)}H0M0S`;
@@ -30,7 +47,7 @@ function hasMsProject() {
   try { execFileSync('reg', ['query', 'HKCR\\MSProject.Application'], { stdio: 'ignore' }); return true; } catch { return false; }
 }
 function runProjectCom(script) {
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'pipe', timeout: 180000, windowsHide: true });
+  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'pipe', timeout: 180000, windowsHide: true, env: windowsPowerShellEnv() });
 }
 // PowerShell treats typographic quotes (‘ ’ ‚ ‛) as single quotes too, so double all of them.
 const psq = (s) => `'${String(s).replace(/['‘’‚‛]/g, (q) => q + q)}'`;
@@ -51,9 +68,24 @@ function xmlToMpp(xml, mpp) {
 const ARRAYS = new Set(['Task', 'Resource', 'Assignment', 'PredecessorLink', 'Baseline', 'Calendar', 'WeekDay', 'WorkingTime', 'ExtendedAttribute', 'TimephasedData']);
 const parser = new XMLParser({ ignoreAttributes: true, parseTagValue: false, trimValues: true, isArray: (name) => ARRAYS.has(name) });
 
+// One conversion per version of an .mpp file: a status pack reads the plan many times, and each conversion starts
+// Microsoft Project. The temporary XML files are removed when the tool server exits.
+const mppCache = new Map(); // .mpp path -> { stamp, xml }
+process.once('exit', () => { for (const { xml } of mppCache.values()) { try { fs.rmSync(xml, { force: true }); } catch { /* best effort */ } } });
+function convertedMpp(file) {
+  const st = fs.statSync(file);
+  const stamp = `${st.mtimeMs}|${st.size}`;
+  const hit = mppCache.get(file);
+  if (hit && hit.stamp === stamp && fs.existsSync(hit.xml)) return hit.xml;
+  if (hit) { try { fs.rmSync(hit.xml, { force: true }); } catch { /* best effort */ } }
+  const xml = mppToXml(file);
+  mppCache.set(file, { stamp, xml });
+  return xml;
+}
+
 function xmlPathFor(file) {
   const ext = path.extname(file).toLowerCase();
-  if (ext === '.mpp') return { xml: mppToXml(file), converted: true };
+  if (ext === '.mpp') return { xml: convertedMpp(file), converted: true };
   if (ext === '.xml') return { xml: file, converted: false };
   const e = new Error(`"${path.basename(file)}" isn't a Microsoft Project file (.mpp or .xml).`); e.friendly = true; throw e;
 }
@@ -105,12 +137,49 @@ function criticalPath(p) {
   const origin = work.reduce((m, t) => (t.start < m ? t.start : m), work[0].start);
   const idx = (d) => workdaysBetween(origin, d);
   const info = new Map(work.map((t) => [t.uid, { t, s: idx(t.start), f: idx(t.finish), succ: [] }]));
-  for (const t of work) for (const pr of t.preds) if (info.has(pr.uid)) info.get(pr.uid).succ.push({ uid: t.uid, type: pr.type, lag: Math.round(pr.lagDays) });
+  const link = (from, to, type, lag) => { if (from != null && to != null && from !== to && info.has(from) && info.has(to)) info.get(from).succ.push({ uid: to, type, lag }); };
+
+  // A link to or from a summary task holds the tasks under it, as Microsoft Project schedules them: Build → "UAT"
+  // (summary) holds every UAT task, and "UAT" → Go-live waits for all of them. Such a summary end becomes a zero-length
+  // point joined to the tasks under it (one link per task, not one per pair of tasks).
+  const leaves = new Map();
+  const under = (s) => { if (!leaves.has(s.uid)) leaves.set(s.uid, s.wbs ? work.filter((t) => t.wbs.startsWith(`${s.wbs}.`)) : []); return leaves.get(s.uid); };
+  const inside = (t, s) => s.summary && !!s.wbs && t.wbs.startsWith(`${s.wbs}.`);
+  const point = (s, end) => { // all of the summary's tasks start after it ('start') or finish before it ('finish')
+    const key = `${end}:${s.uid}`;
+    if (info.has(key)) return key;
+    const ls = under(s);
+    if (!ls.length) return null;
+    const at = end === 'start' ? Math.min(...ls.map((t) => info.get(t.uid).s)) : Math.max(...ls.map((t) => info.get(t.uid).f));
+    info.set(key, { t: null, s: at, f: at, succ: [] });
+    for (const t of ls) if (end === 'start') link(key, t.uid, 'SS', 0); else link(t.uid, key, 'FF', 0);
+    return key;
+  };
+  // The summary's earliest-starting or latest-finishing tasks: what a start-to-start link from it, or a link into its
+  // finish, actually ties to.
+  const edge = (s, end) => {
+    const ls = under(s);
+    if (!ls.length) return [];
+    const at = (t) => (end === 'start' ? info.get(t.uid).s : info.get(t.uid).f);
+    const v = end === 'start' ? Math.min(...ls.map(at)) : Math.max(...ls.map(at));
+    return ls.filter((t) => at(t) === v).map((t) => t.uid);
+  };
+  for (const t of p.tasks) {
+    for (const pr of t.preds) {
+      const q = p.byUid.get(pr.uid);
+      if (!q || q === t || inside(t, q) || inside(q, t)) continue; // a summary linked to its own tasks: no meaning, skipped
+      const lag = Math.round(pr.lagDays);
+      const froms = !q.summary ? [q.uid] : pr.type[0] === 'F' ? [point(q, 'finish')] : edge(q, 'start');
+      const tos = !t.summary ? [t.uid] : pr.type[1] === 'S' ? [point(t, 'start')] : edge(t, 'finish');
+      for (const a of froms) for (const b of tos) link(a, b, pr.type, lag);
+    }
+  }
+
   const end = Math.max(...[...info.values()].map((x) => x.f));
   const lf = new Map([...info.keys()].map((k) => [k, end]));
-  for (let pass = 0; pass < work.length; pass++) {
+  for (let pass = 0; pass <= info.size; pass++) {
     let changed = false;
-    for (const x of info.values()) {
+    for (const [k, x] of info) {
       const d = x.f - x.s;
       let late = end;
       for (const sc of x.succ) {
@@ -119,18 +188,18 @@ function criticalPath(p) {
         const lim = sc.type === 'FS' ? yLs - 1 - sc.lag : sc.type === 'SS' ? yLs - sc.lag + d : sc.type === 'FF' ? yLf - sc.lag : yLf - sc.lag + d;
         late = Math.min(late, lim);
       }
-      if (late !== lf.get(x.t.uid)) { lf.set(x.t.uid, late); changed = true; }
+      if (late !== lf.get(k)) { lf.set(k, late); changed = true; }
     }
     if (!changed) break;
   }
-  for (const x of info.values()) { x.t.floatDays = Math.max(0, lf.get(x.t.uid) - x.f); x.t.onCriticalPath = x.t.floatDays === 0; }
+  for (const [k, x] of info) { if (!x.t) continue; x.t.floatDays = Math.max(0, lf.get(k) - x.f); x.t.onCriticalPath = x.t.floatDays === 0; }
   return work.filter((t) => t.onCriticalPath && t.percent < 100);
 }
 
 function overallocations(p, from, to) {
   const out = new Map();
   const active = p.assignments.map((a) => ({ a, t: p.byUid.get(a.taskUid), r: p.resByUid.get(a.resourceUid) })).filter((x) => x.t && !x.t.summary && x.t.percent < 100 && x.t.start && x.t.finish && x.r.type === 'Work');
-  for (let d = new Date(from); d <= to; d = new Date(+d + DAY)) {
+  for (let d = new Date(from); d <= to; d = addDays(d, 1)) {
     if (!isWorkday(d)) continue;
     const load = new Map();
     for (const x of active) if (x.t.start <= d && x.t.finish >= d) { const l = load.get(x.r.uid) || { units: 0, tasks: new Set() }; l.units += x.a.units; l.tasks.add(x.t.name); load.set(x.r.uid, l); }
@@ -145,11 +214,13 @@ function overallocations(p, from, to) {
   return [...out.values()].map((o) => ({ ...o, peakLoad: `${o.peakLoad}%`, tasks: [...o.tasks] }));
 }
 
-function analyze(file, statusDateStr) {
-  const p = load(file);
-  const status = toDate(statusDateStr) || p.statusDate || toDate(iso(new Date()));
+/** Schedule health check. `loaded` is an already-loaded plan (the status pack reads it once). */
+function analyze(file, statusDateStr, loaded) {
+  const status0 = dateArg(statusDateStr, 'status date');
+  const p = loaded || load(file);
+  const status = status0 || p.statusDate || toDate(iso(new Date()));
   const leaf = p.tasks.filter((t) => !t.summary);
-  const totalDur = leaf.reduce((s, t) => s + Math.max(t.durationDays, 0.1), 0);
+  const totalDur = leaf.reduce((s, t) => s + Math.max(t.durationDays, 0.1), 0) || 1;
   const pct = Math.round(leaf.reduce((s, t) => s + t.percent * Math.max(t.durationDays, 0.1), 0) / totalDur);
   const expected = Math.round(leaf.reduce((s, t) => {
     if (!t.start || !t.finish) return s;
@@ -169,7 +240,7 @@ function analyze(file, statusDateStr) {
     .map((t) => ({ t, slip: workdaysBetween(t.baselineFinish, t.finish) })).sort((a, b) => b.slip - a.slip);
   const projBaselineFinish = leaf.reduce((m, t) => (t.baselineFinish && (!m || t.baselineFinish > m) ? t.baselineFinish : m), null);
   const projFinish = leaf.reduce((m, t) => (t.finish && (!m || t.finish > m) ? t.finish : m), null);
-  const horizon = new Date(+status + 42 * DAY);
+  const horizon = addDays(status, 42);
   const milestones = leaf.filter((t) => t.milestone).map((t) => ({ name: t.name, date: iso(t.finish), baseline: iso(t.baselineFinish), slipDays: t.baselineFinish ? workdaysBetween(t.baselineFinish, t.finish) : 0, done: t.percent === 100 }));
   const over = overallocations(p, status, horizon);
   const cost = leaf.reduce((s, t) => s + t.cost, 0), baseCost = leaf.reduce((s, t) => s + t.baselineCost, 0);
@@ -226,9 +297,21 @@ function setField(block, tag, value) {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A number given to a tool ("50", 50, "50%", "5 days"); refused when it isn't one, so "NaN" never reaches a plan file. */
+function numberArg(v, label, { min = -Infinity, max = Infinity, unit = /$^/ } = {}) {
+  const n = typeof v === 'number' ? v : Number(String(v).trim().replace(unit, '').trim());
+  if (String(v).trim() === '' || !Number.isFinite(n) || n < min || n > max) throw friendlyError(`The ${label} "${v}" isn't a number${Number.isFinite(min) && Number.isFinite(max) ? ` from ${min} to ${max}` : Number.isFinite(min) ? ` of at least ${min}` : ''}.`);
+  return n;
+}
 function updatePlan(file, { updates = [], statusDate, saveAs } = {}, workspace) {
+  updates = [].concat(updates || []).filter((u) => u && typeof u === 'object').map((u) => ({ ...u }));
   for (const d of [statusDate, ...updates.flatMap((u) => [u.start, u.finish])]) {
-    if (d && !DATE.test(String(d))) throw Object.assign(new Error(`"${d}" isn't a date. Use YYYY-MM-DD.`), { friendly: true });
+    if (d && !DATE.test(String(d))) throw friendlyError(`"${d}" isn't a date. Use YYYY-MM-DD.`);
+  }
+  // Check every number before changing anything, so a bad value can't leave a half-written plan.
+  for (const u of updates) {
+    if (u.percentComplete != null) u.percentComplete = numberArg(u.percentComplete, '% complete', { min: 0, max: 100, unit: /\s*%$/ });
+    if (u.durationDays != null) u.durationDays = numberArg(u.durationDays, 'duration in days', { min: 0, unit: /\s*(d|days?|working days?)$/i });
   }
   const p = load(file);
   let raw = p.raw;
@@ -241,7 +324,7 @@ function updatePlan(file, { updates = [], statusDate, saveAs } = {}, workspace) 
     let block = m[0];
     const fields = [];
     if (u.percentComplete != null) {
-      const pc = Math.max(0, Math.min(100, Math.round(+u.percentComplete)));
+      const pc = Math.round(u.percentComplete);
       block = setField(block, 'PercentComplete', pc);
       block = setField(block, 'PercentWorkComplete', pc);
       if (pc > 0 && !t.actualStart) block = setField(block, 'ActualStart', `${iso(t.start)}T08:00:00`);
@@ -250,7 +333,7 @@ function updatePlan(file, { updates = [], statusDate, saveAs } = {}, workspace) 
     }
     if (u.start) { block = setField(block, 'Start', `${u.start}T08:00:00`); fields.push(`start=${u.start}`); }
     if (u.finish) { block = setField(block, 'Finish', `${u.finish}T17:00:00`); fields.push(`finish=${u.finish}`); }
-    if (u.durationDays != null) { block = setField(block, 'Duration', pt(+u.durationDays * p.hoursPerDay)); fields.push(`duration=${u.durationDays}d`); }
+    if (u.durationDays != null) { block = setField(block, 'Duration', pt(u.durationDays * p.hoursPerDay)); fields.push(`duration=${u.durationDays}d`); }
     if (u.name) { block = setField(block, 'Name', u.name); fields.push(`name=${u.name}`); }
     if (u.notes != null) { block = setField(block, 'Notes', u.notes); fields.push('notes'); }
     raw = raw.replace(m[0], () => block);
@@ -299,14 +382,26 @@ function recordVersion(p, root) {
 
 /** Earlier saved versions of a plan (status date before `before`), newest last, at most `limit`. */
 function earlierVersions(root, file, before, limit = 4) {
+  if (!root) return [];
   const dir = historyDir(root, file);
-  if (!root || !fs.existsSync(dir)) return [];
+  if (!fs.existsSync(dir)) return [];
   const cutoff = before ? iso(before) : '9999-12-31';
   return fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}-\d{2}\.xml$/.test(f) && f.slice(0, 10) < cutoff).sort().slice(-limit).map((f) => path.join(dir, f));
 }
 
 // ------------------------------------------------------------------ querying
 const STATUSES = ['late', 'behind', 'not_started', 'in_progress', 'complete', 'should_have_started'];
+
+// Facts per loaded plan and status date, so repeated queries on one loaded plan (the status pack) work them out once.
+const factsCache = new WeakMap();
+function cachedFacts(p, status) {
+  const key = iso(status);
+  const hit = factsCache.get(p);
+  if (hit && hit.key === key) return hit.facts;
+  const facts = taskFacts(p, status);
+  factsCache.set(p, { key, facts });
+  return facts;
+}
 
 /** Classify every task the same way analyze() does, plus float and baseline slip. */
 function taskFacts(p, status) {
@@ -355,10 +450,13 @@ function findTask(p, ref) {
  *         relatedTo: { task, direction: 'upstream'|'downstream', depth }, changedSince: 'last'|'YYYY-MM-DD', includeSummaries,
  *         statusDate, sort: 'start'|'finish'|'slip'|'float'|'id', limit }
  */
-function queryPlan(file, opts = {}, root) {
-  const p = load(file);
-  const status = toDate(opts.statusDate) || p.statusDate || toDate(iso(new Date()));
-  const facts = taskFacts(p, status);
+function queryPlan(file, opts = {}, root, loaded) {
+  const status0 = dateArg(opts.statusDate, 'status date');
+  const fromArg = dateArg(opts.from, '"from" date'), toArg = dateArg(opts.to, '"to" date');
+  const sinceArg = opts.changedSince && opts.changedSince !== 'last' ? dateArg(opts.changedSince, '"changed since" date') : null;
+  const p = loaded || load(file);
+  const status = status0 || p.statusDate || toDate(iso(new Date()));
+  const facts = cachedFacts(p, status);
   const applied = [];
   const notes = [];
   let rows = p.tasks.filter((t) => opts.includeSummaries || !t.summary);
@@ -379,9 +477,9 @@ function queryPlan(file, opts = {}, root) {
   }
   if (opts.critical) { rows = rows.filter((t) => t.onCriticalPath && t.percent < 100); applied.push('on the critical path (zero float, not complete)'); }
   if (opts.milestones) { rows = rows.filter((t) => t.milestone); applied.push('milestones only'); }
-  if (opts.slippedMoreThan != null) { const n = +opts.slippedMoreThan; rows = rows.filter((t) => facts.get(t.uid).slip > n); applied.push(`slipped more than ${n} working days vs. baseline`); }
+  if (opts.slippedMoreThan != null && opts.slippedMoreThan !== '') { const n = numberArg(opts.slippedMoreThan, '"slipped more than" number of working days', { unit: /\s*(d|days?|working days?)$/i }); rows = rows.filter((t) => facts.get(t.uid).slip > n); applied.push(`slipped more than ${n} working days vs. baseline`); }
   if (opts.from || opts.to) {
-    const from = toDate(opts.from) || new Date(-8e15), to = toDate(opts.to) || new Date(8e15);
+    const from = fromArg || new Date(-8e15), to = toArg || new Date(8e15);
     const mode = opts.dateMode || 'active';
     rows = rows.filter((t) => (mode === 'finishing' ? t.finish && t.finish >= from && t.finish <= to
       : mode === 'starting' ? t.start && t.start >= from && t.start <= to
@@ -401,7 +499,7 @@ function queryPlan(file, opts = {}, root) {
   }
   let changes = null;
   if (opts.changedSince) {
-    const before = opts.changedSince === 'last' ? status : new Date(+toDate(opts.changedSince) + DAY);
+    const before = opts.changedSince === 'last' ? status : addDays(sinceArg, 1);
     const versions = earlierVersions(root, file, before, 50);
     const pick = versions.at(-1);
     if (!pick) notes.push('No earlier saved version of this plan to compare with. Lumen saves one each time a tracker is built or progress is recorded.');
@@ -452,7 +550,7 @@ const sgn = (n) => (n > 0 ? '+' : '') + n;
 
 /** The saved version to compare with: 'last' (before the status date) or a YYYY-MM-DD date. Null when none exists. */
 function pickVersion(root, file, status, against) {
-  const before = !against || against === 'last' ? status : new Date(+toDate(against) + DAY);
+  const before = !against || against === 'last' ? status : addDays(dateArg(against, 'comparison date'), 1);
   return earlierVersions(root, file, before, 50).at(-1) || null;
 }
 
@@ -463,12 +561,13 @@ function pickVersion(root, file, status, against) {
  * opts: { against: 'last'|'YYYY-MM-DD', compareFile, thresholdDays (default 3), statusDate }
  */
 function changeLog(file, opts = {}, root) {
+  const status0 = dateArg(opts.statusDate, 'status date');
+  const threshold = opts.thresholdDays != null && opts.thresholdDays !== '' ? numberArg(opts.thresholdDays, 'threshold in working days', { min: 0, unit: /\s*(d|days?|working days?)$/i }) : 3;
   const p = load(file);
-  const status = toDate(opts.statusDate) || p.statusDate || toDate(iso(new Date()));
+  const status = status0 || p.statusDate || toDate(iso(new Date()));
   const pick = opts.compareFile || pickVersion(root, file, status, opts.against);
   if (!pick) return { plan: p.name, warnings: ['No earlier saved version of this plan to compare with. Lumen saves one each time a tracker is built or progress is recorded; or pass compareFile.'], material: [], administrative: [] };
   const old = load(pick);
-  const threshold = opts.thresholdDays != null ? +opts.thresholdDays : 3;
   criticalPath(p);
   const milestonesAfter = (uid) => [...related(p, uid, 'downstream').keys()].map((u) => p.byUid.get(u)).filter((t) => t?.milestone).map((t) => `#${t.id} ${t.name}`);
   const material = [], administrative = [];
@@ -550,12 +649,13 @@ function workstreamOf(p, t) {
  * opts: { from (default the day after the status date), days (default 7), statusDate, under, owner }
  */
 function lookahead(file, opts = {}) {
+  const status0 = dateArg(opts.statusDate, 'status date'), from0 = dateArg(opts.from, '"from" date');
   const p = load(file);
-  const status = toDate(opts.statusDate) || p.statusDate || toDate(iso(new Date()));
+  const status = status0 || p.statusDate || toDate(iso(new Date()));
   const facts = taskFacts(p, status);
-  const from = toDate(opts.from) || new Date(+status + DAY);
-  const days = Math.max(1, Math.min(60, +opts.days || 7));
-  const to = new Date(+from + (days - 1) * DAY);
+  const from = from0 || addDays(status, 1);
+  const days = Math.max(1, Math.min(60, Math.round(+opts.days) || 7));
+  const to = addDays(from, days - 1);
   const warnings = [];
   let pool = p.tasks.filter((t) => !t.summary);
   if (opts.under) {
@@ -600,4 +700,4 @@ function lookahead(file, opts = {}) {
   };
 }
 
-module.exports = { load, readPlan, analyze, updatePlan, queryPlan, changeLog, lookahead, hasMsProject, iso, toDate, addWorkdays, workdaysBetween, isWorkday, recordVersion, earlierVersions, historyKey, criticalPath, workstreamOf };
+module.exports = { load, readPlan, analyze, updatePlan, queryPlan, changeLog, lookahead, hasMsProject, iso, toDate, dateArg, numberArg, addDays, addWorkdays, workdaysBetween, isWorkday, recordVersion, earlierVersions, historyKey, criticalPath, workstreamOf };

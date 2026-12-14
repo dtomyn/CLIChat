@@ -34,11 +34,12 @@ and the hypercare exit decision rests on the defect data.
 - Severity is read from `SevN` / `Severity N`, else the triage ranking; values are Sev1–Sev4 or Unrated.
 - **Weekly trend**: Monday-to-Sunday weeks from the hypercare start to the as-of date. Each week has opened, closed, open
   at week end, average and oldest open age, and opened / closed / open by severity.
-- **Exit criteria** are parsed from plain words (`parseCriterion`). *SevN* means N or worse; "critical" means Sev1.
+- **Exit criteria** are parsed from plain words (`parseCriterion`). *SevN* (also *Sev-N*) means N or worse; "critical"
+  means Sev1.
   - "No Sev1 open for 10 days": no matching defect open at any time in the last N days (weeks convert to days).
   - "No Sev2 open", "Fewer than 10 open defects", "At most 5…": a count of open defects against a limit ("fewer than N"
     allows N−1).
-  - "No open defect older than 14 days": open defects past that age.
+  - "No open defect older than 14 days": open defects past that age in whole days (the `ageDays` reported).
   - "Open defects falling for 2 weeks": open-at-end must fall over the last N+1 complete weeks. A week still under way is
     not compared; too few weeks gives *Not checked*.
   - Anything else is *Not checked*, with how to phrase it.
@@ -74,6 +75,7 @@ and the hypercare exit decision rests on the defect data.
   program runbook template).
 - With the real engine: `e2e/real-engine-plans-2.spec.js` › Release: the runbook is saved as Word in the program runbook
   template, › Release: hypercare is not ready to close because of the open Sev2, and the closure report is saved.
+- `test/release.test.js` › exit criteria read "Sev-1", and "older than 14 days" counts whole days.
 
 ## Limits
 - The closure report has no program template; it uses the built-in Word layout.

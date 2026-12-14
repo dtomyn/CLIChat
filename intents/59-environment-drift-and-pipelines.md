@@ -20,7 +20,8 @@ no approval gate is caught before it causes an incident.
 | `environments` | Promotion order; default DEV, STE, QA, UAT, PREPROD, PRD (`compare_configs`), required STE, UAT, PRD (`lint_pipeline`). |
 
 ## Behaviour (as implemented)
-- **Environments** come from a folder or file-name token, or the given name. Aliases are normalised: SIT/INT → STE,
+- **Environments** come from the given name, else the file's own folder (`PRD/integration.env`, `UAT/local.settings.json`),
+  else a word in the file name (`app.prd.env`), else a folder further up. Aliases are normalised: SIT/INT → STE,
   test/TST → QA, STG/staging/pre-prod → PREPROD, prod/production/live → PRD.
 - At least two files in two environments are needed.
 - **Parsing** (`parseConfig`) flattens each file to keys:
@@ -30,8 +31,13 @@ no approval gate is caught before it causes an incident.
     by name (`Deployment/permit-api.spec.template.spec.containers[api].image`).
   - Several files per environment are compared file by file (`app-settings.env › KEY`).
 - **Rules** (`parseRules`): a Markdown `Key | Rule` table, `KEY: rule` / `- KEY — rule` lines, or JSON.
-  - Rules are `env-specific`, `must-match`, `optional` and `ignore`. `*` is a wildcard.
-  - A key without dots also matches the last part of a nested key. The most specific pattern wins.
+  - Rules are `env-specific`, `must-match`, `optional` and `ignore`. `*` is a wildcard. Wording is read in that spirit:
+    "ignore"/"skip", "optional", then "must match", "same", "equal", "identical", "must not differ" as must-match,
+    then "environment-specific", "differs", "varies", "per environment", "expected" as env-specific (so "Same in every
+    environment" is must-match). Only a first cell that is exactly Key, Setting or Name is a header; keys such as
+    `DB_NAME` or `KEYVAULT_URI` are rules.
+  - A key without dots also matches the last part of a nested key; for a Kubernetes env list entry
+    (`…env[DB_HOST].value`) that part is the variable's name. The most specific pattern wins.
 - **Findings**:
   - **missing** (error): a key absent in some environments, unless optional.
   - **differs**: a value that differs where it should match. With a rules file anything not env-specific must match
@@ -40,7 +46,8 @@ no approval gate is caught before it causes an incident.
     no lower environment runs, or the environments run different images; otherwise a warning.
   - **secret** (warning): a secret-looking key (password, token, API key, connection string…) or value (private key, JWT,
     GitHub/Slack/AWS/`sk-` keys) stored as plain text. Key Vault, `${VAR}`, `secretKeyRef` and placeholder values are
-    references, not secrets. Kubernetes Secret data counts as secret.
+    references, not secrets. Kubernetes Secret data counts as secret, and so does a secret-looking variable in a
+    container's `env` list (`- name: DB_PASSWORD` / `value: …`).
 - **Secret values are always masked** (`•••••• (hidden)`) in every part of the output. The agent never shows or repeats
   one and says to move it to Key Vault or a secret reference and rotate it.
 - **Pipeline lint** (`lintPipeline`): GitHub Actions is detected by `on:` or a `jobs` map, Azure Pipelines by stages, jobs,
@@ -79,6 +86,10 @@ no approval gate is caught before it causes an incident.
 - Without rules differences are warnings, a differing secret is masked, Key Vault references are not secrets, and one
   file or one environment is refused (› without rules every difference is a warning; secret values are hidden even when
   they differ).
+- A password in a Kubernetes env list is hidden and env-list names take rules (› a password in a Kubernetes env list is
+  hidden, and rules apply to env-list names); rule wording and key names are read correctly (› rule wording is read the
+  way it is meant, and keys like DB_NAME or KEYVAULT_URI are not taken for a header); the file's folder names its
+  environment (› the folder a file sits in names its environment before a word in the file name).
 - The sample pipeline gives missing UAT stage, no approval before PRD and two unpinned tasks with lines (› lint_pipeline
   on the sample: missing UAT stage, no approval gate before PRD, unpinned tasks).
 - A good Azure pipeline has no errors and an approvals reminder. PRD skipping UAT is an order error. GitHub Actions on a

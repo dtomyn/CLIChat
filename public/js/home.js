@@ -32,7 +32,7 @@ function renderHome() {
 
         ${demoBanner()}
 
-        <div class="section-label"><span>Guided delivery ${lumenOnlyBadge()}</span><a data-go="runs">View workflows</a></div>
+        <div class="section-label"><span>Guided delivery ${lumenOnlyBadge()}</span><a href="#/runs" data-go="runs">View workflows</a></div>
         ${S.pipelines.slice(0, 3).map((p) => `<button class="starter" data-go="runs"><span>${esc(p.emoji || '🔄')} ${esc(p.name)} · ${p.stages.length} guided stages</span>${icon('right')}</button>`).join('') || '<p>No workflows yet.</p>'}
       </div>
     </div>`;
@@ -86,7 +86,7 @@ function demoBanner() {
       </div></div>`;
   }
   if (S.settings.demoDismissed || S.settings.demoInstalled || S.convs.length) return '';
-  return `<div class="sample-hint">${icon('package')}<span>New to Lumen? <a data-go="samples">Try it on sample data</a> first. You can always find it under <b>Samples</b> on the left.</span><button class="icon-btn" data-dismiss-demo title="Hide">${icon('x')}</button></div>`;
+  return `<div class="sample-hint">${icon('package')}<span>New to Lumen? <a href="#/samples" data-go="samples">Try it on sample data</a> first. You can always find it under <b>Samples</b> on the left.</span><button class="icon-btn" data-dismiss-demo title="Hide">${icon('x')}</button></div>`;
 }
 
 function renderSamplesPage() {
@@ -147,7 +147,7 @@ function homeClicks(e) {
   if (!t) return;
   if ('leaveSample' in t.dataset) leaveSample();
   else if ('installDemo' in t.dataset) installDemo(t);
-  else if ('dismissDemo' in t.dataset) { saveSettings({ demoDismissed: true }).then(renderHome); }
+  else if ('dismissDemo' in t.dataset) { saveSettings({ demoDismissed: true }).then(renderHome, (err) => toast(err.message, 'alert')); }
   else if ('openDrawer' in t.dataset) openDrawer();
   else if (t.dataset.pickAssistant) { S.draft.assistantId = t.dataset.pickAssistant; const a = assistantById(t.dataset.pickAssistant); S.draft.access = a.access || null; renderHome(); }
   else if ('newAssistant' in t.dataset) openAssistantBuilder();

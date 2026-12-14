@@ -35,12 +35,15 @@ const COMMON = ['--output-format', 'json', '--no-color', '--no-auto-update', '--
 function sessionArgs(helpText, id) {
   return /--session-id\b/.test(String(helpText || '')) ? ['--session-id', id] : [`--resume=${id}`];
 }
+// Read once; a failed read (not installed yet, a slow first start) is tried again on the next turn.
 let helpText = null;
 function runHelp() {
   if (!helpText) {
     helpText = new Promise((resolve) => {
-      run(['--no-auto-update', '--help'], { timeout: 15000 },
-        (err, stdout) => resolve(err ? '' : String(stdout)));
+      run(['--no-auto-update', '--help'], { timeout: 15000 }, (err, stdout) => {
+        if (err) helpText = null;
+        resolve(err ? '' : String(stdout));
+      });
     });
   }
   return helpText;
@@ -98,41 +101,57 @@ function friendlyError(msg) {
   if (/no authentication|not (logged|signed) in|\/login|unauthori[sz]ed|401/i.test(msg)) {
     return 'GitHub Copilot isn\'t signed in on this computer. Open a terminal, run `copilot` and type `/login` (or run `gh auth login`), then try again.';
   }
-  if (/subscription|not enabled|access denied|policy|403/i.test(msg)) return `Your GitHub account doesn't have Copilot CLI access (check your Copilot subscription or your organization's policy). ${msg}`;
+  if (/subscription|not enabled|access denied|policy|403/i.test(msg)) return `Your GitHub account can't use GitHub Copilot on this computer (check your Copilot subscription or your organization's policy). ${msg}`;
   if (/quota|rate.?limit|429/i.test(msg)) return `Copilot's usage limit was reached. Try again later or pick a different model. ${msg}`;
   return msg;
 }
 
-/** Reads Copilot's JSONL stream line by line. */
+/**
+ * Reads Copilot's JSONL stream line by line. Give it the stream decoded as text (setEncoding('utf8')), so a character
+ * split across two chunks isn't garbled; call `.flush()` when the stream ends for a last line without a line break.
+ */
 function lineReader(onJson, onOther) {
   let buf = '';
-  return (chunk) => {
-    buf += chunk.toString('utf8');
+  const readLine = (text) => {
+    const line = text.trim();
+    if (!line) return;
+    let msg = null;
+    try { msg = JSON.parse(line); } catch {}
+    if (!msg || typeof msg.type !== 'string') return onOther(line);
+    // One odd event must not end the reply, nor (thrown inside a stream handler) stop Lumen itself.
+    try { onJson(msg); } catch (e) { console.error(`Skipped a Copilot event (${msg.type}): ${e.message}`); }
+  };
+  const read = (chunk) => {
+    buf += chunk;
     let nl;
     while ((nl = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, nl).trim();
+      const line = buf.slice(0, nl);
       buf = buf.slice(nl + 1);
-      if (!line) continue;
-      let msg = null;
-      try { msg = JSON.parse(line); } catch {}
-      if (msg && typeof msg.type === 'string') onJson(msg); else onOther(line);
+      readLine(line);
     }
   };
+  read.flush = () => { const rest = buf; buf = ''; readLine(rest); };
+  return read;
 }
 
 const sentInstructions = new Map(); // sessionId -> instructions already given to that session
 
+/** Copilot's options for the chat's other folders: each is a folder it may work in, like its working folder. */
+const folderArgs = (folders) => (Array.isArray(folders) ? folders : []).filter((f) => typeof f === 'string' && f).flatMap((f) => ['--add-dir', f]);
+
 module.exports = {
   id: 'copilot-cli',
   name: 'GitHub Copilot',
-  vendor: 'GitHub · Copilot CLI',
-  description: 'Uses the GitHub Copilot CLI (`copilot` / `gh copilot`). Requires a Copilot subscription.',
+  vendor: 'GitHub · Copilot',
+  description: 'Uses GitHub Copilot on this computer (`copilot` / `gh copilot`). Requires a Copilot subscription.',
   models: [
     { id: 'default', label: 'Default', hint: 'Whatever your Copilot plan selects' },
     { id: 'auto', label: 'Auto', hint: 'Copilot picks the best model for each request' },
   ],
   supportsResume: true,
   sessionArgs, // exported for tests
+  folderArgs, // exported for tests
+  _resetHelp: () => { helpText = null; }, // test hook
 
   async connectWorkiq({ cwd }) {
     const config = connectorArgs(await runHelp());
@@ -143,7 +162,7 @@ module.exports = {
   detect() {
     return new Promise((resolve) => {
       run(['--no-auto-update', '--version'], { timeout: 15000 }, (err, stdout) => {
-        if (err) return resolve({ available: false, message: 'GitHub Copilot CLI not found. Install it (`winget install GitHub.Copilot` or `npm i -g @github/copilot`), then run `copilot` and `/login` once — or sign in with `gh auth login`.' });
+        if (err) return resolve({ available: false, message: 'GitHub Copilot isn\'t installed on this computer. Install it (`winget install GitHub.Copilot` or `npm i -g @github/copilot`), then run `copilot` and `/login` once — or sign in with `gh auth login`.' });
         const version = String(stdout).trim().split('\n')[0];
         const major = Number((/(\d+)\.\d+/.exec(version) || [])[1]);
         if (major < 1) return resolve({ available: false, version, message: `${version} is too old for Lumen. Update it with \`copilot update\` (1.0 or later is needed).` });
@@ -152,10 +171,12 @@ module.exports = {
     });
   },
 
-  run({ prompt, sessionId, systemPrompt, cwd, model, access = 'read', signal, tools: extra }, emit) {
+  run({ prompt, sessionId, systemPrompt, cwd, folders = [], model, access = 'read', signal, tools: extra }, emit) {
     return runHelp().then((help) => new Promise((resolve) => {
+      if (signal?.aborted) return resolve(); // Stop was pressed while Lumen checked the engine's options
+      // A new chat's id is only kept once Copilot has answered with it (see 'close'): if this turn fails, the next one
+      // starts afresh and replays the stored history instead of continuing an empty conversation.
       const session = sessionId || crypto.randomUUID();
-      emit({ type: 'session', id: session });
 
       const managedWorkiq = extra?.workiq === 'managed';
       const connectionPolicy = managedWorkiq
@@ -168,6 +189,7 @@ module.exports = {
       }
 
       const args = [...COMMON, ...sessionArgs(help, session), ...(ACCESS_FLAGS[access] || ACCESS_FLAGS.read)];
+      if (access !== 'chat') args.push(...folderArgs(folders)); // the chat's other folders; "Just chat" reaches no files
       if (model && model !== 'default' && module.exports.models.some((m) => m.id === model)) args.push('--model', model);
       if (managedWorkiq) {
         try { args.push(...connectorArgs(help, extra.servers, extra.allow)); }
@@ -189,6 +211,9 @@ module.exports = {
       const child = launch(args, { cwd, env: { ...process.env, NO_COLOR: '1' } });
       child.stdin.on('error', () => {});
       child.stdin.end(full); // prompt mode reads the prompt from stdin
+      // Decoded as a stream, so a character split across two chunks isn't garbled.
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
 
       let stderr = '';
       let plain = '';
@@ -198,7 +223,7 @@ module.exports = {
       let lastMessage = null;
       const streamed = new Set(); // assistant messageIds already shown via deltas
       const tools = {};
-      const onAbort = () => { try { child.kill(); } catch {} };
+      const onAbort = () => cli.stop(child);
       if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
       const text = (t, messageId) => {
@@ -223,15 +248,16 @@ module.exports = {
           case 'tool.execution_start': {
             let input = d.arguments || {};
             if (typeof input === 'string') { try { input = JSON.parse(input); } catch { input = {}; } }
+            if (!input || typeof input !== 'object') input = {};
             tools[d.toolCallId] = d;
             const f = friendlyTool(d.toolName, input, d);
-            if (f.file) f.file = path.resolve(cwd || '.', f.file);
+            if (f.file) f.file = typeof f.file === 'string' ? path.resolve(cwd || '.', f.file) : undefined;
             emit({ type: 'tool', id: d.toolCallId, ...f });
             break;
           }
           case 'tool.execution_complete': {
             emit({ type: 'tool_done', id: d.toolCallId, ok: d.success !== false });
-            for (const e of d.fileEdits || []) if (e?.path) emit({ type: 'file', path: e.path });
+            for (const e of Array.isArray(d.fileEdits) ? d.fileEdits : []) if (typeof e?.path === 'string' && e.path) emit({ type: 'file', path: e.path });
             const started = tools[d.toolCallId];
             const server = started?.mcpServerName;
             if (d.success !== false && (server === 'office' || server === 'ado' || proposalTool(server, started?.mcpToolName))) {
@@ -283,15 +309,18 @@ module.exports = {
         }
       };
 
-      child.stdout.on('data', lineReader(handle, (line) => { plain += `${line}\n`; }));
-      child.stderr.on('data', (c) => { stderr += c.toString('utf8'); });
+      const reader = lineReader(handle, (line) => { plain += `${line}\n`; });
+      child.stdout.on('data', reader);
+      child.stderr.on('data', (c) => { stderr += c; });
       child.on('error', (err) => { failed = true; emit({ type: 'error', message: `Could not start Copilot: ${err.message}` }); });
       child.on('close', (code) => {
         if (signal) signal.removeEventListener('abort', onAbort);
+        reader.flush();
         if (managedWorkiq && (!workiqStatus || workiqStatus === 'pending')) workiq.emitStatus(emit, 'not-checked',
           workiqStatus ? 'The AI engine ended before the Microsoft 365 connection check finished.' : 'The AI engine did not report a Microsoft 365 connection status.');
         if (!sawJson && plain.trim() && code === 0) text(plain.trim()); // very old CLIs ignore --output-format
         if (code === 0 && sawText) sentInstructions.set(session, instructions);
+        if (code === 0 && !failed && !signal?.aborted) emit({ type: 'session', id: session });
         if (signal?.aborted || failed) return resolve();
         if (code !== 0) {
           const msg = (stderr.trim() || plain.trim()).split('\n').slice(-4).join(' ') || `Copilot exited with code ${code}`;
@@ -309,14 +338,16 @@ module.exports = {
     return new Promise((resolve) => {
       const child = launch([...COMMON, `--disable-mcp-server=${workiq.CONNECTOR_NAME}`, '--available-tools=', '--deny-tool=shell', '--deny-tool=write'], { cwd: cwd || os.tmpdir(), env: { ...process.env, NO_COLOR: '1' } });
       let out = '';
-      child.stdout.on('data', lineReader((ev) => {
+      const reader = lineReader((ev) => {
         if (ev.type === 'assistant.message' && !ev.agentId && ev.data?.content) out = ev.data.content;
-      }, () => {}));
+      }, () => {});
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', reader);
       child.stdin.on('error', () => {});
-      child.on('error', () => resolve(''));
-      child.on('close', () => resolve(out.trim()));
+      const timer = setTimeout(() => cli.stop(child), 90000);
+      child.on('error', () => { clearTimeout(timer); resolve(''); });
+      child.on('close', () => { clearTimeout(timer); reader.flush(); resolve(String(out).trim()); });
       child.stdin.end(prompt);
-      setTimeout(() => { try { child.kill(); } catch {} }, 90000);
     });
   },
 };

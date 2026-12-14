@@ -31,7 +31,8 @@ The prompt also reads the interface catalogue and `Knowledge/HIP Patterns.md`, a
 - **Checking** (`check_icd` → `icdCompleteness`): reads Markdown, text or Word, splits it by headings, and matches the
   nine standard sections (Purpose and scope; Parties; Protocol and transport; Integration pattern (HIP / ARO P4 or P5);
   Message schemas; Error handling; Security; Service levels (SLAs); Volumes). The shallowest matching heading wins, and a
-  single H1 title is ignored. Each section is:
+  single H1 title is ignored. A `#` line inside a ``` or ~~~ code block (a YAML or shell comment) is not a heading.
+  Each section is:
   - **missing** — no heading;
   - **empty** — only placeholders (TBD, TBC, TODO, N/A, `[…]`, `<…>`, "Needs input", dashes; a table header alone);
   - **incomplete** — the pattern section names no P4/P5/ARO/HIP, or lines still say Needs input / TBD / TBC;
@@ -49,6 +50,8 @@ The prompt also reads the interface catalogue and `Knowledge/HIP Patterns.md`, a
   completeness log lists the empty and missing sections of the draft ICD).
 - Needs input bullets and table cells count, and the section heading (not a subheading) is matched (› the ICD check
   counts Needs input bullets and table cells, and matches the section heading, not a subheading).
+- Code-block comments are not headings and a very long heading line is read quickly (› ICD sections: a # line inside a
+  code block is not a heading, and a long heading line is read quickly).
 - Tools, agents and prompts are wired (› integration tools are exposed; write tools need edit access; › integration
   agents, prompts and skill are wired up).
 - With the real engine the Case API ICD is saved as Word and the missing sections are listed

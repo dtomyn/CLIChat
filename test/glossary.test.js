@@ -89,3 +89,12 @@ test('a French draft saved by save_draft_document is checked without its label a
   assert.deepEqual(c.summary, { terminology: 1, untranslated: 0, numbers: 1, missing: 1, total: 3 }, c.findings.map((f) => f.detail).join('\n'));
   assert.match(c.findings.find((f) => f.type === 'missing').enText, /refund is issued/);
 });
+
+test('a glossary term in the plural or wrapped onto the next line is still the glossary term', () => {
+  const plural = g.compare('Submit your renewal applications before May.', 'Soumettez vos demandes de renouvellement avant mai.', TERMS);
+  assert.ok(!plural.findings.some((f) => f.type === 'terminology'), 'each word of the term may be plural');
+  const wrapped = g.compare('Your renewal application is ready.', 'Votre demande de\nrenouvellement est prête.', TERMS);
+  assert.ok(!wrapped.findings.some((f) => f.type === 'terminology'), 'a line break counts as a space');
+  const wrong = g.compare('Your renewal application is ready.', 'Votre requête de renouvellement est prête.', TERMS);
+  assert.ok(wrong.findings.some((f) => f.type === 'terminology' && f.term === 'renewal application'), 'a real terminology problem is still found');
+});

@@ -157,7 +157,8 @@ function bindLab(el, st, { conv = null, close = () => {} } = {}) {
     else if (t.dataset.qpEdit) openPromptEditor(findPrompt(t.dataset.qpEdit), {}, redraw);
     else if ('qpNew' in t.dataset) openPromptEditor(null, {}, () => { st.section = 'saved'; redraw(); });
     else if (t.dataset.qpDel) {
-      try { await api(`/api/prompts/${t.dataset.qpDel}`, { method: 'DELETE' }); S.prompts = await api('/api/prompts'); redraw(); toast('Prompt deleted'); } catch (err) { toast(err.message, 'alert'); }
+      const id = t.dataset.qpDel, p = findPrompt(id);
+      modal({ title: `Delete “${p?.title || 'this prompt'}”?`, sub: 'This can’t be undone.', actions: [{ label: 'Cancel' }, { label: 'Delete', danger: true, run: async () => { await api(`/api/prompts/${id}`, { method: 'DELETE' }); S.prompts = await api('/api/prompts'); redraw(); toast('Prompt deleted'); } }] });
     }
   });
 }
@@ -175,7 +176,7 @@ function renderPromptsPage() {
   const st = { section: 'builtin', q: '' };
   $('#view').innerHTML = `<div class="page"><div class="page-inner">
     <div class="page-head">
-      <div><h1>Prompts</h1><p>Ready-made prompts you can change before sending, like the Prompt Lab in Microsoft 365 Copilot. Click one to put it in the message box. For a finished deliverable, use a <a data-go-tasks>guided task</a>.</p></div>
+      <div><h1>Prompts</h1><p>Ready-made prompts you can change before sending, like the Prompt Lab in Microsoft 365 Copilot. Click one to put it in the message box. For a finished deliverable, use a <a href="#/recipes" data-go-tasks>guided task</a>.</p></div>
       <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn soft" data-export-quick title="Save every prompt as plain text you can use in Microsoft 365 Copilot">${icon('external')}Export to Copilot</button><button class="btn grad" data-qp-new>${icon('plus')}New prompt</button></div>
     </div>
     ${labHTML(st)}

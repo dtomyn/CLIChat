@@ -8,8 +8,9 @@ find the same files later.
 ## Where
 - Welcome step 3 **Where do you keep your work?** › **Choose a different folder** ([01](01-get-started.md)).
 - **Settings › Default notebook (project folder)** › **Change**.
-- In a chat: the folder pill in the chat header (shows the folder name) › **Show files**, **Open in Explorer**,
-  **Change folder…**.
+- In a chat: the folder pill in the chat header (shows the folder name, and `+N` when the chat can use N other folders;
+  its tooltip lists them all) › **Show files**, **Open in Explorer**, **Change folder…**, **Other folders…**.
+- **Settings › Other folders Lumen can use**: folders every chat can use, with **Add a folder** and **Remove**.
 - Rail **Notebook**: the Notebook drawer with **Open in Explorer** and **Change folder**.
 
 ## Inputs & controls
@@ -44,7 +45,21 @@ find the same files later.
   ("This folder isn't in OneDrive…"); **Files changed in this chat** (each with time or **Missing**, **Go to reply**
   scrolls to the reply that changed it); **Recently changed**: up to 60 newest files, newest first, from the folder
   and two levels of subfolders, skipping names that start with `.` and `node_modules` (`listFolder`). An empty
-  folder shows "This notebook is empty.".
+  folder shows "This notebook is empty.". The chat's other folders follow, each under its name with its newest files,
+  or "This folder can't be found."
+- **Other folders** (`otherFoldersWindow`, `otherFoldersList`, `cleanFolders`, `chatFolders`): besides its project folder
+  a chat can use other folders, its own (`conversation.extraFolders`, from **Other folders…**; on the home screen that
+  window edits the every-chat list) and the ones Settings gives every chat (`settings.extraFolders`). **Add a folder**
+  opens the folder picker ("Choose another folder", **Use this folder too**) and saves at once: toast **Lumen can now
+  use <name> in this chat** / **in every chat**; **Remove** toasts **Lumen no longer uses <name> …**. The server stores
+  at most 20 per list ("Lumen can use at most 20 other folders."), once each however written (trailing separator, letter
+  case on Windows), never the project folder itself ("That's already this chat's project folder."), never a whole drive
+  or share (`C:\`, `/`, `\\server\share`: "Choose a folder, not a whole drive.") and only existing folders ("That
+  folder doesn't exist."). A saved folder that can't be found now (an unplugged drive) stays in the list, marked
+  **can't be found**, can still be removed, and is skipped by chats until it is back. In a chat's window, every-chat
+  folders are listed as **every chat · change in Settings**. Moving a chat to one of its other folders removes that
+  folder from its list. Changing the list doesn't make the engine forget the chat: the folders are given on every turn.
+  What a chat may do in them follows its access level ([06](06-control-access-and-response-mode.md)).
 - **Open in Explorer** opens the folder with `explorer.exe` (`open`/`xdg-open` elsewhere) via `/api/folder/open`.
 
 ## Outputs
@@ -53,6 +68,10 @@ find the same files later.
 
 ## Acceptance criteria
 - `PUT /api/settings` with a `workspace` that is not an existing folder returns 400 "Choose an existing project folder."
+- Other folders are cleaned, refused with the exact messages, kept when they can't be found, and saved for a chat and in
+  Settings (`test/extra-folders.test.js`); adding, seeing `+1`, picking a file with `/`, removing, the whole-drive
+  refusal, a missing folder and the Settings list work in the browser (`e2e/extra-folders.spec.js`).
+- `GET /api/folder/files?strict=1` answers 404 "That folder can't be found." instead of listing the default notebook.
 - `PATCH /api/conversations/:id` with a non-folder `workspace` returns 400 and leaves the chat unchanged.
 - Changing the folder from a chat does not change the default notebook, and vice versa.
 - The browse list never shows hidden (`.`/`$`) folders or `node_modules`.
@@ -75,4 +94,6 @@ find the same files later.
 `lib/server/workspace.js`, `lib/server/folders.js`, `lib/server/routes/files.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js` (`oneDriveRoot`, `defaultWorkspace`, `resolveWorkspace`, `isDir`, `browseFolder`, `listFolder`, `openPath`,
 routes `/api/folder/browse|mkdir|open|files|check`, `PUT /api/settings`, `PATCH /api/conversations/:id`);
 `public/js/folder.js`, `public/js/composer.js`, `public/js/settings.js`, `public/js/onboarding.js` (`pickFolder`, `changeFolder`, `folderMenu`, `openDrawer`, `currentWorkspace`, `openSettings`,
-`openOnboarding`); `public/index.html` (`#filesDrawer`).
+`openOnboarding`, `otherFoldersWindow`, `otherFoldersList`, `listChatFiles`); `public/js/state.js` (`chatFolders`,
+`folderOf`); `lib/server/workspace.js` (`cleanFolders`, `folderProblem`, `isDriveRoot`, `samePath`, `chatFolders`,
+`folderFile`, `rootOf`); `public/index.html` (`#filesDrawer`).

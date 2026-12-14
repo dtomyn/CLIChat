@@ -1,5 +1,4 @@
 // Lumen front-end: SVG icon set and helpers.
-import { $ } from './utils.js';
 
 const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',

@@ -23,19 +23,23 @@ The prompt runs with **Read my files**; it changes no files.
 
 ## Behaviour (as implemented)
 - **`read_schema`** (`readSchema`) reads:
-  - SQL DDL (`.sql`, `.ddl`, `.txt`): CREATE TABLE with NOT NULL, PRIMARY KEY, REFERENCES, CHECK … IN and `--` comments;
+  - SQL DDL (`.sql`, `.ddl`, `.txt`): CREATE TABLE with NOT NULL, PRIMARY KEY, REFERENCES, CHECK … IN and `--` comments
+    (a `)` inside a comment, a quoted default or a `[bracketed name]` doesn't end the table; a truncated file is read
+    as far as it goes);
   - JSON Schema (`.json`): properties, required, enum, pattern, format, maxLength, `x-references`, and each object in
     `$defs`/`definitions` as its own entity;
   - data dictionary / data model workbooks (`.xlsx`, `.xlsm`, `.csv`): Entity/Table, Field/Column, Type, Required
     (or an inverted Nullable/Optional column), Allowed values, Pattern, Unique/Key, References (`ENTITY.FIELD`),
     Max length, Description, Layer.
-  Each field gets a type family (string, integer, decimal, date, timestamp, boolean, binary, unknown) and rules.
+  Each field gets a type family (string, integer, decimal, date, timestamp, time, boolean, binary, unknown) and rules.
+  `TIME`, `TIME(7)` and JSON Schema `format: time` are a time of day, not a date.
   Other formats, a DDL without CREATE TABLE, or a workbook without an Entity column are refused with a plain message.
 - **Matching** (`compareSchemas`): exact names first, then normalised (case and punctuation), then fuzzy pairs above the
-  threshold, best first. Fuzzy scoring expands abbreviations (DT, CD, AMT, ADDR, TS, UPD, DOB…) and camelCase, then
+  threshold, best first. Exact and normalised matches pair fields of the same-named entity first, so `customer.id`
+  matches `customer.id` rather than `orders.id`. Fuzzy scoring expands abbreviations (DT, CD, AMT, ADDR, TS, UPD, DOB…) and camelCase, then
   takes the higher of word Jaccard and 0.9 × bigram Dice, so `SUBMIT_DT` ↔ `submittedOn` matches.
 - **Type check** per match: compatible, widening (integer → decimal, date → timestamp), narrowing (shorter length,
-  decimal → integer, timestamp → date), conversion (to or from text, boolean → 0/1), incompatible, or unknown; plus
+  fewer decimal places, a smaller integer type such as BIGINT → INT, decimal → integer, timestamp → date or time), conversion (to or from text, boolean → 0/1), incompatible, or unknown; plus
   "Source allows blanks but the target is required".
 - A named entity that doesn't exist is refused and the available entities are listed.
 - Read-only. Fuzzy matches are labelled suggestions; the note says to confirm each before an STTM row is approved.
@@ -54,8 +58,11 @@ The prompt runs with **Read my files**; it changes no files.
   and data dictionary workbooks are read); the shared reader still reads the AIDLC data model (› the shared reader still
   reads the AIDLC data model for governance).
 - Exact, normalised and fuzzy matches and unmatched fields on both sides are found (› compareSchemas matches exact,
-  normalized and fuzzy names and lists unmatched fields on both sides); type compatibility and name similarity behave
-  as specified (› type compatibility and name similarity).
+  normalized and fuzzy names and lists unmatched fields on both sides; › compareSchemas pairs same-named fields within
+  the same entity first); type compatibility and name similarity behave as specified (› type compatibility and name
+  similarity; › type checks: narrower integers and decimal scale are narrowing; TIME is a time of day).
+- A truncated DDL file returns, and `)` in comments, strings and bracketed names is ignored (› DDL: an unclosed [ does
+  not hang, and ) inside comments, strings and [names] does not end the table).
 - With the real engine the sample matches 9 fields and leaves INTERNAL_NOTE_TXT, channelCode and languageCode unmatched
   (`e2e/real-engine-plans-2.spec.js` › Data: schema comparison matches 9 fields and lists the unmatched ones on both
   sides).

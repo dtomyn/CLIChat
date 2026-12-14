@@ -206,3 +206,50 @@ test('quality engineering agents, prompts, skill and lifecycle stage are wired u
   const labels = require('../lib/tool-labels');
   assert.match(labels.officeLabel('analyze_defects', { path: 'x/Defects.xlsx' }).label, /Triaging defects in Defects\.xlsx/);
 });
+
+test('traceability reads past blank rows and columns, under a merged title banner, and says which rows it left out', async () => {
+  const wb = new ExcelJS.Workbook();
+  const br = wb.addWorksheet('Business Requirements');
+  br.addRow(['Business requirements register']); br.mergeCells('A1:D1');
+  br.addRows([['ID', 'Title', 'Status', 'Last changed'], ['BR-1', 'Log in', 'Approved', new Date(Date.UTC(2026, 1, 1))], [], ['BR-2', 'Reset password', 'Approved'], ['Note: BR-4 pending', 'see the steering pack', ''], ['BR-3', 'Audit trail', 'Approved']]);
+  const fd = wb.addWorksheet('Functional Design');
+  fd.addRows([['ID', 'Title', null, 'Created date', 'Last changed', 'Traces To'], ['FD-1', 'Login screen', null, new Date(Date.UTC(2026, 0, 15)), new Date(Date.UTC(2026, 2, 1)), 'BR-1'], ['FD-2', 'Reset flow', null, null, null, 'BR-2']]);
+  const bl = wb.addWorksheet('Backlog');
+  bl.addRow(['Delivery backlog']); bl.mergeCells('A1:D1');
+  bl.addRows([['ID', 'Type', 'Title', 'Implements'], [4711, 'User Story', 'Login page', 'FD-1'], [4712, 'User Story', 'Reset page', 'FD-2']]);
+  const file = path.join(temp, 'gaps.xlsx');
+  await wb.xlsx.writeFile(file);
+  const r = await analyze(file);
+  assert.deepEqual(r.findings.coverageGaps.map((g) => g.id), ['BR-3'], 'BR-3 after the blank row is read; FD links after the blank column are found');
+  assert.ok(!r.findings.untracedItems.some((x) => /^FD-/.test(x.id)));
+  assert.equal(r.layersFound['Business requirements'], 3);
+  assert.equal(r.layersFound['Delivery backlog'], '0 epics, 0 features, 2 stories', 'numeric backlog IDs are read');
+  assert.ok(!r.findings.untracedItems.some((x) => x.id === '4711'), 'the Implements column under the banner is found');
+  assert.equal(r.findings.rowsNotRead.count, 1);
+  assert.equal(r.findings.rowsNotRead.rows[0].at, 'Business Requirements!A6');
+  // FD-1 last changed after BR-1 did; its earlier "Created date" is not when it last changed, so it is not stale.
+  assert.deepEqual(r.findings.possiblyStaleAfterUpstreamChange, []);
+});
+
+test('rank reads P2, S2, Sev 2 and Severity-2 as well as "2 - High"', () => {
+  assert.deepEqual(['P2', 'S2', 'Sev 2', 'Severity-2', '2 - High', 'p1', 'Critical', 'Low'].map(qe.rank), [2, 2, 2, 2, 2, 1, 1, 4]);
+  assert.equal(qe.similarity('Upload fails for large photos', 'Large photo upload fails'), qe.similarity('Large photo upload fails', 'Upload fails for large photos'));
+});
+
+test('two changes to the same cell both show the export value as "Current"', async () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'twice-'));
+  const file = path.join(dir, 'Defects export.xlsx');
+  fs.copyFileSync(DEFECTS, file);
+  const r = await qe.proposeDefectChanges(file, [{ id: '1207', field: 'priority', value: '2' }, { id: '1207', field: 'priority', value: '1' }]);
+  assert.deepEqual(r.changes.map((c) => [c.before, c.after]), [['4', '2'], ['4', '1']]);
+});
+
+test('duplicate detection stays quick on a large export with no area column', async () => {
+  const rows = [['ID', 'Title', 'State', 'Severity', 'Priority']];
+  for (let i = 1; i <= 2500; i++) rows.push([String(i), `Defect ${i} in module ${i % 97} when saving form ${i % 13} with value ${i}`, 'Active', '3', '3']);
+  const file = await workbook(path.join(temp, 'big-defects.xlsx'), { Defects: rows });
+  const t0 = Date.now();
+  const r = await qe.analyzeDefects(file, { asOf: '2026-11-06' });
+  assert.equal(r.counts.byState.Active, 2500);
+  assert.ok(Date.now() - t0 < 15000, `took ${Date.now() - t0} ms`);
+});

@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm start                                   # node server.js → http://localhost:4317 (127.0.0.1 only)
-node --test test/*.test.js                  # all unit/tool tests
+npm test                                    # all unit/tool tests (node --test test/*.test.js)
 node --test test/variance-gantt.test.js     # one test file
 node --test --test-name-pattern="<regex>" test/scenario.test.js   # one test by name
 npm run test:e2e                            # Playwright (uses installed MS Edge), throw-away server on :4391
@@ -55,5 +55,6 @@ Env vars: `PORT`, `LUMEN_DATA` (data folder, default `./data`), `CLAUDE_CLI_PATH
 - Keep the stack: vanilla JS UI, one CSS file, zero-framework server.
 - UI text is for business users: plain language, never "CLI", "session" or "token".
 - New stored fields must tolerate older JSON files that lack them.
+- Start `powershell.exe` with `env: windowsPowerShellEnv()` ([lib/windows-powershell.js](lib/windows-powershell.js)): started from PowerShell 7, Lumen would otherwise hand Windows PowerShell PowerShell 7's module path (`test/windows-powershell.test.js` checks every launch).
 - Facts in generated reports are computed in code with cited sources (`Sheet!Cell`, task ids); the AI only writes labelled narrative.
 - `intents/` documents each user-facing capability as implemented (with a Source section). Update the matching intent file when behaviour changes.

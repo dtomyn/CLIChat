@@ -19,14 +19,17 @@ retyping and the monthly change log writes itself.
 |---|---|
 | **Project plan** / **Progress update workbook** / **New status date** | Fields of the update prompt (`.mpp,.xml`; `.xlsx,.xlsm,.csv`; text such as 2026-10-30). |
 | `updates[]` | Per task (`taskId` or exact `taskName`): `percentComplete`, `start`, `finish`, `durationDays`, `name`, `notes`. |
-| `statusDate`, `saveAs` | New status date; optional output name (confined to the project folder). |
+| `statusDate`, `saveAs` | New status date; optional output name (confined to the project folder; naming the plan itself is refused). |
 | **Compare with the version from (optional)** | Change-log prompt field; blank = last saved version. |
 | `plan_change_log` `against` / `compareFile` / `thresholdDays` | `last` or a date; or a named earlier file; date moves above this (default 3 working days) are material. |
 
 ## Behaviour (as implemented)
 - Dates must be `YYYY-MM-DD`, else the call fails with a friendly message. Tasks not found are reported as `not found`.
+- `percentComplete` must be a number from 0 to 100 ("50%" is fine) and `durationDays` a number of zero or more ("5 days"
+  is fine); anything else is refused before anything is written, so a plan never gets "NaN" values. A single update
+  object is accepted as well as a list.
 - Edits are surgical XML replacements in the `<Task>` block (field order kept), so everything else in the file stays.
-  % complete is clamped to 0–100 and also sets `PercentWorkComplete`, `ActualStart` (if missing) and, at 100%,
+  % complete also sets `PercentWorkComplete`, `ActualStart` (if missing) and, at 100%,
   `ActualFinish`. Starts are written at 08:00 and finishes at 17:00.
 - **Never overwrites the original**: saves `<name> (updated).<ext>` next to it unless `saveAs` is given. Updating an
   `(updated)` copy again keeps that name (the suffix is not stacked); plan history keeps each version. For `.mpp`, the
@@ -45,7 +48,8 @@ retyping and the monthly change log writes itself.
   the threshold, dependency logic changes, duration changes over the threshold, added/removed work over the threshold;
   each material change gives its `why` and up to 3 downstream milestones it feeds. Renames, notes, resources and small
   moves are administrative; % complete changes are only counted. Project finish uses the latest task finish, not the
-  (stale) header. Without any earlier version it returns a warning and empty lists. Read-only.
+  (stale) header. Without any earlier version it returns a warning and empty lists. A `thresholdDays` or `against`
+  date that can't be read is refused with a plain message. Read-only.
 
 ## Outputs
 - `<plan> (updated).xml` (or `.mpp`), a before/after table and the new health summary in chat.
@@ -66,6 +70,8 @@ retyping and the monthly change log writes itself.
 - `e2e/real-engine.spec.js` › Monthly plan change log.
 - Updating an `(updated)` copy again keeps its name (`test/plan-reports.test.js` › updating an (updated) copy again
   keeps its name instead of stacking "(updated) (updated)").
+- `test/plan-reports.test.js` › plan tools refuse dates and numbers they cannot read, in plain words, before changing
+  anything; › updatePlan accepts "50%", "5 days" and a single update object.
 
 ## Limits
 - Lumen does not reschedule successors; dates move only where written until the file is opened in Project.

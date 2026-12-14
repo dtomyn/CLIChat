@@ -1,11 +1,16 @@
 {
   "name": "clichat",
   "version": "1.0.0",
+  "private": true,
   "description": "A friendly, Claude-style chat workspace for everyone — powered by pluggable AI CLIs (Claude Code, GitHub Copilot).",
   "main": "server.js",
   "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node server.js",
+    "test": "node --test test/*.test.js",
     "test:e2e": "playwright test",
     "test:tour": "playwright test -c playwright.tour.config.js",
     "tour:build": "node scripts/build-tour.js",

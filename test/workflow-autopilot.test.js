@@ -456,3 +456,72 @@ test('a stage whose chat is replying is not counted as autopilot about to act', 
   running.set('replying-chat', new AbortController());
   try { assert.equal(autopilotBusy(run), false); } finally { running.delete('replying-chat'); }
 });
+
+// The saved run, read without going through the server (reading a run through it also lets autopilot act).
+async function savedState(id, predicate, what) {
+  for (let i = 0; i < 300; i++) {
+    const run = store.runs.get(id);
+    if (run && predicate(run)) return run;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+const counted = (id) => (r) => stageOf(r, id).status === 'review' && stageOf(r, id).facts && !stageOf(r, id).counting;
+
+test('autopilot carries on by itself once a traceability check it waited for has finished', async () => {
+  behaviour.chk = { delay: 200 };
+  const { run, go } = await newRun([stage('t', { gate: false })], { autopilot: false, extra: { gateCheck: { assistantId: 'requirements-refiner', prompt: 'Write chk from {{prev}} for {{current}}' } } });
+  try {
+    assert.equal((await go('t', 'start')).status, 200);
+    await savedState(run.id, counted('t'), 'stage t counted');
+    assert.equal((await go('t', 'check')).status, 200);
+    assert.equal((await request(`/api/runs/${run.id}/autopilot`, 'POST', { on: true })).status, 200);
+    assert.equal(stageOf(store.runs.get(run.id), 't').status, 'review', 'autopilot waits for the check');
+    const done = await savedState(run.id, (r) => stageOf(r, 't').status === 'approved', 'autopilot to approve t once the check finished');
+    assert.equal(stageOf(done, 't').approvedAuto, true);
+    assert.equal(stageOf(done, 't').checkSummary, 'Done');
+  } finally { delete behaviour.chk; }
+});
+
+test('a "$" in the run name or a source file name reaches the instructions as it is', async () => {
+  const source = path.join(workspace, "brief $& $' $$.md");
+  fs.writeFileSync(source, '# Brief');
+  const created = await request('/api/pipelines', 'POST', { name: 'Dollar flow', stages: [stage('d1'), stage('d2')], gateCheck: { assistantId: 'requirements-refiner', prompt: 'Check {{current}} against {{prev}}.' } });
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  const made = await request('/api/runs', 'POST', { pipelineId: created.data.id, name: "Costs $& $' $$ run", workspace, sources: [source] });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  const id = made.data.id, go = (stageId, op) => request(`/api/runs/${id}/stages/${stageId}/${op}`, 'POST', {});
+  const rel = (p) => JSON.stringify(path.relative(workspace, p));
+  const before = calls.length;
+  assert.equal((await go('d1', 'start')).status, 200);
+  const d1 = stageOf(await savedState(id, counted('d1'), 'stage d1 in review'), 'd1');
+  assert.ok(d1.outputPath.includes("Costs $& $' $$ run"));
+  assert.ok(calls.slice(before).some((c) => c.prompt.startsWith(`Write d1 from  ${rel(source)}`)), 'the source keeps its name');
+  // The traceability check names the output and its inputs the same way.
+  assert.equal((await go('d1', 'check')).status, 200);
+  await savedState(id, (r) => !stageOf(r, 'd1').checkRunning, 'the check to finish');
+  assert.ok(calls.slice(before).some((c) => c.prompt === `Check ${rel(d1.outputPath)} against ${rel(source)}.`), 'the check names the files as they are');
+  assert.equal((await go('d1', 'approve')).status, 200);
+  assert.equal((await go('d2', 'start')).status, 200);
+  await savedState(id, counted('d2'), 'stage d2 in review');
+  assert.ok(calls.slice(before).some((c) => c.prompt.startsWith(`Write d2 from ${rel(d1.outputPath)} ${rel(source)}`)), 'the earlier output keeps its name');
+});
+
+test('a stage whose output another program holds as its turn ends says which file to close', async () => {
+  behaviour.lk = { readOnly: true }; // as if Word held the file: the "unapproved inputs" label can't be written
+  const { run, go } = await newRun([stage('first'), stage('lk')], { autopilot: false });
+  let file;
+  try {
+    assert.equal((await go('first', 'start')).status, 200);
+    await savedState(run.id, counted('first'), 'stage first in review');
+    // Started before "first" is approved, so its output is to be labelled as based on unapproved inputs.
+    assert.equal((await go('lk', 'start', { override: true })).status, 200);
+    const now = await savedState(run.id, (r) => stageOf(r, 'lk').status === 'rework', 'stage lk back for rework');
+    file = stageOf(now, 'lk').outputPath;
+    assert.equal(stageOf(now, 'lk').error, 'Close lk.md in Word or Excel, then continue in the stage chat or run the stage again.');
+    assert.deepEqual(events(run, 'finished').filter((e) => e.stage === 'lk').map((e) => [e.by, e.detail.status]), [['agent', 'rework']]);
+  } finally {
+    delete behaviour.lk;
+    if (file) fs.chmodSync(file, 0o644);
+  }
+});

@@ -44,7 +44,7 @@ function renderAssistantsPage() {
         </button>
       </div>
     </div></div>`;
-  $('#agentSort').addEventListener('change', (e) => { saveSettings({ agentSort: e.target.value }).then(() => { if (S.view === 'assistants') renderAssistantsPage(); }); });
+  $('#agentSort').addEventListener('change', (e) => { saveSettings({ agentSort: e.target.value }).then(() => { if (S.view === 'assistants') renderAssistantsPage(); }, (err) => toast(err.message, 'alert')); });
   const search = $('#agentSearch');
   search.addEventListener('input', () => { S.agentSearch = search.value; filterAgentCards(); });
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); search.value = ''; S.agentSearch = ''; filterAgentCards(); } });
@@ -62,7 +62,7 @@ function renderAssistantsPage() {
       openMenu(t, [
         { icon: 'edit', label: 'Customize', run: () => openAssistantBuilder(a) },
         { icon: 'pin', label: pinnedAgentIds().includes(a.id) ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePinAgent(a.id) },
-        { icon: 'copy', label: 'Duplicate', run: async () => { const { id, builtin, order, createdAt, updatedAt, ...rest } = a; await api('/api/assistants', { method: 'POST', body: { ...rest, name: `${a.name} (copy)` } }); await reloadAssistants(); toast('Agent duplicated'); } },
+        { icon: 'copy', label: 'Duplicate', run: async () => { const { id, builtin, order, createdAt, updatedAt, ...rest } = a; try { await api('/api/assistants', { method: 'POST', body: { ...rest, name: `${a.name} (copy)` } }); await reloadAssistants(); toast('Agent duplicated'); } catch (e) { toast(e.message, 'alert'); } } },
         { sep: true },
         ...(a.id === 'lumen' ? [] : [{ icon: 'external', label: 'Export to Microsoft 365 Copilot', hint: 'For Agent Builder, or as an app package for IT', run: () => exportToCopilot(a) }]),
         { icon: 'code', label: 'Use in VS Code', hint: 'Save for Claude Code & GitHub Copilot', run: () => exportAssistant(a) },
@@ -128,7 +128,8 @@ function filterAgentCards() {
 async function reloadAssistants() { setAssistants(await api('/api/assistants')); if (S.view === 'assistants') renderAssistantsPage(); else rerenderCurrent(); renderConvList(); }
 
 async function exportAssistant(a) {
-  const r = await api(`/api/assistants/${a.id}/export`, { method: 'POST', body: { workspace: currentWorkspace() } });
+  let r;
+  try { r = await api(`/api/assistants/${a.id}/export`, { method: 'POST', body: { workspace: currentWorkspace() } }); } catch (e) { toast(e.message, 'alert'); return; }
   modal({
     title: `${a.name} is ready for VS Code`,
     sub: 'Open your project folder in VS Code and this assistant will be available as a custom agent.',
@@ -154,7 +155,7 @@ async function exportEngineeringPacks() {
       <div class="option-card"><span class="oc-icon">🟣</span><div class="oc-text"><div class="oc-title">Claude Code</div><div class="oc-desc">The same agents and skills are in the .claude folder.</div></div></div>
     </div>
     <div class="help" style="margin-top:12px;word-break:break-all">${esc(r.readme)}</div>`,
-    actions: [{ label: 'Open folder', icon: 'external', run: () => { api('/api/folder/open', { method: 'POST', body: { workspace: r.folder } }); return false; } }, { label: 'Done', primary: true }],
+    actions: [{ label: 'Open folder', icon: 'external', run: () => { api('/api/folder/open', { method: 'POST', body: { workspace: r.folder } }).catch((e) => toast(e.message, 'alert')); return false; } }, { label: 'Done', primary: true }],
   });
 }
 
@@ -179,7 +180,7 @@ async function exportToCopilot(a, btn) {
     <div class="help" style="margin-top:12px;word-break:break-all">${esc(r.folder)}</div>`,
     actions: [
       ...(one ? [{ label: 'Copy Agent Builder text', icon: 'copy', run: async () => { try { await navigator.clipboard.writeText(one.text); toast('Copied. Paste it into Agent Builder'); } catch { toast("Couldn't copy. Open the file instead", 'alert'); } return false; } }] : []),
-      { label: 'Open folder', icon: 'external', run: () => { api('/api/folder/open', { method: 'POST', body: { workspace: one ? one.folder : r.folder } }); return false; } },
+      { label: 'Open folder', icon: 'external', run: () => { api('/api/folder/open', { method: 'POST', body: { workspace: one ? one.folder : r.folder } }).catch((e) => toast(e.message, 'alert')); return false; } },
       { label: 'Done', primary: true },
     ],
   });
@@ -208,16 +209,16 @@ function openAssistantBuilder(existing) {
       <div>
         ${existing ? '' : `<div class="magic-box">
           <div class="label">${icon('wand')} Describe: tell Lumen what you need and it fills in the rest</div>
-          <div class="magic-row"><input class="input" id="magicInput" placeholder="e.g. Helps me write clear test plans for our HR system"><button class="btn grad" id="magicBtn">${icon('spark')}Draft it</button></div>
+          <div class="magic-row"><input class="input" id="magicInput" placeholder="e.g. Helps me write clear test plans for our HR system" aria-label="Describe the agent you need"><button class="btn grad" id="magicBtn">${icon('spark')}Draft it</button></div>
         </div><div class="divider-text">or configure it yourself</div>`}
         <div class="row">
-          <div class="field" style="flex:2"><label>Name</label><input class="input" id="fName" value="${esc(a.name)}" placeholder="e.g. Test Plan Pro" maxlength="40"></div>
+          <div class="field" style="flex:2"><label for="fName">Name</label><input class="input" id="fName" value="${esc(a.name)}" placeholder="e.g. Test Plan Pro" maxlength="40"></div>
           <div class="field"><label>Color</label><div class="chip-list" id="fColors" style="padding-top:4px">${COLORS.map((c) => `<button class="color-opt ${c === a.color ? 'active' : ''}" data-color="${c}" data-set-color="${c}" title="${c}"></button>`).join('')}</div></div>
         </div>
         <div class="field"><label>Icon</label><div class="emoji-grid" id="fEmojis">${EMOJIS.map((e) => `<button class="emoji-opt ${e === a.emoji ? 'active' : ''}" data-set-emoji="${e}">${e}</button>`).join('')}</div></div>
-        <div class="field"><label>Description</label><input class="input" id="fTagline" value="${esc(a.tagline)}" placeholder="What does it help with? One short line" maxlength="80"></div>
-        <div class="field"><label>Instructions</label><textarea class="textarea" id="fInstr" rows="6" placeholder="Describe its expertise, tone and the format you like. e.g. You are a QA lead. Write test cases as tables with steps, expected result and priority. Keep language simple.">${esc(a.instructions)}</textarea><div class="help">Write it like you'd brief a new colleague. Plain English is perfect.</div></div>
-        <div class="field"><label>Starter prompts <span style="color:var(--muted);font-weight:400">(shown as suggestions)</span></label>${a.starters.slice(0, 3).map((s, i) => `<input class="input" data-starter-i="${i}" value="${esc(s)}" placeholder="Example ${i + 1}" style="margin-bottom:8px">`).join('')}</div>
+        <div class="field"><label for="fTagline">Description</label><input class="input" id="fTagline" value="${esc(a.tagline)}" placeholder="What does it help with? One short line" maxlength="80"></div>
+        <div class="field"><label for="fInstr">Instructions</label><textarea class="textarea" id="fInstr" rows="6" placeholder="Describe its expertise, tone and the format you like. e.g. You are a QA lead. Write test cases as tables with steps, expected result and priority. Keep language simple.">${esc(a.instructions)}</textarea><div class="help">Write it like you'd brief a new colleague. Plain English is perfect.</div></div>
+        <div class="field"><label>Starter prompts <span style="color:var(--muted);font-weight:400">(shown as suggestions)</span></label>${a.starters.slice(0, 3).map((s, i) => `<input class="input" data-starter-i="${i}" value="${esc(s)}" placeholder="Example ${i + 1}" aria-label="Starter prompt ${i + 1}" style="margin-bottom:8px">`).join('')}</div>
         ${S.skills.length ? `<div class="field"><label>Capabilities ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
           <div class="option-cards" id="fSkills">${S.skills.map((s) => `
             <button type="button" class="option-card skill-toggle ${a.skills.includes(s.id) ? 'active' : ''}" data-toggle-skill="${s.id}">
@@ -270,7 +271,7 @@ function openAssistantBuilder(existing) {
         $('#fName', el).value = d.name || ''; $('#fTagline', el).value = d.tagline || ''; $('#fInstr', el).value = d.instructions || '';
         (d.starters || []).slice(0, 3).forEach((s, i) => { const inp = $(`[data-starter-i="${i}"]`, el); if (inp) inp.value = s; });
         if (Array.isArray(d.skills)) { a.skills = d.skills.filter((id) => S.skills.some((s) => s.id === id)); $$('[data-toggle-skill]', el).forEach((b) => b.classList.toggle('active', a.skills.includes(b.dataset.toggleSkill))); }
-        if (d.emoji) { a.emoji = d.emoji; const match = $(`[data-set-emoji="${d.emoji}"]`, el); $$('.emoji-opt', el).forEach((b) => b.classList.toggle('active', b === match)); }
+        if (d.emoji) { a.emoji = d.emoji; $$('.emoji-opt', el).forEach((b) => b.classList.toggle('active', b.dataset.setEmoji === d.emoji)); }
         refresh();
         toast('Drafted! Tweak anything you like.', 'spark');
       } catch (err) { toast(err.message, 'alert'); }

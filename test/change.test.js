@@ -227,3 +227,59 @@ test('change and bilingual agents, prompts and skills are wired up', () => {
   assert.match(labels.officeLabel('consolidate_cia', { files: ['a', 'b'] }).label, /Consolidating 2 change impact assessments/);
   assert.match(labels.officeLabel('check_terminology', { english: 'x/EN.docx', french: 'x/FR.docx' }).label, /Checking FR\.docx against EN\.docx/);
 });
+
+test('applyImpacts adds to the workbook the proposal was made from and never replaces an earlier (updated) copy', async () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'batches-'));
+  const cia = path.join(dir, 'CIA.xlsx');
+  fs.copyFileSync(TEMPLATE, cia);
+  const approveAll = async (file) => {
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(file);
+    const rs = wb.getWorksheet('Proposed changes');
+    rs.eachRow((row, n) => { if (n > 1 && /^\d+$/.test(String(row.getCell(1).value ?? ''))) row.getCell(2).value = 'Yes'; });
+    await wb.xlsx.writeFile(file);
+  };
+  // Batch 1, approved.
+  const p1 = await change.proposeImpacts(PROCESSING, cia, IMPACTS.slice(0, 1));
+  await approveAll(p1.saved);
+  const a1 = await change.applyImpacts(p1.saved);
+  assert.equal(a1.saved, path.join(dir, 'CIA (updated).xlsx'));
+  // Batch 2 against the original again: its proposal is the numbered "(proposed) (2)" copy.
+  const p2 = await change.proposeImpacts(PROCESSING, cia, IMPACTS.slice(1, 2));
+  assert.equal(p2.saved, path.join(dir, 'CIA (proposed) (2).xlsx'));
+  await approveAll(p2.saved);
+  const a2 = await change.applyImpacts(p2.saved);
+  assert.equal(a2.saved, path.join(dir, 'CIA (updated) (2).xlsx'), 'the first (updated) copy is kept');
+  const first = await change.readImpacts(a1.saved), second = await change.readImpacts(a2.saved);
+  assert.deepEqual(first.impacts.map((i) => [i.process, i.status]), [['Application review', 'approved']]);
+  assert.deepEqual(second.impacts.map((i) => [i.process, i.status]), [['Eligibility overrides', 'approved']], 'based on CIA.xlsx, not on the proposal itself');
+  assert.ok((await change.readImpacts(p2.saved)).proposedCopy, 'a numbered proposal is still a review copy');
+  // Batch 3 against the (updated) copy adds to it.
+  const p3 = await change.proposeImpacts(PROCESSING, a1.saved, IMPACTS.slice(1, 2));
+  await approveAll(p3.saved);
+  const a3 = await change.applyImpacts(p3.saved);
+  assert.equal(a3.saved, a1.saved);
+  assert.deepEqual((await change.readImpacts(a3.saved)).impacts.map((i) => i.process), ['Application review', 'Eligibility overrides']);
+});
+
+test('impact statuses that are not yet approved stay out of the approved count', async () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'status-'));
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Impacts');
+  ws.addRow(change.CIA_COLUMNS);
+  const statuses = ['Approved', '', 'Not approved', 'Unapproved', 'On hold', 'Awaiting sign-off', 'TBC', 'Rejected'];
+  statuses.forEach((s, i) => ws.addRow([`CI-${i + 1}`, 'Finance', '', `Process ${i + 1}`, 'Something changes', 'M', '', '', '', '', '', '', s]));
+  const f = path.join(dir, 'CIA - status.xlsx');
+  await wb.xlsx.writeFile(f);
+  const r = await change.readImpacts(f);
+  assert.deepEqual(r.impacts.map((i) => i.status), ['approved', 'approved', 'proposed', 'proposed', 'proposed', 'proposed', 'proposed', 'rejected']);
+});
+
+test('saveDraft reads a "# Title #" heading quickly, even when the line is very long', async () => {
+  const dir = fs.mkdtempSync(path.join(temp, 'h1-'));
+  const t0 = Date.now();
+  const r = await change.saveDraft(path.join(dir, 'Long.docx'), `# A${' '.repeat(3000)}b\n\nBody`, { word: true }); // took about 5 s before
+  assert.ok(Date.now() - t0 < 1500, 'no runaway regex on the first line');
+  assert.ok(r.saved);
+  const r2 = await change.saveDraft(path.join(dir, 'Aid.pptx'), '# Job aid ##\n\n- Step one', {});
+  assert.ok(r2.saved);
+});

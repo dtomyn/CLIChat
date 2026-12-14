@@ -14,7 +14,7 @@ selecting it manually in an agent's Customize screen or a chat's skills is not r
 - Switch **Allow Lumen to search Microsoft 365** (off by default).
 - Select the same AI engine used by the chat. For **GitHub Copilot**, **Open Work IQ connector** opens its dashboard:
   choose **Connectors > Work IQ**, not `m365`, a `WorkIQ` user server or the `workiq` plugin.
-  An already connected managed connector needs no separate Work IQ CLI sign-in.
+  An already connected managed connector needs no separate Work IQ sign-in.
 - For **Claude**, **Sign in / check connection** opens its separate `m365` connection, which requires its own consent.
 - Return to Lumen and send a Microsoft 365 question. **Refresh status** displays the latest status reported by that
   engine in a Lumen chat; it does not perform a live network check or read a document.

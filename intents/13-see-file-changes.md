@@ -26,13 +26,18 @@ plan before and after, cell by cell or task by task, so that I can check what th
 - The drawer lists each changed file once, linked to the last reply that changed it, with its age from
   `POST /api/file-status` or **Missing**.
 - **Finding the pair** (`GET /api/file-pair`), first match wins:
-  1. the snapshot taken for that reply: `<notebook>/.lumen/snapshots/<reply id>/<same relative path>`;
+  1. the snapshot taken for that reply: `<folder>/.lumen/snapshots/<reply id>/<same relative path>`, where `<folder>` is
+     the chat folder that holds the file: the notebook, or one of the chat's other folders
+     ([02](02-choose-notebook-folder.md)), whose name the app passes as `workspace` (`folderOf`);
   2. for `<name> (updated).<ext>`, the original `<name>.<ext>`;
   3. for an original, its `<name> (updated).<ext>` copy.
 - **Snapshots**: when a reply runs with **Create & edit** access, the office tools get a per-reply snapshot folder.
-  Before the first in-place Excel update in that reply (`excel.update` without `saveAs`), the original workbook is
-  copied there once, so later edits in the same reply still compare against the true original. The snapshot folder
-  must stay inside the project folder, even through links. Project plan updates are always written to an
+  Before the reply first replaces an existing workbook (an in-place `excel.update`, a `saveAs` onto an existing file,
+  `create_spreadsheet` over an existing path, or `project_plan_to_spreadsheet` over an older tracker), the original is
+  copied there once, so later edits in the same reply still compare against the true original. A file in one of the
+  chat's other folders keeps its copy in that folder's own `.lumen/snapshots/<reply id>/`, so each folder keeps its
+  history (`test/extra-folders-tools.test.js` › an update in another folder keeps its "See changes" copy in that
+  folder). The snapshot folder must stay inside the folder that holds the file, even through links. Project plan updates are always written to an
   "(updated)" copy, so they pair by name ([24](24-update-plan-and-track-changes.md)).
 - **Order**: the "(updated)" file is shown as "after"; otherwise the pair (snapshot or chosen file) is "before" and the
   clicked file "after".
@@ -74,5 +79,5 @@ plan before and after, cell by cell or task by task, so that I can check what th
   `openDrawer` (**Files changed in this chat**), `bindChrome` (`data-jump-message`), `LUMEN_ONLY_TIP`.
 - `lib/server/chat.js`, `lib/server/routes/files.js`, `lib/server/lifecycle.js`, `lib/server/workspace.js`: `runTurn` (`asstMsg.files`, `LUMEN_SNAPSHOT_DIR`), `/api/file-pair`, `/api/diff`, `diffFiles`,
   `/api/file-status`, `workspaceFile`.
-- `tools/excel.js`: `update` (snapshot), `open`. `tools/project.js`: `load`.
+- `tools/excel.js`: `snapshotBeforeOverwrite` (used by `update`, `write` and `projectToWorkbook`), `open`. `tools/project.js`: `load`.
 - `providers/claude-cli.js`, `providers/copilot-cli.js`: tool events with `writes`.

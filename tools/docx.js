@@ -6,6 +6,9 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
+const MAX_PART = 200 * 1024 * 1024; // a zip bomb can claim (and inflate to) gigabytes from a small file
+const tooLarge = (name) => Object.assign(new Error(`This document is too large to read (${name} unpacks to more than 200 MB).`), { friendly: true });
+
 /** Minimal zip reader: returns the named entry's bytes, or null. Supports stored and deflated entries. */
 function unzipEntry(buf, name) {
   // End of central directory record: last 22+ bytes, signature 0x06054b50.
@@ -24,8 +27,9 @@ function unzipEntry(buf, name) {
     if (entry === name) {
       const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
       const data = buf.subarray(start, start + size);
+      if (buf.readUInt32LE(p + 24) > MAX_PART) throw tooLarge(name); // the size it says it unpacks to
       if (method === 0) return data;
-      if (method === 8) return zlib.inflateRawSync(data);
+      if (method === 8) { try { return zlib.inflateRawSync(data, { maxOutputLength: MAX_PART }); } catch (e) { if (e.code === 'ERR_BUFFER_TOO_LARGE' || /larger than|maxOutputLength/i.test(e.message)) throw tooLarge(name); throw e; } }
       throw Object.assign(new Error(`Unsupported compression in ${name}.`), { friendly: true });
     }
     p += 46 + nameLen + extraLen + commentLen;

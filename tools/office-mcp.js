@@ -2,7 +2,8 @@
 // "office" MCP server: Excel, Microsoft Project, Word/text documents and traceability tools over stdio (JSON-RPC, newline-delimited).
 // Used by Lumen, and usable directly from Claude Code / GitHub Copilot in VS Code via .mcp.json / .vscode/mcp.json.
 //
-// Paths are resolved against the working folder. Writes are confined to that folder (or OFFICE_MCP_ROOT).
+// Paths are resolved against the working folder. Reads and writes are confined to that folder (or OFFICE_MCP_ROOT) and
+// the chat's other folders (OFFICE_MCP_FOLDERS, a JSON list of absolute paths).
 
 const path = require('path');
 const fs = require('fs');
@@ -25,50 +26,44 @@ const controls = require('./controls');
 const data = require('./data');
 const openapi = require('./openapi');
 const drift = require('./drift');
+const confine = require('./confine');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
+// Every folder this chat can use: the project folder first, then the chat's other folders.
+const ROOTS = [ROOT, ...confine.otherFolders()];
 const READ_ONLY = process.env.OFFICE_MCP_READONLY === '1';
 
-/**
- * Where `full` really is on disk: the nearest existing ancestor with links and junctions resolved, plus the parts
- * that don't exist yet. So "linked-folder/new/report.xlsx" counts as wherever "linked-folder" points.
- */
-function realOf(full) {
-  const rest = [];
-  let dir = full;
-  for (;;) {
-    try { return path.join(fs.realpathSync(dir), ...rest); } catch {}
-    const up = path.dirname(dir);
-    if (up === dir) return full;
-    rest.unshift(path.basename(dir)); dir = up;
-  }
-}
-const outsideRoot = (full) => {
-  const rel = path.relative(ROOT, full);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return true;
-  let realRoot = ROOT; try { realRoot = fs.realpathSync(ROOT); } catch {}
-  const realRel = path.relative(realRoot, realOf(full));
-  return realRel.startsWith('..') || path.isAbsolute(realRel); // a link inside the folder that points outside it counts as outside
-};
+const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
+// Outside every folder the chat can use, as written or once links and junctions are resolved.
+const outsideRoot = (full) => ROOTS.every((r) => confine.outsideRoot(r, full));
+const outside = (p) => friendly(ROOTS.length > 1 ? `"${p}" is outside the folders this chat can use (${ROOTS.join(', ')}).` : `"${p}" is outside the project folder (${ROOT}).`);
+// The folder that holds `full` (the first that does), else the project folder. Tools that keep history or file their
+// output beside their input use it, so a plan in another folder keeps its history there.
+const rootOf = (full) => ROOTS.find((r) => !confine.outsideRoot(r, full)) || ROOT;
+const rootFor = (...files) => { const f = files.flat().find((x) => typeof x === 'string' && x); return f ? rootOf(f) : ROOT; };
+// How a file is named in results: relative to the project folder, or in full when it is in another folder.
+const shown = (full) => (confine.outsideRoot(ROOT, full) ? full : path.relative(ROOT, full));
+const everyFile = () => [...new Set(ROOTS.flatMap((r) => walk(r)))];
 
 function resolveIn(p, { mustExist = true } = {}) {
-  if (!p) throw Object.assign(new Error('A file path is required.'), { friendly: true });
+  if (!p) throw friendly('A file path is required.');
   const full = path.resolve(ROOT, String(p).replace(/^["']|["']$/g, ''));
-  if (outsideRoot(full)) throw Object.assign(new Error(`"${p}" is outside the project folder (${ROOT}).`), { friendly: true });
+  if (outsideRoot(full)) throw outside(p);
   if (mustExist && !fs.existsSync(full)) {
-    // Be forgiving: match by file name anywhere in the folder.
+    // Be forgiving: match by file name anywhere in the chat's folders, but only when exactly one file has that name.
     const want = path.basename(full).toLowerCase();
-    const hit = walk(ROOT).find((f) => path.basename(f).toLowerCase() === want);
-    if (hit) return hit;
-    throw Object.assign(new Error(`Can't find "${p}" in the project folder.`), { friendly: true });
+    const hits = everyFile().filter((f) => path.basename(f).toLowerCase() === want && !outsideRoot(f));
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) throw friendly(`"${p}" isn't there, and ${hits.length} files in the project folder have that name: ${hits.slice(0, 5).map((f) => `"${shown(f)}"`).join(', ')}${hits.length > 5 ? ', …' : ''}. Give the path of the one you mean.`);
+    throw friendly(`Can't find "${p}" in the project folder.`);
   }
   return full;
 }
-/** A "save as" target, resolved like the tool does (relative to `base`) but confined to the project folder. */
+/** A "save as" target, resolved like the tool does (relative to `base`) but confined to the chat's folders. */
 function outputIn(p, base = ROOT) {
   if (p == null || p === '') return undefined;
   const full = path.resolve(base, String(p).replace(/^["']|["']$/g, ''));
-  if (!path.relative(ROOT, full) || outsideRoot(full)) throw Object.assign(new Error(`"${p}" is outside the project folder (${ROOT}).`), { friendly: true });
+  if (ROOTS.some((r) => !path.relative(r, full)) || outsideRoot(full)) throw outside(p);
   return full;
 }
 function walk(dir, depth = 0, out = []) {
@@ -76,10 +71,12 @@ function walk(dir, depth = 0, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name.startsWith('.') || e.name === 'node_modules') continue;
     const f = path.join(dir, e.name);
+    if (e.isSymbolicLink() && outsideRoot(f)) continue; // a link or junction that leads out of the chat's folders
     if (e.isDirectory()) walk(f, depth + 1, out); else out.push(f);
   }
   return out;
 }
+const statOf = (f) => { try { return fs.statSync(f); } catch { return null; } }; // null for a broken link
 
 const write = (fn) => (READ_ONLY ? () => { throw Object.assign(new Error('Editing files is turned off for this chat. Switch "What can Lumen do?" to "Create & edit files".'), { friendly: true }); } : fn);
 
@@ -89,8 +86,8 @@ const TOOLS = [
     description: 'List the documents (.docx/.md/.txt/.pdf), Excel workbooks (.xlsx/.xlsm/.csv) and Microsoft Project plans (.mpp/.xml) and OpenAPI specs (.yaml/.yml) in the project folder, with size and last-modified date.',
     inputSchema: { type: 'object', properties: {} },
     run: () => {
-      const files = walk(ROOT).filter((f) => /\.(xlsx|xlsm|csv|mpp|xml|docx|docm|md|txt|pdf|vtt|yaml|yml|env|properties)$/i.test(f) && !/[\\/]\.?(claude|github|vscode)[\\/]/i.test(f));
-      return files.map((f) => `${path.relative(ROOT, f)}  (${Math.round(fs.statSync(f).size / 1024)} KB, modified ${new Date(fs.statSync(f).mtimeMs).toISOString().slice(0, 10)})`).join('\n') || 'No documents, workbooks or plans found.';
+      const files = everyFile().filter((f) => /\.(xlsx|xlsm|csv|mpp|xml|docx|docm|md|txt|pdf|vtt|yaml|yml|env|properties)$/i.test(f) && !/[\\/]\.?(claude|github|vscode)[\\/]/i.test(f));
+      return files.map((f) => { const st = statOf(f); return st && `${shown(f)}  (${Math.round(st.size / 1024)} KB, modified ${new Date(st.mtimeMs).toISOString().slice(0, 10)})`; }).filter(Boolean).join('\n') || 'No documents, workbooks or plans found.';
     },
   },
   {
@@ -113,7 +110,7 @@ const TOOLS = [
   },
   {
     name: 'create_spreadsheet',
-    description: 'Create a new, nicely formatted Excel workbook (bold coloured header row, filters, frozen header, sized columns). Cell values that start with "=" become formulas. Column formats: currency, currency2, percent (0.25 = 25%), number, decimal, date (YYYY-MM-DD), text. Optional totals row per column: "sum" | "average" | "count" | null.',
+    description: 'Create a new, nicely formatted Excel workbook (bold coloured header row, filters, frozen header, sized columns). Save as .xlsx (or .csv). Cell values that start with "=" become formulas, except in text columns. Column formats: currency, currency2, percent (0.25 = 25%), number, decimal, date (YYYY-MM-DD), text. Optional totals row per column: "sum" | "average" | "count" | null.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -127,11 +124,15 @@ const TOOLS = [
       },
       required: ['path', 'sheets'],
     },
-    run: write((a) => excel.write(resolveIn(a.path, { mustExist: false }), a.sheets)),
+    run: write((a) => {
+      const file = resolveIn(a.path, { mustExist: false });
+      if (!/\.(xlsx|csv)$/i.test(file)) throw friendly('Save the workbook as an .xlsx file (or .csv).');
+      return excel.write(file, a.sheets);
+    }),
   },
   {
     name: 'update_spreadsheet',
-    description: 'Change specific cells and/or append rows in an existing workbook while keeping its formatting and formulas. Use cell addresses from read_spreadsheet. Saves over the file unless saveAs is given.',
+    description: 'Change specific cells and/or append rows in an existing workbook while keeping its formatting and formulas. Use cell addresses from read_spreadsheet. Saves over the file unless saveAs is given. A macro-enabled .xlsm can\'t be saved without losing its macros: give saveAs an .xlsx name.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -182,13 +183,13 @@ const TOOLS = [
       },
       required: ['path'],
     },
-    run: (a) => project.queryPlan(resolveIn(a.path), a, ROOT),
+    run: (a) => { const f = resolveIn(a.path); return project.queryPlan(f, a, rootOf(f)); },
   },
   {
     name: 'plan_change_log',
     description: 'Compare a Microsoft Project plan with an earlier version (the last saved one, the one on or before a date, or a file you name) and produce the change log: every change sorted into material (moves a milestone or the finish, critical-path or large date moves, dependency logic changes, added or removed work that matters) or administrative (renames, notes, resources, small date moves), each with the reason it is material, plus milestone movement and the project finish. Progress updates are only counted. Read-only. Use it for the monthly change log or "what changed since the last baseline?".',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The current plan' }, against: { type: 'string', description: '"last" (default) or YYYY-MM-DD: compare with the saved version on or before that date' }, compareFile: { type: 'string', description: 'Optional: an earlier version of the plan to compare with, instead of the saved history' }, thresholdDays: { type: 'number', description: 'Working days of date movement that count as material for non-critical tasks (default 3)' }, statusDate: { type: 'string' } }, required: ['path'] },
-    run: (a) => project.changeLog(resolveIn(a.path), { ...a, compareFile: a.compareFile ? resolveIn(a.compareFile) : undefined }, ROOT),
+    run: (a) => { const f = resolveIn(a.path); return project.changeLog(f, { ...a, compareFile: a.compareFile ? resolveIn(a.compareFile) : undefined }, rootOf(f)); },
   },
   {
     name: 'plan_lookahead',
@@ -242,13 +243,13 @@ const TOOLS = [
     name: 'get_status_facts',
     description: 'Calculate the weekly status facts for a Microsoft Project plan, optionally with a RAID log: overall RAG with the rule-based reasons, schedule and cost vs. baseline, milestones with variance and movement since the last saved version (plus the unfinished work each depends on), what changed since then, late and behind tasks, over-allocation, overdue RAID items, and the top open risks and issues. The RAID log is read from the newest approved copy next to the one you pass (an "(updated)" file from the huddle flow, never a "(proposed)" review copy); raidInput says which file was used and lists huddle changes still pending review, which are not in the facts. With an Azure DevOps backlog export it adds delivery progress: items by state per epic (Parent/Epic column, else plan workstream), story points done, open items on late or behind plan tasks, and started critical-path tasks with items not yet started (which raises the rating to at least Amber). Every fact has a source reference (plan task, RAID cell or backlog cell). Read-only. Use it before writing a status summary, then pass your summary to build_status_report.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The project plan' }, raid: { type: 'string', description: 'Optional RAID log workbook (.xlsx/.csv)' }, backlog: { type: 'string', description: 'Optional Azure DevOps work-item export (.xlsx/.csv), items tagged MPP-<task ID>' }, tagPrefix: { type: 'string', description: 'Tag prefix linking items to plan tasks (default MPP)' }, statusDate: { type: 'string', description: 'YYYY-MM-DD; defaults to the plan status date' } }, required: ['path'] },
-    run: async (a) => { const m = await status.buildModel(resolveIn(a.path), { raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, tagPrefix: a.tagPrefix, root: ROOT, statusDate: a.statusDate }); delete m.ai; return m; },
+    run: async (a) => { const f = resolveIn(a.path); const m = await status.buildModel(f, { raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, tagPrefix: a.tagPrefix, root: rootOf(f), statusDate: a.statusDate }); delete m.ai; return m; },
   },
   {
     name: 'build_status_report',
     description: 'Write the weekly status pack into "Status reports/<status date>/": status.json (the status model, with a Delivery progress block when a backlog export is given), a detailed status report (Markdown, which can be saved as Word) and a one-page executive dashboard (HTML, with milestones you can open to see the work they depend on). All facts are calculated from the files. Your narrative and decisionsNeeded are shown separately and labelled as AI-written; if the narrative names a different RAG rating from the calculated one, the pack flags it. Everything is saved as a Draft for PMO review.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The project plan' }, raid: { type: 'string', description: 'Optional RAID log workbook' }, backlog: { type: 'string', description: 'Optional Azure DevOps work-item export, for the Delivery progress section' }, tagPrefix: { type: 'string' }, statusDate: { type: 'string' }, narrative: { type: 'string', description: '3 to 5 sentences for executives, based only on get_status_facts' }, decisionsNeeded: { type: 'array', items: { type: 'string' }, description: 'Decisions or support needed from leadership, each citing the task or RAID ID' } }, required: ['path'] },
-    run: write((a) => status.buildReport(resolveIn(a.path), { raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, tagPrefix: a.tagPrefix, root: ROOT, statusDate: a.statusDate, narrative: a.narrative, decisionsNeeded: a.decisionsNeeded })),
+    run: write((a) => { const f = resolveIn(a.path); return status.buildReport(f, { raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, tagPrefix: a.tagPrefix, root: rootOf(f), statusDate: a.statusDate, narrative: a.narrative, decisionsNeeded: a.decisionsNeeded }); }),
   },
   {
     name: 'read_transcript',
@@ -365,7 +366,7 @@ const TOOLS = [
       version: { type: 'string', description: 'Version for a Word template {{version}} field (default "Draft")' },
       approver: { type: 'string', description: 'Only when the person tells you who approved it (default "Not yet approved")' },
     }, required: ['path', 'markdown'] },
-    run: write((a) => { const out = outputIn(a.path); if (!out) throw Object.assign(new Error('A file path is required.'), { friendly: true }); fs.mkdirSync(path.dirname(out), { recursive: true }); return change.saveDraft(out, a.markdown, { label: a.label, sources: a.sources, word: !!a.word, powerpoint: !!a.powerpoint, template: a.template ? resolveIn(a.template) : undefined, deckTemplate: a.deckTemplate ? resolveIn(a.deckTemplate) : undefined, root: ROOT, title: a.title, version: a.version, approver: a.approver }); }),
+    run: write((a) => { const out = outputIn(a.path); if (!out) throw Object.assign(new Error('A file path is required.'), { friendly: true }); fs.mkdirSync(path.dirname(out), { recursive: true }); return change.saveDraft(out, a.markdown, { label: a.label, sources: a.sources, word: !!a.word, powerpoint: !!a.powerpoint, template: a.template ? resolveIn(a.template) : undefined, deckTemplate: a.deckTemplate ? resolveIn(a.deckTemplate) : undefined, root: rootOf(out), title: a.title, version: a.version, approver: a.approver }); }),
   },
   {
     name: 'check_readiness',
@@ -376,7 +377,7 @@ const TOOLS = [
       asOf: { type: 'string', description: 'YYYY-MM-DD (default today)' },
       redDays: { type: 'number', description: 'Open must-have items this many days or fewer before go-live make it Red (default 10)' },
     }, required: ['path'] },
-    run: (a) => release.readinessCheck(resolveIn(a.path), { root: ROOT, goLive: a.goLive, asOf: a.asOf, redDays: a.redDays }),
+    run: (a) => { const f = resolveIn(a.path); return release.readinessCheck(f, { root: rootOf(f), goLive: a.goLive, asOf: a.asOf, redDays: a.redDays }); },
   },
   {
     name: 'cutover_status',
@@ -389,7 +390,8 @@ const TOOLS = [
       snapshot: { type: 'boolean', description: 'Also save Cutover/<date time>.md' },
     }, required: ['path'] },
     run: async (a) => {
-      const r = await release.cutoverStatus(resolveIn(a.path), { asOf: a.asOf, aheadMinutes: a.aheadMinutes, toleranceMinutes: a.toleranceMinutes, snapshotDir: a.snapshot && !READ_ONLY ? path.join(ROOT, 'Cutover') : undefined });
+      const f = resolveIn(a.path);
+      const r = await release.cutoverStatus(f, { asOf: a.asOf, aheadMinutes: a.aheadMinutes, toleranceMinutes: a.toleranceMinutes, snapshotDir: a.snapshot && !READ_ONLY ? path.join(rootOf(f), 'Cutover') : undefined });
       if (a.snapshot && READ_ONLY) r.warnings.push('The snapshot was not saved because editing files is turned off for this chat. Switch "What can Lumen do?" to "Create & edit files" to save it.');
       return r;
     },
@@ -412,7 +414,7 @@ const TOOLS = [
       folder: { type: 'string', description: 'The ADR folder, e.g. "Architecture/ADRs"' },
       referencedIn: { type: 'array', items: { type: 'string' }, description: 'Optional design documents to scan for references to superseded ADRs' },
     }, required: ['folder'] },
-    run: (a) => governance.readAdrs(resolveIn(a.folder), { root: ROOT, referencedIn: (a.referencedIn || []).map((p) => resolveIn(p)) }),
+    run: (a) => { const f = resolveIn(a.folder); return governance.readAdrs(f, { root: rootOf(f), referencedIn: (a.referencedIn || []).map((p) => resolveIn(p)) }); },
   },
   {
     name: 'check_consistency',
@@ -422,7 +424,7 @@ const TOOLS = [
       adrs: { type: 'string', description: 'Optional ADR folder' },
       dataModel: { type: 'string', description: 'Optional data model workbook (Entities sheet with Entity; Attributes sheet with Entity and Attribute)' },
     }, required: ['documents'] },
-    run: (a) => governance.checkConsistency((a.documents || []).map((p) => resolveIn(p)), { root: ROOT, adrs: a.adrs ? resolveIn(a.adrs) : undefined, dataModel: a.dataModel ? resolveIn(a.dataModel) : undefined }),
+    run: (a) => { const docs = (a.documents || []).map((p) => resolveIn(p)); return governance.checkConsistency(docs, { root: rootFor(docs), adrs: a.adrs ? resolveIn(a.adrs) : undefined, dataModel: a.dataModel ? resolveIn(a.dataModel) : undefined }); },
   },
   {
     name: 'assemble_gate_pack',
@@ -454,7 +456,7 @@ const TOOLS = [
       adrs: { type: 'string', description: 'ADR folder' },
       documents: { type: 'array', items: { type: 'string' }, description: 'Design documents' },
     }, required: ['inventory'] },
-    run: write((a) => governance.diffInventory(resolveIn(a.inventory), { adoExports: (a.adoExports || []).map((p) => resolveIn(p)), gitLogs: (a.gitLogs || []).map((p) => resolveIn(p)), adrs: a.adrs ? resolveIn(a.adrs) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)) }, { root: ROOT })),
+    run: write((a) => { const f = resolveIn(a.inventory); return governance.diffInventory(f, { adoExports: (a.adoExports || []).map((p) => resolveIn(p)), gitLogs: (a.gitLogs || []).map((p) => resolveIn(p)), adrs: a.adrs ? resolveIn(a.adrs) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)) }, { root: rootOf(f) }); }),
   },
   {
     name: 'analyze_controls',
@@ -467,7 +469,7 @@ const TOOLS = [
       staleDays: { type: 'number', description: 'Evidence older than this many days is stale (default 365)' },
       asOf: { type: 'string', description: 'Date to check against, YYYY-MM-DD (default today)' },
     } },
-    run: (a) => controls.analyzeControls({ catalogue: a.catalogue ? resolveIn(a.catalogue) : undefined, sctm: a.sctm ? resolveIn(a.sctm) : undefined, evidence: a.evidence ? resolveIn(a.evidence) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)) }, { root: ROOT, asOf: a.asOf, staleDays: a.staleDays }),
+    run: (a) => { const files = { catalogue: a.catalogue ? resolveIn(a.catalogue) : undefined, sctm: a.sctm ? resolveIn(a.sctm) : undefined, evidence: a.evidence ? resolveIn(a.evidence) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)) }; return controls.analyzeControls(files, { root: rootFor(files.sctm, files.catalogue, files.evidence, files.documents), asOf: a.asOf, staleDays: a.staleDays }); },
   },
   {
     name: 'write_sctm',
@@ -484,7 +486,7 @@ const TOOLS = [
       }, required: ['control'] } },
       remediation: { type: 'array', items: { type: 'object', properties: { control: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, priority: { type: 'number', description: '1 (highest) to 4' }, owner: { type: 'string' } } }, description: 'Optional remediation items for the Azure DevOps import workbook' },
     } },
-    run: write((a) => controls.proposeSctm(a.sctm ? resolveIn(a.sctm) : null, a.rows || [], { catalogue: a.catalogue ? resolveIn(a.catalogue) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)), remediation: a.remediation || [], root: ROOT })),
+    run: write((a) => { const sctm = a.sctm ? resolveIn(a.sctm) : null; return controls.proposeSctm(sctm, a.rows || [], { catalogue: a.catalogue ? resolveIn(a.catalogue) : undefined, documents: (a.documents || []).map((p) => resolveIn(p)), remediation: a.remediation || [], root: rootFor(sctm) }); }),
   },
   {
     name: 'profile_data',
@@ -498,13 +500,13 @@ const TOOLS = [
       scripts: { type: 'boolean', description: 'Also return PySpark and Spark SQL profiling scripts' },
       table: { type: 'string', description: 'Lakehouse table name for the scripts, e.g. "bronze.applications"' },
     }, required: ['path'] },
-    run: (a) => data.profileTable(resolveIn(a.path), { dictionary: a.dictionary ? resolveIn(a.dictionary) : undefined, entity: a.entity, sheet: a.sheet, lookups: Object.fromEntries(Object.entries(a.lookups || {}).map(([k, v]) => [k, resolveIn(v)])), scripts: !!a.scripts, table: a.table, root: ROOT }),
+    run: (a) => { const f = resolveIn(a.path); return data.profileTable(f, { dictionary: a.dictionary ? resolveIn(a.dictionary) : undefined, entity: a.entity, sheet: a.sheet, lookups: Object.fromEntries(Object.entries(a.lookups || {}).map(([k, v]) => [k, resolveIn(v)])), scripts: !!a.scripts, table: a.table, root: rootOf(f) }); },
   },
   {
     name: 'read_schema',
     description: 'Read a schema: SQL DDL (CREATE TABLE, with NOT NULL, PRIMARY KEY, REFERENCES, CHECK IN and -- comments), a JSON Schema (properties, required, enum, pattern, format, $defs) or a data dictionary / data model workbook (Entity, Field, Type, Required, Allowed values, Pattern, Unique, References, Description). Returns each entity with its fields: name, type, type family, nullable, description and rules. Read-only.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The .sql, .json or .xlsx schema file' } }, required: ['path'] },
-    run: (a) => data.readSchema(resolveIn(a.path)).then((s) => ({ ...s, file: path.relative(ROOT, s.file) })),
+    run: (a) => data.readSchema(resolveIn(a.path)).then((s) => ({ ...s, file: shown(s.file) })),
   },
   {
     name: 'compare_schemas',
@@ -538,7 +540,7 @@ const TOOLS = [
       if (!out || !/\.xlsx$/i.test(out)) throw Object.assign(new Error('Save the STTM as an .xlsx file.'), { friendly: true });
       const comparison = a.source && a.target ? await data.compareSchemas(resolveIn(a.source), resolveIn(a.target), { sourceEntity: a.sourceEntity, targetEntity: a.targetEntity }) : undefined;
       const r = await data.writeSttm(out, a.rows || [], { comparison });
-      return { ...r, saved: path.relative(ROOT, r.saved) };
+      return { ...r, saved: shown(r.saved) };
     }),
   },
   {
@@ -551,7 +553,7 @@ const TOOLS = [
       outDir: { type: 'string', description: 'Output folder (default "Pipelines")' },
       sourceTables: { type: 'object', additionalProperties: { type: 'string' }, description: 'Lakehouse table per source entity, e.g. { "APPLICATIONS": "bronze.src_applications" }' },
     }, required: ['sttm'] },
-    run: write((a) => data.generatePipelineCode(resolveIn(a.sttm), { layer: a.layer, entity: a.entity, outDir: outputIn(a.outDir), sourceTables: a.sourceTables, root: ROOT })),
+    run: write((a) => { const f = resolveIn(a.sttm); return data.generatePipelineCode(f, { layer: a.layer, entity: a.entity, outDir: outputIn(a.outDir), sourceTables: a.sourceTables, root: rootOf(f) }); }),
   },
   {
     name: 'validate_openapi',
@@ -561,7 +563,7 @@ const TOOLS = [
       standards: { type: 'string', description: 'Optional API standards (Markdown with a Rule | Value table, or JSON)' },
       requireTraces: { type: 'boolean', description: 'Report operations without x-traces-to as errors even without standards' },
     }, required: ['path'] },
-    run: (a) => openapi.validateOpenApi(resolveIn(a.path), { standards: a.standards ? resolveIn(a.standards) : undefined, requireTraces: !!a.requireTraces, root: ROOT }),
+    run: (a) => { const f = resolveIn(a.path); return openapi.validateOpenApi(f, { standards: a.standards ? resolveIn(a.standards) : undefined, requireTraces: !!a.requireTraces, root: rootOf(f) }); },
   },
   {
     name: 'check_icd',
@@ -570,7 +572,7 @@ const TOOLS = [
       path: { type: 'string', description: 'The ICD, e.g. "Integration/ICD - Case API (draft).md"' },
       sections: { type: 'array', items: { type: 'string' }, description: 'Optional section names to check instead of the standard ICD template list' },
     }, required: ['path'] },
-    run: (a) => openapi.checkIcd(resolveIn(a.path), { sections: a.sections, root: ROOT }),
+    run: (a) => { const f = resolveIn(a.path); return openapi.checkIcd(f, { sections: a.sections, root: rootOf(f) }); },
   },
   {
     name: 'write_openapi',
@@ -587,7 +589,7 @@ const TOOLS = [
       const models = [];
       for (const f of a.schemas || []) models.push(await data.readSchema(resolveIn(f)));
       const r = openapi.writeOpenApi(out, a.spec, { standards: a.standards ? resolveIn(a.standards) : undefined, models });
-      return { ...r, saved: path.relative(ROOT, r.saved) };
+      return { ...r, saved: shown(r.saved) };
     }),
   },
   {
@@ -600,7 +602,7 @@ const TOOLS = [
       standards: { type: 'string', description: 'API standards file the spec must pass' },
       outDir: { type: 'string', description: 'Output folder (default "<spec folder>/API/<API title>")' },
     }, required: ['spec'] },
-    run: write((a) => openapi.generateScaffold(resolveIn(a.spec), { stack: a.stack, stackText: !a.stack && a.blueprint ? governance.readText(resolveIn(a.blueprint)) : '', standards: a.standards ? resolveIn(a.standards) : undefined, outDir: outputIn(a.outDir), root: ROOT })),
+    run: write((a) => { const f = resolveIn(a.spec); return openapi.generateScaffold(f, { stack: a.stack, stackText: !a.stack && a.blueprint ? governance.readText(resolveIn(a.blueprint)) : '', standards: a.standards ? resolveIn(a.standards) : undefined, outDir: outputIn(a.outDir), root: rootOf(f) }); }),
   },
   {
     name: 'compare_configs',
@@ -616,9 +618,9 @@ const TOOLS = [
       if (!files.length && a.folder) {
         const dir = resolveIn(a.folder);
         const rules = a.rules ? resolveIn(a.rules) : null;
-        files = walk(dir).filter((f) => /\.(env|properties|json|ya?ml)$/i.test(f) && f !== rules && drift.envFromPath(path.relative(ROOT, f)) && !/pipeline|workflow/i.test(path.basename(f)));
+        files = walk(dir).filter((f) => /\.(env|properties|json|ya?ml)$/i.test(f) && f !== rules && drift.envFromPath(path.relative(rootOf(dir), f)) && !/pipeline|workflow/i.test(path.basename(f)));
       }
-      return drift.compareConfigs(files, { rules: a.rules ? resolveIn(a.rules) : undefined, environments: a.environments, root: ROOT });
+      return drift.compareConfigs(files, { rules: a.rules ? resolveIn(a.rules) : undefined, environments: a.environments, root: rootFor(files.map((x) => (typeof x === 'string' ? x : x.path))) });
     },
   },
   {
@@ -628,7 +630,7 @@ const TOOLS = [
       path: { type: 'string', description: 'The pipeline YAML, e.g. "azure-pipelines.yml" or ".github/workflows/deploy.yml"' },
       environments: { type: 'array', items: { type: 'string' }, description: 'Required environments in order, default ["STE", "UAT", "PRD"]' },
     }, required: ['path'] },
-    run: (a) => drift.lintPipeline(resolveIn(a.path), { environments: a.environments, root: ROOT }),
+    run: (a) => { const f = resolveIn(a.path); return drift.lintPipeline(f, { environments: a.environments, root: rootOf(f) }); },
   },
   {
     name: 'generate_playwright_tests',
@@ -637,7 +639,7 @@ const TOOLS = [
       workbook: { type: 'string', description: 'The test-case workbook, e.g. "Quality/Test cases - Photo upload (SIT).xlsx"' },
       outDir: { type: 'string', description: 'Output folder (default "<workbook folder>/Playwright")' },
     }, required: ['workbook'] },
-    run: write((a) => qe.generatePlaywrightTests(resolveIn(a.workbook), { outDir: outputIn(a.outDir), root: ROOT })),
+    run: write((a) => { const f = resolveIn(a.workbook); return qe.generatePlaywrightTests(f, { outDir: outputIn(a.outDir), root: rootOf(f) }); }),
   },
   {
     name: 'write_test_cases',
@@ -702,19 +704,29 @@ const TOOLS = [
       },
       required: ['path', 'updates'],
     },
-    run: write((a) => project.updatePlan(resolveIn(a.path), { ...a, saveAs: outputIn(a.saveAs) }, ROOT)),
+    run: write((a) => {
+      const file = resolveIn(a.path), saveAs = outputIn(a.saveAs);
+      // A .mpp target is written as .xml first, so that name must not be the plan either.
+      if (saveAs && (!path.relative(file, saveAs) || !path.relative(file, saveAs.replace(/\.mpp$/i, '.xml')))) throw friendly('saveAs names the plan itself. Give a new file name: the original plan is never overwritten.');
+      return project.updatePlan(file, { ...a, saveAs }, rootOf(file));
+    }),
   },
   {
     name: 'project_plan_to_spreadsheet',
     description: 'Export a Microsoft Project plan to a formatted Excel tracker: Summary, Tasks (status colour-coded), a weekly variance Gantt (baseline drawn under each bar, weeks past the baseline finish hatched red, a variance column, a status-date line, baseline vs. forecast milestones), Milestone variance, and Resources. Lumen keeps a dated version of the plan each time a tracker is built or progress is recorded, and compares against the most recent earlier versions automatically; pass history only to compare against specific files.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The project plan' }, output: { type: 'string', description: 'Output .xlsx path' }, history: { type: 'array', items: { type: 'string' }, description: "Optional earlier versions of the same plan (.mpp/.xml), e.g. last week's copy, for the milestone slip trend" } }, required: ['path', 'output'] },
-    run: write((a) => excel.projectToWorkbook(resolveIn(a.path), resolveIn(a.output, { mustExist: false }), { history: (a.history || []).map((h) => resolveIn(h)), historyRoot: ROOT })),
+    run: write((a) => {
+      const out = outputIn(a.output);
+      if (!out || !/\.xlsx$/i.test(out)) throw friendly('Save the tracker as an .xlsx file.');
+      const plan = resolveIn(a.path);
+      return excel.projectToWorkbook(plan, out, { history: (a.history || []).map((h) => resolveIn(h)), historyRoot: rootOf(plan) });
+    }),
   },
   {
     name: 'check_freshness',
     description: 'Knowledge freshness check against Published/publishing-log.xlsx: re-hashes each published source and lists stale snapshots (the source changed since it was published), sources that were never published (Markdown under the folders you pass), orphan snapshots (files under Published/ that no log row points at), and sources or snapshots that have gone missing. Read-only. Use it for "is the published knowledge up to date?" and the scheduled freshness check.',
     inputSchema: { type: 'object', properties: { sources: { type: 'array', items: { type: 'string' }, description: 'Optional Markdown files or folders that should be published (e.g. ["Lifecycle", "Wiki export"]), to find never-published sources' } } },
-    run: (a) => publish.freshnessCheck({ root: ROOT, sources: (a.sources || []).map((s) => resolveIn(s)) }),
+    run: (a) => publish.freshnessCheck({ root: ROOT, folders: ROOTS.slice(1), sources: (a.sources || []).map((s) => resolveIn(s)) }),
   },
   {
     name: 'publish_snapshot',

@@ -30,12 +30,15 @@ rather than general knowledge, and conflicts between documents are flagged inste
   last-modified date.
 - `read_document` reads Word without Word installed: it unzips `word/document.xml` and returns Markdown-style text
   (Title → `#`, Heading N → `#` × N+1, numbered/bulleted paragraphs as `-` with indent, top-level tables as pipe tables,
-  nested tables kept in their cell). Tracked deletions are dropped. `.md`, `.markdown`, `.txt`, `.csv`, `.json`,
+  nested tables kept in their cell). Tracked deletions are dropped. A Word file whose text would unpack to more than
+  200 MB is refused as "too large to read" (`test/file-tools.test.js` › a Word file that claims to unpack to more than
+  200 MB is refused before it is unpacked). `.md`, `.markdown`, `.txt`, `.csv`, `.json`,
   `.yaml`, `.yml` are read as text. A `.doc` is refused ("save it as .docx first"); other types point to
   `read_spreadsheet`, `read_project_plan` or the engine's own reader (PDFs).
 - Results start with `Document: <name> (modified <date>, <n> characters)` so answers can cite the version; pages are
   60,000 characters, with a "Call again with startAt" note.
-- Paths must be inside the project folder; a missing path is matched by file name anywhere in the folder.
+- Paths must be inside the project folder; a missing path is matched by file name anywhere in the folder when exactly
+  one file has that name (with several, the tool lists them and asks for the path), never through a link out of it.
 - **Citing** (skill): every fact is cited (*(BRD v1.3, §4.2)*, *(Data Model.xlsx › Entities!B14)*); inferences are
   labelled "Assumption"; gaps say "Not covered by the program documents I can see".
 - **Conflicts**: both sides are shown with citations and listed under **Needs human review**. Default precedence:

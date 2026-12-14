@@ -28,7 +28,9 @@ with its sources, and approve the agent's pauses, without having to know how the
   as the default engine.
 - Sign-in borrows the Azure CLI's (`az account get-access-token --resource https://ai.azure.com`), cached in memory
   until shortly before it expires ([lib/foundry/auth.js](../lib/foundry/auth.js)). Nothing is stored. An expired
-  sign-in asks the user to run `az login` once.
+  sign-in asks the user to run `az login` once; a sign-in problem keeps that message rather than being reported as a
+  network problem, and nothing is sent to the agent. Messages call `az` "Microsoft's Azure sign-in tool (az)" and the
+  engine card shows "Azure sign-in" (no "CLI").
 - Each turn calls the hosted agent's Responses endpoint (`…/agents/<agent>/endpoint/protocols/openai/responses`) or,
   for Invocations agents, `…/protocols/invocations` ([lib/foundry/client.js](../lib/foundry/client.js)). Follow-ups in
   the same chat continue the agent's conversation (previous response id, or agent session for Invocations agents).

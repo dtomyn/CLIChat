@@ -35,10 +35,12 @@ const canonicalEnv = (s) => { const t = String(s || '').trim(); const hit = ENV_
 const envRank = (name) => { const i = ENV_ALIASES.findIndex(([n]) => n === canonicalEnv(name)); return i < 0 ? 50 : i; };
 /** The environment a file belongs to, from its folder or file name (".../UAT/app.env", "app.prd.env", "uat-values.yaml"). */
 function envFromPath(file) {
-  const parts = String(file).split(/[\\/]/).reverse();
-  for (const p of parts) {
-    for (const tok of p.replace(/\.[^.]+$/, '').split(/[^A-Za-z]+/)) { const e = canonicalEnv(tok); if (e) return { env: e, token: tok }; }
-  }
+  const [name = '', ...dirs] = String(file).split(/[\\/]/).reverse();
+  const words = (p) => p.replace(/\.[^.]+$/, '').split(/[^A-Za-z]+/);
+  // The file's own folder ("PRD/integration.env", "UAT/local.settings.json") beats a word in the file name, which beats
+  // folders further up ("test/fixtures/app.prd.env" is PRD).
+  for (const tok of [dirs[0], ...words(name), ...dirs.slice(1)]) { const e = canonicalEnv(tok); if (e) return { env: e, token: tok }; }
+  for (const p of dirs) for (const tok of words(p)) { const e = canonicalEnv(tok); if (e) return { env: e, token: tok }; }
   return null;
 }
 
@@ -105,16 +107,17 @@ const SECRET_VALUE = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|(password|pwd|accountk
 // References to a vault or a secret store are not secrets themselves.
 const REFERENCE = /(^@Microsoft\.KeyVault\(|^\$\{\{?[^}]+\}\}?$|^\$\([^)]+\)$|^\$\{?[A-Z_][A-Z0-9_]*\}?$|secretKeyRef|^vault:|^keyvault:|^<[^>]+>$|^(changeme|todo|tbd|\*+|x+)$)/i;
 const SECRET_NAME = /(secretKeyRef|secretRef|secretName)/i;
+const leafOf = (key) => { const parts = String(key).split(/[.[\]/]/).filter(Boolean); const last = parts.pop() || String(key); return /^value$/i.test(last) && parts.length ? parts.pop() : last; };
 const looksSecret = (key, value) => {
   const v = String(value ?? '');
   if (!v || SECRET_NAME.test(key)) return false;
-  return SECRET_KEY.test(key.split(/[.[\]/]/).filter(Boolean).pop() || key) || SECRET_VALUE.test(v);
+  return SECRET_KEY.test(leafOf(key)) || SECRET_VALUE.test(v);
 };
 const isReference = (v) => REFERENCE.test(String(v ?? '').trim());
 const MASK = '•••••• (hidden)';
 
 // ------------------------------------------------------------------ 2. rules
-const RULE_WORDS = [['env-specific', /env|differ|specific|per[- ]environment|expected/i], ['ignore', /ignore|skip/i], ['must-match', /match|same|equal|identical/i], ['optional', /optional/i]];
+const RULE_WORDS = [['ignore', /\b(ignore|skip)/i], ['optional', /\boptional\b/i], ['must-match', /\bmatch|\bsame\b|\bequal|\bidentical|\bnot (differ|vary|change)/i], ['env-specific', /\benv(ironment)?[- ]?specific|\bdiffer|\bvar(y|ies)\b|per[- ]env|\bexpected\b/i]];
 const ruleWord = (s) => (RULE_WORDS.find(([, re]) => re.test(String(s || ''))) || [null])[0];
 
 /** Rules text → { rules: [{ pattern, rule }] }. Markdown "Key | Rule" table, "KEY: rule" / "- KEY — rule" lines, or JSON. */
@@ -132,7 +135,7 @@ function parseRules(text) {
   for (const line of s.split(/\r?\n/)) {
     const cells = /^\s*\|/.test(line) ? line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim().replace(/^`|`$/g, '')) : null;
     if (cells) {
-      if (cells.length < 2 || /^[-:\s]+$/.test(cells[0]) || /^key|setting|name$/i.test(cells[0])) continue;
+      if (cells.length < 2 || /^[-:\s]+$/.test(cells[0]) || /^(key|setting|name)$/i.test(cells[0])) continue;
       const rule = ruleWord(cells[1]); if (rule && cells[0]) rules.push({ pattern: cells[0], rule });
       continue;
     }
@@ -146,7 +149,7 @@ const readRules = (file) => parseRules(fs.readFileSync(file, 'utf8'));
 const globRe = (p) => new RegExp(`^${p.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i');
 /** The rule for a key: the most specific matching pattern (exact beats wildcard; longer beats shorter). A pattern without dots or brackets also matches the last part of a key. */
 function ruleFor(key, rules) {
-  const last = key.split(/[.[\]/]/).filter(Boolean).pop();
+  const last = leafOf(key);
   const hits = rules.filter((r) => globRe(r.pattern).test(key) || (!/[.[\]/]/.test(r.pattern) && globRe(r.pattern).test(last)));
   if (!hits.length) return null;
   hits.sort((a, b) => (a.pattern.includes('*') - b.pattern.includes('*')) || b.pattern.length - a.pattern.length);

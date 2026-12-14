@@ -340,14 +340,15 @@ async function templateDocx(zip, markdown, { title, fields, properties }) {
   addRel('rIdLumenNumbering', 'numbering', 'numbering.xml');
   addType('/word/numbering.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml');
 
-  rels = rels.replace('</Relationships>', w.links.map((href, i) => `<Relationship Id="rIdLumenLink${i + 1}" Type="${REL}/hyperlink" Target="${x(href)}" TargetMode="External"/>`).join('') + '</Relationships>');
+  // Function replacements here and for the title: a "$&" or "$'" in a link or title must stay as typed.
+  rels = rels.replace('</Relationships>', () => w.links.map((href, i) => `<Relationship Id="rIdLumenLink${i + 1}" Type="${REL}/hyperlink" Target="${x(href)}" TargetMode="External"/>`).join('') + '</Relationships>');
   zip.file('word/_rels/document.xml.rels', rels);
 
   let core = await read('docProps/core.xml');
   if (core) {
     const now = nowIso();
     const titleRe = /<dc:title\s*\/>|<dc:title>[\s\S]*?<\/dc:title>/;
-    if (title) core = titleRe.test(core) ? core.replace(titleRe, `<dc:title>${x(title)}</dc:title>`) : core.replace('</cp:coreProperties>', `<dc:title>${x(title)}</dc:title></cp:coreProperties>`);
+    if (title) core = titleRe.test(core) ? core.replace(titleRe, () => `<dc:title>${x(title)}</dc:title>`) : core.replace('</cp:coreProperties>', () => `<dc:title>${x(title)}</dc:title></cp:coreProperties>`);
     core = core.replace(/(<dcterms:created[^>]*>)[^<]*/, `$1${now}`).replace(/(<dcterms:modified[^>]*>)[^<]*/, `$1${now}`);
     zip.file('docProps/core.xml', core);
   } else {

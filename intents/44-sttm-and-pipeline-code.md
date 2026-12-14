@@ -41,6 +41,11 @@ Both run with **Create & edit files**. Tool-only options: `write_sttm` `rows`, `
   notebook activity with placeholder IDs, then a reconcile step), `test_<table>_load.py` (pytest with a local Spark
   session) and `<table>_reconciliation.sql` (row counts and `xxhash64` checksums per layer). Source tables default to
   `bronze.<entity>` (`silver.` for Gold). Files are never overwritten.
+- STTM text never becomes code by accident: the layer is cleaned to letters, digits and `_` before it is used in a file
+  name, table name or SQL (so it can't point outside `Pipelines/`), and IDs, rules and DQ rules are put on one line in
+  comments, so a line break typed in a cell can't start a line of code.
+- Rule wording: the default value is the quoted value after "default" / "coalesce" / "if blank" (not the first quoted
+  value, which may be a date format); the target type cast is added unless the rule already casts.
 - Rules it can't translate are mapped directly with a `TODO` and listed; the agent suggests an `expr:`/`sql:` rule for
   the STTM instead of editing generated files, and never changes a row's status.
 
@@ -54,7 +59,10 @@ Both run with **Create & edit files**. Tool-only options: `write_sttm` `rows`, `
 - The STTM lists unmatched fields on both sides and every row starts as Draft (`test/data.test.js` › the STTM lists
   unmatched fields on both sides and every row starts as Draft).
 - Code is generated only for approved rows (› code is generated only for approved rows); rules become PySpark and SQL
-  and unknown ones TODOs (› rules are translated to PySpark and SQL; unknown ones become TODOs).
+  and unknown ones TODOs (› rules are translated to PySpark and SQL; unknown ones become TODOs; › rules: the default is
+  the literal after "default", and a column named like "forecast" still gets its cast).
+- A layer cell can't move files out of the folder and a multi-line DQ rule stays a comment (› pipeline code: the layer
+  cell never leaves the folder and a multi-line DQ rule stays a comment).
 - Both write tools need edit access (› data tools are exposed; write tools need edit access).
 - With the real engine (`e2e/real-engine-plans-2.spec.js` › Data: the STTM is drafted with every row left as Draft and
   the unmatched fields as Needs input; › Data: pipeline code is generated only for the three approved STTM rows).
@@ -69,7 +77,7 @@ Both run with **Create & edit files**. Tool-only options: `write_sttm` `rows`, `
 - The SQL form of an `expr:` rule is a TODO.
 
 ## Source
-`tools/data.js` (`writeSttm`, `readSttm`, `translateRule`, `generatePipelineCode`, `dqPy`, `STTM_COLUMNS`),
+`tools/data.js` (`writeSttm`, `readSttm`, `translateRule`, `generatePipelineCode`, `dqPy`, `oneLine`, `STTM_COLUMNS`),
 `tools/office-mcp.js` (`write_sttm`, `generate_pipeline_code`), `lib/tool-labels.js`, `agents/<id>.json`
 (agents **Mapping Analyst**, **Data Engineer**), `defaults/recipes.json` (prompts **Draft the STTM**, **Generate
 pipeline code from the STTM**), `skills/data-engineering/SKILL.md`, `samples/data/`.

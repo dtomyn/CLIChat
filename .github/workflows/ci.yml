@@ -1,0 +1,45 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    # Windows: Lumen targets Windows (DPAPI secrets, .cmd shims, Windows paths in fixtures), and the runner has
+    # Microsoft Edge installed, which the browser tests use (channel: msedge).
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit and tool tests
+        run: npm test
+
+      - name: Browser tests
+        # The opt-in real-engine specs skip themselves unless E2E_ENGINE is set, so no AI engine is needed.
+        run: npm run test:e2e
+
+      - name: Keep the browser test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e/results
+          if-no-files-found: ignore

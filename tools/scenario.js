@@ -11,6 +11,14 @@ const DAY = 86400000;
 const sgn = (n) => (n > 0 ? `+${n}` : String(n));
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 
+/** A YYYY-MM-DD text that is a real calendar date, as a local-midnight Date; otherwise null. */
+function ymd(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? '').trim());
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : null;
+}
+
 function subWorkdays(d, n) { let x = new Date(d); let k = 0; while (k < n) { x = new Date(+x - DAY); if (isWorkday(x)) k++; } return x; }
 
 function findTask(p, ref) {
@@ -39,12 +47,15 @@ function network(p) {
   }
   // Links to a summary task stand for links to every scheduled task beneath it.
   const under = (s) => p.tasks.filter((x) => !x.summary && nodes.has(x.uid) && x.wbs.startsWith(`${s.wbs}.`)).map((x) => x.uid);
+  // A link into a summary task holds every task beneath it.
+  const linkedSummaries = p.tasks.filter((x) => x.summary && x.preds.length && x.wbs);
   for (const n of nodes.values()) {
-    for (const pr of n.t.preds) {
+    const inherited = linkedSummaries.filter((s) => n.t.wbs.startsWith(`${s.wbs}.`)).flatMap((s) => s.preds);
+    for (const pr of [...n.t.preds, ...inherited]) {
       const src = p.byUid.get(pr.uid);
       if (!src) continue;
       const lag = Math.round(pr.lagDays || 0);
-      for (const u of src.summary ? under(src) : nodes.has(pr.uid) ? [pr.uid] : []) n.preds.push({ uid: u, type: pr.type, lag });
+      for (const u of src.summary ? under(src) : nodes.has(pr.uid) ? [pr.uid] : []) if (u !== n.t.uid) n.preds.push({ uid: u, type: pr.type, lag });
     }
   }
   return { p, nodes, origin, idx, dateAt };
@@ -146,7 +157,8 @@ function describe(c) {
  */
 function runScenario(planFile, changes = [], opts = {}) {
   const p = project.load(planFile);
-  const status = toDate(opts.statusDate) || p.statusDate || toDate(iso(new Date()));
+  if (opts.statusDate != null && opts.statusDate !== '' && !ymd(opts.statusDate)) throw friendly(`"${opts.statusDate}" isn't a date. Give the status date as YYYY-MM-DD.`);
+  const status = ymd(opts.statusDate) || p.statusDate || toDate(iso(new Date()));
   const net = network(p);
   const base = new Map([...net.nodes].map(([k, n]) => [k, { ...n, preds: n.preds.map((l) => ({ ...l })) }]));
   const alt = new Map([...net.nodes].map(([k, n]) => [k, { ...n, preds: n.preds.map((l) => ({ ...l })) }]));
@@ -162,11 +174,18 @@ function runScenario(planFile, changes = [], opts = {}) {
       const [fromRef, toRef] = typeof d === 'string' ? d.split(/\s*(?:->|→|>|,)\s*/) : [d.from, d.to];
       const from = findTask(p, fromRef), to = findTask(p, toRef);
       if (!from || !to) { warnings.push(`Couldn't find ${!from ? `"${fromRef}"` : `"${toRef}"`} for "${what}".`); continue; }
-      const n = alt.get(to.uid);
       const fromUids = from.summary ? p.tasks.filter((x) => x.wbs.startsWith(`${from.wbs}.`)).map((x) => x.uid) : [from.uid];
-      const before = n ? n.preds.length : 0;
-      if (n) n.preds = n.preds.filter((l) => !fromUids.includes(l.uid));
-      if (!n || n.preds.length === before) { warnings.push(`${label(to)} doesn't depend on ${label(from)}, so "${what}" changes nothing.`); continue; }
+      // A link into a summary task is held by every task beneath it (see network), so it is removed from each of them.
+      const toUids = to.summary ? p.tasks.filter((x) => x.wbs.startsWith(`${to.wbs}.`)).map((x) => x.uid) : [to.uid];
+      let removed = 0;
+      for (const u of toUids) {
+        const n = alt.get(u);
+        if (!n) continue;
+        const before = n.preds.length;
+        n.preds = n.preds.filter((l) => !fromUids.includes(l.uid));
+        removed += before - n.preds.length;
+      }
+      if (!removed) { warnings.push(`${label(to)} doesn't depend on ${label(from)}, so "${what}" changes nothing.`); continue; }
       applied.push({ change: `Remove the link ${label(from)} → ${label(to)}` });
       continue;
     }

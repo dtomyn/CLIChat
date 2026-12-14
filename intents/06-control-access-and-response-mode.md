@@ -15,8 +15,8 @@ needed.
 | Control | Effect |
 |---|---|
 | 💬 **Just chat** | "Answers questions and can search the web. Won't look at your files." |
-| 👀 **Read my files** | "Can open and read documents in your project folder." |
-| ✍️ **Create & edit files** | "Can write new documents and update files in your project folder." |
+| 👀 **Read my files** | "Can open and read documents in your project folder and any other folders you add." |
+| ✍️ **Create & edit files** | "Can write new documents and update files in your project folder and any other folders you add." |
 | **Response mode** (Claude) | **Auto** (`default`), **Quick response** (Haiku), **Balanced** (Sonnet), **Think deeper** (Opus). |
 | **Response mode** (GitHub Copilot) | **Default** (the plan's choice), **Auto** (Copilot picks per request). |
 | **Settings › Default file access** | The access new chats start with. |
@@ -31,8 +31,18 @@ needed.
 - **Files raise "Just chat" to read**: when a turn has attachments or pinned files, a `chat` chat runs that turn as
   `read`.
 - **Claude** (`ACCESS_TOOLS`): `chat` = `WebSearch`, `WebFetch`; `read` adds `Read`, `Glob`, `Grep`; `edit` adds
-  `Write`, `Edit`, `NotebookEdit`, `TodoWrite` and `--permission-mode acceptEdits`. The list is passed as both
-  `--tools` and `--allowedTools`, so nothing else (no `Bash`) exists for the engine.
+  `Write`, `Edit`, `NotebookEdit`, `TodoWrite` and `--permission-mode acceptEdits`. The list is passed as `--tools`,
+  so nothing else (no `Bash`) exists for the engine. `--allowedTools` (`buildArgs` / `allowRules`) never names a file
+  tool bare (that would allow every path on the computer): `read` allows `Read(//<chat folder>/**)` and
+  `Read(//<Lumen's skills folder>/**)` (Read rules also cover Glob and Grep), `edit` adds `Edit(//<chat folder>/**)`
+  (covering Write and NotebookEdit). Paths use Claude Code's rule form (`C:\Users\sam` → `//c/Users/sam`); any
+  character other than letters, digits and `/ . _ ~ -` becomes `?`, so spaces, commas and brackets in folder names
+  can't split or end a rule. A file tool outside those folders isn't allowed, which in `-p` mode means it is refused.
+- **Other folders** ([02](02-choose-notebook-folder.md)) get the same rules as the project folder: Claude gets
+  `--add-dir <folder>` for each plus `Read(//<folder>/**)` (and `Edit(//<folder>/**)` in **Create & edit files**);
+  Copilot gets `--add-dir <folder>` for each; Lumen's document tools accept files in them (`OFFICE_MCP_FOLDERS`) and
+  stay read-only in **Read my files**. The AI is told the folders by full path and that new files go in the project
+  folder unless the user names another. **Just chat** gets none of this: no folder reaches the engine.
 - **GitHub Copilot** (`ACCESS_FLAGS`): `chat` = `--available-tools=web_fetch` and denies `shell` and `write`; `read`
   allows tools but denies `shell` and `write`; `edit` denies `shell`.
 - **Lumen's document tools** follow the same level (`skills.toolConfig`): none in `chat`; read tools only in `read`
@@ -63,6 +73,14 @@ needed.
 - Scheduled runs never elevate access (`test/schedules-api.test.js` › schedule API enforces permissions and runs paused
   checks without elevating access).
 - `PATCH /api/conversations/:id` or `PUT /api/settings` with `access: 'full'` stores a permitted level instead.
+- Claude's file tools are allowed only inside the chat's folder (and the skills folder for reading), never bare, also
+  for folder names with spaces, commas, brackets and non-English letters (`test/claude-args.test.js`;
+  `test/provider-process.test.js` › Claude: file tools are allowed only inside the chat's folder on the real command
+  line).
+- Other folders get the project folder's rules for the access level and none in **Just chat**
+  (`test/claude-args.test.js` › other folders become working folders…; `test/provider-process.test.js` › Claude and
+  Copilot: other folders are passed as working folders, except in "Just chat"; `test/extra-folders-tools.test.js` › a
+  read-only chat cannot change files in other folders either).
 
 ## Limits
 - Web search and web fetch stay on in every level, including **Just chat**.
@@ -72,5 +90,5 @@ needed.
 ## Source
 `public/js/state.js`, `public/js/composer.js`, `public/js/settings.js` (`ACCESS`, `composerHTML`, `bindComposer` access and mode menus, `openSettings`); `lib/server/workspace.js`, `lib/server/chat.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js`
 (`ACCESS_LEVELS`, `cleanAccess`, `runTurn`, `PUT /api/settings`, `PATCH /api/conversations/:id`, `cleanItem`);
-`providers/claude-cli.js` (`ACCESS_TOOLS`, `models`); `providers/copilot-cli.js` (`ACCESS_FLAGS`, `models`);
+`providers/claude-cli.js` (`ACCESS_TOOLS`, `buildArgs`, `allowRules`, `rulePath`, `models`); `providers/copilot-cli.js` (`ACCESS_FLAGS`, `models`);
 `lib/skills.js` (`toolConfig`, `promptFor`); `lib/scheduler.js`.

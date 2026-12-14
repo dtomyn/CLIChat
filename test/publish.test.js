@@ -107,3 +107,41 @@ test('nothing published yet, and bad input', async () => {
   await assert.rejects(publish.publishSnapshot(['Templates/FDD Template.dotx'], { root }), /not a Markdown file/);
   await assert.rejects(publish.publishSnapshot([], { root }), /at least one/);
 });
+
+test('HTML snapshots show raw HTML as text and neutralise script links', async () => {
+  const { root, run } = workspace();
+  fs.writeFileSync(path.join(run, '05-notes.md'), '> Approved by Priya Shah on 2026-11-02\n\n# Notes\n\nHi <script>alert(1)</script> <img src=x onerror=alert(1)> [bad](javascript:alert(1)) [good](https://example.com)\n\n<div onclick="x">block</div>\n');
+  await publish.publishSnapshot(['Lifecycle/R1/05-notes.md'], { root, formats: ['html'] });
+  const html = fs.readFileSync(path.join(root, 'Published', 'Knowledge', '05-notes.html'), 'utf8');
+  assert.doesNotMatch(html, /<script>|<img|<div onclick|javascript:/i);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, /<a href="#">bad<\/a> <a href="https:\/\/example\.com">good<\/a>/);
+});
+
+test('the publishing log is plain text, and neither publishing nor freshness follows links out of the folder', async () => {
+  const { root } = workspace();
+  const r = await publish.publishSnapshot(['Lifecycle'], { root, formats: ['html'], approver: '=HYPERLINK("https://evil.example","x")' });
+  assert.equal(r.published.length, 2);
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(path.join(root, 'Published', 'publishing-log.xlsx'));
+  const approvers = wb.worksheets[0].getColumn(4).values.slice(2);
+  assert.ok(approvers.every((v) => typeof v !== 'object' || !('formula' in v)), 'an approver name never becomes a formula');
+  // A log row pointing outside the project folder is reported, not read.
+  const outside = path.join(temp, `outside-${path.basename(root)}`);
+  fs.mkdirSync(outside); fs.writeFileSync(path.join(outside, 'secret.md'), '# secret');
+  const log = await publish.readLog(root);
+  log.push({ Source: path.relative(root, path.join(outside, 'secret.md')), Revision: 'x', Destination: 'Published/Knowledge/x.html', Version: '1.0' });
+  const ws = wb.worksheets[0]; ws.addRow(['Source', 'Revision', 'Published at', 'Approver', 'Version', 'Destination', 'Library', 'Format'].map((h) => log.at(-1)[h] ?? ''));
+  await wb.xlsx.writeFile(path.join(root, 'Published', 'publishing-log.xlsx'));
+  const f = await publish.freshnessCheck({ root });
+  assert.equal(f.outsideFolder.length, 1);
+  assert.match(f.summary, /1 log row pointing outside the project folder \(not checked\)/);
+  assert.ok(!f.stale.concat(f.current, f.missingSource).some((x) => /secret/.test(x.source)));
+  // Publishing into a Published folder that is a link to elsewhere is refused.
+  const other = fs.mkdtempSync(path.join(temp, 'ws-'));
+  fs.mkdirSync(path.join(other, 'Docs')); fs.writeFileSync(path.join(other, 'Docs', 'a.md'), '> Approved by Dana on 2026-11-02\n\n# A\n');
+  const away = path.join(temp, `away-${path.basename(other)}`); fs.mkdirSync(away);
+  try { fs.symlinkSync(away, path.join(other, 'Published'), 'junction'); } catch { return; }
+  await assert.rejects(publish.publishSnapshot(['Docs'], { root: other, formats: ['html'] }), /outside the project folder/);
+  assert.deepEqual(fs.readdirSync(away), []);
+});

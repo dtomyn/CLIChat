@@ -40,7 +40,7 @@ and what is still outstanding.
   items (owner and cell); an unreadable RAID log becomes a warning.
 - **Writes only into** `Gate packs/<gate>/`:
   - `<gate> - gate pack.docx`: the index, then each artefact with file, version and approver, through `toDocx` with the
-    optional template; properties Gate, Assembled at, Status.
+    optional template; properties Gate, Assembled at, Status. The "Assembled" date is the local day.
   - `<gate> - index.md`: artefacts, approvals, open items.
   - `<gate> - open items.xlsx`: sheet Open items with #, Type, Item, Detail, Owner, Due, Status.
   - `Artefacts/` copies of the included files.

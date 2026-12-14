@@ -20,7 +20,7 @@ Microsoft 365 Copilot), so that I can start quickly without filling in a form.
 | <kbd>/</kbd> typed over a selected blank | Opens the notebook file picker. The chosen file is attached and its name replaces the blank. |
 | Prompt Lab left side | **Your saved prompts**, **Built-in prompts**, **Guided tasks**, then **Prompt topics** (Analyze, Ask, Catch up, Create, Edit, Learn, Plan, Prepare, Review, Summarize, Track) and **Search**. |
 | **Guided form** (on prompts made from a guided task) | Opens that task's question form instead. |
-| Edit / Delete (your own prompts) | Edits or removes the prompt. |
+| Edit / Delete (your own prompts) | Edits the prompt, or asks **Delete “<title>”?** ("This can’t be undone.") and removes it. |
 | **New prompt**, **Save prompt** under a sent message | Prompt editor: Title, Prompt (blanks in `[square brackets]`), Topic, Agent. **Make it a guided task instead** opens the guided-task builder ([17](17-save-and-build-prompts.md)). |
 
 ## Behaviour (as implemented)

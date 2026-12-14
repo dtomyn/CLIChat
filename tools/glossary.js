@@ -50,7 +50,8 @@ function readText(file) {
 }
 const paragraphs = (text) => String(text).replace(/\r/g, '').split(/\n\s*\n/).map((p) => p.replace(/^#+\s*/, '').replace(/^>\s*/gm, '').trim()).filter((p) => p && !/^[-|: ]+$/.test(p));
 
-const termRe = (t) => new RegExp(`(^|[^\\p{L}\\p{N}])${esc(fold(t))}(s|es)?(?=$|[^\\p{L}\\p{N}])`, 'u');
+// Each word may take a plural ending ("demandes de renouvellement", "bureaux"), and a line break counts as a space.
+const termRe = (t) => new RegExp(`(^|[^\\p{L}\\p{N}])${fold(t).trim().split(/\s+/).map((w) => `${esc(w)}(?:s|es|x)?`).join('\\s+')}(?=$|[^\\p{L}\\p{N}])`, 'u');
 
 // ------------------------------------------------------------------ numbers, dates and IDs
 const MONTHS = {

@@ -22,12 +22,13 @@ so that I can bring options with real numbers to the steering committee without 
 | `changes[].task` + `durationDelta` | Working days added (negative shortens); on a milestone it moves the milestone. |
 | `changes[].task` + `startNoEarlierThan` | Hold a not-yet-started task until `YYYY-MM-DD`. |
 | `changes[].resource` + `unitsDelta` (+ optional `task`) | Add or remove capacity (0.5 = another person at half time). |
-| `changes[].removeDependency` `{from, to}` | Drop a link (also accepts "from->to"). |
-| `name`, `statusDate` | Scenario name; as-of date (default the plan's). |
+| `changes[].removeDependency` `{from, to}` | Drop a link (also accepts "from->to"); `to` may be a summary task. |
+| `name`, `statusDate` | Scenario name; as-of date as `YYYY-MM-DD` (default the plan's). Anything else, or a date that doesn't exist, stops with "\"…\" isn't a date. Give the status date as YYYY-MM-DD." |
 
 ## Behaviour (as implemented)
-- Builds a working-day network of scheduled leaf tasks; links to a summary task count as links to every task beneath
-  it. Complete tasks keep their dates; started tasks keep their start (a duration change still moves their finish);
+- Builds a working-day network of scheduled leaf tasks; links from a summary task count as links from every task
+  beneath it, and a link into a summary task (Build → UAT) holds every task beneath it, so a slip upstream moves them.
+  Removing such a link frees them all. Complete tasks keep their dates; started tasks keep their start (a duration change still moves their finish);
   only not-started tasks are pushed by their predecessors.
 - Reschedules forward through FS/SS/FF/SF links with lags (Monday to Friday), then a backward pass for float. Both the
   baseline run and the scenario run use this same calculation, so movement is like-for-like; if the unchanged
@@ -58,6 +59,8 @@ plan copy.
   untouched.
 - `test/scenario.test.js` › a slip inside a task's float moves nothing downstream.
 - `test/scenario.test.js` › start-no-earlier-than, removing a dependency and adding capacity.
+- `test/scenario.test.js` › a link into a summary task holds the tasks beneath it, and removing that link frees them.
+- `test/scenario.test.js` › a status date that is not a real YYYY-MM-DD date is refused in plain words.
 - `test/scenario.test.js` › a slip that piles work onto someone shows them as newly over-allocated.
 - `test/scenario.test.js` › bad changes become warnings, not errors.
 - `test/scenario.test.js` › model_scenario is exposed and read-only.

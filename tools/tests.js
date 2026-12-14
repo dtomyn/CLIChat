@@ -115,8 +115,8 @@ const CLOSED = /closed|done|resolved|removed|rejected|duplicate|won'?t fix|cance
 const STOP = new Set('a an the and or of on in to for with when is are be by at from not no does doesn t it its as after before into this that'.split(' '));
 const stem = (w) => w.replace(/(ing|ed|es|s|e)$/, '').replace(/(.)\1$/, '$1');
 const tokens = (t) => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w && !STOP.has(w)).map((w) => (w.length > 3 ? stem(w) : w)));
-function similarity(a, b) {
-  const A = tokens(a), B = tokens(b);
+function similarity(a, b) { return jaccard(tokens(a), tokens(b)); }
+function jaccard(A, B) {
   if (!A.size || !B.size) return 0;
   let inter = 0;
   for (const t of A) if (B.has(t)) inter++;
@@ -126,7 +126,7 @@ function similarity(a, b) {
 function rank(text) {
   const t = String(text || '').trim();
   if (!t) return null;
-  const d = /^(\d)/.exec(t);
+  const d = /^(?:p|s|sev(?:erity)?)?[\s:-]*(\d)/i.exec(t); // "2", "2 - High", "P2", "S2", "Sev 2", "Severity-2"
   if (d) return Math.min(4, Math.max(1, +d[1]));
   if (/critical|blocker|urgent|sev ?1|\bp1\b/i.test(t)) return 1;
   if (/high|major/i.test(t)) return 2;
@@ -181,12 +181,13 @@ async function analyzeDefects(file, opts = {}) {
 
   // Probable duplicates: similar titles in the same area path, at least one still open.
   const duplicates = [];
+  const tok = rows.map((d) => tokens(d.title)); // once per defect, not once per pair
   for (let i = 0; i < rows.length; i++) {
     for (let j = i + 1; j < rows.length; j++) {
       const a = rows[i], b = rows[j];
       if (map.area && (a.area || '').toLowerCase() !== (b.area || '').toLowerCase()) continue;
       if (!isOpen(a) && !isOpen(b)) continue;
-      const score = similarity(a.title, b.title);
+      const score = jaccard(tok[i], tok[j]);
       if (score < threshold) continue;
       const [keep, dup] = (a.created && b.created ? a.created <= b.created : a.row <= b.row) ? [a, b] : [b, a];
       duplicates.push({ keep: label(keep), probableDuplicate: label(dup), similarity: Math.round(score * 100) / 100 });
@@ -236,7 +237,7 @@ const outPath = (file, tag) => path.join(path.dirname(file), `${path.basename(fi
 async function proposeDefectChanges(file, changes = []) {
   if (!Array.isArray(changes) || !changes.length) throw friendly('Give at least one proposed change.');
   const { wb, ws, map, rows } = await readDefects(file);
-  const accepted = [], rejected = [];
+  const accepted = [], rejected = [], original = new Map();
   for (const [i, c] of changes.entries()) {
     const field = FIELD_ALIASES[String(c.field || '').toLowerCase().trim()];
     const d = rows.find((x) => x.id.replace(/^#/, '') === String(c.id || '').replace(/^#/, '').trim());
@@ -245,7 +246,8 @@ async function proposeDefectChanges(file, changes = []) {
     if (!map[field]) { rejected.push({ n: i + 1, id: c.id, reason: `The export has no ${field} column.` }); continue; }
     if (c.value == null || String(c.value).trim() === '') { rejected.push({ n: i + 1, id: c.id, reason: 'No proposed value.' }); continue; }
     const cell = ws.getRow(d.row).getCell(map[field]);
-    const before = cellText(cell);
+    const k = `${d.row}:${map[field]}`; if (!original.has(k)) original.set(k, cellText(cell));
+    const before = original.get(k); // the export's value, even when an earlier change in this list proposed the same cell
     cell.value = String(c.value);
     cell.fill = HIGHLIGHT;
     accepted.push({ n: accepted.length + 1, id: d.id, field, before, after: String(c.value), reason: c.reason || '', row: d.row, at: `${ws.name}!${colLetter(map[field])}${d.row}` });

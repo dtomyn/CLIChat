@@ -31,8 +31,8 @@ function openWorkiqSettings(providerId = S.settings.providerId) {
     const managed = r.integration === 'connector';
     connect.textContent = managed ? 'Open Work IQ connector' : 'Sign in / check connection';
     $('#wqConnectionHelp', el).textContent = managed
-      ? 'Uses GitHub Copilot’s existing Work IQ connector (workiqmcp) through GitHub, with your engine’s GitHub sign-in. The button opens the engine dashboard; choose the Connectors view, then Work IQ. If already connected, no separate Work IQ CLI sign-in is needed. Do not select m365, WorkIQ user servers or the workiq plugin.'
-      : 'Claude uses the separate m365 connection. This is the Work IQ CLI application, not GitHub’s managed Work IQ connector, and it requires its own consent. If administrator approval is required, stop and request approval. Credentials stay with the engine, not Lumen.';
+      ? 'Uses GitHub Copilot’s existing Work IQ connector (workiqmcp) through GitHub, with your engine’s GitHub sign-in. The button opens the engine dashboard; choose the Connectors view, then Work IQ. If already connected, no separate Work IQ sign-in is needed. Do not select m365, WorkIQ user servers or the workiq plugin.'
+      : 'Claude uses the separate m365 connection. This is the Work IQ app, not GitHub’s managed Work IQ connector, and it requires its own consent. If administrator approval is required, stop and request approval. Credentials stay with the engine, not Lumen.';
     const c = r.connection;
     status.innerHTML = `<b>${esc(labels[c.status] || 'Connection status unknown')}</b>${c.checkedAt ? `<div class="help">Last reported: ${esc(new Date(c.checkedAt).toLocaleString())}</div>` : ''}${Number.isInteger(c.toolCount) ? `<div class="help">Tools discovered: ${c.toolCount}</div>` : ''}${c.message ? `<div class="help">${esc(c.message)}</div>` : ''}${!r.canSignIn ? '<div class="help">Choose an installed Claude or GitHub Copilot engine. Opening a sign-in window is supported on Windows only.</div>' : ''}`;
   };
@@ -72,11 +72,11 @@ async function openAdoSettings() {
     title: 'Azure DevOps', sub: 'Let Lumen search and read your work items and wiki. Lumen only proposes changes: each one waits for you to click Apply.',
     body: `
       <div class="field"><label>Organisation address</label><input class="input" id="adoOrg" placeholder="https://dev.azure.com/your-organisation" value="${esc(f.orgUrl)}"><div class="help">Copy it from your browser when you're in Azure DevOps. Cloud (dev.azure.com) only.</div></div>
-      <div class="field"><label>How should Lumen sign in?</label><div class="seg" id="adoAuth"><button data-v="azcli" class="${f.auth === 'azcli' ? 'active' : ''}">Use my Azure sign-in</button><button data-v="pat" class="${f.auth === 'pat' ? 'active' : ''}" ${conn.patSupported ? '' : 'disabled title="Only available on Windows"'}>Use an access token</button></div>
+      <div class="field"><label>How should Lumen sign in?</label><div class="seg" id="adoAuth"><button data-v="azcli" class="${f.auth === 'azcli' ? 'active' : ''}">Use my Azure sign-in</button><button data-v="pat" class="${f.auth === 'pat' ? 'active' : ''}" ${conn.patSupported ? '' : 'disabled title="Only available on Windows"'}>Use an access key</button></div>
         <div class="help" id="adoAuthHelp"></div><div id="adoPat"></div></div>
       <div class="row" style="align-items:center;gap:10px;margin:2px 0 14px"><button class="btn soft sm" id="adoCheck">${icon('refresh')}Check connection</button><span id="adoStatus" class="help" style="margin:0"></span></div>
       <div id="adoPick"></div>`,
-    leftAction: conn.orgUrl ? { label: 'Disconnect', run: async () => { await api('/api/connections/ado', { method: 'PUT', body: { orgUrl: '', enabled: false } }); await api('/api/connections/ado/pat', { method: 'DELETE' }); S.settings.ado = { enabled: false }; toast('Azure DevOps disconnected. Any saved token was removed.'); } } : null,
+    leftAction: conn.orgUrl ? { label: 'Disconnect', run: async () => { await api('/api/connections/ado', { method: 'PUT', body: { orgUrl: '', enabled: false } }); await api('/api/connections/ado/pat', { method: 'DELETE' }); S.settings.ado = { enabled: false }; toast('Azure DevOps disconnected. Any saved access key was removed.'); } } : null,
     actions: [{ label: 'Cancel' }, { label: 'Save', primary: true, run: async (el) => {
       readForm(el);
       if (f.orgUrl && !f.project) throw new Error('Choose a project first (click Check connection).');
@@ -93,11 +93,11 @@ async function openAdoSettings() {
   };
   const paintAuth = () => {
     $('#adoAuthHelp', el).innerHTML = f.auth === 'azcli'
-      ? (conn.hasAz ? 'Uses the account you signed in to with the Azure CLI (<code>az login</code>). Nothing is stored by Lumen.' : 'The Azure CLI isn\'t installed on this computer. Install it and run <code>az login</code> once, or use an access token.')
-      : 'Create a personal access token in Azure DevOps (User settings › Personal access tokens) with <b>Work Items: Read &amp; write</b> and <b>Wiki: Read &amp; write</b>. Lumen keeps it encrypted for your Windows account.';
+      ? (conn.hasAz ? 'Uses the account you signed in to with the Azure command-line tools (<code>az login</code>). Nothing is stored by Lumen.' : 'The Azure command-line tools (az login) aren\'t installed on this computer. Install them and run <code>az login</code> once, or use an access key.')
+      : 'In Azure DevOps, open User settings › Personal access tokens and create an access key with <b>Work Items: Read &amp; write</b> and <b>Wiki: Read &amp; write</b>. Lumen keeps it encrypted for your Windows account.';
     $('#adoPat', el).innerHTML = f.auth !== 'pat' ? '' : conn.hasPat
-      ? `<div class="row" style="align-items:center;gap:10px;margin-top:8px"><span class="status-tag ok"><i class="dot ok" style="box-shadow:none"></i>A token is saved</span><button class="link" id="adoPatRemove">Remove it</button></div>`
-      : `<div class="row" style="gap:8px;margin-top:8px"><input class="input" type="password" id="adoPatInput" placeholder="Paste the access token" autocomplete="off" style="flex:1"><button class="btn soft" id="adoPatSave" style="flex:0 0 auto">Save token</button></div>`;
+      ? `<div class="row" style="align-items:center;gap:10px;margin-top:8px"><span class="status-tag ok"><i class="dot ok" style="box-shadow:none"></i>An access key is saved</span><button class="link" id="adoPatRemove">Remove it</button></div>`
+      : `<div class="row" style="gap:8px;margin-top:8px"><input class="input" type="password" id="adoPatInput" placeholder="Paste the access key" aria-label="Access key" autocomplete="off" style="flex:1"><button class="btn soft" id="adoPatSave" style="flex:0 0 auto">Save access key</button></div>`;
   };
   const paintPick = () => {
     if (!found) { $('#adoPick', el).innerHTML = f.project ? `<div class="help">Project: <b>${esc(f.project)}</b>${f.team ? ` · Team: <b>${esc(f.team)}</b>` : ''}. Click Check connection to change them.</div>` : ''; return; }
@@ -125,10 +125,10 @@ async function openAdoSettings() {
   $('#adoPat', el).addEventListener('click', async (e) => {
     if (e.target.closest('#adoPatSave')) {
       const pat = $('#adoPatInput', el).value.trim();
-      if (!pat) return toast('Paste the access token first', 'alert');
-      try { conn = await api('/api/connections/ado/pat', { method: 'POST', body: { pat } }); paintAuth(); toast('Token saved'); check(); } catch (err) { toast(err.message, 'alert'); }
+      if (!pat) return toast('Paste the access key first', 'alert');
+      try { conn = await api('/api/connections/ado/pat', { method: 'POST', body: { pat } }); paintAuth(); toast('Access key saved'); check(); } catch (err) { toast(err.message, 'alert'); }
     } else if (e.target.closest('#adoPatRemove')) {
-      conn = await api('/api/connections/ado/pat', { method: 'DELETE' }); paintAuth(); toast('Token removed');
+      conn = await api('/api/connections/ado/pat', { method: 'DELETE' }); paintAuth(); toast('Access key removed');
     }
   });
   $('#adoCheck', el).addEventListener('click', check);

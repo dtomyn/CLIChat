@@ -93,6 +93,13 @@ test('built-in stages that shipped with a definition later corrected are replace
   const oldRunbook = { id: 'runbook', name: 'Runbook', assistantId: 'runbook-writer', when: { stage: 'readiness', is: ['Go'] }, output: '03-runbook.md', prompt: 'Write the runbook for the release from the cutover plan in {{prev}}. Give step-by-step operating instructions, who to contact, and what to do if a step fails. Save it with save_draft_document.' };
   const fixed = migratePipelines([{ ...release, defaultStagesSeen: ids(release), stages: release.stages.map((x) => (x.id === 'runbook' ? oldRunbook : x)) }], DEFAULTS);
   assert.doesNotMatch(fixed.pipelines[0].stages.find((x) => x.id === 'runbook').prompt, /Save it with save_draft_document/);
+  // Saved in the workflow editor, which gives every stage `wordTemplate: ''`: still the stage as it shipped.
+  const edited = migratePipelines([{ ...release, defaultStagesSeen: ids(release), stages: release.stages.map((x) => (x.id === 'runbook' ? { ...oldRunbook, wordTemplate: '' } : { ...x, wordTemplate: '' })) }], DEFAULTS);
+  assert.deepEqual(edited.corrected, [{ pipelineId: 'release', stageId: 'runbook' }]);
+  assert.doesNotMatch(edited.pipelines[0].stages.find((x) => x.id === 'runbook').prompt, /Save it with save_draft_document/);
+  // A Word template the person chose is a change of theirs: the stage is kept.
+  const templated = migratePipelines([{ ...release, defaultStagesSeen: ids(release), stages: release.stages.map((x) => (x.id === 'runbook' ? { ...oldRunbook, wordTemplate: 'Templates/runbook.dotx' } : x)) }], DEFAULTS);
+  assert.deepEqual(templated.corrected, []);
 });
 
 test('no built-in prompt tells the agent to save its output with save_draft_document', () => {

@@ -35,8 +35,13 @@ that I can approve them in Excel instead of re-listening to the meeting.
 - A **Proposed changes** sheet (active tab) lists #, **Approve? (Yes/No)** (a Yes/No drop-down), change, type, ID,
   sheet, row, what changes, quoted evidence, speaker, time, why, and a hidden change-data column.
 - **Meeting checks** flag new items with no owner (except decisions) and new actions or issues with no due date.
-- **Apply** refuses (writes nothing) until every row is Yes or No, then replays only the Yes rows onto the original
-  and saves `<RAID> (updated).xlsx`. The original RAID log is never overwritten.
+- **Apply** refuses (writes nothing) until every row is Yes or No, then replays only the Yes rows onto the log the
+  proposals were made from (recorded in the change data; a second huddle proposed from `<RAID> (updated).xlsx` keeps
+  the first huddle's changes) and saves `<RAID> (updated).xlsx`. Review copies made before the source was recorded
+  replay onto the original, as before. The original RAID log is never overwritten.
+- Approved rows that can't be applied (an ID no longer in the log, or a new item whose title is already there, e.g.
+  when the same review copy is applied twice) are listed under **couldNotApply** with the reason, separately from the
+  rows the reviewer said No to (**rejectedByReviewer**).
 - The skill forbids calling `apply_raid_updates` until the person says they have reviewed the proposed workbook, and
   says to prefer updating existing items, never invent owners or dates, and use ISO dates.
 - Both write tools need **Create & edit files**. The weekly status pack then reads the `(updated)` copy and reports
@@ -58,13 +63,18 @@ that I can approve them in Excel instead of re-listening to the meeting.
 - `test/huddle-raid.test.js` › RAID tools are exposed; proposing needs edit access.
 - `test/huddle-raid.test.js` › latestRaid prefers the approved copy, never the proposed one, and reports pending
   huddle changes.
+- `test/huddle-raid.test.js` › a second huddle builds on the first: apply replays onto the log the proposals were
+  made from.
+- `test/huddle-raid.test.js` › a review copy from an older version (no recorded source) still applies to the
+  original.
 
 ## Decisions
 - A transcript is evidence, not truth: changes go through a reviewable Excel copy and an explicit Yes/No per row.
 
 ## Limits
 - Quote checking proves the words were said, not that the interpretation is right; the reviewer still decides.
-- Re-proposing overwrites the existing `(proposed)` copy; apply always starts again from the original log.
+- Re-proposing overwrites the existing `(proposed)` copy. Apply starts again from the log the proposals were made
+  from, so changes made by hand to the `(updated)` copy after proposing are not carried over.
 - RAID columns are recognised by header names; unusual layouts may leave fields "no matching column, skipped".
 - The demo includes **Huddle 10-30 - 30 Oct 2026.vtt** and **CRM Migration - RAID Log.xlsx**
   ([04](04-install-demo-and-samples.md)).

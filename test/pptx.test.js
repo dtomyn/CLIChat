@@ -237,3 +237,10 @@ test('the sample template and the generator agree', async () => {
   for (const n of ['ppt/slideLayouts/slideLayout1.xml', 'ppt/slideLayouts/slideLayout2.xml', 'ppt/slideLayouts/slideLayout3.xml']) names.push(/<p:cSld name="([^"]+)"/.exec(await read(n))[1]);
   assert.deepEqual(names, ['Title Slide', 'Title and Content', 'Title Only']);
 });
+
+test('a "$&" in the deck title is written as typed', async () => {
+  const r = await pptx.toPptx('# Costs $& savings\n\n## Slide\n\n- One\n', { template: TEMPLATE });
+  const core = await (await JSZip.loadAsync(r.buffer)).file('docProps/core.xml').async('string');
+  assert.match(core, /<dc:title>Costs \$&amp; savings<\/dc:title>/);
+  assert.equal((core.match(/<dc:title>/g) || []).length, 1);
+});

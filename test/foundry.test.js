@@ -182,6 +182,21 @@ test('invocations agents are called with message and keep their agent session', 
   assert.ok(events.find((e) => e.type === 'session' && e.id === 'sess-9'));
 });
 
+test('a sign-in problem keeps its own message instead of being reported as a network problem', async () => {
+  const calls = fakeFetch(() => ({ json: { id: 'r', status: 'completed', output: [] } }));
+  auth._setTokenSource(async () => { throw new Error('Your Azure sign-in has expired. Run "az login" once, then try again.'); });
+  try {
+    await assert.rejects(client.post('https://acct.services.ai.azure.com/x', {}), /Run "az login" once/);
+    const events = await run({ assistant: BRR, message: 'x', attachments: [] });
+    const error = events.find((e) => e.type === 'error').message;
+    assert.match(error, /az login/);
+    assert.doesNotMatch(error, /network/i);
+    assert.equal(calls.length, 0, 'nothing is sent without a sign-in');
+  } finally {
+    auth._setTokenSource(async () => ({ token: 'test-token', expiresAt: Date.now() + 3600_000 }));
+  }
+});
+
 test('detect asks for the project address when it is missing', async () => {
   const saved = process.env.LUMEN_FOUNDRY_ENDPOINT;
   process.env.LUMEN_FOUNDRY_ENDPOINT = '';

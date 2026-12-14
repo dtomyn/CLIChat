@@ -114,6 +114,14 @@ function htmlToMd(html) {
   catch { return decode(String(html).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(); }
 }
 
+/** True for a link a browser would run as script: entities decoded (with or without ";"), spaces and control characters dropped. */
+function unsafeUrl(v) {
+  const cp = (m, n) => (n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m);
+  const u = decode(String(v).replace(/^["']|["']$/g, '').replace(/&#x([0-9a-f]+);?/gi, (m, h) => cp(m, parseInt(h, 16))).replace(/&#(\d+);?/g, (m, d) => cp(m, parseInt(d, 10)))
+    .replace(/&colon;?/gi, ':').replace(/&(tab|newline);?/gi, '')).replace(/[\s\u0000-\u001f]/g, '');
+  return /^(javascript|vbscript):/i.test(u) || (/^data:/i.test(u) && !/^data:image\//i.test(u));
+}
+
 /** Markdown → HTML for work item fields and comments. Strips scripts, event handlers and javascript: links. */
 function mdToHtml(md) {
   const html = marked.parse(String(md || ''), { gfm: true, breaks: true, async: false });
@@ -121,7 +129,7 @@ function mdToHtml(md) {
     .replace(/<(script|style|iframe|object|embed)[\s\S]*?<\/\1\s*>/gi, '')
     .replace(/<(script|style|iframe|object|embed)[^>]*>/gi, '')
     .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*("|')\s*javascript:[^"']*\2/gi, '$1="#"')
+    .replace(/\b(href|src)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m, k, v) => (unsafeUrl(v) ? `${k}="#"` : m)) // quoted or not, entity-encoded too
     .trim();
 }
 
