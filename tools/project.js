@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
+const { windowsPowerShellEnv } = require('../lib/windows-powershell');
 const { XMLParser } = require('fast-xml-parser');
 
 // ------------------------------------------------------------------ dates & durations
@@ -46,7 +47,7 @@ function hasMsProject() {
   try { execFileSync('reg', ['query', 'HKCR\\MSProject.Application'], { stdio: 'ignore' }); return true; } catch { return false; }
 }
 function runProjectCom(script) {
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'pipe', timeout: 180000, windowsHide: true });
+  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'pipe', timeout: 180000, windowsHide: true, env: windowsPowerShellEnv() });
 }
 // PowerShell treats typographic quotes (‘ ’ ‚ ‛) as single quotes too, so double all of them.
 const psq = (s) => `'${String(s).replace(/['‘’‚‛]/g, (q) => q + q)}'`;

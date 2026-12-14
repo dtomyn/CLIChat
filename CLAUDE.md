@@ -55,5 +55,6 @@ Env vars: `PORT`, `LUMEN_DATA` (data folder, default `./data`), `CLAUDE_CLI_PATH
 - Keep the stack: vanilla JS UI, one CSS file, zero-framework server.
 - UI text is for business users: plain language, never "CLI", "session" or "token".
 - New stored fields must tolerate older JSON files that lack them.
+- Start `powershell.exe` with `env: windowsPowerShellEnv()` ([lib/windows-powershell.js](lib/windows-powershell.js)): started from PowerShell 7, Lumen would otherwise hand Windows PowerShell PowerShell 7's module path (`test/windows-powershell.test.js` checks every launch).
 - Facts in generated reports are computed in code with cited sources (`Sheet!Cell`, task ids); the AI only writes labelled narrative.
 - `intents/` documents each user-facing capability as implemented (with a Source section). Update the matching intent file when behaviour changes.

@@ -7,6 +7,7 @@ const project = require('./project');
 const { otherFolders } = require('./confine');
 
 const { execFileSync } = require('child_process');
+const { windowsPowerShellEnv } = require('../lib/windows-powershell');
 
 // Files written by code have formulas without cached values. Let real Excel recalculate when it's available
 // (every PM has it); otherwise flag the workbook so Excel recalculates when it is opened.
@@ -26,7 +27,7 @@ function recalc(file) {
   try {
     execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       `$x = New-Object -ComObject Excel.Application; $x.Visible = $false; $x.DisplayAlerts = $false; try { $wb = $x.Workbooks.Open(${q}); $x.CalculateFull(); $wb.Save(); $wb.Close($false) } finally { $x.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($x) }`],
-      { stdio: 'ignore', timeout: 90000, windowsHide: true });
+      { stdio: 'ignore', timeout: 90000, windowsHide: true, env: windowsPowerShellEnv() });
     return true;
   } catch { return false; }
 }
