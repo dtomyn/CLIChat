@@ -16,6 +16,8 @@ Copilot** card in the welcome, and the **Lumen only** badges.
   shell option.
 
 ## Behaviour (as implemented)
+- **No outside requests to draw the page** ([86](86-local-fonts.md)): no fonts or scripts come from other sites, and the
+  security header allows only Lumen itself for styles and fonts.
 - **Local only**: the server listens on `127.0.0.1`. Every request must have a `Host` of `localhost` or `127.0.0.1`
   (any port), which stops DNS rebinding. API calls from a browser page must come from the same origin (`Origin`
   equal to `http://<host>`, `Sec-Fetch-Site` `same-origin` or `none`), so other web pages, including other localhost
@@ -144,7 +146,6 @@ Copilot** card in the welcome, and the **Lumen only** badges.
 - Claude's own file tools are allowed by Claude Code's permission rules for the chat's folder (checked by Claude Code,
   not Lumen; symlinks are Claude Code's to resolve); Copilot's (`view`/`edit`) follow Copilot's own path rules. Lumen's
   folder checks cover its API and Office tools.
-- The page loads Google Fonts from `fonts.googleapis.com` / `fonts.gstatic.com`.
 - `data/` is not encrypted apart from `secrets/`; chats are plain JSON readable by the Windows user.
 
 ## Source

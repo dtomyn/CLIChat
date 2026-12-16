@@ -56,8 +56,8 @@ const INLINE_HASHES = (() => {
 })();
 // External images are blocked: a reply could otherwise leak data by rendering an image from someone else's server.
 const CSP = [
-  "default-src 'self'", `script-src 'self' ${INLINE_HASHES}`.trim(), "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:", "img-src 'self' data: blob:", "connect-src 'self'",
+  "default-src 'self'", `script-src 'self' ${INLINE_HASHES}`.trim(), "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:", "img-src 'self' data: blob:", "connect-src 'self'",
   // The UI never submits forms; 'none' stops a form smuggled into a reply from POSTing to the API (e.g. /api/reset).
   "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
