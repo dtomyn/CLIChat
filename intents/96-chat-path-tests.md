@@ -34,8 +34,9 @@ name starts with the number of the intent it checks ("08 · …"), so a failure 
 - **Esc** in the message box stops a reply; an Esc that closes a menu does not.
 - A second message to a chat that is still replying gets 409 "Wait for the current reply to finish first." and is not
   saved.
-- After a refresh mid-reply the chat shows the reply as running (**Stop** button, "is thinking…", live dot) and then
-  the whole reply; **Stop** still works on a reply picked up that way.
+- After a refresh mid-reply the chat shows the reply as running (**Stop** button, the text so far at once, live dot)
+  and then the whole reply; **Stop** still works on a reply picked up that way
+  ([83](83-background-replies-and-notify.md)).
 - Closing the page mid-reply still saves the whole reply.
 - An error shows **Something went wrong.** with the reason and **Try again**, and is still there after a reload; Try
   again replaces the failed reply rather than adding a turn, and with `Fail once with` it produces a reply.
@@ -112,7 +113,7 @@ What the tests found against the intent files:
 - The browser tests need Edge and take a few minutes; they are meant to run before merging to `main`, while the unit
   tests (`npm test`) run on every change.
 - The tests check text and saved state, not screenshots.
-- The slowest tests wait for real time (a 6-second reply after a refresh, the 2-second background poll).
+- The slowest tests wait for real time (a 6-second reply after a refresh).
 - The clipboard tests rely on the browser granting clipboard access to the test page.
 - The project folder isn't emptied between runs of the same server, so tests use unique file names rather than
   counting files.

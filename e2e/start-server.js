@@ -64,6 +64,7 @@ async function answer(prompt, cwd) {
 //   Fail with "<text>"       ends with that error.
 //   Fail once with "<text>"  the same, but only the first time that message is sent in a chat (Try again then answers).
 //   Take <n> seconds         streams its reply in pieces over that time ("Part 1. Part 2. … All done."); Stop ends it early.
+//                            "… with a step" first shows one finished step, "Reading the brief".
 //   Say "<text>"             replies with exactly that text (everything up to the message's last quote).
 //   What did I send?         replies with what the engine was given: the message, attachments, pinned files, access,
 //                            file tools and the prompt (with the conversation replayed), in a code block.
@@ -100,6 +101,7 @@ if (!REAL) registry.providers.fake = {
       }
       const slow = /Take (\d+(?:\.\d+)?) seconds?/.exec(said);
       if (slow) {
+        if (/with a step/.test(said)) { emit({ type: 'tool', id: 'step1', icon: 'file', label: 'Reading the brief' }); emit({ type: 'tool_done', id: 'step1', ok: true }); }
         const pieces = Math.max(1, Math.round(Number(slow[1]) * 4));
         for (let i = 1; i <= pieces && !opts.signal?.aborted; i++) {
           emit({ type: 'text', text: `Part ${i}. ` });

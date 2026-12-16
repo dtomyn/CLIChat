@@ -72,13 +72,14 @@ test('05 · a second message to a chat that is still replying is refused and cha
   expect((await stored(request, id)).messages.map((m) => m.content).join('\n')).not.toContain('Too soon');
 });
 
-test('05 · after a refresh mid-reply the chat shows it is still replying, then the whole reply', async ({ page, request }) => {
+test('05 · after a refresh mid-reply the chat shows the reply so far and carries on to the whole reply', async ({ page, request }) => {
   const id = await startChat(page, 'Take 6 seconds', { wait: false });
-  await expect(lastReply(page)).toContainText('Part 1.');
+  await expect(lastReply(page)).toContainText('Part 2.');
   await page.reload();
   await expect(page.locator('.msg.user .bubble')).toHaveText(['Take 6 seconds']);
   await busy(page);
-  await expect(lastReply(page)).toContainText('is thinking');
+  // Intent 83: the text written before the refresh is there at once, not a "thinking" placeholder.
+  await expect(lastReply(page)).toContainText('Part 2.', { timeout: 3000 });
   await expect(page.locator(`.conv[data-cid="${id}"] .live-dot`)).toBeVisible();
   await expect(lastReply(page)).toContainText('All done.', { timeout: 20_000 });
   await idle(page);

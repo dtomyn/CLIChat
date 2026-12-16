@@ -13,6 +13,7 @@ import { chatClicks } from './chat-clicks.js';
 import { approvalCard } from './ado-approvals.js';
 import { saveEdit, setEditing } from './chat-actions.js';
 import { folderMenu, openDrawer } from './folder.js';
+import { joinReply } from './streaming.js';
 
 async function openConversation(id) {
   // The person may have moved on (another chat or page) while this one loaded: then draw nothing.
@@ -52,23 +53,10 @@ function jumpToFound(id) {
   setTimeout(() => el.classList.remove('msg-found'), 2500);
 }
 
-// A reply that kept running on the server after a refresh: show a placeholder and poll until it lands.
-async function waitForBackground(id) {
-  const c = S.current;
-  const placeholder = { id: `bg${Date.now()}`, role: 'assistant', content: '', tools: [] };
-  const fake = { ac: { abort: () => api(`/api/chat/${id}/stop`, { method: 'POST' }) }, msg: placeholder, conv: c };
-  c.messages.push(placeholder); S.live.set(id, fake); renderChat(); renderConvList();
-  while (S.current === c) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const fresh = await api(`/api/conversations/${id}`).catch(() => null);
-    if (!fresh || !fresh.running) {
-      S.live.delete(id);
-      if (fresh && S.current === c) { S.current = fresh; renderChat(); }
-      renderConvList();
-      return;
-    }
-  }
-  S.live.delete(id);
+// A reply that kept running on the server after a refresh (or started in another tab): join it, so the reply so far
+// appears at once and carries on live (intent 83).
+function waitForBackground(id) {
+  if (S.current?.id === id) joinReply(S.current);
 }
 
 function renderChat() {
@@ -170,7 +158,8 @@ function assistantInner(m, a, live, conv = S.current) {
     ${(m.approvals || []).length ? `<div class="approval-cards">${m.approvals.map((id) => approvalCard(id, m)).join('')}</div>` : ''}
     ${m.error ? errorCard(m, conv) : ''}
     ${m.stopped ? `<div class="msg-meta" style="margin:6px 0 0">Stopped</div>` : ''}
-    ${!live && (m.content || m.error) ? `<div class="msg-actions"><button data-copy-msg="${m.id}">${icon('copy')}Copy</button>${m.error ? '' : `<button data-retry="${m.id}" title="Replace this reply with a new one">${icon('retry')}Retry</button>`}<button data-branch="${m.id}" title="Continue from here in a new chat">${icon('branch')}Branch</button>${m.content ? `<button data-save-as title="Export this reply to Word, Excel, PowerPoint or Markdown">${icon('save')}Export</button>${feedbackButtons(m)}` : ''}${usageMeta(m)}${m.content ? '<span class="ai-note">AI-generated content may be incorrect</span>' : ''}</div>` : ''}
+    ${m.interrupted && !live ? `<div class="msg-meta interrupted">${icon('alert')}<span>This reply was interrupted.</span><button class="btn soft sm" data-retry="${m.id}">${icon('retry')}Try again</button></div>` : ''}
+    ${!live && (m.content || m.error) ? `<div class="msg-actions"><button data-copy-msg="${m.id}">${icon('copy')}Copy</button>${m.error || m.interrupted ? '' : `<button data-retry="${m.id}" title="Replace this reply with a new one">${icon('retry')}Retry</button>`}<button data-branch="${m.id}" title="Continue from here in a new chat">${icon('branch')}Branch</button>${m.content ? `<button data-save-as title="Export this reply to Word, Excel, PowerPoint or Markdown">${icon('save')}Export</button>${feedbackButtons(m)}` : ''}${usageMeta(m)}${m.content ? '<span class="ai-note">AI-generated content may be incorrect</span>' : ''}</div>` : ''}
     ${steps.length ? `<div class="suggest-chips">${steps.map((s) => `<button class="suggest-chip" data-suggest="${esc(s)}" title="${esc(s)}&#10;&#10;Click to send · Shift-click to edit first">${esc(s.length > 140 ? `${s.slice(0, 139)}…` : s)}</button>`).join('')}</div>` : ''}`;
 }
 

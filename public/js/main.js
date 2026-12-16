@@ -15,6 +15,7 @@ import { showReloadNote } from './backup.js';
 import { openOnboarding } from './onboarding.js';
 import { pollRuns, updateRunsBadge } from './runs.js';
 import { openFind } from './find.js';
+import { noteConvs } from './notify.js';
 
 async function boot() {
   hydrateIcons();
@@ -26,6 +27,7 @@ async function boot() {
   if (innerWidth <= 860) $('#app').classList.add('collapsed'); // the chats panel overlays the page on small screens
   renderUser();
   renderConvList();
+  noteConvs(S.convs); // the unread count in the tab's title (intent 83)
   loadTrash();
   bindChrome();
   route();

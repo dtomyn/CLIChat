@@ -7,6 +7,7 @@ import { go } from './router.js';
 import { openMenu } from './menu.js';
 import { modal } from './modal.js';
 import { renderRecipesPage } from './prompts.js';
+import { noteConvs } from './notify.js';
 
 // Pinned agents, like the agent list in Microsoft 365 Copilot. Until someone pins their own, show the agents they
 // used most recently (topped up with the first built-ins).
@@ -97,7 +98,8 @@ function renderConvList() {
       </div>`).join('')}`).join('') + hitHTML + trashRow();
 }
 
-async function refreshConvs() { S.convs = await api('/api/conversations'); await loadTrash(false); renderConvList(); }
+// The unread count in the tab's title and "reply ready" notifications follow every fresh list (notify.js, intent 83).
+async function refreshConvs() { S.convs = await api('/api/conversations'); await loadTrash(false); renderConvList(); noteConvs(S.convs); }
 
 // Deleted chats (intent 78): kept 30 days, listed at the bottom of the chat list when there is at least one.
 let trashed = [];

@@ -12,6 +12,7 @@ import { engineCards, useEngineList } from './engine-card.js';
 import { adoReady, openAdoSettings, openWorkiqSettings } from './connections.js';
 import { backupFieldHTML, bindBackup, noteAfterReload } from './backup.js';
 import { bindTeamLibrary, teamFieldHTML } from './team-library.js';
+import { askToNotify } from './notify.js';
 
 useEngineList(() => S.providers);
 const providerCards = (selected) => engineCards(S.providers, selected);
@@ -44,6 +45,7 @@ function openSettings(focus) {
       <div class="field"><label>Default notebook (project folder)</label><div class="row" style="align-items:center"><input class="input" id="sFolder" value="${esc(s.workspace)}" readonly style="flex:1"><button class="btn soft" id="sFolderBtn" style="flex:0 0 auto">${icon('folder')}Change</button></div><div class="help">Your notebook: where Lumen reads and saves documents unless a chat uses a different folder. Keep it in OneDrive so Microsoft 365 Copilot can find the same files later.</div></div>
       <div class="field"><label>Other folders Lumen can use</label><div class="of-list" id="sOtherFolders"></div><button type="button" class="btn soft sm" id="sOtherAdd">${icon('plus')}Add a folder</button><div class="help">Every chat can use these folders besides its project folder, with the chat's access. A chat can add its own from its folder menu. Changes here are saved at once.</div></div>
       ${teamFieldHTML()}
+      <div class="field"><label>Notifications</label><button type="button" class="option-card skill-toggle ${s.notifyWhenReady ? 'active' : ''}" id="sNotify"><span class="oc-icon">🔔</span><span class="oc-text"><span class="oc-title">Tell me when a reply is ready</span><span class="oc-desc">Shows a notification on your computer when a reply finishes while Lumen is not the tab in front. It names the chat, never the reply. Your browser asks you to allow it the first time.</span></span><span class="switch"></span></button></div>
       <div class="field"><label>Appearance</label><div class="seg" id="sTheme">${[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-v="${k}" class="${(s.theme || 'system') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
       <details class="advanced"><summary>${icon('settings')} Advanced</summary>
         <div class="field"><label>Reply details</label><button type="button" class="option-card skill-toggle ${s.showCost ? 'active' : ''}" id="sShowCost"><span class="oc-icon">💲</span><span class="oc-text"><span class="oc-title">Show the cost of each reply</span><span class="oc-desc">When the AI engine reports it. Leave off if you're on a subscription.</span></span><span class="switch"></span></button></div>
@@ -53,7 +55,7 @@ function openSettings(focus) {
       <div class="field"><button type="button" class="link" id="sWelcome">Show the welcome again</button><div class="help">Walk through your name, AI engine and notebook folder once more.</div></div>`,
     leftAction: { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => { openShortcuts(); return false; } },
     actions: [{ label: 'Close' }, { label: 'Save', primary: true, run: async (el) => {
-      await saveSettings({ foundry: { endpoint: $('#sFoundry', el).value.trim() }, userName: $('#sName', el).value.trim(), providerId: s.providerId, access: s.access, workspace: s.workspace, theme: s.theme, showCost: !!s.showCost, web: s.web !== false, model: s.providerId !== S.settings.providerId ? 'default' : S.settings.model });
+      await saveSettings({ foundry: { endpoint: $('#sFoundry', el).value.trim() }, userName: $('#sName', el).value.trim(), providerId: s.providerId, access: s.access, workspace: s.workspace, theme: s.theme, showCost: !!s.showCost, notifyWhenReady: !!s.notifyWhenReady, web: s.web !== false, model: s.providerId !== S.settings.providerId ? 'default' : S.settings.model });
       applyTheme(s.theme); rerenderCurrent(); toast('Settings saved');
     } }],
   });
@@ -62,6 +64,14 @@ function openSettings(focus) {
   seg('sAccess', 'access'); seg('sTheme', 'theme', () => applyTheme(s.theme));
   $('#sWeb', el).addEventListener('click', (e) => { s.web = s.web === false; e.currentTarget.classList.toggle('active', s.web !== false); });
   $('#sShowCost', el).addEventListener('click', (e) => { s.showCost = !s.showCost; e.currentTarget.classList.toggle('active', s.showCost); });
+  // Turning it on asks the browser for permission (only then, never while it is off). If the browser says no, it stays off.
+  $('#sNotify', el).addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (s.notifyWhenReady) { s.notifyWhenReady = false; btn.classList.remove('active'); return; }
+    const ok = await askToNotify();
+    s.notifyWhenReady = ok; btn.classList.toggle('active', ok);
+    if (!ok) toast(typeof Notification === 'undefined' ? "This browser can't show notifications." : 'Your browser is not allowing notifications from Lumen. Allow them in the browser\'s site settings, then try again.', 'alert');
+  });
   $('#sWelcome', el).addEventListener('click', () => { m.close(); openOnboarding({ again: true }); });
   $('#sAdo', el).addEventListener('click', () => { m.close(); openAdoSettings(); });
   $('#sWorkiq', el).addEventListener('click', () => { m.close(); openWorkiqSettings(s.providerId); });

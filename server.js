@@ -18,7 +18,7 @@ const scheduler = require('./lib/scheduler');
 const state = require('./lib/server/state');
 const { send } = require('./lib/server/http-util');
 const { workspaceFile } = require('./lib/server/workspace');
-const { runTurn, running } = require('./lib/server/chat');
+const { runTurn, running, markInterrupted } = require('./lib/server/chat');
 const { openPath } = require('./lib/server/folders');
 const builtinUpdates = require('./lib/builtin-updates');
 const teamLibrary = require('./lib/team-library');
@@ -123,6 +123,10 @@ try {
   const { updated } = builtinUpdates.sync(store);
   if (updated) state.builtinsUpdated = { count: updated, at: Date.now() };
 } catch (e) { console.error(`Lumen couldn't check its built-in agents and prompts for updates: ${e.message}`); }
+
+// A reply cut off when Lumen last closed without finishing it (it was saved along the way, marked partial) is marked
+// interrupted, before any new reply can start (intent 83).
+try { markInterrupted(); } catch (e) { console.error(`Lumen couldn't check for interrupted replies: ${e.message}`); }
 
 // Chats deleted more than 30 days ago are removed for good: at start and once a day (intent 78).
 let trashTimer = null;

@@ -291,3 +291,198 @@ test('the Office tools get the other folders', () => {
   assert.deepEqual(JSON.parse(skills.toolConfig(excel, 'edit', workspace, { folders: [team, shared] }).servers.office.env.OFFICE_MCP_FOLDERS), [team, shared]);
   assert.deepEqual(JSON.parse(skills.toolConfig(excel, 'read', workspace, {}).servers.office.env.OFFICE_MCP_FOLDERS), []);
 });
+
+// ---- A reply in progress: joining it, saving it along the way, unread (intent 83) ----
+const chatRuntime = require('../lib/server/chat');
+// Opens an NDJSON stream and reads its events as they arrive. `until(pred)` waits for an event that matches.
+function openStream(url, init = {}) {
+  const ac = new AbortController();
+  const events = [];
+  let wake = () => {};
+  const ended = (async () => {
+    try {
+      const res = await fetch(base + url, { ...init, signal: ac.signal, headers: { 'Content-Type': 'application/json', ...(init.headers || {}) } });
+      const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl; while ((nl = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, nl); buf = buf.slice(nl + 1); if (line.trim()) { events.push(JSON.parse(line)); wake(); } }
+      }
+    } catch { /* aborted */ }
+    wake();
+    return events;
+  })();
+  let finished = false; ended.then(() => { finished = true; wake(); });
+  async function until(pred, ms = 5000) {
+    const stop = Date.now() + ms;
+    for (;;) {
+      const hit = events.find(pred); if (hit) return hit;
+      if (finished || Date.now() > stop) throw new Error(`No such event; got ${JSON.stringify(events.map((e) => e.type))}`);
+      await new Promise((r) => { wake = r; setTimeout(r, 50); });
+    }
+  }
+  return { events, ended, until, abort: () => ac.abort() };
+}
+const waitFor = async (check, ms = 5000) => { const stop = Date.now() + ms; while (!check()) { if (Date.now() > stop) throw new Error('Timed out'); await new Promise((r) => setTimeout(r, 20)); } };
+// A reply that writes a first part and a finished step, waits for the gate, then writes the rest.
+const halfway = (g) => async (opts, emit) => {
+  emit({ type: 'text', text: 'First part.' });
+  emit({ type: 'tool', id: 't1', icon: 'file', label: 'Reading plan.md' });
+  emit({ type: 'tool_done', id: 't1', ok: true });
+  g.started();
+  await Promise.race([g.opened, new Promise((r) => opts.signal.addEventListener('abort', r, { once: true }))]);
+  if (!opts.signal.aborted) emit({ type: 'text', text: ' Second part.' });
+};
+
+test('a page that joins a running reply gets the reply so far, then the same live events as the page that started it', async () => {
+  const id = await newChat();
+  const g = gate(); script = halfway(g);
+  const starter = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Work on it' }) });
+  await g.running;
+  const listed = (await request('/api/conversations')).data.find((c) => c.id === id);
+  assert.equal(listed.running, true, 'the chat list says the chat is replying');
+  const joiner = openStream(`/api/chat/${id}/stream`);
+  const snap = await joiner.until((e) => e.type === 'snapshot');
+  assert.equal(joiner.events[0].type, 'snapshot', 'the snapshot comes first');
+  assert.equal(snap.message.content, 'First part.');
+  assert.deepEqual(snap.message.tools, [{ id: 't1', icon: 'file', label: 'Reading plan.md', ok: true }]);
+  const assistantId = starter.events.find((e) => e.type === 'conversation').assistantMessageId;
+  assert.equal(snap.message.id, assistantId);
+  g.open();
+  const [a, b] = await Promise.all([starter.ended, joiner.ended]);
+  const live = (evs) => evs.filter((e) => ['text', 'done'].includes(e.type)).map((e) => (e.type === 'text' ? e.text : 'done'));
+  assert.deepEqual(live(a), ['First part.', ' Second part.', 'done']);
+  assert.deepEqual(live(b), [' Second part.', 'done']);
+  assert.equal(b.at(-1).type, 'done');
+  const saved = store.conversations.get(id).messages.at(-1);
+  assert.equal(saved.content, 'First part. Second part.');
+  assert.equal(saved.partial, undefined);
+  assert.equal(store.conversations.get(id).unread, undefined, 'the page that started it saw it finish');
+  assert.equal((await request('/api/conversations')).data.find((c) => c.id === id).running, undefined);
+});
+
+test('joining a chat that is not replying answers "done" at once', async () => {
+  const id = await newChat();
+  const r = await request(`/api/chat/${id}/stream`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.events, [{ type: 'done' }]);
+  assert.equal((await request('/api/chat/no-such-chat/stream')).events[0].type, 'done');
+});
+
+test('a listener that leaves never affects the reply; Stop from a joined page stops it', async () => {
+  const id = await newChat();
+  let g = gate(); script = halfway(g);
+  const starter = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Work on it' }) });
+  await g.running;
+  const leaver = openStream(`/api/chat/${id}/stream`);
+  await leaver.until((e) => e.type === 'snapshot');
+  leaver.abort();
+  await waitFor(() => chatRuntime.running.get(id)?.listeners.size === 1);
+  g.open();
+  const evs = await starter.ended;
+  assert.ok(evs.some((e) => e.type === 'done'));
+  assert.equal(store.conversations.get(id).messages.at(-1).content, 'First part. Second part.');
+  // Stop, asked for by a page that joined: both pages see the reply end, and it is saved as stopped.
+  g = gate(); script = halfway(g);
+  const second = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Again' }) });
+  await g.running;
+  const joiner = openStream(`/api/chat/${id}/stream`);
+  await joiner.until((e) => e.type === 'snapshot');
+  assert.equal((await request(`/api/chat/${id}/stop`, 'POST')).status, 200);
+  const [x, y] = await Promise.all([second.ended, joiner.ended]);
+  assert.equal(x.find((e) => e.type === 'done').message.stopped, true);
+  assert.equal(y.find((e) => e.type === 'done').message.stopped, true);
+  assert.equal(store.conversations.get(id).messages.at(-1).stopped, true);
+});
+
+test('a reply is saved along the way, marked partial, and the mark goes when it ends', async () => {
+  const id = await newChat();
+  const before = store.conversations.get(id).updatedAt;
+  const g = gate(); script = halfway(g);
+  chatRuntime.options.partialSaveMs = 40;
+  try {
+    const pending = chat({ conversationId: id, message: 'A long one' });
+    await g.running;
+    await waitFor(() => store.conversations.get(id).messages.at(-1).partial === true);
+    const onDisk = store.conversations.get(id);
+    assert.equal(onDisk.messages.at(-1).content, 'First part.');
+    assert.deepEqual(onDisk.messages.at(-1).tools.map((t) => t.ok), [true]);
+    assert.equal(onDisk.messages.at(-2).content, 'A long one');
+    assert.ok(onDisk.updatedAt >= before);
+    // The page opening the chat now reads the reply so far.
+    const opened = await request(`/api/conversations/${id}`);
+    assert.equal(opened.data.running, true);
+    assert.equal(opened.data.messages.at(-1).partial, true);
+    g.open();
+    await pending;
+    const saved = store.conversations.get(id).messages.at(-1);
+    assert.equal(saved.content, 'First part. Second part.');
+    assert.equal(saved.partial, undefined);
+    assert.equal(store.conversations.get(id).messages.filter((m) => m.role === 'assistant').length, 2, 'the partial copy was replaced, not added to');
+  } finally { chatRuntime.options.partialSaveMs = 10000; }
+});
+
+test('a reply saved partial before Lumen closed is marked interrupted at the next start; older chats open as before', () => {
+  const cut = store.conversations.create({ title: 'Cut off', assistantId: 'lumen', workspace, messages: [
+    { id: 'u1', role: 'user', content: 'Plan it', createdAt: 1 },
+    { id: 'a1', role: 'assistant', content: 'Half of', tools: [], files: [], approvals: [], partial: true, createdAt: 2 },
+  ] });
+  const old = store.conversations.create({ title: 'Older file', assistantId: 'lumen', workspace, messages: [
+    { id: 'u2', role: 'user', content: 'Hi', createdAt: 1 }, { id: 'a2', role: 'assistant', content: 'Hello', createdAt: 2 },
+  ] });
+  const stamp = store.conversations.get(cut.id).updatedAt;
+  assert.equal(chatRuntime.markInterrupted(), 1);
+  const after = store.conversations.get(cut.id);
+  assert.equal(after.messages[1].content, 'Half of');
+  assert.equal(after.messages[1].interrupted, true);
+  assert.equal(after.messages[1].partial, undefined);
+  assert.equal(after.updatedAt, stamp, 'its place in the chat list is kept');
+  assert.deepEqual(store.conversations.get(old.id).messages[1], { id: 'a2', role: 'assistant', content: 'Hello', createdAt: 2 });
+  assert.equal(chatRuntime.markInterrupted(), 0, 'nothing left to mark');
+});
+
+test('a reply that finishes with no page left to see it marks the chat unread; one that needs attention says so', async () => {
+  const id = await newChat();
+  let g = gate(); script = halfway(g);
+  const starter = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Work on it' }) });
+  await g.running;
+  starter.abort(); // the tab was refreshed or closed
+  await waitFor(() => chatRuntime.running.get(id)?.watched() === false);
+  g.open();
+  await waitFor(() => !chatRuntime.running.has(id));
+  assert.equal(store.conversations.get(id).unread, true);
+  assert.equal(store.conversations.get(id).messages.at(-1).content, 'First part. Second part.');
+  let listed = (await request('/api/conversations')).data.find((c) => c.id === id);
+  assert.equal(listed.unread, true);
+  assert.equal(listed.attention, undefined);
+  // A page that joined and stayed to the end saw it: not unread.
+  await request(`/api/conversations/${id}`, 'PATCH', { unread: false });
+  g = gate(); script = halfway(g);
+  const second = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Again' }) });
+  await g.running;
+  second.abort();
+  const joiner = openStream(`/api/chat/${id}/stream`);
+  await joiner.until((e) => e.type === 'snapshot');
+  g.open();
+  await joiner.ended;
+  assert.equal(store.conversations.get(id).unread, false);
+  // An error that finishes unseen needs attention.
+  g = gate();
+  script = async (opts, emit) => { g.started(); await g.opened; emit({ type: 'error', message: 'Usage limit reached.' }); };
+  const third = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Once more' }) });
+  await g.running;
+  third.abort();
+  await waitFor(() => chatRuntime.running.get(id)?.watched() === false);
+  g.open();
+  await waitFor(() => !chatRuntime.running.has(id));
+  listed = (await request('/api/conversations')).data.find((c) => c.id === id);
+  assert.equal(listed.unread, true);
+  assert.equal(listed.attention, true);
+  await request(`/api/conversations/${id}`, 'PATCH', { unread: false });
+});
+
+test('the notification switch is a yes or no', async () => {
+  assert.equal((await request('/api/settings', 'PUT', { notifyWhenReady: 'yes' })).status, 400);
+  assert.equal((await request('/api/settings', 'PUT', { notifyWhenReady: true })).data.notifyWhenReady, true);
+  store.settings.set({ notifyWhenReady: false });
+});

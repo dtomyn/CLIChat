@@ -28,7 +28,8 @@ The browser UI is made of native ES modules. There is no bundler and no build st
 | `chat-clicks.js` | `chatClicks`, the chat page's click handler (message actions, file cards, Approve buttons, copy code/table) |
 | `ado-approvals.js` | Azure DevOps Approve cards (`approvalCard`, `decideApproval`) |
 | `chat-actions.js` | Save a reply as a file, feedback, quick starts, edit, retry and branch |
-| `streaming.js` | `sendMessage` and folding the streamed NDJSON reply |
+| `streaming.js` | `sendMessage`, `joinReply` (a reply running on the server after a refresh or in another tab) and folding the streamed NDJSON reply (`foldEvent`) |
+| `notify.js` | Knowing when a reply is ready: the unread count in the tab's title, desktop notifications, watching replies the page isn't following |
 | `folder.js` | Project folder picker and files drawer |
 | `runs.js` | Guided lifecycle runs, workflow editor, `showDiff` |
 | `agents.js` | Agents page and agent builder |

@@ -24,7 +24,7 @@ To add an API route, put it in the matching file (or add a new file and list it 
 
 | Module | What it holds |
 | --- | --- |
-| `chat.js` | `runTurn`, `running` (replies in progress), `buildSystemPrompt`, `historyPrompt`, `autoTitle` |
+| `chat.js` | `runTurn`, `running` (replies in progress: each a `Reply` with its stop handle, the reply so far and its listeners), `markInterrupted`, `buildSystemPrompt`, `historyPrompt`, `autoTitle` |
 | `lifecycle.js` | Pipeline validation, `createRun`, `startStage`, `approveStage`, autopilot's `advance` / `advanceLater` / `nudgeAutopilot` / `autopilotBusy` / `pauseAutopilot` / `setAutopilot`, `sendBack`, `resetAttempt` (what every new attempt at a stage forgets), `reconcileRun`, `startRunTurn`, `diffFiles` |
 | `notes.js` | `addNote`: tell the AI on a chat's next turn what happened to an Approve card (stored as `adoNotes`) |
 | `workflow-decisions.js` | Apply / Discard of a chat's proposal to start a lifecycle run or stage (`decideWorkflowProposal`, `describeProposal`; staged by `lib/workflow-proposals.js`) |

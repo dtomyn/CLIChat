@@ -70,7 +70,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 | # | Intent | Size | Needs first |
 |---|---|---|---|
 | 82 | [Keep the thread in long chats](82-long-chat-memory.md) | M | none |
-| 83 | [See a running reply after a refresh, and know when it is ready](83-background-replies-and-notify.md) | M | none |
 | 85 | [Undo a reply's file changes](85-undo-file-changes.md) | M | none |
 
 ### Trust
@@ -87,7 +86,7 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 2. The quick wins and small trust fixes: **86, 91, 94, 95, 93, 92, 87**.
 3. Finding things: (**75**, **76** and **84** are built: [Find](../75-find-anything.md), [agent catalogue](../76-agent-catalogue.md), [search inside chats](../84-search-inside-chats.md)).
 4. Not losing work: (**78**, **81**, **79** and **80** are built: [trash and undo](../78-chat-trash.md), [updating built-ins](../81-update-built-ins.md), [back up and restore](../79-backup-and-restore.md), [a shared team library](../80-shared-team-library.md)).
-5. Chats: **83**, **82**, **85**.
+5. Chats: **82**, **85** (**83** is built: [running replies and knowing when they are ready](../83-background-replies-and-notify.md)).
 6. The larger piece when there is room: **77**.
 
 ## One correction to the review
