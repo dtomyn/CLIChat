@@ -43,6 +43,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 82 | Keep the thread in long chats (summary of the earlier conversation) | [82-long-chat-memory.md](82-long-chat-memory.md) |
 | 12 | Save a reply as Word, Excel, PowerPoint or Markdown | [12-export-a-reply.md](12-export-a-reply.md) |
 | 13 | See what files changed and compare before/after | [13-see-file-changes.md](13-see-file-changes.md) |
+| 85 | Undo a reply's file changes | [85-undo-file-changes.md](85-undo-file-changes.md) |
 | 94 | Say why a file could not be attached | [94-clearer-attach-errors.md](94-clearer-attach-errors.md) |
 | 96 | Tests for the main chat paths (browser tests for 05–12) | [96-chat-path-tests.md](96-chat-path-tests.md) |
 

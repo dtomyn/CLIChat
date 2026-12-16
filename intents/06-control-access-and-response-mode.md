@@ -50,8 +50,10 @@ needed.
   (the Office server runs with `OFFICE_MCP_READONLY=1`); write tools only in `edit`. Every skill's write tool and
   every Azure DevOps proposal needs **Create & edit files**. The AI is told the level (`promptFor`): in `chat` to ask
   the user to switch to **Read my files**, in `read` to explain that changes need **Create & edit files**.
-- **Snapshots**: in `edit`, Office-tool edits snapshot the original under `.lumen/snapshots/<reply id>/` for
-  before/after comparison ([13](13-see-file-changes.md)).
+- **Snapshots and Undo**: in `edit`, every Lumen write tool copies a file it is about to replace under
+  `.lumen/snapshots/<reply id>/`, and at the start of each turn Lumen copies the files the chat points at (attached,
+  pinned, saved by earlier replies). The reply records what it changed and created, so **See changes** can compare it
+  and **Undo these changes** can put it back ([13](13-see-file-changes.md), [85](85-undo-file-changes.md)).
 - **Response mode** is one global setting (`settings.model`), not per chat. The pill shows only when the engine has
   more than one mode. The server passes only a mode the current engine lists (otherwise `default`); Claude `default`
   and Copilot `default` add no `--model` flag. Switching engine in Settings resets the mode to `default`.
@@ -86,7 +88,9 @@ needed.
 ## Limits
 - Web search and web fetch are on in every level, including **Just chat**, unless the web is turned off for Lumen or a chat ([87](87-no-web-switch.md)).
 - The response mode is shared by all chats; Copilot's modes are only Default and Auto.
-- Edits are accepted automatically in **Create & edit files** (`acceptEdits`); there is no per-file confirmation.
+- Edits are accepted automatically in **Create & edit files** (`acceptEdits`); there is no per-file confirmation. They
+  can be taken back afterwards with **Undo these changes** under the reply ([85](85-undo-file-changes.md)), except a
+  file the engine's own tools changed that the chat did not point at before the turn (no earlier version is kept).
 
 ## Source
 `public/js/state.js`, `public/js/composer.js`, `public/js/settings.js` (`ACCESS`, `composerHTML`, `bindComposer` access and mode menus, `openSettings`); `lib/server/workspace.js`, `lib/server/chat.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js`

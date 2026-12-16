@@ -94,19 +94,22 @@ test('replacing a file in an editing chat keeps the original once under the repl
   const sheets = (v) => [{ name: 'S', columns: ['V'], rows: [[v]] }];
   const file = path.join(root, 'report.csv');
   await excel.write(file, sheets('first'));
+  const other = path.join(root, 'other.csv');
+  await excel.write(other, sheets('other original'));
   await inEditingChat('m1', async (dir) => {
     await excel.write(file, sheets('second'));
     await excel.write(file, sheets('third'));
     assert.match(fs.readFileSync(path.join(dir, 'report.csv'), 'utf8'), /first/, 'the original, not the in-between version');
     // update with saveAs onto another existing file keeps that file's original too.
-    const other = path.join(root, 'other.csv');
-    await excel.write(other, sheets('other original'));
     await excel.update(file, { updates: [{ cell: 'A2', value: 'changed' }], saveAs: 'other.csv' });
     assert.match(fs.readFileSync(path.join(dir, 'other.csv'), 'utf8'), /other original/);
     assert.match(fs.readFileSync(other, 'utf8'), /changed/);
     // A new file has nothing to keep.
     await excel.write(path.join(root, 'new.csv'), sheets('x'));
     assert.equal(fs.existsSync(path.join(dir, 'new.csv')), false);
+    // The reply's log (for Undo, intent 85): each file once, as first written; the new file as created.
+    const log = require('../tools/snapshot').readLog(dir).map((e) => [path.basename(e.path), e.existed, e.before ? path.relative(dir, e.before) : null]);
+    assert.deepEqual(log, [['report.csv', true, 'report.csv'], ['other.csv', true, 'other.csv'], ['new.csv', false, null]]);
   });
 });
 

@@ -13,6 +13,7 @@ const path = require('path');
 const { citePath } = require('./confine');
 const ExcelJS = require('exceljs');
 const excel = require('./excel');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const cellText = excel.cellText;
 const DAY = 86400000;
@@ -85,6 +86,7 @@ async function writeTestCases(file, cases = [], { title } = {}) {
 
   const out = freeName(file);
   fs.mkdirSync(path.dirname(out), { recursive: true });
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
   const byType = norm.reduce((m, c) => ({ ...m, [c.type]: (m[c.type] || 0) + 1 }), {});
   const traced = [...new Set(norm.flatMap((c) => c.traces))].sort();
@@ -273,6 +275,7 @@ async function proposeDefectChanges(file, changes = []) {
   }
   wb.views = [{ activeTab: wb.worksheets.indexOf(rs) }];
   const out = freeName(outPath(file, 'proposed')); // never replace a review copy that may already be marked up
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
   return {
     saved: out, proposed: accepted.length, notProposed: rejected, changes: accepted.map(({ row, ...a }) => a),
@@ -423,6 +426,7 @@ async function generatePlaywrightTests(file, { outDir, root } = {}) {
   for (const [f, text] of Object.entries(files)) {
     const target = freeName(path.join(dir, ...f.split('/')));
     fs.mkdirSync(path.dirname(target), { recursive: true });
+    snapshot.beforeWrite(target);
     fs.writeFileSync(target, text);
     saved.push(relOf(target));
   }

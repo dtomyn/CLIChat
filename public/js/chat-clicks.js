@@ -9,6 +9,8 @@ import { pinsFor, setPins, submit } from './composer.js';
 import { approvalCache, batchable, decideApproval } from './ado-approvals.js';
 import { branchFrom, rateReply, rewind, saveAsPrompt, saveEdit, saveReplyMenu, setEditing } from './chat-actions.js';
 import { showDiff } from './runs.js';
+import { redoChanges, undoChanges } from './file-changes.js';
+import { rerenderMsg } from './chat.js';
 
 function chatClicks(e) {
   const ap = e.target.closest('[data-ap-apply],[data-ap-discard],[data-ap-apply-all]');
@@ -21,12 +23,19 @@ function chatClicks(e) {
     }
     return;
   }
-  const t = e.target.closest('[data-toggle-steps],[data-copy-msg],[data-retry],[data-open-file],[data-pin-file],[data-diff-file],[data-copy-code],[data-copy-table],[data-starter],[data-suggest],[data-edit-msg],[data-edit-save],[data-edit-cancel],[data-branch],[data-go-conv],[data-save-as],[data-rate],[data-save-recipe],[data-see-summary]');
+  const t = e.target.closest('[data-toggle-steps],[data-copy-msg],[data-retry],[data-open-file],[data-pin-file],[data-diff-file],[data-copy-code],[data-copy-table],[data-starter],[data-suggest],[data-edit-msg],[data-edit-save],[data-edit-cancel],[data-branch],[data-go-conv],[data-save-as],[data-rate],[data-save-recipe],[data-see-summary],[data-undo-changes],[data-redo-changes],[data-undo-file],[data-redo-file]');
   if (!t) return;
   const c = S.current;
   const mid = t.closest('[data-mid]')?.dataset.mid;
   if (t.dataset.pinFile) setPins(c, [...new Set([...pinsFor(c), t.dataset.pinFile])]);
-  else if (t.dataset.diffFile) showDiff(t.dataset.diffFile, mid, folderOf(t.dataset.diffFile, c));
+  else if (t.dataset.diffFile) showDiff(t.dataset.diffFile, mid, folderOf(t.dataset.diffFile, c), c?.id);
+  else if ('undoChanges' in t.dataset || 'redoChanges' in t.dataset || t.dataset.undoFile || t.dataset.redoFile) {
+    // Undo / Redo a reply's file changes (intent 85): not while a reply is running in this chat.
+    const m = c?.messages?.find((x) => x.id === mid); if (!m || isLive(c)) return;
+    const files = t.dataset.undoFile || t.dataset.redoFile ? [t.dataset.undoFile || t.dataset.redoFile] : null;
+    const again = () => rerenderMsg(c, m);
+    if ('undoChanges' in t.dataset || t.dataset.undoFile) undoChanges(c, m, files, again); else redoChanges(c, m, files, again);
+  }
   else if (t.dataset.toggleSteps) { const id = t.dataset.toggleSteps; S.openSteps.has(id) ? S.openSteps.delete(id) : S.openSteps.add(id); t.parentElement.classList.toggle('open'); }
   else if ('saveAs' in t.dataset) saveReplyMenu(c, mid, t);
   else if (t.dataset.rate) rateReply(c, mid, t.dataset.rate);

@@ -12,6 +12,7 @@ const { Marked } = require('marked');
 const excel = require('./excel');
 const mdExport = require('./md-export');
 const { outsideRoot } = require('./confine');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const PUBLISHED = 'Published';
 const LOG = 'publishing-log.xlsx';
@@ -146,8 +147,9 @@ async function publishSnapshot(sources, { root, library = 'Knowledge', formats =
         const r = await mdExport.toDocx(stamp.body, { title, template: tpl, fields: { version: ver, date: (stamp.approvedAt || at).slice(0, 10), approver: who },
           properties: { Version: ver, Approver: who, Source: source, 'Source revision': revision, 'Published at': at, Library: lib } });
         if (r.warning) warnings.add(r.warning);
+        snapshot.beforeWrite(dest);
         fs.writeFileSync(dest, r.buffer);
-      } else fs.writeFileSync(dest, htmlSnapshot(title, stamp.body, meta));
+      } else { snapshot.beforeWrite(dest); fs.writeFileSync(dest, htmlSnapshot(title, stamp.body, meta)); }
       const row = { Source: source, Revision: revision, 'Published at': at, Approver: who, Version: ver, Destination: destRel, Library: lib, Format: fmt };
       const i = log.findIndex((r) => r.Destination === destRel);
       if (i >= 0) log[i] = row; else log.push(row);

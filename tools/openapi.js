@@ -15,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const { citePath } = require('./confine');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -635,6 +636,7 @@ function writeOpenApi(file, spec, opts = {}) {
   const v = validateSpec(doc, { rules, lines: ext === '.json' ? undefined : lines, requireTraces: opts.requireTraces !== false });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const target = freeName(file);
+  snapshot.beforeWrite(target);
   fs.writeFileSync(target, text);
   return { saved: target, ...(added.length ? { schemasAdded: added } : {}), ...v, summary: `Saved. ${v.summary}${v.valid ? '' : ' Fix the errors and save again before generating scaffolding.'}` };
 }
@@ -804,6 +806,7 @@ function generateScaffold(file, opts = {}) {
   for (const [f, text] of Object.entries(files)) {
     const target = freeName(path.join(dir, ...f.split('/')));
     fs.mkdirSync(path.dirname(target), { recursive: true });
+    snapshot.beforeWrite(target);
     fs.writeFileSync(target, text);
     saved.push(opts.root ? rel(opts.root, target) : target);
   }

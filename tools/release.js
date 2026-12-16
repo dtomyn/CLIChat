@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const excel = require('./excel');
 const qe = require('./tests');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const cellText = excel.cellText;
 const DAY = 86400000, MIN = 60000;
@@ -420,6 +421,7 @@ async function cutoverStatus(file, opts = {}) {
     const stamp = fmt(asOf).replace(':', '');
     let out = path.join(dir, `${stamp}.md`);
     for (let i = 2; fs.existsSync(out); i++) out = path.join(dir, `${stamp} (${i}).md`);
+    snapshot.beforeWrite(out);
     fs.writeFileSync(out, renderCutover(result), 'utf8');
     result.saved = out;
   }

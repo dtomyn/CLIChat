@@ -26,6 +26,7 @@ The browser UI is made of native ES modules. There is no bundler and no build st
 | `home.js` | Home page, sample packs, Lumen-only badges |
 | `chat.js` | Chat page and message rendering (`renderChat`, `msgHTML`, `assistantInner`, `rerenderMsg`) |
 | `chat-clicks.js` | `chatClicks`, the chat page's click handler (message actions, file cards, Approve buttons, copy code/table) |
+| `file-changes.js` | A reply's file changes (intent 85): the "This reply changed …" line, **Undo** / **Redo** on it and on file cards, the questions before undoing |
 | `ado-approvals.js` | Azure DevOps Approve cards (`approvalCard`, `decideApproval`) |
 | `chat-actions.js` | Save a reply as a file, feedback, quick starts, edit, retry and branch |
 | `streaming.js` | `sendMessage`, `joinReply` (a reply running on the server after a refresh or in another tab) and folding the streamed NDJSON reply (`foldEvent`) |

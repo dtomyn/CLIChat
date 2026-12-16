@@ -10,6 +10,7 @@ const ExcelJS = require('exceljs');
 const project = require('./project');
 const raidTools = require('./raid');
 const backlogTools = require('./backlog');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const iso = project.iso;
 const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16);
@@ -439,8 +440,11 @@ async function buildReport(planFile, opts = {}) {
     report: path.join(dir, `${base} - Status report.md`),
     dashboard: path.join(dir, `${base} - Executive dashboard.html`),
   };
+  snapshot.beforeWrite(files.model);
   fs.writeFileSync(files.model, JSON.stringify(m, null, 2), 'utf8');
+  snapshot.beforeWrite(files.report);
   fs.writeFileSync(files.report, renderMarkdown(m), 'utf8');
+  snapshot.beforeWrite(files.dashboard);
   fs.writeFileSync(files.dashboard, renderHtml(m), 'utf8');
   return {
     saved: Object.values(files), overall: m.rag.rating, reasons: m.rag.reasons,

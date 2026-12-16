@@ -69,7 +69,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 ### Better chats
 | # | Intent | Size | Needs first |
 |---|---|---|---|
-| 85 | [Undo a reply's file changes](85-undo-file-changes.md) | M | none |
 
 ### Trust
 | # | Intent | Size | Needs first |

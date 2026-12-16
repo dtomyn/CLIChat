@@ -333,6 +333,11 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .file-info { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 .file-info b { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-info small { color: var(--muted); font-size: 12px; }
+/* What a reply changed in the files, with Undo / Redo (intent 85). */
+.changes-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text-2); }
+.changes-line svg { width: 14px; height: 14px; color: var(--muted); }
+.file-cards .no-copy { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.changes-list { margin: 4px 0 12px; padding-left: 20px; overflow-wrap: anywhere; }
 
 .error-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--danger) 25%, var(--border)); color: var(--text); font-size: 14px; margin-top: 6px; }
 .error-card .ico { color: var(--danger); margin-top: 2px; }
@@ -660,6 +665,9 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .diff-table { max-height:60vh; overflow:auto; }
 .diff-table table { width:100%; border-collapse:collapse; }
 .diff-table th, .diff-table td { text-align:left; vertical-align:top; border-bottom:1px solid var(--border); padding:8px; overflow-wrap:anywhere; }
+.diff-table .diff-text { white-space:pre-wrap; }
+.diff-table .diff-added td:last-child { background:color-mix(in srgb, var(--success) 10%, transparent); }
+.diff-table .diff-removed td:nth-child(3) { background:color-mix(in srgb, var(--danger) 10%, transparent); }
 .lifecycle-list { display:grid; gap:8px; margin-top:24px; }
 .workflow-list { display:grid; gap:10px; margin:16px 0 32px; }
 .workflow-card { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px; border:1px solid var(--border); border-radius:10px; background:var(--panel); }

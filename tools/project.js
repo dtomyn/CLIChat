@@ -8,6 +8,7 @@ const os = require('os');
 const { execFileSync } = require('child_process');
 const { windowsPowerShellEnv } = require('../lib/windows-powershell');
 const { XMLParser } = require('fast-xml-parser');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 // ------------------------------------------------------------------ dates & durations
 const DAY = 86400000;
@@ -348,10 +349,11 @@ function updatePlan(file, { updates = [], statusDate, saveAs } = {}, workspace) 
   const stem = path.basename(file, path.extname(file)).replace(/\s*\(updated\)$/i, '');
   const baseOut = saveAs ? path.resolve(workspace || path.dirname(file), saveAs) : path.join(path.dirname(file), `${stem} (updated)${ext}`);
   let outXml = baseOut.toLowerCase().endsWith('.mpp') ? baseOut.replace(/\.mpp$/i, '.xml') : baseOut;
+  snapshot.beforeWrite(outXml);
   fs.writeFileSync(outXml, raw, 'utf8');
   let saved = outXml;
   if (baseOut.toLowerCase().endsWith('.mpp')) {
-    if (hasMsProject()) { xmlToMpp(outXml, baseOut); fs.rmSync(outXml, { force: true }); saved = baseOut; }
+    if (hasMsProject()) { snapshot.beforeWrite(baseOut); xmlToMpp(outXml, baseOut); fs.rmSync(outXml, { force: true }); saved = baseOut; }
   }
   const history = [];
   if (workspace) {

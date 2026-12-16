@@ -20,6 +20,7 @@ const { send } = require('./lib/server/http-util');
 const { workspaceFile } = require('./lib/server/workspace');
 const { runTurn, running, markInterrupted } = require('./lib/server/chat');
 const { openPath } = require('./lib/server/folders');
+const changes = require('./lib/server/changes');
 const builtinUpdates = require('./lib/builtin-updates');
 const teamLibrary = require('./lib/team-library');
 
@@ -140,6 +141,8 @@ server.on('error', (e) => {
 server.listen(PORT, HOST, () => {
   registry.status().catch(() => {}); // look for the AI engines now, so the list is usually ready when a page opens
   purgeTrash(); trashTimer = setInterval(purgeTrash, 86400000); trashTimer.unref();
+  // Copies kept for Undo (intent 85) and undone files older than 30 days are removed, in the background.
+  changes.cleanUpAll().catch((e) => console.error(`Lumen couldn't clear old file copies: ${e.message}`));
   teamLibrary.start(); // the shared team library (intent 80): read in the background now and every few minutes, never waited for
   state.scheduleRunner = scheduler.start({ runTurn, store, workspaceFile });
   const link = `http://localhost:${server.address().port}`;

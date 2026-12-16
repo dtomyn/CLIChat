@@ -66,6 +66,7 @@ async function answer(prompt, cwd) {
 //   Take <n> seconds         streams its reply in pieces over that time ("Part 1. Part 2. … All done."); Stop ends it early.
 //                            "… with a step" first shows one finished step, "Reading the brief".
 //   Say "<text>"             replies with exactly that text (everything up to the message's last quote).
+//   Write "<text>" to "<file>"  writes that text (\n for a new line) to the file in the project folder and reports it.
 //   What did I send?         replies with what the engine was given: the message, attachments, pinned files, access,
 //                            file tools and the prompt (with the conversation replayed), in a code block.
 const failedOnce = new Set();
@@ -124,6 +125,22 @@ if (!REAL) registry.providers.fake = {
         emit({ type: 'tool_done', id: 't1', ok: true });
         emit({ type: 'approval', id: pendingChangeSet(text) });
         emit({ type: 'text', text: 'I have proposed the run. It is waiting for you to click **Apply**.' });
+        return;
+      }
+      // "Write "<text>" to "<file>"": writes the text to that file in the project folder, the way a real engine's own file
+      // tool does (a step, then the file event), so Undo can be tested (intent 85).
+      const writes = [...(opts.message || '').matchAll(/Write "([^"]*)" to "([^"]+)"/g)];
+      if (writes.length) {
+        for (const [i, [, text, p]] of writes.entries()) {
+          const target = path.resolve(opts.cwd, p);
+          if (path.relative(opts.cwd, target).startsWith('..')) throw new Error('The test engine only writes in the project folder.');
+          emit({ type: 'tool', id: `w${i}`, icon: 'pen', label: `Updating ${path.basename(target)}`, file: target, writes: true });
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, text.replace(/\\n/g, '\n'));
+          emit({ type: 'tool_done', id: `w${i}`, ok: true });
+          emit({ type: 'file', path: target });
+        }
+        emit({ type: 'text', text: `Wrote ${writes.length} file(s).` });
         return;
       }
       // "Save "<file>" …": reports each named file as saved, the way a real engine's file event does (file cards).

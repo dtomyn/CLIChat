@@ -124,6 +124,7 @@ function foldEvent(ev, live) {
     msg.files = ev.message.files || [];
     if (ev.message.usage) msg.usage = ev.message.usage;
     if (ev.message.stopped) msg.stopped = true;
+    if (ev.message.changes) msg.changes = ev.message.changes; // what the reply changed in the files (intent 85)
   }
   else if (ev.type === 'title') {
     conv.title = ev.title;
