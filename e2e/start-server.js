@@ -60,12 +60,52 @@ async function answer(prompt, cwd) {
   return { text: 'This is the test engine. It only answers the new project-plan prompts.' };
 }
 
+// Phrases for the chat-path tests (e2e/chat-*.spec.js), read from the typed message only (never from the replayed history):
+//   Fail with "<text>"       ends with that error.
+//   Fail once with "<text>"  the same, but only the first time that message is sent in a chat (Try again then answers).
+//   Take <n> seconds         streams its reply in pieces over that time ("Part 1. Part 2. … All done."); Stop ends it early.
+//   Say "<text>"             replies with exactly that text (everything up to the message's last quote).
+//   What did I send?         replies with what the engine was given: the message, attachments, pinned files, access,
+//                            file tools and the prompt (with the conversation replayed), in a code block.
+const failedOnce = new Set();
+const pause = (ms, signal) => new Promise((resolve) => {
+  if (signal?.aborted) return resolve();
+  const t = setTimeout(resolve, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+});
+function whatWasSent(opts) {
+  const rel = (p) => { const r = path.relative(opts.cwd || '', p); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : p; };
+  const pinned = /Key files for this chat \(read them when relevant\): ([^\n]*)/.exec(opts.systemPrompt || '')?.[1];
+  const tools = (opts.tools?.allow || []).filter((t) => t.server !== 'lumen').map((t) => t.tool);
+  return ['````text', `Message: ${opts.message || ''}`, `Attachments: ${(opts.attachments || []).map(rel).join(', ') || 'none'}`,
+    `Pinned: ${pinned || 'none'}`, `Access: ${opts.access}`, `File tools: ${[...new Set(tools)].join(', ') || 'none'}`, 'Prompt:', opts.prompt || '', '````'].join('\n');
+}
+
 const registry = require('../providers');
 if (!REAL) registry.providers.fake = {
   id: 'fake', name: 'Test engine', vendor: 'Lumen tests', description: 'Stand-in engine for browser tests', models: [], supportsResume: false,
   async detect() { return { available: true, version: 'test' }; },
   async run(opts, emit) {
     try {
+      const said = opts.message || '';
+      const fail = /Fail (once )?with "([^"]*)"/.exec(said);
+      if (fail) {
+        const key = `${opts.conversationId}\n${said}`;
+        if (!fail[1] || !failedOnce.has(key)) { failedOnce.add(key); emit({ type: 'error', message: fail[2] }); return; }
+      }
+      const slow = /Take (\d+(?:\.\d+)?) seconds?/.exec(said);
+      if (slow) {
+        const pieces = Math.max(1, Math.round(Number(slow[1]) * 4));
+        for (let i = 1; i <= pieces && !opts.signal?.aborted; i++) {
+          emit({ type: 'text', text: `Part ${i}. ` });
+          await pause(250, opts.signal);
+        }
+        if (!opts.signal?.aborted) emit({ type: 'text', text: 'All done.' });
+        return;
+      }
+      if (/What did I send\?/.test(said)) { emit({ type: 'text', text: whatWasSent(opts) }); return; }
+      const say = /Say "([\s\S]*)"/.exec(said);
+      if (say) { emit({ type: 'text', text: say[1] }); return; }
       // "Start a run of "<workflow>" named "<name>" on "<file>"": calls the Lumen guide's real proposal tool, with the
       // chat and project folder the tool server would get, and shows its Approve card the way a real engine's would.
       const ask = /Start a run of "([^"]+)" named "([^"]+)" on "([^"]+)"/.exec(opts.message || '');

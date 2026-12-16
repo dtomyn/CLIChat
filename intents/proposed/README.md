@@ -94,7 +94,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 | 93 | [Run the welcome again](93-rerun-welcome.md) | S | none |
 | 94 | [Say why a file could not be attached](94-clearer-attach-errors.md) | S | none |
 | 95 | [Settings in plain language](95-plain-language-settings.md) | S | none |
-| 96 | [Tests for the main chat paths](96-chat-path-tests.md) | M | none (do it before 82, 83 and 85) |
 
 ## Suggested order
 

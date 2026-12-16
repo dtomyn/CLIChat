@@ -80,8 +80,11 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 - Closing the browser mid-reply still saves the complete reply.
 - Chat turns are exercised through `/api/chat` with a stand-in engine in `test/lifecycle-context.test.js` › pinned
   context persists, activates skills and ignores removed and outside files, and `test/ado-integration.test.js` › a
-  proposal becomes an Approve card; only Apply writes, once, and the AI hears the outcome. The browser-side streaming,
-  Stop and background polling have no automated test.
+  proposal becomes an Approve card; only Apply writes, once, and the AI hears the outcome.
+- In the browser, `e2e/chat-basics.spec.js` ([96](96-chat-path-tests.md)): a message and its reply appear and the chat
+  is listed with its title; the event order; Stop and Esc keep the partial reply (an Esc that closes a menu doesn't
+  stop); a second message mid-reply gets 409; after a refresh the reply shows as running, then lands, and Stop still
+  works; closing the page still saves the whole reply; an error card with Try again.
 - `test/chat-runtime.test.js`: a lost conversation is retried once only before anything was shown; one engine keeps
   its memory; moving a chat to another folder starts afresh; a missing folder is reported and the chat isn't moved;
   outcomes are kept until a turn goes through; deleting a chat mid-reply stops it and it stays deleted; access and
@@ -101,4 +104,5 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 `waitForBackground`, `renderChat`, `assistantInner`, `usageMeta`, `friendlyError`, `md`); `lib/server/routes/chat.js`, `lib/server/chat.js` (`handleChat`,
 `runTurn`, `buildSystemPrompt`, `historyPrompt`, `running`, `POST /api/chat`, `POST /api/chat/:id/stop`,
 `GET /api/conversations/:id`); `providers/claude-cli.js`, `providers/copilot-cli.js` (`friendlyTool`, `run`);
-`lib/tool-labels.js`.
+`lib/tool-labels.js`. Browser tests: `e2e/chat-basics.spec.js` (with the Test engine's phrases in `e2e/start-server.js`
+and the steps in `e2e/chat-helpers.js`).

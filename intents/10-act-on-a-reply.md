@@ -66,9 +66,13 @@ Keyboard shortcuts (`openShortcuts`, handled in `bindChrome`; Ctrl is ⌘ on a M
 - Copy table pastes into Excel as separate cells.
 - Clicking 👍 twice leaves no rating; 👎 with **Too long** and a note stores both, and the note is capped at 2000 characters.
 - Esc during a reply with no menu open stops it (an Esc that a menu, dialog or box used for itself does not); Ctrl+Shift+C copies the last reply's text.
+- Browser tests ([96](96-chat-path-tests.md)) cover each line above, plus **Copy**, **Copy whole conversation**, Copy on
+  a code block, feedback shown after a reload and in **Insights**, `/`, Ctrl+/ and Ctrl+K: `e2e/chat-reply-actions.spec.js`,
+  with the Esc lines in `e2e/chat-basics.spec.js`.
 
 ## Limits
-- No automated test covers these actions; the behaviour above is from the code.
+- The tests check what Copy table puts on the clipboard (tab-separated text and an HTML table), not a paste into Excel;
+  of the Escs a menu, dialog or box uses for itself, only a menu's is tested.
 - Suggested steps depend on the engine following the closing-line instruction or using a "Next steps" heading.
 - Copy copies Markdown source, not rendered rich text (only tables are copied rich).
 
@@ -79,3 +83,4 @@ Keyboard shortcuts (`openShortcuts`, handled in `bindChrome`; Ctrl is ⌘ on a M
   `openSettings` (**Keyboard shortcuts**).
 - `lib/server/chat.js`, `lib/server/routes/chat.js`: `buildSystemPrompt` (suggested-step line), `PATCH /api/conversations/:id/messages/:mid`, `runTurn`
   (keeps feedback written during a reply).
+- Browser tests: `e2e/chat-reply-actions.spec.js`, `e2e/chat-basics.spec.js` (Esc).

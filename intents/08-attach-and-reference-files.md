@@ -61,9 +61,11 @@ that the reply is based on my real files rather than on what I paste into the me
 - Sending only an attachment sends "Please take a look at the attached file(s)." with the file listed in the prompt.
 - A chat on **Just chat** with an attached workbook gets read access and the spreadsheet skill for that turn.
 - Dropping files on the home or chat page uploads them; dropping on a page without a composer does nothing.
+- Each line above, and removing a chip, **Reference a file in your notebook** with a file in a subfolder and the 25 MB
+  refusal, has a browser test in `e2e/chat-attach.spec.js` ([96](96-chat-path-tests.md)).
 
 ## Limits
-- No automated test covers upload, `/` mention or drag-and-drop; the behaviour above is from the code.
+- Pasting files into the message box has no browser test.
 - Uploads over 25 MB are refused by the server (413 "That is too large. The limit is 25 MB."); the app shows its
   generic error ("Couldn't attach …").
 - The whole-notebook list (`all=1`) stops at 5,000 files and 12 folders deep; the answer then has `truncated: true`,
@@ -79,3 +81,5 @@ that the reply is based on my real files rather than on what I paste into the me
 - `public/index.html`: `#dropOverlay`.
 - `lib/server/routes/files.js`, `lib/server/folders.js`, `lib/server/chat.js`: `/api/upload`, `/api/folder/files` (`listFolder`), `runTurn` (attachments, access upgrade, skills).
 - `lib/skills.js`: `resolve`.
+- Browser tests: `e2e/chat-attach.spec.js` (with `e2e/chat-helpers.js` and the Test engine's "What did I send?" in
+  `e2e/start-server.js`).

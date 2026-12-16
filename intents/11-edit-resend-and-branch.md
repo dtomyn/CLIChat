@@ -54,6 +54,9 @@ try an alternative in a separate copy of the chat, so that I can correct course 
 - **Retry** produces a new reply to the same text and attachments, replacing the old reply.
 - **Branch** on a reply creates `<title> (branch)` with the messages up to that reply, the same pins and no 👍/👎.
 - Forking with an unknown message id returns 400.
+- Each line above, plus **Cancel** and Esc in the edit box, the engine being given only the earlier conversation after
+  **Replace**, and the **Branched from** link, has a browser test in `e2e/chat-edit-branch.spec.js` (Retry and Try
+  again in `e2e/chat-reply-actions.spec.js` and `e2e/chat-basics.spec.js`) ([96](96-chat-path-tests.md)).
 
 ## Decisions
 - Rewind clears the engine session and replays stored history rather than trying to rewind the CLI's own session
@@ -61,8 +64,7 @@ try an alternative in a separate copy of the chat, so that I can correct course 
 
 ## Limits
 - The replay after a rewind or in a branch includes only the last 12 messages, so older context is dropped.
-- **Retry** passes a `retryNote` flag that `sendMessage` does not use; a retry is a plain resend.
-- No automated test covers edit, retry or fork; the behaviour above is from the code.
+- A retry is a plain resend of the same message and attachments; the engine isn't told it is a retry.
 
 ## Source
 - `public/js/chat.js`, `public/js/chat-clicks.js`, `public/js/chat-actions.js`, `public/js/streaming.js`: `msgHTML` (edit box, **Edit**), `assistantInner` (**Retry**, **Branch**, **Try again**), `chatClicks`,
@@ -70,3 +72,5 @@ try an alternative in a separate copy of the chat, so that I can correct course 
   `branchFrom`, `branchAndSend`, `forkedFromHTML`, `sendMessage` (`truncateFrom`).
 - `lib/server/routes/chat.js`, `lib/server/chat.js`, `lib/server/insights.js`: `handleChat`, `runTurn` (`truncateFrom`, sessions reset), `historyPrompt`, `POST
   /api/conversations/:id/fork`, `insights` (`copied`).
+- Browser tests: `e2e/chat-edit-branch.spec.js`, `e2e/chat-reply-actions.spec.js` (Retry), `e2e/chat-basics.spec.js`
+  (Try again).

@@ -35,6 +35,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 11 | Edit and resend, rewind, and branch a chat | [11-edit-resend-and-branch.md](11-edit-resend-and-branch.md) |
 | 12 | Save a reply as Word, Excel, PowerPoint or Markdown | [12-export-a-reply.md](12-export-a-reply.md) |
 | 13 | See what files changed and compare before/after | [13-see-file-changes.md](13-see-file-changes.md) |
+| 96 | Tests for the main chat paths (browser tests for 05–12) | [96-chat-path-tests.md](96-chat-path-tests.md) |
 
 ### Agents and prompts
 | # | Intent | File |
