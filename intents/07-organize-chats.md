@@ -7,7 +7,7 @@ delete, so that I can get back to earlier work quickly.
 ## Where
 - Sidebar **Chats**: **Search chats** box, the chat list, each chat's ⋯ menu.
 - Chat header: the title (click to rename) and the ⋯ menu.
-- **New chat** (Ctrl K).
+- **New chat**, and **Find** beside it (Ctrl K), which also lists chats ([75](75-find-anything.md)).
 
 ## Inputs & controls
 | Control | Effect |
@@ -18,7 +18,7 @@ delete, so that I can get back to earlier work quickly.
 | Chat ⋯ › **Delete** / header ⋯ › **Delete chat** | Asks **Delete this chat?** then deletes it. |
 | Header ⋯ › **Copy whole conversation** | Copies every message as "You:" / "<agent>:" blocks separated by `---`. |
 | Header ⋯ › **Open notebook** | Opens the Notebook drawer ([02](02-choose-notebook-folder.md)). |
-| **New chat** / Ctrl K | Clears the draft and returns to the home screen. |
+| **New chat** / Ctrl K, Enter | Clears the draft and returns to the home screen (Ctrl K opens **Find**, whose first row is **Start a new chat**). |
 
 ## Behaviour (as implemented)
 - **Auto-title** (`autoTitle`): a new chat is first titled with the first 48 characters of the message (… when
@@ -55,7 +55,7 @@ delete, so that I can get back to earlier work quickly.
 - Searching "budget" shows only chats whose title or last message contains it.
 
 ## Limits
-- Search covers titles and the last message's preview only, not whole conversations.
+- Search covers titles and the last message's preview only, not whole conversations (the same for **Find**'s Chats group).
 - Delete is permanent; there is no archive or trash.
 - Pinned chats have no manual order (newest activity first).
 

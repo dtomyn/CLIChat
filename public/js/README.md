@@ -21,6 +21,7 @@ The browser UI is made of native ES modules. There is no bundler and no build st
 | `markdown.js` | `md()`, the `marked` renderer, DOMPurify hook, `highlight` |
 | `menu.js`, `modal.js` | Pop-up menus and dialogs |
 | `sidebar.js` | Pinned agents and the chats list |
+| `find.js`, `find-match.js` | **Find** (Ctrl+K): the dialog and what picking a row opens; the matching and ranking, kept import-free so `test/find-match.test.js` can load it |
 | `composer.js` | Message box: attachments, access level, `/` file picker, suggested next steps |
 | `home.js` | Home page, sample packs, Lumen-only badges |
 | `chat.js` | Chat page and message rendering (`renderChat`, `msgHTML`, `assistantInner`, `rerenderMsg`) |

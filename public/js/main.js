@@ -13,6 +13,7 @@ import { changeFolder, closeDrawer, openDrawer } from './folder.js';
 import { openSettings } from './settings.js';
 import { openOnboarding } from './onboarding.js';
 import { pollRuns, updateRunsBadge } from './runs.js';
+import { openFind } from './find.js';
 
 async function boot() {
   hydrateIcons();
@@ -119,7 +120,7 @@ function newChat() { S.draft = { text: '', attachments: [], assistantId: null, a
 function openShortcuts() {
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const rows = [
-    ['Start a new chat', [MOD, 'K']],
+    ['Find agents, tasks, prompts and chats (Enter on an empty box starts a new chat)', [MOD, 'K']],
     ['Send your message', ['Enter']],
     ['New line in your message', ['Shift', 'Enter']],
     ['Fill in the suggested next step (empty message box)', ['↑']],
@@ -139,6 +140,8 @@ function openShortcuts() {
 
 function bindChrome() {
   $('#newChatBtn').addEventListener('click', newChat);
+  $('#findBtn').addEventListener('click', openFind);
+  if (/Mac|iPhone|iPad/.test(navigator.platform)) $('#findBtn kbd').textContent = '⌘ K';
   $$('[data-nav]').forEach((n) => n.addEventListener('click', () => go(n.dataset.nav === 'home' ? '' : n.dataset.nav)));
   $('#filesNavBtn').addEventListener('click', openDrawer);
   $('#settingsBtn').addEventListener('click', () => openSettings());
@@ -170,7 +173,7 @@ function bindChrome() {
     const mod = e.ctrlKey || e.metaKey;
     const typing = e.target.closest?.('input,textarea,select,[contenteditable="true"]');
     const modalOpen = $('#modalRoot').children.length > 0;
-    if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); newChat(); }
+    if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!modalOpen) openFind(); }
     else if (e.key === 'Escape' && !e.defaultPrevented) {
       const open = menuEl || modalOpen || $('#filesDrawer').classList.contains('open');
       closeMenu(); closeDrawer();
@@ -199,4 +202,4 @@ function bindChrome() {
 
 boot().catch((e) => { document.body.innerHTML = `<div style="padding:40px;font-family:system-ui"><h2>Lumen couldn't start</h2><p>${esc(e.message)}</p></div>`; });
 
-export { applyTheme, openShortcuts, renderUser, saveSettings };
+export { applyTheme, newChat, openShortcuts, renderUser, saveSettings };

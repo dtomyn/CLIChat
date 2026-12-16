@@ -174,4 +174,4 @@ const LUMEN_ONLY_TIP = 'Lumen only: this runs on your computer and isn’t part 
 const needsLocalTools = (r) => r.access === 'edit' || (r.fields || []).some((f) => /\.(mpp|xml)\b/i.test(f.accept || ''));
 const lumenOnlyBadge = (tip = LUMEN_ONLY_TIP) => `<span class="badge lumen-only" title="${esc(tip)}">Lumen only</span>`;
 
-export { LUMEN_ONLY_TIP, lumenOnlyBadge, recipeCard, renderHome, renderSamplesPage };
+export { LUMEN_ONLY_TIP, lumenOnlyBadge, needsLocalTools, recipeCard, renderHome, renderSamplesPage };

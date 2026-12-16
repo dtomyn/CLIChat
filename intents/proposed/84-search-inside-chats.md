@@ -1,7 +1,7 @@
 # 84 — Search inside chats (proposed)
 
 **Status:** proposed, not built · **Size:** S–M · **Needs first:** nothing. If
-[75](75-find-anything.md) is built, its Chats group uses this too. Ground rules and how to verify:
+[75](../75-find-anything.md) is built, its Chats group uses this too. Ground rules and how to verify:
 [README](README.md).
 
 ## Intent

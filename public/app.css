@@ -1022,3 +1022,26 @@ body { font-size: 14.5px; }
 .pill .no-web { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--amber, #b7791f) 18%, transparent); color: inherit; margin-left: 2px; }
 .composer-hint .web-note { margin-left: 8px; font-weight: 600; }
 .foundry-note { margin: -8px 0 16px; }
+
+/* Find (public/js/find.js): the sidebar button beside New chat, and the dialog that Ctrl+K opens */
+.sidebar-actions { display: flex; gap: 6px; }
+.sidebar-actions .new-chat { white-space: nowrap; gap: 8px; padding-inline: 10px; }
+.sidebar-actions #newChatBtn { flex: 1; min-width: 0; }
+.new-chat.find-btn { flex: none; gap: 5px; padding-inline: 8px; font-weight: 500; color: var(--text-2); }
+.new-chat.find-btn > [data-icon] { background: transparent; color: var(--muted); width: 16px; }
+.new-chat.find-btn kbd { margin-left: 1px; }
+.modal.find-modal { max-width: 620px; height: min(560px, calc(100vh - 48px)); overflow: hidden; }
+.find-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.find-head .ico { width: 18px; height: 18px; flex: none; }
+.find-input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; padding: 4px 0; }
+.find-modal .modal-body { padding: 6px 8px 10px; flex: 1; min-height: 0; }
+.find-group + .find-group { margin-top: 4px; }
+.find-group-label { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 10px 10px 4px; }
+.find-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
+.find-row.focus { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+.find-emoji { width: 22px; flex: none; text-align: center; font-size: 17px; color: var(--muted); }
+.find-emoji .ico { width: 15px; height: 15px; }
+.find-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.find-name { font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.find-sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.find-empty { color: var(--muted); font-size: 14px; padding: 12px 10px 4px; margin: 0; }

@@ -72,7 +72,7 @@ name starts with the number of the intent it checks ("08 · …"), so a failure 
 - A reply that saved a file shows its file card; **Export › Word document** saves a `.docx` in `Exports/` and adds its
   card.
 - **Copy** on a code block copies the code; **Copy table** copies tab-separated text and an HTML table.
-- `/` jumps to the message box, Ctrl+/ shows **Keyboard shortcuts**, Ctrl+K starts a new chat.
+- `/` jumps to the message box, Ctrl+/ shows **Keyboard shortcuts**, Ctrl+K then Enter starts a new chat (Ctrl+K opens **Find**, [75](75-find-anything.md)).
 
 **`e2e/chat-edit-branch.spec.js`** ([11](11-edit-resend-and-branch.md), [07](07-organize-chats.md))
 - Editing the second of three messages asks **Replace the rest of this chat?**; **Replace** drops the later turns and

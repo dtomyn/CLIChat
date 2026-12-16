@@ -163,7 +163,7 @@ test('10 · Copy on a code block copies the code, and Copy table copies the tabl
   expect(html).toContain('Venue');
 });
 
-test('10 · "/" jumps to the message box, Ctrl+/ shows the shortcut list and Ctrl+K starts a new chat', async ({ page }) => {
+test('10 · "/" jumps to the message box, Ctrl+/ shows the shortcut list and Ctrl+K, Enter starts a new chat', async ({ page }) => {
   await startChat(page, 'Say "Shortcuts"');
   await blur(page);
   await expect(page.locator('#input')).not.toBeFocused();
@@ -174,9 +174,12 @@ test('10 · "/" jumps to the message box, Ctrl+/ shows the shortcut list and Ctr
   const dialog = page.locator('.modal', { hasText: 'Keyboard shortcuts' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Copy the last reply');
+  await expect(dialog).toContainText('Find agents, tasks, prompts and chats');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await page.keyboard.press('Control+K');
+  await page.keyboard.press('Control+K'); // opens Find (intent 75); Enter on its empty box starts a new chat
+  await expect(page.locator('.find-input')).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page).not.toHaveURL(/#\/c\//);
   await expect(page.locator('.msg')).toHaveCount(0);
   await expect(page.locator('#input')).toBeVisible();

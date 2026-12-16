@@ -28,7 +28,7 @@ so that a good answer turns into work quickly.
 Keyboard shortcuts (`openShortcuts`, handled in `bindChrome`; Ctrl is ⌘ on a Mac):
 | Keys | Effect |
 |---|---|
-| Ctrl+K | Start a new chat. |
+| Ctrl+K | Open **Find** ([75](75-find-anything.md)); Enter on its empty box starts a new chat. Not while another dialog is open. |
 | Enter / Shift+Enter | Send / new line. |
 | ↑ (empty message box) | Fill in the suggested next step. |
 | `/` (not typing) | Jump to the message box. `/` in the message box references a file ([08](08-attach-and-reference-files.md)). |
@@ -67,12 +67,12 @@ Keyboard shortcuts (`openShortcuts`, handled in `bindChrome`; Ctrl is ⌘ on a M
 - Clicking 👍 twice leaves no rating; 👎 with **Too long** and a note stores both, and the note is capped at 2000 characters.
 - Esc during a reply with no menu open stops it (an Esc that a menu, dialog or box used for itself does not); Ctrl+Shift+C copies the last reply's text.
 - Browser tests ([96](96-chat-path-tests.md)) cover each line above, plus **Copy**, **Copy whole conversation**, Copy on
-  a code block, feedback shown after a reload and in **Insights**, `/`, Ctrl+/ and Ctrl+K: `e2e/chat-reply-actions.spec.js`,
+  a code block, feedback shown after a reload and in **Insights**, `/`, Ctrl+/ and Ctrl+K, Enter: `e2e/chat-reply-actions.spec.js`,
   with the Esc lines in `e2e/chat-basics.spec.js`.
 
 ## Limits
 - The tests check what Copy table puts on the clipboard (tab-separated text and an HTML table), not a paste into Excel;
-  of the Escs a menu, dialog or box uses for itself, only a menu's is tested.
+  of the Escs a menu, dialog or box uses for itself, only a menu's and **Find**'s (`e2e/find.spec.js`) are tested.
 - Suggested steps depend on the engine following the closing-line instruction or using a "Next steps" heading.
 - Copy copies Markdown source, not rendered rich text (only tables are copied rich).
 

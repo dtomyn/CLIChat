@@ -14,6 +14,8 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
   arrow keys and Enter pick), lists Lumen and the sidebar's pinned agents first, then **All agents** A–Z, then (last, under **Microsoft Foundry**) the
   Foundry agents when Foundry is set up or one is pinned or current, and scrolls inside a fixed height. **Create an agent** stays visible while filtering (`e2e/agent-search.spec.js`).
 - Sidebar **Agents** list (`#agentList`).
+- **Find** (Ctrl K, [75](75-find-anything.md)): its Agents group finds agents with the same search text as the Agents page and
+  picking one does what **Start chat** does; with an empty box it lists the pinned agents.
 
 ## Inputs & controls
 | Control | Effect |

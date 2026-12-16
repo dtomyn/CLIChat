@@ -1316,4 +1316,4 @@ async function showDiff(file, mid, workspace) {
 }
 // ---------------------------------------------------------------- assistants page
 
-export { pollRuns, renderRun, renderRuns, showDiff, updateRunsBadge };
+export { pollRuns, renderRun, renderRuns, showDiff, startNewRun, updateRunsBadge };

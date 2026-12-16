@@ -7,7 +7,7 @@ screen that greets me by name and shows what I can do, so that I can start worki
 ## Where
 - **`Start Lumen.cmd`** (Windows) or `npm start`; the browser opens at `http://localhost:4317`.
 - The 3-step welcome dialog on first run.
-- The home screen (rail **Chat**, the Lumen logo, or **New chat** / Ctrl K).
+- The home screen (rail **Chat**, the Lumen logo, or **New chat**, or Ctrl K then Enter).
 - **Settings** (the user card at the bottom of the sidebar): **Your name**, **Appearance**.
 
 ## Inputs & controls

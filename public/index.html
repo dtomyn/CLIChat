@@ -35,7 +35,10 @@
         <button class="brand" data-nav="home" title="Home"><span class="brand-name">Lumen</span></button>
       </div>
 
-      <button class="new-chat" id="newChatBtn"><span data-icon="edit"></span>New chat <kbd>Ctrl K</kbd></button>
+      <div class="sidebar-actions">
+        <button class="new-chat" id="newChatBtn"><span data-icon="edit"></span>New chat</button>
+        <button class="new-chat find-btn" id="findBtn" title="Find agents, guided tasks, prompts, workflows and chats" aria-label="Find" aria-keyshortcuts="Control+K"><span data-icon="search"></span>Find <kbd>Ctrl K</kbd></button>
+      </div>
 
       <div class="side-label"><span>Agents</span><a href="#/assistants" data-nav="assistants">All agents</a></div>
       <div class="agent-list" id="agentList"></div>

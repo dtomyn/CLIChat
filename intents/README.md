@@ -32,6 +32,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 05 | Chat and watch the reply stream | [05-chat-with-lumen.md](05-chat-with-lumen.md) |
 | 06 | Choose what Lumen may do and the response mode | [06-control-access-and-response-mode.md](06-control-access-and-response-mode.md) |
 | 07 | Find and organize chats | [07-organize-chats.md](07-organize-chats.md) |
+| 75 | Find anything from one search box (Ctrl+K) | [75-find-anything.md](75-find-anything.md) |
 | 08 | Attach and reference files | [08-attach-and-reference-files.md](08-attach-and-reference-files.md) |
 | 09 | Pin files to a chat | [09-pin-files-to-chat.md](09-pin-files-to-chat.md) |
 | 10 | Act on a reply (copy, next steps, feedback, shortcuts) | [10-act-on-a-reply.md](10-act-on-a-reply.md) |
