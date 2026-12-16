@@ -17,6 +17,8 @@ import { pinnedAgentIds } from './sidebar.js';
 
 // The web setting for what the box is showing: the open chat, or the new chat being drafted.
 const chatWeb = (conv) => webOn(conv || { web: S.draft.web });
+// Microsoft Foundry agents use their Foundry project's tools, so the switch makes no promise for them.
+const foundryChat = (a) => !!a?.foundry?.agent;
 
 function composerHTML({ home = false, conv = null } = {}) {
   const d = S.draft;
@@ -35,14 +37,14 @@ function composerHTML({ home = false, conv = null } = {}) {
         <div class="composer-row">
           <button class="pill round" id="attachBtn" title="Add content">${icon('plus')}</button>
           ${home || conv ? `<button class="pill outline" id="assistantPill" title="Which agent answers" data-color="${esc(a.color)}"><span class="a-badge sm">${esc(a.emoji)}</span><span class="lbl">${esc(a.name)}</span>${icon('chevron', 'caret')}</button>` : ''}
-          <button class="pill" id="accessPill" title="What Lumen is allowed to do">${ACCESS[access]?.emoji || '👀'} <span class="lbl">${esc(ACCESS[access]?.short || 'Can read files')}</span>${chatWeb(conv) ? '' : '<span class="no-web" title="Lumen will not search or read the web in this chat">No web</span>'}${icon('chevron', 'caret')}</button>
+          <button class="pill" id="accessPill" title="What Lumen is allowed to do">${ACCESS[access]?.emoji || '👀'} <span class="lbl">${esc(ACCESS[access]?.short || 'Can read files')}</span>${chatWeb(conv) || foundryChat(a) ? '' : '<span class="no-web" title="Lumen will not search or read the web in this chat">No web</span>'}${icon('chevron', 'caret')}</button>
           <span class="spacer"></span>
           ${model && p.models.length > 1 ? `<button class="pill" id="modelPill" title="Response mode">${icon('gauge')}<span class="lbl">${esc(model.label)}</span>${icon('chevron', 'caret')}</button>` : ''}
           <button class="send-btn ${live ? 'stop' : ''}" id="sendBtn" title="${live ? 'Stop' : 'Send (Enter)'}">${icon(live ? 'stop' : 'send')}</button>
         </div>
         <input type="file" id="fileInput" multiple hidden>
       </div>
-      <div class="composer-hint">${!home && !live && suggestedNextStep(conv) ? `<span class="suggest-hint"><kbd>↑</kbd> fills in the suggested next step · </span>` : ''}${boundaryNote(a)}${chatWeb(conv) ? '' : ' <span class="web-note">The web is off for this chat.</span>'}</div>
+      <div class="composer-hint">${!home && !live && suggestedNextStep(conv) ? `<span class="suggest-hint"><kbd>↑</kbd> fills in the suggested next step · </span>` : ''}${boundaryNote(a)}${chatWeb(conv) || foundryChat(a) ? '' : ' <span class="web-note">The web is off for this chat.</span>'}</div>
     </div>`;
 }
 
@@ -211,7 +213,7 @@ function bindComposer(root, { conv = null } = {}) {
       if (conv) { conv.access = k; if (conv.id) await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { access: k } }); renderChat(); } else { S.draft.access = k; renderHome(); }
       toast(`${v.label} — ${k === 'edit' ? 'Lumen can now save files' : k === 'read' ? 'Lumen can read your folder' : 'files are off-limits'}`, 'shield');
     } })),
-    { sep: true },
+    ...(foundryChat(assistantById(conv ? conv.assistantId : S.draft.assistantId || 'lumen')) ? [] : [{ sep: true },
     { icon: 'globe', label: `Web: ${web ? 'on' : 'off'}`, hint: web ? 'Lumen can search and read web pages. Choose to turn it off for this chat.' : 'Lumen will not search or read the web. Choose to turn it on for this chat.', run: async () => {
       const next = !web;
       if (conv) {
@@ -219,7 +221,7 @@ function bindComposer(root, { conv = null } = {}) {
         conv.web = next; renderChat();
       } else { S.draft.web = next; renderHome(); }
       toast(next ? 'The web is on for this chat' : 'The web is off for this chat', 'shield');
-    } }]);
+    } }])]);
   });
   $('#modelPill', root)?.addEventListener('click', (e) => openMenu(e.currentTarget, [{ heading: 'Response mode' }, ...(provider()?.models || []).map((m) => ({ label: m.label, hint: m.hint, selected: S.settings.model === m.id, run: async () => { await saveSettings({ model: m.id }); rerenderCurrent(); } }))], { align: 'right' }));
   root._sync = syncSend;

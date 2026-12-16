@@ -68,18 +68,21 @@ const ACCESS_FLAGS = {
 };
 
 const WEB_TOOL_NAMES = ['web_fetch', 'web_search'];
+// An empty --available-tools= means "no limit" to Copilot, so "Just chat" with the web off names a tool that does not
+// exist: nothing real is available, and the list is never empty.
+const NO_TOOLS = 'lumen_no_tools';
 /** The permission flags for an access level. With the web off no address is allowed and both web tools are removed
- *  and denied (denials win), at every level. */
+ *  (the list of tools the model sees) and every address is denied (denials win), at every level. */
 function accessFlags(access, web = true) {
   const flagsFor = ACCESS_FLAGS[access] || ACCESS_FLAGS.read;
   if (web !== false) return flagsFor;
   const flags = flagsFor.flatMap((f) => {
     if (f === '--allow-all-urls') return [];
     if (f === '--allow-all') return ['--allow-all-tools', '--allow-all-paths']; // --allow-all includes every address
-    if (f === '--available-tools=web_fetch') return ['--available-tools='];
+    if (f === '--available-tools=web_fetch') return [`--available-tools=${NO_TOOLS}`];
     return [f];
   });
-  return [...flags, `--excluded-tools=${WEB_TOOL_NAMES.join(',')}`, ...WEB_TOOL_NAMES.map((t) => `--deny-tool=${t}`)];
+  return [...flags, `--excluded-tools=${WEB_TOOL_NAMES.join(',')}`, '--deny-tool=url'];
 }
 
 function friendlyTool(name, input = {}, d = {}) {

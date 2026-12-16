@@ -45,7 +45,7 @@ needed.
   folder unless the user names another. **Just chat** gets none of this: no folder reaches the engine.
 - **GitHub Copilot** (`ACCESS_FLAGS`): `chat` = `--available-tools=web_fetch` and denies `shell` and `write`; `read`
   allows tools but denies `shell` and `write`; `edit` denies `shell`. With the web off, the web tools are left out of
-  both engines' tool lists and denied ([87](87-no-web-switch.md)).
+  both engines' tool lists (Copilot also denies every address) ([87](87-no-web-switch.md)).
 - **Lumen's document tools** follow the same level (`skills.toolConfig`): none in `chat`; read tools only in `read`
   (the Office server runs with `OFFICE_MCP_READONLY=1`); write tools only in `edit`. Every skill's write tool and
   every Azure DevOps proposal needs **Create & edit files**. The AI is told the level (`promptFor`): in `chat` to ask

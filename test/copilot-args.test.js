@@ -17,10 +17,14 @@ test('with the web off no level allows addresses, and both web tools are removed
     assert.equal(flags.includes('--allow-all-urls'), false, `${access}: no --allow-all-urls`);
     assert.equal(flags.includes('--allow-all'), false, `${access}: --allow-all includes every address`);
     assert.ok(flags.includes('--excluded-tools=web_fetch,web_search'), access);
-    assert.ok(flags.includes('--deny-tool=web_fetch') && flags.includes('--deny-tool=web_search'), access);
+    assert.ok(flags.includes('--deny-tool=url'), `${access}: every address denied`);
     assert.equal(flags.includes('--available-tools=web_fetch'), false, access);
   }
-  assert.ok(accessFlags('chat', false).includes('--available-tools='), '"Just chat" lists no tool');
+  const chatTools = accessFlags('chat', false).filter((f) => f.startsWith('--available-tools'));
+  assert.equal(chatTools.length, 1, '"Just chat" keeps an allow-list');
+  assert.match(chatTools[0], /^--available-tools=[^,]+$/, 'never empty (an empty list means no limit to Copilot)');
+  for (const access of ['chat', 'read', 'edit', 'full']) for (const f of accessFlags(access, false)) assert.notEqual(f, '--available-tools=', access);
+  assert.doesNotMatch(chatTools[0], /web_|view|glob|grep|bash|shell/, 'the one name is not a real tool');
   // File protections are unchanged
   assert.ok(accessFlags('read', false).includes('--deny-tool=write'));
   assert.ok(accessFlags('edit', false).includes('--deny-tool=shell'));
