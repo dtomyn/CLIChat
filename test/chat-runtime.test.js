@@ -486,3 +486,58 @@ test('the notification switch is a yes or no', async () => {
   assert.equal((await request('/api/settings', 'PUT', { notifyWhenReady: true })).data.notifyWhenReady, true);
   store.settings.set({ notifyWhenReady: false });
 });
+
+test('a reply stopped from the page that started it is not unread, and closing Lumen leaves unwatched replies read too', async () => {
+  const id = await newChat();
+  let g = gate(); script = halfway(g);
+  const starter = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Work on it' }) });
+  await g.running;
+  // The page's Stop: it asks the server to stop and drops its own request.
+  starter.abort();
+  assert.equal((await request(`/api/chat/${id}/stop`, 'POST')).status, 200);
+  await waitFor(() => !chatRuntime.running.has(id));
+  let c = store.conversations.get(id);
+  assert.equal(c.messages.at(-1).stopped, true);
+  assert.equal(c.unread, undefined);
+  // Closing Lumen stops every reply (shutdown in server.js): a reply nobody was watching isn't made unread by it.
+  g = gate(); script = halfway(g);
+  const second = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Again' }) });
+  await g.running;
+  second.abort();
+  await waitFor(() => chatRuntime.running.get(id)?.watched() === false);
+  for (const r of chatRuntime.running.values()) r.abort();
+  await waitFor(() => !chatRuntime.running.has(id));
+  c = store.conversations.get(id);
+  assert.equal(c.messages.at(-1).stopped, true);
+  assert.equal(c.unread, undefined);
+});
+
+test('only replies sent from a chat page are listed as running (Lumen\'s own turns never become unread)', async () => {
+  const id = await newChat();
+  const g = gate(); script = halfway(g);
+  const pending = chatRuntime.runTurn({ conversationId: id, message: 'A workflow stage' });
+  await g.running;
+  assert.equal(chatRuntime.running.has(id), true);
+  assert.equal((await request('/api/conversations')).data.find((c) => c.id === id).running, undefined);
+  g.open();
+  await pending;
+  assert.equal(store.conversations.get(id).unread, undefined);
+});
+
+test('a chat deleted mid-reply and restored shows the reply so far as stopped', async () => {
+  const id = await newChat();
+  const g = gate(); script = halfway(g);
+  chatRuntime.options.partialSaveMs = 40;
+  try {
+    const pending = chat({ conversationId: id, message: 'A long one' });
+    await g.running;
+    await waitFor(() => store.conversations.get(id)?.messages.at(-1).partial === true);
+    assert.equal((await request(`/api/conversations/${id}`, 'DELETE')).status, 200);
+    await pending;
+    assert.equal((await request(`/api/conversations/${id}/restore`, 'POST')).status, 200);
+    const last = store.conversations.get(id).messages.at(-1);
+    assert.equal(last.content, 'First part.');
+    assert.equal(last.partial, undefined);
+    assert.equal(last.stopped, true);
+  } finally { chatRuntime.options.partialSaveMs = 10000; }
+});

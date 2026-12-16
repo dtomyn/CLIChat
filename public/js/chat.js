@@ -158,7 +158,7 @@ function assistantInner(m, a, live, conv = S.current) {
     ${(m.approvals || []).length ? `<div class="approval-cards">${m.approvals.map((id) => approvalCard(id, m)).join('')}</div>` : ''}
     ${m.error ? errorCard(m, conv) : ''}
     ${m.stopped ? `<div class="msg-meta" style="margin:6px 0 0">Stopped</div>` : ''}
-    ${m.interrupted && !live ? `<div class="msg-meta interrupted">${icon('alert')}<span>This reply was interrupted.</span><button class="btn soft sm" data-retry="${m.id}">${icon('retry')}Try again</button></div>` : ''}
+    ${m.interrupted && !live && !m.error ? `<div class="msg-meta interrupted">${icon('alert')}<span>This reply was interrupted.</span><button class="btn soft sm" data-retry="${m.id}">${icon('retry')}Try again</button></div>` : ''}
     ${!live && (m.content || m.error) ? `<div class="msg-actions"><button data-copy-msg="${m.id}">${icon('copy')}Copy</button>${m.error || m.interrupted ? '' : `<button data-retry="${m.id}" title="Replace this reply with a new one">${icon('retry')}Retry</button>`}<button data-branch="${m.id}" title="Continue from here in a new chat">${icon('branch')}Branch</button>${m.content ? `<button data-save-as title="Export this reply to Word, Excel, PowerPoint or Markdown">${icon('save')}Export</button>${feedbackButtons(m)}` : ''}${usageMeta(m)}${m.content ? '<span class="ai-note">AI-generated content may be incorrect</span>' : ''}</div>` : ''}
     ${steps.length ? `<div class="suggest-chips">${steps.map((s) => `<button class="suggest-chip" data-suggest="${esc(s)}" title="${esc(s)}&#10;&#10;Click to send · Shift-click to edit first">${esc(s.length > 140 ? `${s.slice(0, 139)}…` : s)}</button>`).join('')}</div>` : ''}`;
 }

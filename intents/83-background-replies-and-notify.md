@@ -29,27 +29,33 @@ to the chat, and to be told when it is ready, so that I don't sit watching or ke
   `joinReply` in `public/js/streaming.js`) joins the stream. Events are folded by the same `foldEvent` that
   `sendMessage` uses, so a joined reply renders exactly like one the tab started, steps and Approve cards included.
   When the stream ends the page reads the saved chat again and shows it as saved (a chat that had already finished
-  just shows the saved chat). A joined reply that is stopped ends when the server saves it as stopped (`done` carries
+  just shows the saved chat). If the chat is still replying then (the connection dropped, or another tab started a new
+  reply) the page joins again, waiting longer each time a join brings nothing (1, 2, 4… up to 30 seconds). A dropped
+  connection never counts as the reply finishing. A joined reply that is stopped ends when the server saves it as stopped (`done` carries
   `stopped: true`); if the server doesn't answer within 5 seconds the page stops following it anyway.
 - **Two tabs** on the same chat both see the reply as it arrives; closing either does not stop it; **Stop** in either
   stops it.
 - **Saved along the way.** While a reply runs, the reply so far is written to the chat's file every 10 seconds
   (`options.partialSaveMs`), only when something changed, marked `partial: true`, with `updatedAt` left alone and never
-  for a chat deleted meanwhile. The final save replaces it without the mark. A page opened meanwhile shows the partial
+  for a chat deleted meanwhile. The final save replaces it without the mark. A chat deleted mid-reply (deleting stops
+  the reply) that is restored from Deleted chats shows the partial reply as **Stopped**. A page opened meanwhile shows the partial
   reply until the snapshot arrives. Closing Lumen normally (Ctrl+C) still stops replies so each is saved as **Stopped**.
 - **Interrupted.** When Lumen starts (`markInterrupted`, called from `server.js` before anything can run), a reply still
   marked `partial` (Lumen was ended without finishing it) keeps what was written, loses the mark and gets
   `interrupted: true`; the chat shows "This reply was interrupted." with **Try again** (which replaces the reply, like
   Retry). Only files that mention `partial` are read in full; their place in the chat list is kept.
 - **Unread.** A reply started from a chat page that finishes when no page is listening any more (the tab was closed or
-  refreshed and nobody opened the chat) marks the chat `unread: true`. A reply a page is still following finishes as
+  refreshed and nobody opened the chat) marks the chat `unread: true`. A stopped reply never does (Stop, deleting the
+  chat, or closing Lumen are the person's own doing). A reply a page is still following finishes as
   read in the chat being looked at; in any other chat (the person moved to another chat or the home page) the page
-  marks it unread itself (`replyFinished`, `PATCH { unread: true }`). Scheduled chats were already created unread
+  marks it unread itself (`replyFinished`, `PATCH { unread: true }`), only for a reply the server says has ended (not a
+  refused send or a lost connection). Scheduled chats were already created unread
   ([18](18-schedule-prompts.md)); replies Lumen starts by itself for workflow stages and hand-offs are left as before
   (the Lifecycle page has its own badge). Opening a chat marks it read, as before.
-- **Watching replies the page isn't following.** `GET /api/conversations` marks chats that are replying with
-  `running: true`; while one is listed that the page isn't following, the page asks for the list again every 3 seconds
-  until it ends, so the unread dot and the title appear without a reload.
+- **Watching replies the page isn't following.** `GET /api/conversations` marks chats replying to a message sent from a
+  chat page with `running: true` (not Lumen's own turns for schedules and workflow stages); while one is listed that
+  the page isn't following, the page asks for the list again every 3 seconds until it ends, so the unread dot and the
+  title appear without a reload. If the list can't be read it tries again later and later, up to once a minute.
 - **Tab title** (`noteConvs`, `public/js/notify.js`, after every fresh chat list and at start): "(2) Lumen" while two
   chats are unread, "Lumen" when none are.
 - **Desktop notification**, only when the switch is on, the browser allows it and the Lumen tab is hidden: "Reply
@@ -74,7 +80,9 @@ to the chat, and to be told when it is ready, so that I don't sit watching or ke
   both streams with `stopped: true`; the reply is saved along the way with `partial: true` and the mark goes at the end
   (one reply, not two); a `partial` reply becomes `interrupted` at the next start with its text and `updatedAt` kept,
   and older files are untouched; a reply that ends with no page listening marks the chat unread, one a joined page saw
-  doesn't, and an error that ends unseen is listed with `attention`; the notification setting is a yes or no.
+  doesn't, and an error that ends unseen is listed with `attention`; the notification setting is a yes or no; a reply stopped
+  from its page or by closing Lumen is not unread; Lumen's own turns aren't listed as running; a chat deleted mid-reply
+  and restored shows the partial reply as stopped.
 - `e2e/background-replies.spec.js`: after a refresh mid-reply the step and the text so far appear at once and the reply
   carries on to the end without a second reload; two tabs both see the reply, closing one doesn't stop it, Stop in the
   other does; joining a chat that is not replying answers `done` and the page shows the saved chat; a reply that
@@ -90,11 +98,14 @@ to the chat, and to be told when it is ready, so that I don't sit watching or ke
 - While the Lumen tab is hidden the browser pauses redrawing it; the reply shows up to date when the tab comes back.
 - Notifications need the Lumen tab to be open (hidden is fine); nothing is shown when no Lumen page is open.
 - Replies Lumen starts by itself for workflow stages don't mark their chats unread.
+- Each tab following a reply decides on its own: a tab where the chat isn't open marks it unread even when another tab
+  shows it (the dot goes when the chat is next opened).
+- A reply both interrupted and failed shows only the error card's **Try again**.
 
 ## Source
 `lib/server/chat.js` (`Reply`, `running`, `runTurn`, `takeTurn` partial save, `markInterrupted`, `options`);
 `lib/server/routes/chat.js` (`handleChat`, `joinReply`, `GET /api/chat/:id/stream`, `running` in
-`GET /api/conversations`); `lib/store.js` (`conversations.list` `attention`); `lib/server/routes/core.js`
+`GET /api/conversations`); `lib/store.js` (`conversations.list` `attention`, `conversations.restore`); `lib/server/routes/core.js`
 (`notifyWhenReady`); `server.js` (start-up `markInterrupted`); `public/js/streaming.js` (`sendMessage`, `readEvents`,
 `foldEvent`, `finishReply`, `joinReply`, `stopConv`); `public/js/chat.js` (`openConversation`, `waitForBackground`,
 interrupted line in `assistantInner`); `public/js/notify.js` (`noteConvs`, `replyFinished`, `askToNotify`);

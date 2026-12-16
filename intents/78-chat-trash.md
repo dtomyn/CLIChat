@@ -26,7 +26,8 @@ doesn't cost me a conversation I still needed.
   the search inside messages, [84](84-search-inside-chats.md)), **Find**, Insights and the Lumen guide's tools without
   any of them changing. The folder is created on first use; an install without it behaves normally.
 - A reply still running in that chat is stopped, and anything waiting for approval in it is discarded. A restored chat
-  shows those approval cards as "This proposed change is no longer available. Ask again to get a new one."
+  shows those approval cards as "This proposed change is no longer available. Ask again to get a new one." The part of
+  that reply saved along the way ([83](83-background-replies-and-notify.md)) comes back marked **Stopped**.
 - **Restore** moves the file back and removes `deletedAt`. `updatedAt` is not touched, so the chat returns to its old
   place in the list, pinned if it was pinned, and is found by search again. It refuses (404) if the chat is not in the
   trash.

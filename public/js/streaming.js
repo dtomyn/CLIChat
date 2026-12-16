@@ -147,13 +147,14 @@ function finishReply(live) {
   }
   const item = S.convs.find((x) => x.id === conv.id); if (item) item.updatedAt = Date.now();
   renderConvList();
-  if (!msg.stopped && (live.done || msg.error)) replyFinished(conv, msg);
+  // Only a reply the server says has ended counts (its errors included); a refused send or a lost connection doesn't.
+  if (!msg.stopped && live.done) replyFinished(conv, msg);
 }
 
 // Follows a reply that is running on the server but was not started by this page (after a refresh, or in another tab):
 // the reply so far appears at once and carries on live, exactly like one this page started. Ends by showing the chat as
 // saved (a chat that was not replying any more just shows the saved chat).
-async function joinReply(conv) {
+async function joinReply(conv, attempt = 0) {
   const id = conv.id;
   let msg = conv.messages[conv.messages.length - 1];
   // The reply so far, as saved along the way, is shown until the snapshot replaces it.
@@ -179,7 +180,12 @@ async function joinReply(conv) {
   if (fresh && S.current === conv && !S.live.has(id)) {
     S.current = fresh;
     if (S.view === 'chat') renderChat();
-    if (fresh.running) joinReply(fresh); // another reply started meanwhile (another tab)
+    // Still replying (the connection dropped, or another tab started a new reply): join again, waiting longer each time a
+    // join brings nothing (up to 30 seconds), so a stream that keeps failing never loops.
+    if (fresh.running) {
+      const worked = live.snapshot || live.done;
+      setTimeout(() => { if (S.current === fresh && !S.live.has(id)) joinReply(fresh, worked ? 0 : attempt + 1); }, worked ? 300 : Math.min(1000 * 2 ** attempt, 30000));
+    }
   }
 }
 

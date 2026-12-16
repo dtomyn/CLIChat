@@ -18,13 +18,22 @@ function noteConvs(convs = S.convs) {
   if (seen) for (const c of unread) if (!seen.has(c.id) && c.id !== openChatId()) announce(c.id, c.title, !!c.attention);
   seen = new Set(unread.map((c) => c.id));
   clearTimeout(watchTimer); watchTimer = null;
-  if (convs.some((c) => c.running && !S.live.has(c.id))) watchTimer = setTimeout(() => refreshConvs().catch(() => {}), 3000);
+  if (convs.some((c) => c.running && !S.live.has(c.id))) watchAgain(WATCH_MS);
+}
+
+// Asks for the chat list again after `ms` (a fresh list calls noteConvs, which decides on the next look). If the server
+// doesn't answer, it tries again later and later, up to once a minute.
+const WATCH_MS = 3000;
+function watchAgain(ms) {
+  clearTimeout(watchTimer);
+  watchTimer = setTimeout(() => { refreshConvs().catch(() => watchAgain(Math.min(ms * 2, 60000))); }, ms);
 }
 
 const openChatId = () => (S.view === 'chat' && !document.hidden ? S.current?.id : null);
 
 // A reply this page followed has ended. The chat being looked at stays read (a notification still comes when the tab is
-// hidden); any other chat becomes unread, like a reply that finished with no page watching.
+// hidden); any other chat becomes unread, like a reply that finished with no page watching. Each tab following the reply
+// decides for itself, so a tab where the chat isn't open marks it unread even when another tab shows it.
 async function replyFinished(conv, msg) {
   if (!conv?.id) return;
   const attention = !!(msg.error || (msg.approvals || []).length);
