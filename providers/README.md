@@ -40,6 +40,9 @@ module.exports = {
                                      // from the stored history if nothing was shown yet). Emit no error with it.
   },
 
+  usesReplay: false,  // optional: the engine never reads `prompt` (it builds its own request), so Lumen skips the
+                      // replayed chat and long-chat summary for it (intent 82). Omit it for engines that read `prompt`.
+
   async complete({ prompt, signal }) { return 'short text'; },  // small helper calls (chat titles, drafting assistants,
                                      // summaries of long chats); stop when `signal` aborts. Return '' on failure.
 };

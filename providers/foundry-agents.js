@@ -37,6 +37,9 @@ module.exports = {
   description: 'Runs the Contoso agents hosted in your Microsoft Foundry project',
   models: [{ id: 'default', label: 'Agent default', hint: 'Each Contoso agent uses the model set for it in Foundry' }],
   supportsResume: true,
+  // It sends only the typed message (and files) to the hosted agent, never Lumen's replayed chat, so Lumen doesn't build
+  // one or summarise long chats for it (intent 82).
+  usesReplay: false,
   agentOnly: true,
 
   async detect() {

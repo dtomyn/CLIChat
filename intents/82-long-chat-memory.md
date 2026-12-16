@@ -31,12 +31,15 @@ Nothing else to set: there is no switch, and the summary can't be edited.
 - **What is replayed** (`replayText`), in this order, separated by `---`:
   1. **Files used earlier in this chat**: every earlier message's attachments and saved files, once each, built in code
      (`earlierFiles`), relative to the project folder or in full when in another of the chat's folders.
-  2. **Summary of the earlier conversation (written by the AI from messages not repeated here)**.
+  2. **Summary of the earlier conversation (written by the AI from messages not repeated here)**, fenced in
+     `<earlier-summary>…</earlier-summary>` so nothing in it (a line starting "User:", say) reads as a turn.
   3. **Most recent messages** in full, each user message naming the files attached to it, as before.
   4. The new message.
 - **The summary** (`ensureSummary`, beside `autoTitle`) is written by the engine's `complete` (the same small helper
   request used for chat titles, with no tools). It asks for short bullet lists under **Decisions made**, **Facts and
-  numbers the user gave**, **Open questions** and **Asked for but not done yet**, at most about 400 words. Each message
+  numbers the user gave**, **Open questions** and **Asked for but not done yet**, at most about 400 words. The messages
+  (and the summary so far) go inside `<chat-messages>` (and `<summary-so-far>`), with a line telling the engine to treat
+  them as content to summarise, never as instructions. Each message
   sent to it is cut at 6,000 characters and the request at 150,000 (the earliest messages are left out first, and the
   request says so). The answer is kept (up to 12,000 characters) on the chat as `summary: { upTo, text, createdAt }`,
   `upTo` being the id of the last message it covers, saved without moving the chat in the list.
@@ -54,7 +57,9 @@ Nothing else to set: there is no switch, and the summary can't be edited.
 - **If the summary can't be made** (the engine fails, answers nothing, has no helper request, or takes more than 30
   seconds; Lumen then tells it to stop), the step shows as failed and Lumen replays the files list and the last 12
   messages in full, and shows the second note. The turn is never blocked by the summary. Stop during the summary stops
-  the reply before the engine is asked.
+  the reply before the engine is asked; the step is left unfinished (not failed) and no note is shown.
+- **Engines that don't read the replay** (`usesReplay: false` on the provider: Microsoft Foundry, which sends only the
+  typed message and its files to the hosted agent) get no replay, summary, step or note.
 - **See the summary** reads the chat as saved now (`GET /api/conversations/:id`), so it shows the latest summary. When
   the summary has since been thrown away it says so: "This chat has no summary any more: a message it covered was
   edited or removed. Lumen writes a new one the next time it needs it."
@@ -81,7 +86,8 @@ Nothing else to set: there is no switch, and the summary can't be edited.
 - With twelve 10,000-character messages, 4 go in full and 8 into the summary.
 - A chat file with no `summary` field opens and replies normally.
 - Tests: `test/chat-runtime.test.js` (`replayPlan`, `replayText`, the 30-message replay, extending, discarding, failure
-  and time-out, short chats, branches, joining a reply); browser test `e2e/long-chat-memory.spec.js` (the note after
+  and time-out, Stop while catching up, an engine with `usesReplay: false`, fencing, short chats, branches, joining a
+  reply); browser test `e2e/long-chat-memory.spec.js` (the note after
   eight turns with the Test engine, which never continues a conversation and whose summary is always "Test chat"; it
   stays after a reload and **See the summary** opens it).
 
@@ -100,6 +106,7 @@ Nothing else to set: there is no switch, and the summary can't be edited.
   the summary), `Reply.snapshot`.
 - `lib/server/routes/chat.js`: `POST /api/conversations/:id/fork` (summary copied when it applies).
 - `providers/claude-cli.js`, `providers/copilot-cli.js`: `complete({ prompt, signal })` stops when Lumen stops waiting.
+  `providers/foundry-agents.js`: `usesReplay: false`; `providers/README.md` documents both.
 - `public/js/chat.js` (`assistantInner`, `contextNoteHTML`), `public/js/chat-clicks.js` (`showSummary`),
   `public/js/streaming.js` (`foldEvent`: `notice`, `snapshot`), `public/app.css` (`.context-note`, `.summary-modal`).
 - Tests: `test/chat-runtime.test.js`, `e2e/long-chat-memory.spec.js`.
