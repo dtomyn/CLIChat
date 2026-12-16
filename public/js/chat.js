@@ -36,7 +36,20 @@ async function openConversation(id) {
     if (stale() || S.current !== c) return;
   }
   renderChat();
+  jumpToFound(id);
   if (S.current.running && !S.live.has(id)) waitForBackground(id);
+}
+
+// A search result (sidebar or Find) asked for one message: scroll to it and mark it for a moment. If it is gone, the chat
+// just stays as it opened.
+function jumpToFound(id) {
+  const jump = S.jumpTo; S.jumpTo = null;
+  if (!jump || jump.id !== id) return;
+  const el = $$('#view [data-mid]').find((x) => x.dataset.mid === jump.messageId);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center' });
+  el.classList.add('msg-found');
+  setTimeout(() => el.classList.remove('msg-found'), 2500);
 }
 
 // A reply that kept running on the server after a refresh: show a placeholder and poll until it lands.

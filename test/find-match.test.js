@@ -81,3 +81,18 @@ test('a guided task carries the Lumen only mark when the helper says so', async 
   const row = group(groups, 'tasks').rows.find((r) => r.name === 'Weekly executive status');
   assert.equal(row.badge, true);
 });
+
+test('chats found by what was said come after the title matches; one already listed is not repeated unless the match is older', async () => {
+  const { findGroups, plainExcerpt } = await load();
+  const chatHits = [
+    { id: 'c3', title: 'Release notes', messageId: 'm9', excerpt: 'status', more: 0, last: true }, // already listed by its preview
+    { id: 'c1', title: 'Budget questions', messageId: 'm2', excerpt: 'a <b>status</b> &amp; &lt;more&gt;', more: 2, last: false },
+    { id: 'c9', title: 'Elsewhere', messageId: 'm1', excerpt: 'the <b>status</b>', more: 0, last: true },
+  ];
+  const rows = group(findGroups({ ...src, chatHits }, 'status', { expanded: new Set(['chats']) }), 'chats').rows;
+  assert.deepEqual(rows.map((r) => r.id), ['c3', 'c2', 'c1', 'c9']);
+  const older = rows.find((r) => r.id === 'c1');
+  assert.equal(older.messageId, 'm2');
+  assert.equal(older.sub, 'a status & <more> (+2 more in this chat)');
+  assert.equal(plainExcerpt('x <b>y</b>'), 'x y');
+});

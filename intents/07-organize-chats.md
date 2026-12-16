@@ -12,7 +12,7 @@ delete, so that I can get back to earlier work quickly.
 ## Inputs & controls
 | Control | Effect |
 |---|---|
-| **Search chats** | Filters the list as you type. |
+| **Search chats** | Filters the list as you type; after a short pause, with two or more characters, also lists chats that mention the words in a message ([84](84-search-inside-chats.md)). |
 | Chat ⋯ › **Rename** / title click | Opens **Rename chat** (prefilled, max 80 characters); **Save** stores it. |
 | Chat ⋯ › **Pin to top** / **Unpin** | Moves the chat into or out of the **Pinned** group. |
 | Chat ⋯ › **Delete** / header ⋯ › **Delete chat** | Asks **Delete this chat?** then deletes it. |
@@ -55,7 +55,7 @@ delete, so that I can get back to earlier work quickly.
 - Searching "budget" shows only chats whose title or last message contains it.
 
 ## Limits
-- Search covers titles and the last message's preview only, not whole conversations (the same for **Find**'s Chats group).
+- The title filter covers titles and the last message's preview; whole conversations are searched after a short pause, under **In messages** ([84](84-search-inside-chats.md), also in **Find**'s Chats group).
 - Delete is permanent; there is no archive or trash.
 - Pinned chats have no manual order (newest activity first).
 

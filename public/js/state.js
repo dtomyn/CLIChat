@@ -8,6 +8,7 @@ const S = {
   draft: { text: '', attachments: [], assistantId: null, access: null },
   openSteps: new Set(), recipeTab: 'All', promptTab: '', agentTab: 'All',
   editing: null, // id of the user message being edited inline
+  jumpTo: null, // { id, messageId }: a search result to scroll to once its chat is drawn
 };
 // Agents are kept A to Z for the lists and pickers; `assistantOrder` keeps the server's order (built-ins first,
 // Lumen at the top, then the user's own) for the Agents page's "Original order".

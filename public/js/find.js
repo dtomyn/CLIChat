@@ -1,7 +1,7 @@
 // Lumen front-end: Find: one search box for agents, guided tasks, prompts, workflows, chats and pages (Ctrl+K).
 // What matches is worked out in find-match.js; this module draws the dialog and opens what was picked.
 import { icon } from './icons.js';
-import { $, esc, timeAgo } from './utils.js';
+import { $, api, esc, timeAgo } from './utils.js';
 import { S, assistantById, foundryReady, isFoundryAgent } from './state.js';
 import { go } from './router.js';
 import { modal } from './modal.js';
@@ -23,12 +23,12 @@ function findableAgents(pins) {
   return S.assistants.filter((a) => !isFoundryAgent(a) || foundryReady() || pins.includes(a.id));
 }
 
-function sources() {
+function sources(chatHits) {
   const pins = pinnedAgentIds();
   return {
     agents: findableAgents(pins), recipes: S.recipes || [], prompts: S.prompts || [], pipelines: S.pipelines || [], convs: S.convs || [],
     pinnedAgents: pins, agentText: agentSearchText, lumenOnly: needsLocalTools,
-    chatEmoji: (c) => assistantById(c.assistantId).emoji, chatWhen: (c) => (c.updatedAt ? timeAgo(c.updatedAt) : ''),
+    chatEmoji: (c) => assistantById(c.assistantId).emoji, chatWhen: (c) => (c.updatedAt ? timeAgo(c.updatedAt) : ''), chatHits,
   };
 }
 
@@ -41,7 +41,7 @@ function pick(row, q) {
     case 'task': return openRecipeRunner(row.id);
     case 'prompt': return usePrompt((S.prompts || []).find((p) => p.id === row.id));
     case 'workflow': return startNewRun(row.id);
-    case 'chat': return go(`c/${row.id}`);
+    case 'chat': S.jumpTo = row.messageId ? { id: row.id, messageId: row.messageId } : null; return go(`c/${row.id}`);
     case 'go': return ({
       settings: () => openSettings(), notebook: openDrawer, samples: () => go('samples'), insights: () => go('insights'),
       'new-agent': () => openAssistantBuilder(), 'new-task': () => openRecipeBuilder(), shortcuts: openShortcuts,
@@ -53,7 +53,7 @@ function pick(row, q) {
 function openFind() {
   if ($('#modalRoot').children.length) return; // never over another dialog (nor over itself)
   closeMenu();
-  const st = { q: '', expanded: new Set(), focus: 0, rows: [] };
+  const st = { q: '', expanded: new Set(), focus: 0, rows: [], hits: null, seq: 0, timer: null }; // hits: { q, results } from searching inside chats
   const m = modal({
     className: 'find-modal',
     head: `<div class="find-head">${icon('search')}<input class="find-input" type="text" role="combobox" aria-expanded="true" aria-controls="findList" aria-autocomplete="list" aria-label="Find agents, guided tasks, prompts, workflows and chats" placeholder="Find agents, tasks, prompts, workflows and chats" autocomplete="off" spellcheck="false"></div>`,
@@ -74,7 +74,7 @@ function openFind() {
   const render = (keepFocus = false) => {
     const q = input.value.trim();
     st.q = q;
-    const groups = findGroups(sources(), q, { expanded: st.expanded });
+    const groups = findGroups(sources(st.hits && st.hits.q === q ? st.hits.results : []), q, { expanded: st.expanded });
     st.rows = [];
     let html = '';
     for (const g of groups) {
@@ -94,13 +94,29 @@ function openFind() {
   };
   const choose = (i) => {
     const row = st.rows[i]; if (!row) return;
+    clearTimeout(st.timer); st.seq += 1;
     if (row.kind === 'more') { st.expanded.add(row.group); st.focus = i; render(true); input.focus(); return; }
     const q = st.q;
     close();
     pick(row, q);
   };
 
-  input.addEventListener('input', () => { st.expanded.clear(); render(); });
+  // Chats are also searched by what was said in them: 250 ms after the last key, with two or more characters. An older
+  // answer that arrives late is ignored, and so is one that arrives after the dialog closed.
+  const searchInside = () => {
+    clearTimeout(st.timer); st.seq += 1;
+    const q = input.value.trim(), mine = st.seq;
+    if (q.length < 2) { st.hits = null; return; }
+    st.timer = setTimeout(async () => {
+      try {
+        const r = await api(`/api/conversations/search?q=${encodeURIComponent(q)}`);
+        if (mine !== st.seq || !wrap.isConnected) return;
+        st.hits = { q, results: Array.isArray(r.results) ? r.results : [] };
+        render(true);
+      } catch { /* the title matches stay */ }
+    }, 250);
+  };
+  input.addEventListener('input', () => { st.expanded.clear(); render(); searchInside(); });
   list.addEventListener('mousedown', (e) => { if (e.target.closest('.find-row')) e.preventDefault(); }); // keep the focus in the box
   list.addEventListener('click', (e) => { const r = e.target.closest('.find-row'); if (r) choose(+r.dataset.i); });
   list.addEventListener('mousemove', (e) => { const r = e.target.closest('.find-row'); if (r && +r.dataset.i !== st.focus) { st.focus = +r.dataset.i; paintFocus(); } });

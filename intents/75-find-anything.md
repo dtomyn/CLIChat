@@ -70,8 +70,8 @@ Nothing is stored. The user lands on the chat, the form, the dialog or the messa
 - Ranking, the five-row cut, the empty box and the Go to list: `test/find-match.test.js`.
 
 ## Limits
-- Chats are matched on their title and the start of the last message only, not on whole conversations
-  ([84](proposed/84-search-inside-chats.md) proposes that).
+- Chats are matched on their title and the start of the last message, and, after a short pause, on the text of their
+  messages ([84](84-search-inside-chats.md)); steps, tool details and attachment contents are not searched.
 - Notebook file names are not searched (the "/" picker in the message box does that).
 - Built-in prompts made from guided tasks are not listed under Prompts; the guided task itself is listed.
 - Open dialogs are not refreshed when a list finishes loading; typing again picks it up.

@@ -1,6 +1,6 @@
 // Lumen front-end: Sidebar: pinned agents and the chats list.
 import { icon } from './icons.js';
-import { $, api, esc, toast } from './utils.js';
+import { $, api, esc, timeAgo, toast } from './utils.js';
 import { S, assistantById, isFoundryAgent } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
@@ -31,12 +31,53 @@ function renderAgentList() {
     : '<div class="conv-empty" style="padding:6px 10px;text-align:left">Pin agents here from the Agents page.</div>';
 }
 
+// Search inside chats (intent 84): the title filter runs on every key; 250 ms after the last key the server is asked
+// for chats with the words in a message. `msgHits` holds the newest answer; an older answer that arrives late is ignored.
+let msgHits = null, msgTimer = null, msgSeq = 0;
+const MSG_DELAY = 250;
+function onSearchInput(value) {
+  S.search = value;
+  const q = value.trim();
+  clearTimeout(msgTimer); msgSeq += 1;
+  if (q.length < 2) { msgHits = null; renderConvList(); return; }
+  if (msgHits && msgHits.q !== q) msgHits = null;
+  renderConvList();
+  const mine = msgSeq;
+  msgTimer = setTimeout(async () => {
+    try {
+      const r = await api(`/api/conversations/search?q=${encodeURIComponent(q)}`);
+      if (mine !== msgSeq) return;
+      msgHits = { q, results: Array.isArray(r.results) ? r.results : [], truncated: !!r.truncated };
+    } catch { if (mine !== msgSeq) return; msgHits = { q, results: [], truncated: false, failed: true }; }
+    renderConvList();
+  }, MSG_DELAY);
+}
+
+// Opens a chat and scrolls to the message a search found (chat.js does the scrolling once the chat is drawn).
+function openHit(id, messageId) { S.jumpTo = messageId ? { id, messageId } : null; go(`c/${id}`); }
+
 function renderConvList() {
   renderAgentList();
   const q = S.search.toLowerCase();
   const list = S.convs.filter((c) => !q || c.title.toLowerCase().includes(q) || (c.preview || '').toLowerCase().includes(q));
   const el = $('#convList');
-  if (!list.length) { el.innerHTML = `<div class="conv-empty">${q ? 'No chats match your search.' : 'Your conversations will show up here.'}</div>`; return; }
+  const settled = msgHits && msgHits.q === S.search.trim() ? msgHits : null;
+  // Chats the filter already lists are not repeated, unless the match is in an older message than the last.
+  const shown = new Set(list.map((c) => c.id));
+  const hits = settled ? settled.results.filter((r) => !(shown.has(r.id) && r.last)) : [];
+  const hitHTML = hits.length ? `<div class="conv-group">In messages</div>${hits.map((r) => `
+      <div class="conv msg-hit ${S.current?.id === r.id ? 'active' : ''}" data-hit="${esc(r.id)}" data-hit-mid="${esc(r.messageId || '')}" title="${esc(r.title)}" role="button" tabindex="0">
+        <span class="conv-text">
+          <span class="conv-title">${esc(r.title)}</span>
+          <span class="hit-excerpt">${r.excerpt || ''}</span>
+          <span class="hit-meta">${r.updatedAt ? esc(timeAgo(r.updatedAt)) : ''}${r.more ? `${r.updatedAt ? ' · ' : ''}+${r.more} more in this chat` : ''}</span>
+        </span>
+      </div>`).join('')}${settled.truncated ? '<div class="conv-empty">Showing the 30 newest chats. Add a word to narrow it down.</div>' : ''}` : '';
+  if (!list.length) {
+    const none = settled && !hits.length && !settled.failed;
+    el.innerHTML = hitHTML || `<div class="conv-empty">${none ? `No chats mention “${esc(S.search.trim())}”.` : q ? 'No chats match your search.' : 'Your conversations will show up here.'}</div>`;
+    return;
+  }
   const day = 86400000; const today = new Date(); today.setHours(0, 0, 0, 0);
   const groups = [['Pinned', []], ['Today', []], ['Yesterday', []], ['Previous 7 days', []], ['Older', []]];
   for (const c of list) {
@@ -53,7 +94,7 @@ function renderConvList() {
         ${c.unread ? '<i class="unread-dot" title="Unread" aria-label="Unread"></i>' : ''}
         ${S.live.has(c.id) ? '<i class="live-dot"></i>' : ''}
         <span class="conv-actions"><button data-conv-menu="${esc(c.id)}" title="More">${icon('dots')}</button></span>
-      </div>`).join('')}`).join('');
+      </div>`).join('')}`).join('') + hitHTML;
 }
 
 async function refreshConvs() { S.convs = await api('/api/conversations'); renderConvList(); }
@@ -114,4 +155,4 @@ function deleteConv(cid) {
   });
 }
 
-export { convMenu, deleteConv, pinnedAgentIds, pollSchedules, refreshConvs, renameConv, renderConvList, togglePinAgent };
+export { convMenu, deleteConv, onSearchInput, openHit, pinnedAgentIds, pollSchedules, refreshConvs, renameConv, renderConvList, togglePinAgent };

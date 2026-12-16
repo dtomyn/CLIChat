@@ -3,7 +3,7 @@ import { hydrateIcons } from './icons.js';
 import { $, $$, api, esc, toast } from './utils.js';
 import { assistantById, enginesKnown, folderOf, isLive, provider, S, setAssistants } from './state.js';
 import { go, route } from './router.js';
-import { convMenu, pollSchedules, renderConvList } from './sidebar.js';
+import { convMenu, onSearchInput, openHit, pollSchedules, renderConvList } from './sidebar.js';
 import { closeMenu, menuEl } from './menu.js';
 import { modal } from './modal.js';
 import { currentWorkspace, pinsFor, setPins, uploadFiles } from './composer.js';
@@ -151,13 +151,15 @@ function bindChrome() {
     const a = assistantById(b.dataset.agent);
     S.draft = { text: '', attachments: [], assistantId: a.id, access: a.access || null }; S.current = null; go('');
   });
-  $('#searchInput').addEventListener('input', (e) => { S.search = e.target.value; renderConvList(); });
+  $('#searchInput').addEventListener('input', (e) => onSearchInput(e.target.value));
   $('#convList').addEventListener('click', (e) => {
     const menu = e.target.closest('[data-conv-menu]');
     if (menu) { e.stopPropagation(); return convMenu(menu.dataset.convMenu, menu); }
+    const hit = e.target.closest('[data-hit]'); if (hit) return openHit(hit.dataset.hit, hit.dataset.hitMid);
     const c = e.target.closest('[data-cid]'); if (c) go(`c/${c.dataset.cid}`);
   });
   $('#convList').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-hit]')) { e.preventDefault(); openHit(e.target.dataset.hit, e.target.dataset.hitMid); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-cid]')) { e.preventDefault(); go(`c/${e.target.dataset.cid}`); }
   });
   $('[data-close-drawer]').addEventListener('click', closeDrawer);

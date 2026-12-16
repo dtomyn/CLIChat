@@ -26,10 +26,18 @@ const workflowRows = (pipelines) => pipelines.map((p) => {
   const stages = Array.isArray(p.stages) ? p.stages : [];
   return { kind: 'workflow', id: p.id, emoji: p.emoji || '🔄', name: p.name || '', sub: `${stages.length} ${stages.length === 1 ? 'stage' : 'stages'}`, text: lc([p.name, ...stages.map((s) => s.name)].filter(Boolean).join(' ')) };
 });
-// Chats: the title and the preview (the start of the last message), newest first. Searching inside whole chats
-// (intent 84) can add rows here from the server, after these.
+// Chats: the title and the preview (the start of the last message), newest first. Chats found by searching inside them
+// (hitRows below) come after these.
 const chatRows = (convs, chatEmoji, chatWhen) => [...convs].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
   .map((c) => ({ kind: 'chat', id: c.id, emoji: chatEmoji(c), name: c.title || 'Untitled chat', sub: chatWhen(c), text: lc([c.title, c.preview].filter(Boolean).join(' ')) }));
+// Chats the server found by what was said in them (GET /api/conversations/search, intent 84): { id, title, updatedAt,
+// messageId, excerpt, more, last }. The excerpt arrives escaped with <b> marks; here it is plain text again. Chats the
+// title and preview already list are not repeated unless the match is in an older message.
+const plainExcerpt = (html) => String(html ?? '').replace(/<\/?b>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const hitRows = (hits, titled, chatEmoji) => hits.filter((h) => !(titled.has(h.id) && h.last)).map((h) => ({
+  kind: 'chat', id: h.id, messageId: h.messageId || '', emoji: chatEmoji({ id: h.id }), name: h.title || 'Untitled chat',
+  sub: `${plainExcerpt(h.excerpt)}${h.more ? ` (+${h.more} more in this chat)` : ''}`, text: '',
+}));
 const goRows = () => GO_TO.map((g) => ({ kind: 'go', id: g.id, emoji: g.emoji, name: g.name, sub: '', text: lc(g.name) }));
 
 // Every typed word must appear in the row's text (the Agents page rule). Rows whose name holds every word come first,
@@ -48,7 +56,7 @@ function findGroups(src, q, { expanded = new Set() } = {}) {
   const {
     agents = [], recipes = [], prompts = [], pipelines = [], convs = [], pinnedAgents = [],
     agentText = (a) => [a.name, a.tagline, a.description].filter(Boolean).join(' '),
-    lumenOnly = () => false, chatEmoji = () => '💬', chatWhen = () => '',
+    lumenOnly = () => false, chatEmoji = () => '💬', chatWhen = () => '', chatHits = [],
   } = src;
   const ws = words(q);
   const cut = (key, label, rows) => ({ key, label, rows: expanded.has(key) ? rows : rows.slice(0, LIMIT), total: rows.length });
@@ -65,9 +73,12 @@ function findGroups(src, q, { expanded = new Set() } = {}) {
     cut('tasks', 'Guided tasks', rank(taskRows(recipes, lumenOnly), ws)),
     cut('prompts', 'Prompts', rank(promptRows(prompts), ws)),
     cut('workflows', 'Workflows', rank(workflowRows(pipelines), ws)),
-    cut('chats', 'Chats', rank(chatRows(convs, chatEmoji, chatWhen), ws, { keepOrder: true })),
+    cut('chats', 'Chats', (() => {
+      const titled = rank(chatRows(convs, chatEmoji, chatWhen), ws, { keepOrder: true });
+      return [...titled, ...hitRows(chatHits, new Set(titled.map((r) => r.id)), chatEmoji)];
+    })()),
     cut('go', 'Go to', rank(goRows(), ws)),
   ].filter((g) => g.total);
 }
 
-export { GO_TO, LIMIT, findGroups, rank, words };
+export { GO_TO, LIMIT, findGroups, plainExcerpt, rank, words };

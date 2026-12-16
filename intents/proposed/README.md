@@ -75,7 +75,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 |---|---|---|---|
 | 82 | [Keep the thread in long chats](82-long-chat-memory.md) | M | none |
 | 83 | [See a running reply after a refresh, and know when it is ready](83-background-replies-and-notify.md) | M | none |
-| 84 | [Search inside chats](84-search-inside-chats.md) | S–M | none |
 | 85 | [Undo a reply's file changes](85-undo-file-changes.md) | M | none |
 
 ### Trust
@@ -90,7 +89,7 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 
 1. **96** first: it adds the tests that protect the chat paths the other changes touch.
 2. The quick wins and small trust fixes: **86, 91, 94, 95, 93, 92, 87**.
-3. Finding things: **84** (**75** and **76** are built: [Find](../75-find-anything.md), [agent catalogue](../76-agent-catalogue.md)).
+3. Finding things: (**75**, **76** and **84** are built: [Find](../75-find-anything.md), [agent catalogue](../76-agent-catalogue.md), [search inside chats](../84-search-inside-chats.md)).
 4. Not losing work: **78**, **81**, **79**, then **80**.
 5. Chats: **83**, **82**, **85**.
 6. The larger piece when there is room: **77**.
