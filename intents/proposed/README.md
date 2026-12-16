@@ -88,7 +88,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 ### Quick wins
 | # | Intent | Size | Needs first |
 |---|---|---|---|
-| 92 | [Change a schedule without recreating it](92-edit-schedules.md) | S | none |
 
 ## Suggested order
 

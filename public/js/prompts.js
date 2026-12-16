@@ -7,6 +7,7 @@ import { go, setNav } from './router.js';
 import { modal } from './modal.js';
 import { chooseWorkspaceFiles, currentWorkspace } from './composer.js';
 import { recipeCard } from './home.js';
+import { pickFolder } from './folder.js';
 import { rerenderCurrent, switchAgent } from './chat-actions.js';
 import { sendMessage } from './streaming.js';
 import { quickFromRecipe, usePrompt } from './prompt-lab.js';
@@ -30,19 +31,23 @@ function renderRecipesPage() {
         const r = S.recipes.find((x) => x.id === s.recipeId);
         const result = s.running ? 'Running or waiting' : s.lastStatus === 'error' ? `Error: ${s.lastError || 'The check failed.'}` : s.lastStatus === 'late' ? 'Ran late' : s.lastStatus === 'ok' ? 'Ready' : 'Not run yet';
         return `<div class="schedule-card"><div><strong>${esc(r?.name || 'Deleted prompt')}</strong><div class="help">${!s.enabled ? 'Paused' : s.nextRunAt ? `Next run: ${esc(new Date(s.nextRunAt).toLocaleString())}` : 'Window finished'} · ${esc(result)}</div>${s.lastConversationId ? `<button class="schedule-link" data-schedule-chat="${esc(s.lastConversationId)}">Open last chat</button>` : ''}</div>
-          <div class="schedule-actions"><button class="btn soft sm" data-schedule-toggle="${esc(s.id)}">${s.enabled ? 'Pause' : 'Resume'}</button><button class="btn soft sm" data-schedule-run="${esc(s.id)}" ${s.running ? 'disabled' : ''}>Run now</button><button class="btn soft sm" data-schedule-delete="${esc(s.id)}">Delete</button></div></div>`;
+          <div class="schedule-actions">${r ? `<button class="btn soft sm" data-schedule-edit="${esc(s.id)}" ${s.running ? 'disabled title="Running now. Try again when it finishes."' : ''}>Edit</button>` : ''}<button class="btn soft sm" data-schedule-toggle="${esc(s.id)}">${s.enabled ? 'Pause' : 'Resume'}</button><button class="btn soft sm" data-schedule-run="${esc(s.id)}" ${s.running ? 'disabled' : ''}>Run now</button><button class="btn soft sm" data-schedule-delete="${esc(s.id)}">Delete</button></div></div>`;
       }).join('') : '<div class="conv-empty">No scheduled tasks yet. Open a guided task and choose Repeat…</div>'}</div>` : `<div class="recipe-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
         ${list.map((r) => recipeCard(r, true)).join('')}
         <button class="recipe-card new-card" data-new-recipe style="min-height:170px"><span class="plus" style="width:40px;height:40px">${icon('plus')}</span><b>Create a guided task</b></button>
       </div>`}
     </div></div>`;
   $('#view').firstElementChild.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-tab],[data-recipe],[data-new-recipe],[data-schedule-toggle],[data-schedule-run],[data-schedule-delete],[data-schedule-chat],[data-export-prompts],[data-go-prompts]'); if (!t) return;
+    const t = e.target.closest('[data-tab],[data-recipe],[data-new-recipe],[data-schedule-toggle],[data-schedule-edit],[data-schedule-run],[data-schedule-delete],[data-schedule-chat],[data-export-prompts],[data-go-prompts]'); if (!t) return;
     if ('goPrompts' in t.dataset) return go('prompts');
     if ('exportPrompts' in t.dataset) exportPromptsToCopilot();
     else if (t.dataset.tab) { S.recipeTab = t.dataset.tab; renderRecipesPage(); }
     else if (t.dataset.recipe) openRecipeRunner(t.dataset.recipe);
     else if (t.dataset.scheduleChat) go(`c/${t.dataset.scheduleChat}`);
+    else if (t.dataset.scheduleEdit) {
+      const sched = S.schedules.find((x) => x.id === t.dataset.scheduleEdit), rec = S.recipes.find((x) => x.id === sched?.recipeId);
+      if (sched && rec && !sched.running) openScheduleForm(rec, sched.values || {}, () => renderRecipesPage(), sched);
+    }
     else if (t.dataset.scheduleDelete) modal({ title: 'Delete this schedule?', sub: 'Existing chats and files are kept.', actions: [{ label: 'Cancel' }, { label: 'Delete', danger: true, run: async () => { await api(`/api/schedules/${t.dataset.scheduleDelete}`, { method: 'DELETE' }); S.schedules = await api('/api/schedules'); renderRecipesPage(); } }] });
     else if (t.dataset.scheduleToggle || t.dataset.scheduleRun) {
       try {
@@ -197,27 +202,90 @@ function openRecipeRunner(id, { conv = null } = {}) {
   setTimeout(() => $('[data-field]', m.el)?.focus(), 60);
 }
 
-function openScheduleForm(recipe, values, onSaved) {
+function openScheduleForm(recipe, values, onSaved, schedule = null) {
+  const editing = !!schedule, w = schedule?.when || {};
+  const EVERY = [[5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, 'Hour'], [120, '2 hours'], [240, '4 hours'], [720, '12 hours']];
+  if (w.kind === 'interval' && !EVERY.some(([n]) => n === w.minutes) && Number.isInteger(w.minutes)) EVERY.push([w.minutes, `${w.minutes} minutes`]), EVERY.sort((x, y) => x[0] - y[0]);
+  const everyNow = w.kind === 'interval' ? w.minutes : 30;
+  let folder = schedule?.workspace || S.settings.workspace;
+  const fields = recipe.fields || [], files = {};
+  const answers = editing ? `<h3 class="schedule-answers-head">Answers</h3>${fields.map((f) => `<div class="field"><label${f.type === 'select' ? '' : ` for="rf-${esc(f.key)}"`}>${esc(f.label)}</label>${fieldInput(f)}</div>`).join('')}
+      <div class="field"><label>Project folder</label><div class="row" style="gap:8px;align-items:center"><span class="help" id="scheduleFolder" style="flex:1;word-break:break-all"></span><button type="button" class="btn soft sm" id="scheduleFolderBtn">Change…</button></div></div>` : '';
   const m = modal({
-    title: `Repeat ${recipe.name}`, sub: 'Scheduled prompts run only while Lumen is running. Missed runs happen once when Lumen starts again.',
-    body: `<div class="field"><label>Repeat</label><select class="select" id="scheduleKind"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="interval">Every few minutes, between two times</option></select></div>
-      <div id="scheduleWindow" hidden><div class="field"><label>Every</label><select class="select" id="scheduleEvery"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">Hour</option></select></div>
-        <div class="field"><label>From</label><input class="input" type="datetime-local" id="scheduleStart"></div>
-        <div class="field"><label>Until</label><input class="input" type="datetime-local" id="scheduleEnd"><div class="help">For a cutover or other busy window. It runs only between these times, and runs missed while Lumen was closed are not made up after the window ends.</div></div></div>
-      <div class="field" id="scheduleDays" hidden><label>Days</label><div class="schedule-days">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<label><input type="checkbox" value="${i}" ${i === 1 ? 'checked' : ''}> ${d}</label>`).join('')}</div></div>
-      <div class="field" id="scheduleMonth" hidden><label>Day of month</label><input class="input" type="number" min="1" max="31" value="1" id="scheduleDay"><div class="help">Months without this date are skipped.</div></div>
-      <div class="field" id="scheduleTimeField"><label>Time (local)</label><input class="input" type="time" value="09:00" id="scheduleTime"></div>
-      ${recipe.access === 'edit' ? '<label class="schedule-permission"><input type="checkbox" id="scheduleAllow"> Allow this schedule to save files</label>' : ''}`,
-    actions: [{ label: 'Cancel' }, { label: 'Save schedule', primary: true, run: async (el) => {
+    title: editing ? 'Change the schedule' : `Repeat ${recipe.name}`, sub: 'Scheduled prompts run only while Lumen is running. Missed runs happen once when Lumen starts again.', wide: editing,
+    body: `<div class="field"><label for="scheduleKind">Repeat</label><select class="select" id="scheduleKind"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="interval">Every few minutes, between two times</option></select></div>
+      <div id="scheduleWindow" hidden><div class="field"><label for="scheduleEvery">Every</label><select class="select" id="scheduleEvery">${EVERY.map(([n, l]) => `<option value="${n}" ${n === everyNow ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field"><label for="scheduleStart">From</label><input class="input" type="datetime-local" id="scheduleStart"></div>
+        <div class="field"><label for="scheduleEnd">Until</label><input class="input" type="datetime-local" id="scheduleEnd"><div class="help">For a cutover or other busy window. It runs only between these times, and runs missed while Lumen was closed are not made up after the window ends.</div></div></div>
+      <div class="field" id="scheduleDays" hidden><label>Days</label><div class="schedule-days">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<label><input type="checkbox" value="${i}" ${(w.kind === 'weekly' && Array.isArray(w.days) ? w.days.includes(i) : i === 1) ? 'checked' : ''}> ${d}</label>`).join('')}</div></div>
+      <div class="field" id="scheduleMonth" hidden><label for="scheduleDay">Day of month</label><input class="input" type="number" min="1" max="31" value="${w.kind === 'monthly' && w.day ? Number(w.day) : 1}" id="scheduleDay"><div class="help">Months without this date are skipped.</div></div>
+      <div class="field" id="scheduleTimeField"><label for="scheduleTime">Time (local)</label><input class="input" type="time" value="${esc(w.time || '09:00')}" id="scheduleTime"></div>
+      ${recipe.access === 'edit' ? `<label class="schedule-permission"><input type="checkbox" id="scheduleAllow" ${schedule?.allowEdit ? 'checked' : ''}> ${editing ? 'May change files: allow this schedule to save files' : 'Allow this schedule to save files'}</label>` : ''}
+      ${answers}`,
+    actions: [{ label: 'Cancel' }, { label: editing ? 'Save' : 'Save schedule', primary: true, run: async (el) => {
       const kind = $('#scheduleKind', el).value, time = $('#scheduleTime', el).value;
       const when = kind === 'interval' ? { kind, minutes: Number($('#scheduleEvery', el).value), start: $('#scheduleStart', el).value, end: $('#scheduleEnd', el).value } : { kind, time };
       if (kind === 'weekly') when.days = $$('#scheduleDays input:checked', el).map((x) => Number(x.value));
       if (kind === 'monthly') when.day = Number($('#scheduleDay', el).value);
-      await api('/api/schedules', { method: 'POST', body: { recipeId: recipe.id, values, workspace: S.settings.workspace, when, allowEdit: !!$('#scheduleAllow', el)?.checked } });
-      S.schedules = await api('/api/schedules'); onSaved(); toast('Schedule saved');
+      const allowEdit = !!$('#scheduleAllow', el)?.checked;
+      if (!editing) {
+        await api('/api/schedules', { method: 'POST', body: { recipeId: recipe.id, values, workspace: S.settings.workspace, when, allowEdit } });
+      } else {
+        const vals = {};
+        for (const f of fields) vals[f.key] = f.type === 'file' ? (files[f.key]?.path || '') : ($(`[data-field="${f.key}"]`, el)?.value || '').trim();
+        const required = fields.filter((f) => !f.optional && !/optional/i.test(f.placeholder || '')).find((f) => !vals[f.key]);
+        if (required) { toast(`Please ${required.type === 'file' ? 'choose' : 'fill in'} “${required.label}”`, 'alert'); $(`[data-field="${required.key}"],[data-file-select="${required.key}"]`, el)?.focus(); return false; }
+        await api(`/api/schedules/${schedule.id}`, { method: 'PUT', body: { when, values: vals, workspace: folder, allowEdit } });
+      }
+      S.schedules = await api('/api/schedules'); onSaved(); toast(editing ? 'Schedule changed' : 'Schedule saved');
     } }],
   });
-  $('#scheduleKind', m.el).addEventListener('change', (e) => { $('#scheduleDays', m.el).hidden = e.target.value !== 'weekly'; $('#scheduleMonth', m.el).hidden = e.target.value !== 'monthly'; $('#scheduleWindow', m.el).hidden = e.target.value !== 'interval'; $('#scheduleTimeField', m.el).hidden = e.target.value === 'interval'; });
+  const kindEl = $('#scheduleKind', m.el);
+  const showKind = () => { const k = kindEl.value; $('#scheduleDays', m.el).hidden = k !== 'weekly'; $('#scheduleMonth', m.el).hidden = k !== 'monthly'; $('#scheduleWindow', m.el).hidden = k !== 'interval'; $('#scheduleTimeField', m.el).hidden = k === 'interval'; };
+  kindEl.addEventListener('change', showKind);
+  if (!editing) return;
+  kindEl.value = ['daily', 'weekly', 'monthly', 'interval'].includes(w.kind) ? w.kind : 'daily'; showKind();
+  if (w.kind === 'interval') { $('#scheduleStart', m.el).value = w.start || ''; $('#scheduleEnd', m.el).value = w.end || ''; }
+  // The saved answers go back into the same controls the task's form uses.
+  for (const f of fields) {
+    const v = values[f.key] ?? '';
+    if (f.type === 'file') { if (v) files[f.key] = { path: v, name: v.split(/[\\/]/).pop() }; continue; }
+    const input = $(`[data-field="${f.key}"]`, m.el); if (!input) continue;
+    input.value = v;
+    if (f.type === 'select') $$('[data-seg-opt]', m.el).filter((b) => b.parentElement.dataset.seg === f.key).forEach((b) => { const on = b.textContent === v; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+  }
+  const showFolder = () => { $('#scheduleFolder', m.el).textContent = folder; };
+  const loadFiles = () => {
+    const fileFields = fields.filter((f) => f.type === 'file'); if (!fileFields.length) return;
+    api(`/api/folder/files?workspace=${encodeURIComponent(folder)}&all=1`).then(({ files: found, truncated }) => {
+      for (const f of fileFields) {
+        const sel = $(`[data-file-select="${f.key}"]`, m.el); if (!sel) continue;
+        const exts = (f.accept || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+        const matches = found.filter((x) => !exts.length || exts.includes(`.${x.name.split('.').pop().toLowerCase()}`)).sort((a, b) => b.mtime - a.mtime);
+        const saved = files[f.key]?.path || '';
+        const there = !saved || matches.some((x) => x.path === saved);
+        // A saved file that is no longer in the folder is shown as missing so another can be chosen.
+        const missing = saved && !there && !truncated;
+        if (missing) files[f.key] = null;
+        sel.innerHTML = `<option value="">${missing ? `Missing: ${esc(saved.split(/[\\/]/).pop())}. Choose another file…` : f.optional ? 'None' : 'Choose a file…'}</option>`
+          + (saved && !there && truncated ? `<option value="${esc(saved)}" selected>${esc(saved.split(/[\\/]/).pop())}</option>` : '')
+          + matches.map((x) => `<option value="${esc(x.path)}" ${x.path === saved ? 'selected' : ''}>${esc(x.rel)}</option>`).join('');
+      }
+    }).catch((e) => toast(e.message, 'alert'));
+  };
+  showFolder(); loadFiles();
+  m.el.addEventListener('click', async (e) => {
+    const opt = e.target.closest('[data-seg-opt]');
+    if (opt) { const seg = opt.parentElement; seg.querySelectorAll('button').forEach((x) => { x.classList.toggle('active', x === opt); x.setAttribute('aria-pressed', String(x === opt)); }); seg.nextElementSibling.value = opt.textContent; return; }
+    if (e.target.closest('#scheduleFolderBtn')) {
+      const p = await pickFolder(folder, { title: 'Choose the project folder', sub: 'This schedule will run in this folder.', action: 'Use this folder' }); if (!p) return;
+      folder = p; showFolder(); for (const k of Object.keys(files)) files[k] = null; loadFiles();
+    }
+  });
+  m.el.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-file-select]'); if (!sel) return;
+    files[sel.dataset.fileSelect] = sel.value ? { path: sel.value, name: sel.selectedOptions[0].textContent.split(/[\\/]/).pop() } : null;
+  });
 }
 
 // A question's control. "Pick one" choices are picked by the runner's click handler ([data-seg-opt]): the page's

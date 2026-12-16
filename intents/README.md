@@ -52,6 +52,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 73 | Use the Contoso agents hosted in Microsoft Foundry | [73-contoso-foundry-agents.md](73-contoso-foundry-agents.md) |
 | 17 | Save a chat as a prompt and build prompts | [17-save-and-build-prompts.md](17-save-and-build-prompts.md) |
 | 18 | Run prompts on a schedule | [18-schedule-prompts.md](18-schedule-prompts.md) |
+| 92 | Change a schedule without recreating it | [92-edit-schedules.md](92-edit-schedules.md) |
 | 19 | See usage and feedback insights | [19-see-usage-insights.md](19-see-usage-insights.md) |
 | 20 | Take agents and prompts to Microsoft 365 Copilot | [20-export-to-m365-copilot.md](20-export-to-m365-copilot.md) |
 | 21 | Use agents in VS Code and export engineering packs | [21-use-in-vscode.md](21-use-in-vscode.md) |
