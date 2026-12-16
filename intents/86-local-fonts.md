@@ -33,6 +33,7 @@ None stored.
 ## Limits
 - Computers without Segoe UI (not Windows) show their own system font, so the page can look slightly different there.
 - The tour's landing page still loads Google Fonts (it is a public web page, not the app).
+- The generated tour copy (`site/index.html`, `site/app/*`) still carries the Google Fonts links until the next tour build.
 
 ## Source
 `public/index.html`, `public/app.css` (`--font`, `--serif`, `--mono`), `server.js` (`CSP`),

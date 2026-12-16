@@ -65,7 +65,7 @@ screen that greets me by name and shows what I can do, so that I can start worki
   saved setting wins again on the next load.
 - The welcome cannot be re-run from the UI (only by removing `onboarded` from `data/settings.json`).
 - The launcher is Windows-only; other systems use `npm install` and `npm start`.
-- Fonts (Inter, JetBrains Mono) load from Google Fonts; Segoe UI is used on Windows.
+- Fonts come from the computer itself (Segoe UI on Windows, the system font elsewhere); nothing is loaded from the internet ([86](86-local-fonts.md)).
 
 ## Source
 `Start Lumen.cmd`; `public/index.html` (rail, sidebar, theme script); `public/js/main.js`, `public/js/onboarding.js`, `public/js/home.js`, `public/js/utils.js`, `public/js/settings.js` (`boot`, `openOnboarding`,
