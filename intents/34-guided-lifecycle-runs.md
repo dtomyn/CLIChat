@@ -17,7 +17,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   stage. The AI only proposes it; an Approve card in the chat creates the run (the same `createRun` as the run setup) or
   starts the stage (`startStage`, never overriding the approval gate) when a person clicks **Apply**, then links to the
   run page. Approving, deciding, sending back and skipping stay on the run page.
-- The run page (`#/run/<id>`): a flow diagram with one box per stage, coloured by status (click or Enter selects a stage), and the selected stage's actions. **Start all N ready stages** appears when more than one pending stage has its inputs approved.
+- The run page (`#/run/<id>`): a flow diagram with one box per stage, coloured by status (click or Enter selects a stage), and the selected stage's actions. Until a stage is picked, the page shows the first stage not yet approved or skipped and, as it refreshes, follows the run to the stage that needs attention now (so it shows the gate autopilot stopped at); a stage the person picked stays shown. **Start all N ready stages** appears when more than one pending stage has its inputs approved.
 
 ## Inputs & controls
 | Control | Effect |

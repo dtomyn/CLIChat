@@ -1438,11 +1438,13 @@ async function renderRun(id, selected = null) {
     };
     $('#view').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.flow-node[data-stage]')) { e.preventDefault(); runTabs.set(id, 'stages'); renderRun(id, e.target.dataset.stage); } };
     // Refresh while something is running, but not under an open Decision list: redrawing would close it.
+    // A stage the person picked stays picked; otherwise the page follows the run to the stage that needs attention now
+    // (autopilot may have approved the one shown and stopped at a gate).
     const refresh = () => {
       if (S.view !== 'run') return;
       // A note being written for a person stage would be lost too.
       if (document.activeElement?.matches?.('[data-decision],#personNote') || $('#personNote')?.value) runTimer = setTimeout(refresh, 2000);
-      else renderRun(id, stage.id);
+      else renderRun(id, selected);
     };
     // Autopilot takes its next step after the page has its answer, so keep refreshing while it is about to act.
     // A stage that runs another workflow waits on that run, which takes longer: check it less often.
