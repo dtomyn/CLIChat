@@ -14,7 +14,7 @@ process.env.LUMEN_DATA = path.join(temp, 'data');
 process.env.PORT = '0';
 const registry = require('../providers');
 const calls = [];
-// How the stand-in engine handles a stage, by stage id: { delay (ms), fail (no output), reply }.
+// How the stand-in engine handles a stage, by stage id: { hold (a promise to wait for), delay (ms), fail (no output), reply }.
 const behaviour = {};
 const fake = {
   id: 'fake', models: [], supportsResume: false,
@@ -23,6 +23,7 @@ const fake = {
     calls.push(opts);
     const id = /^Write (\S+) from/.exec(opts.prompt)?.[1];
     const how = behaviour[id] || {};
+    if (how.hold) await how.hold;
     if (how.delay) await new Promise((resolve) => setTimeout(resolve, how.delay));
     const output = /Save your final output as a Markdown file at ("(?:[^"\\]|\\.)*")/.exec(opts.prompt);
     if (output && !how.fail) {
@@ -251,10 +252,16 @@ test('a stage built on unapproved inputs is not approved automatically', () => {
 });
 
 test('at most three stages of a run run at once', async () => {
-  for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) behaviour[id] = { delay: 120 };
+  // The stages wait until the first three are seen running, so a slow poll can't miss them (one finishing first).
+  let release;
+  const hold = new Promise((resolve) => { release = resolve; });
+  for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) behaviour[id] = { hold, delay: 120 };
   const { run } = await newRun(['p1', 'p2', 'p3', 'p4', 'p5'].map((id) => stage(id, { after: [] })));
   const first = await runState(run.id, (r) => r.stages.some((s) => s.status === 'running'), 'the first stages to start');
   assert.equal(first.stages.filter((s) => s.status === 'running').length, 3);
+  await settle();
+  assert.equal((await request(`/api/runs/${run.id}`)).data.stages.filter((s) => s.status === 'running').length, 3, 'no fourth stage starts while three run');
+  release();
   let most = 0;
   const done = await (async () => {
     for (let i = 0; i < 400; i++) {
