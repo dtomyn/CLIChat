@@ -25,13 +25,17 @@ try an alternative in a separate copy of the chat, so that I can correct course 
   resend happens at once; otherwise the dialog asks "Everything after this message will be replaced. Want to branch
   instead?".
 - **Replace** sends the text with `truncateFrom: <message id>`. The server drops that message and everything after it
-  and forgets the engine's own session (`conv.sessions = {}`), so the next turn replays the stored history through
-  `historyPrompt` instead of the engine remembering the dropped turns.
+  and forgets the engine's own session (`conv.sessions = {}`), so the next turn replays the stored history
+  (`replayPlan`, `replayText`) instead of the engine remembering the dropped turns. A summary of the earlier
+  conversation that covered a dropped message is thrown away too, and made again from what remains when needed
+  ([82](82-long-chat-memory.md)).
 - **Branch instead** forks the chat up to the message just before the edited one (an empty branch when it was the
   first message) and sends the new text there; the original is unchanged.
 - **Fork** (`POST /api/conversations/:id/fork` `{ uptoMessageId }`): a new chat with the same agent, access, folder,
   pinned files, other folders ([02](02-choose-notebook-folder.md)) and chat skills (such as Azure DevOps on a hand-off chat), title `<title> (branch)`, a deep copy of the messages up to and including `uptoMessageId` with new ids,
-  no feedback and a `copied` flag, no engine sessions, and `forkedFrom: { id, messageId, title }`. A message no longer
+  no feedback and a `copied` flag, no engine sessions, and `forkedFrom: { id, messageId, title }`. The chat's summary
+  of its earlier conversation goes with it only when the message the summary ends at is in the branch (pointing at the
+  branch's copy) ([82](82-long-chat-memory.md)). A message no longer
   in the chat is refused ("That message isn't in this chat any more."), and so is a chat whose project folder is a
   whole drive, saved before Lumen refused them ("This chat's project folder is a whole drive (<path>). Choose a folder
   for this chat, then try again.", [02](02-choose-notebook-folder.md)). The app opens the branch and shows "Branched
@@ -63,14 +67,15 @@ try an alternative in a separate copy of the chat, so that I can correct course 
   (plan 02).
 
 ## Limits
-- The replay after a rewind or in a branch includes only the last 12 messages, so older context is dropped.
+- The replay after a rewind or in a branch sends only the last 12 messages in full; earlier ones reach the engine
+  through the AI-written summary ([82](82-long-chat-memory.md)), which can leave things out.
 - A retry is a plain resend of the same message and attachments; the engine isn't told it is a retry.
 
 ## Source
 - `public/js/chat.js`, `public/js/chat-clicks.js`, `public/js/chat-actions.js`, `public/js/streaming.js`: `msgHTML` (edit box, **Edit**), `assistantInner` (**Retry**, **Branch**, **Try again**), `chatClicks`,
   `renderChat` (Enter/Esc in the edit box), `setEditing`, `saveEdit`, `rewind`, `forkConversation`, `openBranch`,
   `branchFrom`, `branchAndSend`, `forkedFromHTML`, `sendMessage` (`truncateFrom`).
-- `lib/server/routes/chat.js`, `lib/server/chat.js`, `lib/server/insights.js`: `handleChat`, `runTurn` (`truncateFrom`, sessions reset), `historyPrompt`, `POST
+- `lib/server/routes/chat.js`, `lib/server/chat.js`, `lib/server/insights.js`: `handleChat`, `runTurn` (`truncateFrom`, sessions and summary reset), `replayPlan`, `POST
   /api/conversations/:id/fork`, `insights` (`copied`).
 - Browser tests: `e2e/chat-edit-branch.spec.js`, `e2e/chat-reply-actions.spec.js` (Retry), `e2e/chat-basics.spec.js`
   (Try again).

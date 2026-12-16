@@ -45,8 +45,11 @@ keys or new accounts.
 - **Switching**: `PUT /api/settings` refuses an unknown `providerId` ("Unknown provider …"); switching engine resets the
   response mode to `default` ([06](06-control-access-and-response-mode.md)). Each message is sent with the current
   engine, so an open chat can continue on another engine. Only the engine that answered last keeps its session id
-  (`conv.sessions` holds one entry): the others missed that turn, so switching back to one replays the last 12 stored
-  messages as text (`historyPrompt`), as for an engine with no session yet. Replayed user messages name the files that
+  (`conv.sessions` holds one entry): the others missed that turn, so switching back to one replays the stored chat as
+  text (`replayPlan`, `replayText`), as for an engine with no session yet: the last 12 messages in full (fewer, never
+  under 4, when they pass about 24,000 characters), and for a longer chat a list of the files used earlier and an
+  AI-written summary of the rest, written with the engine's `complete` and kept on the chat
+  ([82](82-long-chat-memory.md)). Replayed user messages name the files that
   were attached to them (`[Attached files: "…"]`), relative to the project folder or in full for a file in another of
   the chat's folders, as the engine saw them. Each reply records its `providerId`.
 - **Conversation memory**: Claude resumes its session (`--resume`). Copilot gets a Lumen-chosen session UUID with
@@ -114,5 +117,5 @@ keys or new accounts.
 `providers/index.js` (`status`, `cached`, `get`); `providers/claude-cli.js` (`detect`, `run`, `complete`, `ACCESS_TOOLS`,
 `buildArgs`, `claudeHelp`); `providers/copilot-cli.js` (`detect`, `run`, `complete`, `sessionArgs`, `runHelp`,
 `lineReader`, `friendlyError`); `providers/README.md`; `lib/cli-bin.js` (`resolve`, `command`, `tooLong`, `stop`); `lib/server/routes/core.js`, `lib/server/chat.js`, `lib/server/exports.js` (`GET /api/status`, `PUT /api/settings`, `runTurn`,
-`historyPrompt`, `autoTitle`, `draftAssistant`); `public/js/settings.js`, `public/js/onboarding.js`, `public/js/main.js`, `public/js/composer.js`, `public/js/chat.js` (`errorCard`), `public/js/engine-card.js` (`engineCards`), `public/js/engine-text.js`
+`replayPlan`, `replayText`, `ensureSummary`, `autoTitle`, `draftAssistant`); `public/js/settings.js`, `public/js/onboarding.js`, `public/js/main.js`, `public/js/composer.js`, `public/js/chat.js` (`errorCard`), `public/js/engine-card.js` (`engineCards`), `public/js/engine-text.js`
 (`problemSentence`, `stepsText`, `classifyError`) (`providerCards`, `openSettings`, `openOnboarding`, `renderUser`, `submit`).

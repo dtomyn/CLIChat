@@ -40,7 +40,8 @@ module.exports = {
                                      // from the stored history if nothing was shown yet). Emit no error with it.
   },
 
-  async complete({ prompt }) { return 'short text'; },  // small helper calls (chat titles, drafting assistants)
+  async complete({ prompt, signal }) { return 'short text'; },  // small helper calls (chat titles, drafting assistants,
+                                     // summaries of long chats); stop when `signal` aborts. Return '' on failure.
 };
 ```
 

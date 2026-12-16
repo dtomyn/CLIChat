@@ -40,6 +40,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 09 | Pin files to a chat | [09-pin-files-to-chat.md](09-pin-files-to-chat.md) |
 | 10 | Act on a reply (copy, next steps, feedback, shortcuts) | [10-act-on-a-reply.md](10-act-on-a-reply.md) |
 | 11 | Edit and resend, rewind, and branch a chat | [11-edit-resend-and-branch.md](11-edit-resend-and-branch.md) |
+| 82 | Keep the thread in long chats (summary of the earlier conversation) | [82-long-chat-memory.md](82-long-chat-memory.md) |
 | 12 | Save a reply as Word, Excel, PowerPoint or Markdown | [12-export-a-reply.md](12-export-a-reply.md) |
 | 13 | See what files changed and compare before/after | [13-see-file-changes.md](13-see-file-changes.md) |
 | 94 | Say why a file could not be attached | [94-clearer-attach-errors.md](94-clearer-attach-errors.md) |

@@ -2,6 +2,8 @@
 import { icon } from './icons.js';
 import { $, api, toast } from './utils.js';
 import { S, folderOf, isLive } from './state.js';
+import { md } from './markdown.js';
+import { modal } from './modal.js';
 import { go } from './router.js';
 import { pinsFor, setPins, submit } from './composer.js';
 import { approvalCache, batchable, decideApproval } from './ado-approvals.js';
@@ -19,7 +21,7 @@ function chatClicks(e) {
     }
     return;
   }
-  const t = e.target.closest('[data-toggle-steps],[data-copy-msg],[data-retry],[data-open-file],[data-pin-file],[data-diff-file],[data-copy-code],[data-copy-table],[data-starter],[data-suggest],[data-edit-msg],[data-edit-save],[data-edit-cancel],[data-branch],[data-go-conv],[data-save-as],[data-rate],[data-save-recipe]');
+  const t = e.target.closest('[data-toggle-steps],[data-copy-msg],[data-retry],[data-open-file],[data-pin-file],[data-diff-file],[data-copy-code],[data-copy-table],[data-starter],[data-suggest],[data-edit-msg],[data-edit-save],[data-edit-cancel],[data-branch],[data-go-conv],[data-save-as],[data-rate],[data-save-recipe],[data-see-summary]');
   if (!t) return;
   const c = S.current;
   const mid = t.closest('[data-mid]')?.dataset.mid;
@@ -49,8 +51,27 @@ function chatClicks(e) {
     const prevUser = c.messages[uIdx];
     rewind(c, uIdx, prevUser.content);
   }
+  else if ('seeSummary' in t.dataset) showSummary(c);
   else if (t.dataset.openFile) api('/api/folder/open', { method: 'POST', body: { path: t.dataset.openFile, workspace: folderOf(t.dataset.openFile, c) } }).catch((err) => toast(err.message, 'alert'));
 }
+// "See the summary" on a reply's note (intent 82): the chat's summary of its earlier part as saved now, read-only.
+async function showSummary(c) {
+  let s = null;
+  try { s = c?.id ? (await api(`/api/conversations/${encodeURIComponent(c.id)}`)).summary : null; }
+  catch (err) { return toast(`Couldn't open the summary: ${err.message}`, 'alert'); }
+  const ok = s && typeof s.text === 'string' && s.text.trim();
+  const when = ok && s.createdAt ? new Date(s.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  modal({
+    title: 'Summary of the earlier conversation',
+    sub: ok ? `Written by AI${when ? ` on ${when}` : ''}. It may be incorrect or leave things out.` : '',
+    className: 'summary-modal',
+    body: ok
+      ? `<div class="md summary-text">${md(s.text)}</div><p class="muted summary-foot">Lumen keeps this summary up to date when it needs to replay this chat. It isn't used as a source for reports.</p>`
+      : '<p>This chat has no summary any more: a message it covered was edited or removed. Lumen writes a new one the next time it needs it.</p>',
+    actions: [{ label: 'Close', primary: true }],
+  });
+}
+
 const copyText = (btn, text) => navigator.clipboard.writeText(text).then(() => flash(btn, 'Copied'), () => toast("Couldn't copy", 'alert'));
 function flash(btn, text) { const html = btn.innerHTML; btn.innerHTML = `${icon('check')}${text}`; setTimeout(() => { btn.innerHTML = html; }, 1400); }
 

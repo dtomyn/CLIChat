@@ -107,6 +107,7 @@ function foldEvent(ev, live) {
     adoptIds(ev, [[msg, ev.message.id]]);
     Object.assign(msg, { content: ev.message.content || '', tools: ev.message.tools || [], files: ev.message.files || [], approvals: ev.message.approvals || [] });
     if (ev.message.error) msg.error = ev.message.error;
+    if (ev.message.contextNote) msg.contextNote = ev.message.contextNote;
     live.snapshot = true;
     schedulePaint(live);
   }
@@ -116,6 +117,7 @@ function foldEvent(ev, live) {
   else if (ev.type === 'file') { if (!msg.files.includes(ev.path)) msg.files.push(ev.path); schedulePaint(live); }
   else if (ev.type === 'approval') { msg.approvals = [...new Set([...(msg.approvals || []), ev.id])]; schedulePaint(live); }
   else if (ev.type === 'error') { msg.error = ev.message; schedulePaint(live); }
+  else if (ev.type === 'notice') { msg.contextNote = ev.kind; schedulePaint(live); } // intent 82: written from a summary, or the last 12 messages
   else if (ev.type === 'done') {
     live.done = true;
     if (!ev.message) return; // joined a chat that was not replying

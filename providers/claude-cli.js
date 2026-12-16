@@ -301,8 +301,8 @@ module.exports = {
     }));
   },
 
-  /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants). */
-  complete({ prompt, cwd }) {
+  /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants, long-chat summaries). */
+  complete({ prompt, cwd, signal }) {
     return new Promise((resolve) => {
       // No tools and none of the person's own MCP servers: an empty --mcp-config with --strict-mcp-config.
       const child = launch(['-p', '--model', 'haiku', '--tools', '', '--mcp-config', '{"mcpServers":{}}', '--strict-mcp-config', '--no-session-persistence'], { cwd: cwd || os.tmpdir() });
@@ -311,6 +311,7 @@ module.exports = {
       child.stdout.on('data', (c) => { out += c; });
       child.stdin.on('error', () => {});
       const timer = setTimeout(() => cli.stop(child), 60000);
+      signal?.addEventListener('abort', () => cli.stop(child), { once: true }); // Lumen stopped waiting (a summary that took too long)
       child.on('error', () => { clearTimeout(timer); resolve(''); });
       child.on('close', () => { clearTimeout(timer); resolve(out.trim()); });
       child.stdin.end(prompt);

@@ -359,8 +359,8 @@ module.exports = {
     }));
   },
 
-  /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants). */
-  complete({ prompt, cwd }) {
+  /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants, long-chat summaries). */
+  complete({ prompt, cwd, signal }) {
     return new Promise((resolve) => {
       const child = launch([...COMMON, `--disable-mcp-server=${workiq.CONNECTOR_NAME}`, '--available-tools=', '--deny-tool=shell', '--deny-tool=write'], { cwd: cwd || os.tmpdir(), env: { ...process.env, NO_COLOR: '1' } });
       let out = '';
@@ -371,6 +371,7 @@ module.exports = {
       child.stdout.on('data', reader);
       child.stdin.on('error', () => {});
       const timer = setTimeout(() => cli.stop(child), 90000);
+      signal?.addEventListener('abort', () => cli.stop(child), { once: true }); // Lumen stopped waiting (a summary that took too long)
       child.on('error', () => { clearTimeout(timer); resolve(''); });
       child.on('close', () => { clearTimeout(timer); reader.flush(); resolve(String(out).trim()); });
       child.stdin.end(prompt);

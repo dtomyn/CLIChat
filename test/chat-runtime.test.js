@@ -19,9 +19,15 @@ const originalGet = registry.get;
 const calls = [];
 const reply = async (opts, emit) => { emit({ type: 'session', id: `s${calls.length}` }); emit({ type: 'text', text: `Reply ${calls.length}` }); };
 let script = reply;
+// Small helper requests (chat titles, summaries of long chats): `completer` answers them.
+const completes = [];
+const SUMMARY = 'Decisions made: go-live on 3 March.';
+const completeDefault = async (opts) => (/keep notes on a long chat/.test(opts.prompt) ? SUMMARY : 'Test chat');
+let completer = completeDefault;
 registry.get = (id) => id === 'fake' ? {
   id: 'fake', models: [], supportsResume: true,
   run: async (opts, emit) => { calls.push(opts); return script(opts, emit); },
+  complete: async (opts) => { completes.push(opts); return completer(opts); },
 } : originalGet(id);
 const server = require('../server');
 const store = require('../lib/store');
@@ -48,7 +54,7 @@ test.before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   store.settings.set({ workspace, providerId: 'fake', access: 'chat' });
 });
-test.afterEach(() => { script = reply; });
+test.afterEach(() => { script = reply; completer = completeDefault; });
 test.after(async () => {
   await new Promise((resolve) => server.close(resolve));
   fs.rmSync(temp, { recursive: true, force: true });
@@ -540,4 +546,197 @@ test('a chat deleted mid-reply and restored shows the reply so far as stopped', 
     assert.equal(last.partial, undefined);
     assert.equal(last.stopped, true);
   } finally { chatRuntime.options.partialSaveMs = 10000; }
+});
+
+// ---- Long chats replayed to an engine that can't continue them (intent 82) ----
+const { replayPlan, replayText } = chatRuntime;
+const msgs = (n, size = 20) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user', content: `Message ${i} `.padEnd(size, 'x'), createdAt: i + 1 }));
+// A stored chat of `n` messages that the engine has no conversation for (as after switching engine).
+function longChat(n, extra = {}) {
+  const messages = msgs(n);
+  fs.writeFileSync(path.join(workspace, 'scope.xlsx'), 'x');
+  messages[0].attachments = [{ path: path.join(workspace, 'scope.xlsx'), name: 'scope.xlsx' }];
+  messages[1].files = [path.join(workspace, 'Reports', 'plan.docx')];
+  return store.conversations.create({ title: 'Long chat', assistantId: 'lumen', workspace, access: 'chat', messages, sessions: {}, ...extra }).id;
+}
+const summaryAsks = () => completes.filter((c) => /keep notes on a long chat/.test(c.prompt));
+const forget = (id) => { const c = store.conversations.get(id); c.sessions = {}; store.conversations.save(c); };
+
+test('replayPlan: a short chat goes in full; a long one sends the last 12 and leaves the rest to the summary', () => {
+  assert.deepEqual(replayPlan(msgs(8)).older, []);
+  assert.equal(replayPlan(msgs(8)).full.length, 8);
+  const p = replayPlan(msgs(30));
+  assert.deepEqual(p.full.map((m) => m.id), msgs(30).slice(-12).map((m) => m.id));
+  assert.deepEqual(p.older.map((m) => m.id), msgs(30).slice(0, 18).map((m) => m.id));
+  // A reply still being written is neither replayed nor summarised.
+  const withPartial = [...msgs(4), { id: 'p', role: 'assistant', content: 'Half', partial: true }];
+  assert.ok(!replayPlan(withPartial).full.some((m) => m.id === 'p'));
+});
+
+test('replayPlan: over the size budget fewer messages go in full, never fewer than 4', () => {
+  const big = msgs(12, 10000);
+  const p = replayPlan(big);
+  assert.equal(p.full.length, 4);
+  assert.equal(p.older.length, 8);
+  const text = replayText({ full: p.full, summary: 'S' }, 'Next');
+  assert.ok(text.length < 24000 * 2, `${text.length} characters`);
+  // Medium messages: as many as fit in the budget.
+  const mid = replayPlan(msgs(12, 3000));
+  assert.ok(mid.full.length >= 4 && mid.full.length < 12);
+  assert.ok(mid.full.reduce((n, m) => n + m.content.length, 0) <= 24000);
+  assert.equal(replayPlan(msgs(12, 3000), 1e9).full.length, 12);
+});
+
+test('replayText: the files, the summary, the recent messages, then the new message; a short chat reads as before', () => {
+  const full = msgs(2);
+  assert.equal(replayText({ full }, 'Next'), `Conversation so far:\n\nUser: ${full[0].content}\n\nAssistant: ${full[1].content}\n\n---\n\nUser: Next`);
+  assert.equal(replayText({}, 'Next'), 'Next');
+  const t = replayText({ files: ['brief.md'], summary: 'We agreed X.', full }, 'Next');
+  const at = (s) => t.indexOf(s);
+  assert.ok(at('Files used earlier in this chat:\n- "brief.md"') === 0);
+  assert.ok(at('Summary of the earlier conversation') > 0 && at('We agreed X.') > at('Summary of the earlier conversation'));
+  assert.ok(at('Most recent messages:') > at('We agreed X.'));
+  assert.ok(t.endsWith('User: Next'));
+});
+
+test('a 30-message chat replayed after an engine switch gets the files, a summary and the recent messages, and says so', async () => {
+  const id = longChat(30);
+  const asked = summaryAsks().length;
+  const r = await chat({ conversationId: id, message: 'Where are we?' });
+  assert.equal(summaryAsks().length - asked, 1);
+  const prompt = calls.at(-1).prompt;
+  assert.equal(calls.at(-1).sessionId || null, null);
+  assert.match(prompt, /^Files used earlier in this chat:\n- "scope\.xlsx"\n- "Reports[\\/]plan\.docx"/);
+  assert.ok(prompt.includes(`Summary of the earlier conversation (written by the AI from messages not repeated here):\n\n${SUMMARY}`));
+  assert.match(prompt, /Most recent messages:\n\nUser: Message 18[\s\S]*Assistant: Message 29[\s\S]*User: Where are we\?$/);
+  assert.ok(!prompt.includes('Message 17 '), 'summarised messages are not repeated in full');
+  // The summary covered the first 18 messages; it is kept on the chat without moving it in the list.
+  const conv = store.conversations.get(id);
+  assert.equal(conv.summary.upTo, 'm17');
+  assert.equal(conv.summary.text, SUMMARY);
+  assert.ok(conv.summary.createdAt > 0);
+  // The reply showed the catching-up step and the note before its first text, and keeps the note.
+  const types = r.events.map((e) => e.type);
+  assert.ok(types.indexOf('notice') >= 0 && types.indexOf('notice') < types.indexOf('text'));
+  assert.equal(r.events.find((e) => e.type === 'notice').kind, 'summary');
+  assert.deepEqual(r.events.filter((e) => e.type === 'tool').map((e) => e.label), ['Catching up on the earlier conversation']);
+  assert.equal(r.events.find((e) => e.type === 'tool_done').ok, true);
+  const saved = conv.messages.at(-1);
+  assert.equal(saved.contextNote, 'summary');
+  assert.deepEqual(saved.tools.map((t) => [t.label, t.ok]), [['Catching up on the earlier conversation', true]]);
+  assert.equal(errorOf(r), undefined);
+});
+
+test('the next replay asks only for the messages after the summary, and an unchanged chat reuses it', async () => {
+  const id = longChat(30);
+  await chat({ conversationId: id, message: 'First question' });
+  forget(id);
+  completes.length = 0;
+  await chat({ conversationId: id, message: 'Second question' });
+  const ask = summaryAsks();
+  assert.equal(ask.length, 1);
+  assert.match(ask[0].prompt, /The summary so far, of the earlier part of the chat:\n\nDecisions made: go-live on 3 March\./);
+  assert.match(ask[0].prompt, /Messages since then:\n\nUser: Message 18[\s\S]*Assistant: Message 19 x*$/);
+  assert.ok(!ask[0].prompt.includes('Message 17 '));
+  assert.equal(store.conversations.get(id).summary.upTo, 'm19');
+  // A replay whose earlier messages are all covered already asks nothing (the retry after a lost conversation, say).
+  const c = store.conversations.get(id); c.messages = c.messages.slice(0, -2); c.sessions = {}; store.conversations.save(c);
+  completes.length = 0;
+  const r = await chat({ conversationId: id, message: 'Third question' });
+  assert.equal(summaryAsks().length, 0);
+  assert.equal(r.events.find((e) => e.type === 'notice').kind, 'summary');
+  assert.ok(!r.events.some((e) => e.type === 'tool'), 'no catching-up step when nothing new is summarised');
+});
+
+test('editing a message the summary covers throws the summary away; an edit after it keeps it', async () => {
+  const id = longChat(30);
+  await chat({ conversationId: id, message: 'Question' });
+  assert.equal(store.conversations.get(id).summary.upTo, 'm17');
+  // Edit after upTo: kept.
+  await chat({ conversationId: id, message: 'Edited later message', truncateFrom: 'm24' });
+  assert.equal(store.conversations.get(id).summary?.upTo, 'm17');
+  // Edit before upTo: gone (the chat is now short, so nothing is summarised again).
+  await chat({ conversationId: id, message: 'Edited early message', truncateFrom: 'm6' });
+  const c = store.conversations.get(id);
+  assert.equal(c.summary, undefined);
+  assert.equal(c.messages.at(-1).contextNote, undefined);
+  assert.match(calls.at(-1).prompt, /^Conversation so far:/);
+});
+
+test('a summary whose message is gone is made again from what remains', async () => {
+  const id = longChat(30, { summary: { upTo: 'gone', text: 'Old notes', createdAt: 1 } });
+  completes.length = 0;
+  await chat({ conversationId: id, message: 'Hello' });
+  assert.equal(summaryAsks().length, 1);
+  assert.ok(!summaryAsks()[0].prompt.includes('Old notes'));
+  assert.equal(store.conversations.get(id).summary.upTo, 'm17');
+});
+
+test('when the summary fails or takes too long, the reply is written from the last 12 messages and says so', async () => {
+  const id = longChat(30);
+  completer = async () => { throw new Error('engine down'); };
+  const r = await chat({ conversationId: id, message: 'Still there?' });
+  assert.equal(errorOf(r), undefined);
+  const prompt = calls.at(-1).prompt;
+  assert.doesNotMatch(prompt, /Summary of the earlier conversation/);
+  assert.match(prompt, /Files used earlier in this chat:/);
+  assert.match(prompt, /Conversation so far:\n\nUser: Message 18[\s\S]*User: Still there\?$/);
+  assert.equal(r.events.find((e) => e.type === 'notice').kind, 'last12');
+  assert.equal(r.events.find((e) => e.type === 'tool_done').ok, false);
+  const c = store.conversations.get(id);
+  assert.equal(c.summary, undefined);
+  assert.equal(c.messages.at(-1).contextNote, 'last12');
+  assert.equal(c.messages.at(-1).content, `Reply ${calls.length}`);
+  // Too slow: Lumen stops waiting (and tells the engine to stop) and carries on.
+  forget(id);
+  let signalled = null;
+  completer = (opts) => new Promise((resolve) => { opts.signal.addEventListener('abort', () => { signalled = true; resolve('late'); }); });
+  chatRuntime.options.summaryMs = 60;
+  try {
+    const slow = await chat({ conversationId: id, message: 'And now?' });
+    assert.equal(slow.events.find((e) => e.type === 'notice').kind, 'last12');
+    assert.equal(signalled, true);
+    assert.equal(store.conversations.get(id).summary, undefined);
+  } finally { chatRuntime.options.summaryMs = 30000; }
+  // An empty answer counts as no summary too.
+  forget(id);
+  completer = async () => '';
+  assert.equal((await chat({ conversationId: id, message: 'Once more' })).events.find((e) => e.type === 'notice').kind, 'last12');
+});
+
+test('a chat of 8 messages replays all 8 with no summary and no note; a chat file with no summary replies normally', async () => {
+  const id = longChat(8);
+  completes.length = 0;
+  const r = await chat({ conversationId: id, message: 'Next' });
+  assert.equal(summaryAsks().length, 0);
+  assert.ok(!r.events.some((e) => e.type === 'notice' || e.type === 'tool'));
+  assert.match(calls.at(-1).prompt, /^Conversation so far:\n\nUser: Message 0[\s\S]*Assistant: Message 7 x*\n\n---\n\nUser: Next$/);
+  const c = store.conversations.get(id);
+  assert.equal(c.summary, undefined);
+  assert.equal(c.messages.at(-1).contextNote, undefined);
+  assert.equal((await request(`/api/conversations/${id}`)).status, 200);
+});
+
+test('a branch keeps the summary only when the message it ends at is in the branch', async () => {
+  const id = longChat(30);
+  await chat({ conversationId: id, message: 'Question' });
+  const fork = (await request(`/api/conversations/${id}/fork`, 'POST', { uptoMessageId: 'm20' })).data;
+  const src = store.conversations.get(id);
+  assert.equal(fork.summary.text, SUMMARY);
+  assert.equal(fork.summary.upTo, fork.messages[17].id, 'points at the branch\'s own copy of the message');
+  assert.equal(fork.summary.createdAt, src.summary.createdAt);
+  const early = (await request(`/api/conversations/${id}/fork`, 'POST', { uptoMessageId: 'm10' })).data;
+  assert.equal(early.summary, undefined);
+});
+
+test('a page joining a reply written from a summary gets the note with the reply so far', async () => {
+  const id = longChat(30);
+  const g = gate(); script = halfway(g);
+  const starter = openStream('/api/chat', { method: 'POST', body: JSON.stringify({ conversationId: id, message: 'Work on it' }) });
+  await g.running;
+  const joiner = openStream(`/api/chat/${id}/stream`);
+  const snap = await joiner.until((e) => e.type === 'snapshot');
+  assert.equal(snap.message.contextNote, 'summary');
+  g.open();
+  await Promise.all([starter.ended, joiner.ended]);
 });

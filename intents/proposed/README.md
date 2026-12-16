@@ -69,7 +69,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 ### Better chats
 | # | Intent | Size | Needs first |
 |---|---|---|---|
-| 82 | [Keep the thread in long chats](82-long-chat-memory.md) | M | none |
 | 85 | [Undo a reply's file changes](85-undo-file-changes.md) | M | none |
 
 ### Trust

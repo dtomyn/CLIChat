@@ -60,8 +60,12 @@ The message box on the home screen and at the bottom of every chat; the reply ar
   call the working directory "your project folder", today's date, and optionally to end with
   "**Suggested next step:** …" ([10](10-act-on-a-reply.md)), plus active skill instructions and pinned files.
 - **Memory**: the engine's own session is resumed per chat; when there is none (new engine, after a rewind, after a
-  folder change, or when the engine has lost it) the last 12 messages are replayed as text, naming the files attached
-  to them ([03](03-choose-ai-engine.md)).
+  folder or agent change, or when the engine has lost it) the chat is replayed as text, naming the files attached
+  to its messages ([03](03-choose-ai-engine.md)). A chat longer than that replay carries in full (the last 12 messages,
+  fewer when they are very long) also gets a list of the files used earlier and an AI-written summary of its earlier
+  part, kept on the chat; the reply then says "Lumen is working from a summary of the earlier part of this chat." with
+  **See the summary**, or "Lumen could only see the last 12 messages for this reply." when no summary could be made
+  ([82](82-long-chat-memory.md)).
 - **Rendering**: `marked` (GFM) + DOMPurify + highlight.js; tables get **Copy table**, code blocks **Copy**; links open
   in a new tab ([61](61-local-and-private.md)).
 - **Errors** show **Something went wrong.** with a plain-language reason and **Try again**; a failed request shows
@@ -73,7 +77,8 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 ## Outputs
 - The chat saved as `data/conversations/<id>.json` with user and assistant messages (content, tools, files, approvals,
   error, stopped, usage, providerId; `partial` while a reply is being written, `interrupted` on one cut off by Lumen
-  ending).
+  ending; `contextNote` on a reply written from a replay of a long chat), and `summary` on a long chat
+  ([82](82-long-chat-memory.md)).
 - Streamed reply, step list, file and Approve cards.
 
 ## Acceptance criteria
@@ -93,11 +98,11 @@ The message box on the home screen and at the bottom of every chat; the reply ar
   its memory; moving a chat to another folder starts afresh; a missing folder is reported and the chat isn't moved;
   outcomes are kept until a turn goes through; deleting a chat mid-reply stops it and it stays deleted; access and
   folder changed mid-reply are kept; replayed history names attached files; files outside the folder (including
-  `\\server\share` paths) are dropped.
+  `\\server\share` paths) are dropped; long chats are replayed with a summary ([82](82-long-chat-memory.md)).
 
 ## Limits
-- Only the last 12 messages are replayed when the engine has no session, so older context is dropped after an engine
-  switch or rewind.
+- When the engine has no session, messages before the last 12 reach it only through the AI-written summary
+  ([82](82-long-chat-memory.md)), which can leave things out.
 - Stop from the browser reaches the server only once the chat has an id (after the first `conversation` event).
 - A chat that is an approved lifecycle stage can't take new messages until it is sent back
   ([34](34-guided-lifecycle-runs.md)).
@@ -105,7 +110,7 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 ## Source
 `public/js/composer.js`, `public/js/streaming.js`, `public/js/chat.js`, `public/js/markdown.js` (`composerHTML`, `bindComposer`, `submit`, `sendMessage`, `stopConv`, `openConversation`,
 `waitForBackground`, `joinReply`, `foldEvent`, `renderChat`, `assistantInner`, `usageMeta`, `friendlyError`, `md`); `lib/server/routes/chat.js`, `lib/server/chat.js` (`handleChat`,
-`runTurn`, `buildSystemPrompt`, `historyPrompt`, `running`, `POST /api/chat`, `POST /api/chat/:id/stop`, `GET /api/chat/:id/stream`,
+`runTurn`, `buildSystemPrompt`, `replayPlan`, `replayText`, `ensureSummary`, `running`, `POST /api/chat`, `POST /api/chat/:id/stop`, `GET /api/chat/:id/stream`,
 `GET /api/conversations/:id`); `providers/claude-cli.js`, `providers/copilot-cli.js` (`friendlyTool`, `run`);
 `lib/tool-labels.js`. Browser tests: `e2e/chat-basics.spec.js` (with the Test engine's phrases in `e2e/start-server.js`
 and the steps in `e2e/chat-helpers.js`).

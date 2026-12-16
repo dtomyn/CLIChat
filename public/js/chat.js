@@ -149,6 +149,7 @@ function assistantInner(m, a, live, conv = S.current) {
   const isLast = !live && S.current?.messages?.[S.current.messages.length - 1] === m;
   const steps = isLast ? suggestedNextSteps(S.current) : [];
   return `
+    ${contextNoteHTML(m)}
     ${tools.length ? `<div class="steps ${open ? 'open' : ''}" data-steps="${m.id}">
       <button class="steps-head" data-toggle-steps="${m.id}">${stepsHead}${icon('chevron', 'caret')}</button>
       <div class="steps-list">${tools.map((t) => `<div class="step ${t.ok === false ? 'fail' : ''}"><span class="step-state">${t.ok === undefined && live ? '<span class="spinner"></span>' : icon(t.ok === false ? 'x' : 'check')}</span>${icon(t.icon)}<span>${esc(t.label)}</span></div>`).join('')}</div>
@@ -161,6 +162,17 @@ function assistantInner(m, a, live, conv = S.current) {
     ${m.interrupted && !live && !m.error ? `<div class="msg-meta interrupted">${icon('alert')}<span>This reply was interrupted.</span><button class="btn soft sm" data-retry="${m.id}">${icon('retry')}Try again</button></div>` : ''}
     ${!live && (m.content || m.error) ? `<div class="msg-actions"><button data-copy-msg="${m.id}">${icon('copy')}Copy</button>${m.error || m.interrupted ? '' : `<button data-retry="${m.id}" title="Replace this reply with a new one">${icon('retry')}Retry</button>`}<button data-branch="${m.id}" title="Continue from here in a new chat">${icon('branch')}Branch</button>${m.content ? `<button data-save-as title="Export this reply to Word, Excel, PowerPoint or Markdown">${icon('save')}Export</button>${feedbackButtons(m)}` : ''}${usageMeta(m)}${m.content ? '<span class="ai-note">AI-generated content may be incorrect</span>' : ''}</div>` : ''}
     ${steps.length ? `<div class="suggest-chips">${steps.map((s) => `<button class="suggest-chip" data-suggest="${esc(s)}" title="${esc(s)}&#10;&#10;Click to send · Shift-click to edit first">${esc(s.length > 140 ? `${s.slice(0, 139)}…` : s)}</button>`).join('')}</div>` : ''}`;
+}
+
+// A reply written when Lumen had to replay a long chat (intent 82): from a summary of its earlier part, or from only the
+// last 12 messages when no summary could be made.
+const CONTEXT_NOTES = {
+  summary: 'Lumen is working from a summary of the earlier part of this chat.',
+  last12: 'Lumen could only see the last 12 messages for this reply.',
+};
+function contextNoteHTML(m) {
+  const text = CONTEXT_NOTES[m.contextNote]; if (!text) return '';
+  return `<div class="context-note" data-context-note="${esc(m.contextNote)}">${icon('book')}<span>${esc(text)}</span>${m.contextNote === 'summary' ? '<button class="link-btn" data-see-summary>See the summary</button>' : ''}</div>`;
 }
 
 const feedbackButtons = (m) => {
