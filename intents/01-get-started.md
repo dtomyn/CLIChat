@@ -45,7 +45,7 @@ screen that greets me by name and shows what I can do, so that I can start worki
   to avoid a flash. On start, the saved `settings.theme` is applied again.
 - **Layout**: an app rail (**Chat**, **Agents**, **Prompts**, **Notebook**, **Lifecycle**, **Insights**) mirrors
   Microsoft 365 Copilot, with **Samples** ([04](04-install-demo-and-samples.md)) at the bottom; the sidebar collapses with the rail button and starts collapsed at 860 px wide or less.
-- If the first API calls fail, the page shows **Lumen couldn't start** with the error.
+- The page draws once the quick status, agents and chats have answered; the engine check and the other lists load behind it ([91](91-faster-start.md)), and the engine line says "Checking…" until it ends. If those first calls fail, the page shows **Lumen couldn't start** with the error; a later list that fails shows a small notice with **Try again**.
 
 ## Outputs
 - `data/settings.json` with `userName`, `providerId`, `workspace`, `theme`, `onboarded`.

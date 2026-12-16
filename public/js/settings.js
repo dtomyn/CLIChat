@@ -10,6 +10,7 @@ import { otherFoldersList, pickFolder } from './folder.js';
 import { adoReady, openAdoSettings, openWorkiqSettings } from './connections.js';
 
 function providerCards(selected) {
+  if (!S.providers) return '<div class="help" id="enginesChecking">Checking…</div>';
   return S.providers.filter((p) => !p.agentOnly).map((p) => `
     <button class="option-card ${p.id === selected ? 'active' : ''}" data-provider="${esc(p.id)}">
       <span class="oc-icon">${p.id.startsWith('claude') ? '🟣' : p.id.startsWith('copilot') ? '🐙' : '🔌'}</span>
@@ -19,7 +20,7 @@ function providerCards(selected) {
 }
 
 function foundryTag() {
-  const f = S.providers.find((p) => p.id === 'foundry');
+  const f = (S.providers || []).find((p) => p.id === 'foundry');
   if (!f) return '';
   return f.available ? '<span class="status-tag ok"><i class="dot ok" style="box-shadow:none"></i>Ready</span>' : `<span class="status-tag bad" title="${esc(f.message || '')}">Not set up</span>`;
 }
@@ -62,6 +63,8 @@ function openSettings(focus) {
   $('#sAdo', el).addEventListener('click', () => { m.close(); openAdoSettings(); });
   $('#sWorkiq', el).addEventListener('click', () => { m.close(); openWorkiqSettings(s.providerId); });
   $('#providerCards', el).addEventListener('click', (e) => { const b = e.target.closest('[data-provider]'); if (!b) return; s.providerId = b.dataset.provider; $('#providerCards', el).innerHTML = providerCards(s.providerId); });
+  const onEngines = () => { if (!el.isConnected) { document.removeEventListener('lumen:engines', onEngines); return; } const cards = $('#providerCards', el); if (cards) cards.innerHTML = providerCards(s.providerId); }; // the check ended while Settings was open
+  document.addEventListener('lumen:engines', onEngines);
   $('#refreshEngines', el).addEventListener('click', async () => {
     $('#providerCards', el).style.opacity = .5;
     try { const st = await api('/api/status?refresh=1'); S.providers = st.providers; $('#providerCards', el).innerHTML = providerCards(s.providerId); renderUser(); }

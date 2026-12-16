@@ -1,12 +1,13 @@
 // Lumen front-end: Entry point: boot, theme, settings save, user badge, global key and drop bindings.
 import { hydrateIcons } from './icons.js';
 import { $, $$, api, esc, toast } from './utils.js';
-import { assistantById, folderOf, isLive, provider, S, setAssistants } from './state.js';
+import { assistantById, enginesKnown, folderOf, isLive, provider, S, setAssistants } from './state.js';
 import { go, route } from './router.js';
 import { convMenu, pollSchedules, renderConvList } from './sidebar.js';
 import { closeMenu, menuEl } from './menu.js';
 import { modal } from './modal.js';
 import { currentWorkspace, pinsFor, setPins, uploadFiles } from './composer.js';
+import { rerenderCurrent } from './chat-actions.js';
 import { stopConv } from './streaming.js';
 import { changeFolder, closeDrawer, openDrawer } from './folder.js';
 import { openSettings } from './settings.js';
@@ -15,12 +16,10 @@ import { pollRuns, updateRunsBadge } from './runs.js';
 
 async function boot() {
   hydrateIcons();
-  const [status, assistants, recipes, convs, prompts, skills, pipelines, runs, schedules] = await Promise.all([api('/api/status'), api('/api/assistants'), api('/api/recipes'), api('/api/conversations'), api('/api/prompts').catch(() => []), api('/api/skills'), api('/api/pipelines'), api('/api/runs?summary=1'), api('/api/schedules')]);
-  S.pipelines = pipelines; S.runs = runs;
-  updateRunsBadge();
-  S.schedules = schedules;
-  S.skills = skills.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
-  S.settings = status.settings; S.providers = status.providers; setAssistants(assistants); S.recipes = recipes; S.prompts = prompts; S.convs = convs; S.osUser = status.user;
+  // First paint needs only the settings, the agents and the chats. The engine check (which starts each AI program to
+  // ask its version) and the other lists load behind it, so a slow one never leaves the page blank.
+  const [status, assistants, convs] = await Promise.all([api('/api/status?fast=1'), api('/api/assistants'), api('/api/conversations')]);
+  S.settings = status.settings; S.providers = Array.isArray(status.providers) ? status.providers : null; setAssistants(assistants); S.convs = convs; S.osUser = status.user;
   applyTheme(S.settings.theme);
   if (innerWidth <= 860) $('#app').classList.add('collapsed'); // the chats panel overlays the page on small screens
   renderUser();
@@ -33,6 +32,52 @@ async function boot() {
   setInterval(pollRuns, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollRuns(); }); // catch up when the tab comes back
   if (!S.settings.onboarded) openOnboarding();
+  loadLists();
+  loadEngines();
+}
+
+// The lists the first paint does not need. Each fills in when its own request answers; one that fails is named in a
+// small notice with a Try again button, and the rest still show.
+const LISTS = {
+  recipes: { label: 'guided tasks', url: '/api/recipes', set: (v) => { S.recipes = v; } },
+  prompts: { label: 'prompts', url: '/api/prompts', set: (v) => { S.prompts = v; } },
+  skills: { label: 'skills', url: '/api/skills', set: (v) => { S.skills = v.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' })); } },
+  pipelines: { label: 'workflows', url: '/api/pipelines', set: (v) => { S.pipelines = v; } },
+  runs: { label: 'runs', url: '/api/runs?summary=1', set: (v) => { S.runs = v; updateRunsBadge(); } },
+  schedules: { label: 'schedules', url: '/api/schedules', set: (v) => { S.schedules = v; } },
+};
+const failedLists = new Set();
+
+async function loadLists(names = Object.keys(LISTS)) {
+  await Promise.all(names.map(async (n) => {
+    try { LISTS[n].set(await api(LISTS[n].url)); failedLists.delete(n); }
+    catch { failedLists.add(n); }
+  }));
+  showListNotice();
+  refreshView(); // fill in what was waiting
+}
+
+// Draws the open page again once something it shows has arrived, unless that would disturb a reply or a message being typed.
+function refreshView() {
+  if (['home', 'runs', 'prompts', 'recipes', 'assistants', 'samples', 'insights'].includes(S.view)) route();
+  else if (S.view === 'chat' && !isLive(S.current) && !S.draft.text) rerenderCurrent();
+}
+
+function showListNotice() {
+  let el = $('#listNotice');
+  if (!failedLists.size) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'listNotice'; el.className = 'list-notice'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.innerHTML = `<span>Couldn't load your ${esc([...failedLists].map((n) => LISTS[n].label).join(', '))}.</span><button class="btn soft sm" id="listRetry">Try again</button>`;
+  $('#listRetry', el).addEventListener('click', () => loadLists([...failedLists]));
+}
+
+// The full engine check; the page already shows "Checking…" for the engine until it answers.
+async function loadEngines() {
+  try { S.providers = (await api('/api/status')).providers; }
+  catch { S.providers = []; } // could not ask: show "no engine" rather than "Checking…" forever
+  renderUser();
+  document.dispatchEvent(new CustomEvent('lumen:engines'));
+  refreshView();
 }
 
 function applyTheme(t) {
@@ -49,6 +94,7 @@ function renderUser() {
   const name = S.settings.userName || 'Welcome';
   $('#userName').textContent = name;
   $('#userAvatar').textContent = (S.settings.userName || '✦').trim().charAt(0).toUpperCase();
+  if (!enginesKnown()) { $('#engineStatus').innerHTML = `<i class="dot"></i><span>Checking…</span>`; return; }
   const p = provider();
   const ok = p && p.available;
   $('#engineStatus').innerHTML = `<i class="dot ${ok ? 'ok' : 'bad'}"></i><span>${p ? esc(p.name) : 'No engine'} · ${ok ? 'Ready' : 'Not set up'}</span>`;

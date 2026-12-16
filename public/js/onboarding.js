@@ -23,7 +23,7 @@ function openOnboarding() {
       <div class="feature-list" style="margin-top:22px">
         <div class="feature"><span class="fi">🤝</span><div><b>Agents</b><span>Specialists for requirements, status reports, writing and data.</span></div></div>
         <div class="feature"><span class="fi">⚡</span><div><b>Prompts &amp; guided tasks</b><span>Start from a ready-made prompt, or answer a few questions for a finished deliverable.</span></div></div>
-        <div class="feature"><span class="fi">🛡️</span><div><b>Not Microsoft 365 Copilot</b><span>Lumen runs on ${esc(S.providers.find((p) => p.id === draft.providerId)?.name || 'your AI engine')}, so Copilot's data protections don't apply. Follow your organisation's rules on what you share.</span></div></div>
+        <div class="feature"><span class="fi">🛡️</span><div><b>Not Microsoft 365 Copilot</b><span>Lumen runs on ${esc((S.providers || []).find((p) => p.id === draft.providerId)?.name || 'your AI engine')}, so Copilot's data protections don't apply. Follow your organisation's rules on what you share.</span></div></div>
       </div></div>`,
   ];
   const m = modal({ head: '', body: '<div id="obBody"></div>', dismissable: false, actions: [] });
@@ -45,8 +45,12 @@ function openOnboarding() {
     try { await saveSettings({ ...draft, onboarded: true }); } catch (err) { toast(err.message, 'alert'); return; } // such as a whole drive
     m.close(); celebrate(); rerenderCurrent();
   });
-  if (!S.providers.find((p) => p.id === draft.providerId)?.available) { const ready = S.providers.find((p) => p.available && !p.agentOnly); if (ready) draft.providerId = ready.id; }
+  const pickReady = () => { const list = S.providers || []; if (!list.find((p) => p.id === draft.providerId)?.available) { const ready = list.find((p) => p.available && !p.agentOnly); if (ready) draft.providerId = ready.id; } };
+  pickReady();
   draw();
+  // The engine check may still be running when the welcome opens; fill in its step when the list arrives.
+  const onEngines = () => { if (!m.el.isConnected) { document.removeEventListener('lumen:engines', onEngines); return; } pickReady(); if (step > 0) draw(); };
+  document.addEventListener('lumen:engines', onEngines);
 }
 
 function celebrate() {

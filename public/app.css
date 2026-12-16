@@ -999,3 +999,6 @@ body { font-size: 14.5px; }
 .of-row .of-text small { color:var(--muted); overflow-wrap:anywhere; }
 .of-row.missing .of-text { opacity:.6; }
 .file-picker-group { font-weight:600; font-size:12px; color:var(--muted); padding-top:6px; }
+
+/* Notice for lists that could not be loaded at start (public/js/main.js loadLists) */
+.list-notice { position: fixed; bottom: 22px; right: 22px; z-index: 70; display: flex; align-items: center; gap: 10px; background: var(--surface, var(--bg)); color: var(--text); border: 1px solid var(--border, #ccc); border-radius: 10px; padding: 8px 12px; font-size: 14px; box-shadow: var(--shadow-lg); }

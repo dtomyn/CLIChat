@@ -88,7 +88,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 ### Quick wins
 | # | Intent | Size | Needs first |
 |---|---|---|---|
-| 91 | [Show the page before the engine check finishes](91-faster-start.md) | S | none |
 | 92 | [Change a schedule without recreating it](92-edit-schedules.md) | S | none |
 | 93 | [Run the welcome again](93-rerun-welcome.md) | S | none |
 | 94 | [Say why a file could not be attached](94-clearer-attach-errors.md) | S | none |

@@ -84,7 +84,12 @@ function whatWasSent(opts) {
 const registry = require('../providers');
 if (!REAL) registry.providers.fake = {
   id: 'fake', name: 'Test engine', vendor: 'Lumen tests', description: 'Stand-in engine for browser tests', models: [], supportsResume: false,
-  async detect() { return { available: true, version: 'test' }; },
+  async detect() {
+    // LUMEN_E2E_DETECT_DELAY_MS makes the engine check slow, to test that the page does not wait for it.
+    const wait = Number(process.env.LUMEN_E2E_DETECT_DELAY_MS) || 0;
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    return { available: true, version: 'test' };
+  },
   async run(opts, emit) {
     try {
       const said = opts.message || '';

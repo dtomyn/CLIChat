@@ -1,7 +1,7 @@
 // Lumen front-end: Message box: attachments, access level, "/" file picker.
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, toast, truncatedNote } from './utils.js';
-import { ACCESS, S, assistantById, chatFolders, isLive, provider } from './state.js';
+import { ACCESS, S, assistantById, chatFolders, enginesKnown, isLive, provider } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
 import { openMenu } from './menu.js';
@@ -46,7 +46,7 @@ function composerHTML({ home = false, conv = null } = {}) {
 // Lumen looks like Microsoft 365 Copilot on purpose, so say plainly which tool (and which AI service) this is.
 function boundaryNote(agent) {
   // Contoso agents run in Microsoft Foundry whatever engine is chosen for other chats.
-  const p = agent?.foundry?.agent ? (S.providers.find((x) => x.id === 'foundry') || { name: 'Microsoft Foundry', vendor: 'Microsoft' }) : provider();
+  const p = agent?.foundry?.agent ? ((S.providers || []).find((x) => x.id === 'foundry') || { name: 'Microsoft Foundry', vendor: 'Microsoft' }) : provider();
   return `<span class="boundary-note" title="Lumen sends your messages and files to ${esc(p?.name || 'the AI engine')} through ${esc(p?.vendor || 'its command-line tool')}. Microsoft 365 Copilot's data protections don't apply here.">${icon('shield')}<span>You're in <b>Lumen</b>, powered by ${esc(p?.name || 'your AI engine')}. This isn't Microsoft 365 Copilot.</span></span>`;
 }
 
@@ -208,7 +208,7 @@ function bindComposer(root, { conv = null } = {}) {
       toast(`${v.label} — ${k === 'edit' ? 'Lumen can now save files' : k === 'read' ? 'Lumen can read your folder' : 'files are off-limits'}`, 'shield');
     } }))]);
   });
-  $('#modelPill', root)?.addEventListener('click', (e) => openMenu(e.currentTarget, [{ heading: 'Response mode' }, ...provider().models.map((m) => ({ label: m.label, hint: m.hint, selected: S.settings.model === m.id, run: async () => { await saveSettings({ model: m.id }); rerenderCurrent(); } }))], { align: 'right' }));
+  $('#modelPill', root)?.addEventListener('click', (e) => openMenu(e.currentTarget, [{ heading: 'Response mode' }, ...(provider()?.models || []).map((m) => ({ label: m.label, hint: m.hint, selected: S.settings.model === m.id, run: async () => { await saveSettings({ model: m.id }); rerenderCurrent(); } }))], { align: 'right' }));
   root._sync = syncSend;
 }
 
@@ -309,7 +309,7 @@ function submit(textOverride) {
   if (!text && !attachments.length) return;
   if (S.draft.attachments.some((a) => a.uploading)) { toast('Wait for the file to finish attaching', 'alert'); return; }
   const p = provider();
-  if (!p?.available) { openSettings('engine'); toast('Connect an AI engine first', 'alert'); return; }
+  if (enginesKnown() && !p?.available) { openSettings('engine'); toast('Connect an AI engine first', 'alert'); return; }
   S.draft.text = ''; S.draft.attachments = [];
   sendMessage({ text: text || 'Please take a look at the attached file(s).', attachments });
 }

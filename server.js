@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { pipeline } = require('stream');
 const store = require('./lib/store');
+const registry = require('./providers');
 const scheduler = require('./lib/scheduler');
 const state = require('./lib/server/state');
 const { send } = require('./lib/server/http-util');
@@ -120,6 +121,7 @@ server.on('error', (e) => {
   process.exit(1);
 });
 server.listen(PORT, HOST, () => {
+  registry.status().catch(() => {}); // look for the AI engines now, so the list is usually ready when a page opens
   state.scheduleRunner = scheduler.start({ runTurn, store, workspaceFile });
   const link = `http://localhost:${server.address().port}`;
   console.log(`\n  ✨ Lumen is running at ${link}\n`);

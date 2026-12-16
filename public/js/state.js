@@ -1,7 +1,8 @@
 // Lumen front-end: Shared app state and lookup helpers.
 
 const S = {
-  settings: {}, providers: [], assistants: [], assistantOrder: [], recipes: [], prompts: [], convs: [], pipelines: [], runs: [], schedules: [],
+  settings: {}, providers: null, // null = the engine check has not answered yet
+  assistants: [], assistantOrder: [], recipes: [], prompts: [], convs: [], pipelines: [], runs: [], schedules: [],
   view: 'home', current: null, search: '',
   live: new Map(), // conversationId -> { ac, msg }
   draft: { text: '', attachments: [], assistantId: null, access: null },
@@ -16,7 +17,8 @@ function setAssistants(list) {
 }
 const isLive = (conv) => !!conv && [...S.live.values()].some((l) => l.conv === conv);
 const assistantById = (id) => S.assistants.find((a) => a.id === id) || S.assistants[0] || { id: 'lumen', name: 'Lumen', emoji: '✨', color: 'violet' };
-const provider = () => S.providers.find((p) => p.id === S.settings.providerId && !p.agentOnly) || S.providers.find((p) => !p.agentOnly) || S.providers[0];
+const enginesKnown = () => Array.isArray(S.providers);
+const provider = () => !S.providers ? undefined : S.providers.find((p) => p.id === S.settings.providerId && !p.agentOnly) || S.providers.find((p) => !p.agentOnly) || S.providers[0];
 const ACCESS = {
   chat: { emoji: '💬', label: 'Just chat', short: 'Chat only', desc: "Answers questions and can search the web. Won't look at your files." },
   read: { emoji: '👀', label: 'Read my files', short: 'Can read files', desc: 'Can open and read documents in your project folder and any other folders you add.' },
@@ -54,4 +56,4 @@ function savedTo(file, conv = S.current) {
 const COLORS = ['violet', 'teal', 'amber', 'rose', 'blue', 'green', 'slate'];
 const EMOJIS = ['✨', '🧭', '📋', '🪶', '📊', '🧠', '🚀', '🎯', '💡', '🛠️', '📈', '🧾', '🗂️', '🤝', '🔍', '🧪', '📣', '🏗️', '💬', '🌱', '⚖️', '🗓️', '🦉', '🎨'];
 
-export { ACCESS, COLORS, EMOJIS, S, assistantById, chatFolders, folderOf, isLive, pillFolders, provider, savedTo, setAssistants };
+export { ACCESS, COLORS, EMOJIS, S, assistantById, chatFolders, folderOf, enginesKnown, isLive, pillFolders, provider, savedTo, setAssistants };

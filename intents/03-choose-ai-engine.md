@@ -32,7 +32,9 @@ keys or new accounts.
   then run `claude` once to sign in." or "GitHub Copilot isn't installed on this computer. Install it (…), then run
   `copilot` and `/login` once …". Copilot below 1.0 is **Not set up** ("… is too old for Lumen. Update it with
   `copilot update`").
-  Results are cached on the server for 60 s.
+  The server checks once at start; the list is kept, and one older than 60 s is still returned at once and refreshed
+  behind. Callers share one check. The page asks for the list separately from the first paint and shows "Checking…"
+  until it arrives ([91](91-faster-start.md)).
 - **Welcome** pre-selects the first available engine when the saved one is not available.
 - **Sending without a ready engine** (`submit`): Settings opens scrolled to **AI engine** and a toast says
   **Connect an AI engine first**; nothing is sent.
@@ -104,7 +106,7 @@ keys or new accounts.
   `LUMEN_REPLAY`; in replay every engine reports ready.
 
 ## Source
-`providers/index.js` (`status`, `get`); `providers/claude-cli.js` (`detect`, `run`, `complete`, `ACCESS_TOOLS`,
+`providers/index.js` (`status`, `cached`, `get`); `providers/claude-cli.js` (`detect`, `run`, `complete`, `ACCESS_TOOLS`,
 `buildArgs`, `claudeHelp`); `providers/copilot-cli.js` (`detect`, `run`, `complete`, `sessionArgs`, `runHelp`,
 `lineReader`, `friendlyError`); `providers/README.md`; `lib/cli-bin.js` (`resolve`, `command`, `tooLong`, `stop`); `lib/server/routes/core.js`, `lib/server/chat.js`, `lib/server/exports.js` (`GET /api/status`, `PUT /api/settings`, `runTurn`,
 `historyPrompt`, `autoTitle`, `draftAssistant`); `public/js/settings.js`, `public/js/onboarding.js`, `public/js/main.js`, `public/js/composer.js`, `public/js/chat.js` (`providerCards`, `openSettings`, `openOnboarding`,
