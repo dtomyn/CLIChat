@@ -29,14 +29,22 @@ that the reply is based on my real files rather than on what I paste into the me
   (up to 999). The notebook is the open chat's folder, else the default one ([02](02-choose-notebook-folder.md)).
 - While a file uploads its chip shows a spinner and does not count toward enabling **Send**; sending before it has
   finished (Enter with text typed) is refused with "Wait for the file to finish attaching", so the file is not left out.
-  A failed upload removes only its own chip and shows "Couldn't attach <name>".
+  A failed upload removes only its own chip ([94](94-clearer-attach-errors.md)).
+- **Refused files say why** (`uploadFiles`): a file over the upload limit (25 MB, `UPLOAD_LIMIT` in
+  `lib/server/http-util.js`, told to the page by `GET /api/status` as `limits.uploadBytes`) is not sent at all; the toast
+  says "<name> is 31 MB. Files you upload can be up to 25 MB. Put it in your project folder and attach it from there
+  instead." (A file already in the project folder is attached in place and has no limit.) Any other failure reads
+  "Couldn't attach <name>: <reason>.", the reason being the server's message, or "the connection was interrupted" when
+  the request itself failed. Several failures from one drop share one toast, a line each, which stays longer; files that
+  worked stay attached. If the Attachments folder can't be created the server answers 400 with that reason.
 - **`/` mention** (`fileMention`): the trigger is `/` followed by text without spaces or slashes. The list comes from
   `GET /api/folder/files?all=1` (whole notebook, recursive, skipping dot-files/folders and `node_modules`), cached for
   30 s per folder. Files whose name starts with the typed text come first, then the most recently changed. Picking a
   file removes the `/text` from the message and attaches the file **by reference** (its path); nothing is copied. The
   same file is never attached twice. The chat's other folders ([02](02-choose-notebook-folder.md)) are listed too
   (`listChatFiles`, `GET /api/folder/files?strict=1` per folder, skipping one that can't be found); a file from one of
-  them shows that folder's name in its hint (`team\…`).
+  them shows that folder's name in its hint (`team\…`). When the list was cut short (`truncated: true`), a last line that
+  can't be picked says "Showing the first 5,000 files, so some may be missing…".
 - **Send**: Enter (or the send button) sends text plus the finished attachments. With attachments and no text the
   message is "Please take a look at the attached file(s)." Without a connected engine Lumen opens **Settings** on the
   engine section with "Connect an AI engine first" ([03](03-choose-ai-engine.md)).
@@ -63,13 +71,14 @@ that the reply is based on my real files rather than on what I paste into the me
 - Dropping files on the home or chat page uploads them; dropping on a page without a composer does nothing.
 - Each line above, and removing a chip, **Reference a file in your notebook** with a file in a subfolder and the 25 MB
   refusal, has a browser test in `e2e/chat-attach.spec.js` ([96](96-chat-path-tests.md)).
+- A 30 MB file sends no upload request and names its size and the limit; a 1 MB and a 30 MB file together attach the
+  first and report the second; a server refusal shows its reason; a cut-short "/" list shows the note, a small one
+  doesn't (`e2e/chat-attach.spec.js`, and `test/upload-limit.test.js` for the 413 answer and `limits.uploadBytes`).
 
 ## Limits
 - Pasting files into the message box has no browser test.
-- Uploads over 25 MB are refused by the server (413 "That is too large. The limit is 25 MB."); the app shows its
-  generic error ("Couldn't attach …").
-- The whole-notebook list (`all=1`) stops at 5,000 files and 12 folders deep; the answer then has `truncated: true`,
-  which the app doesn't show yet.
+- The whole-notebook list (`all=1`) stops at 5,000 files and 12 folders deep; the "/" list and the **Pin a file** dialog
+  say so, but the cut-off files can only be reached by uploading them or by choosing a smaller project folder.
 - Attachments must be existing files inside one of the chat's folders (`folderFile`); any other path is dropped
   silently rather than reported (`test/chat-runtime.test.js` › files in the chat's other folders can be attached and
   pinned; files elsewhere cannot).
@@ -77,9 +86,10 @@ that the reply is based on my real files rather than on what I paste into the me
 
 ## Source
 - `public/js/composer.js`, `public/js/main.js`: `composerHTML` (**+**, `#fileInput`), `bindComposer` (paste, **Add content** menu, Enter), `fileMention`,
-  `notebookFiles`, `uploadFiles`, `attachChips`, `refreshAttach`, `submit`, `bindChrome` (drag and drop).
+  `notebookFiles`, `uploadFiles`, `tooLargeMessage` (`public/js/utils.js`), `attachChips`, `refreshAttach`, `submit`, `bindChrome` (drag and drop).
 - `public/index.html`: `#dropOverlay`.
 - `lib/server/routes/files.js`, `lib/server/folders.js`, `lib/server/chat.js`: `/api/upload`, `/api/folder/files` (`listFolder`), `runTurn` (attachments, access upgrade, skills).
+- `lib/server/http-util.js`: `UPLOAD_LIMIT`, `readBody`; `lib/server/routes/core.js`: `limits` in `/api/status`.
 - `lib/skills.js`: `resolve`.
 - Browser tests: `e2e/chat-attach.spec.js` (with `e2e/chat-helpers.js` and the Test engine's "What did I send?" in
   `e2e/start-server.js`).

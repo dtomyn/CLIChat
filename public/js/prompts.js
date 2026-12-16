@@ -1,11 +1,11 @@
 // Lumen front-end: Guided tasks (recipes): the gallery page, the question form (runner), the builder and schedules.
 // Quick text prompts and the Prompt Lab live in prompt-lab.js.
 import { icon } from './icons.js';
-import { $, $$, api, esc, toast } from './utils.js';
+import { $, $$, api, esc, toast, tooLargeMessage } from './utils.js';
 import { ACCESS, S, assistantById, isLive } from './state.js';
 import { go, setNav } from './router.js';
 import { modal } from './modal.js';
-import { currentWorkspace } from './composer.js';
+import { chooseWorkspaceFiles, currentWorkspace } from './composer.js';
 import { recipeCard } from './home.js';
 import { rerenderCurrent, switchAgent } from './chat-actions.js';
 import { sendMessage } from './streaming.js';
@@ -113,7 +113,7 @@ function openRecipeRunner(id, { conv = null } = {}) {
   // File fields: offer matching files from the project folder (best guess pre-selected), or upload one.
   const fileFields = (r.fields || []).filter((f) => f.type === 'file');
   if (fileFields.length) {
-    api(`/api/folder/files?workspace=${encodeURIComponent(ws)}&all=1`).then(({ files: found }) => {
+    api(`/api/folder/files?workspace=${encodeURIComponent(ws)}&all=1`).then(({ files: found, truncated }) => {
       for (const f of fileFields) {
         const sel = $(`[data-file-select="${f.key}"]`, m.el); if (!sel) continue;
         const exts = (f.accept || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
@@ -129,6 +129,7 @@ function openRecipeRunner(id, { conv = null } = {}) {
           + matches.map((x) => `<option value="${esc(x.path)}" ${pick === x ? 'selected' : ''}>${esc(x.rel)}</option>`).join('')
           + '<option value="__upload">⬆ Upload from my computer…</option>';
         if (pick) files[f.key] = { path: pick.path, name: pick.name };
+        if (truncated) sel.insertAdjacentHTML('afterend', `<div class="help" data-file-note="${esc(f.key)}">Showing the first 5,000 files, so the one you want may be missing. <button type="button" class="link" data-file-more="${esc(f.key)}">Choose another file…</button></div>`);
       }
     }).catch((e) => {
       // Without the folder's file list, a file can still be uploaded.
@@ -161,6 +162,15 @@ function openRecipeRunner(id, { conv = null } = {}) {
     const b = e.target.closest('[data-switch-agent]'); if (!b) return;
     if (await switchAgent(conv, built)) { b.parentElement.remove(); const who = $('.modal-body > div[data-color]', m.el); if (who) who.lastChild.textContent = ` ${built.name} will take it from here${r.access === 'edit' ? ' and save the result to your project folder' : ''}.`; }
   });
+  m.el.addEventListener('click', (e) => {
+    const more = e.target.closest('[data-file-more]'); if (!more) return;
+    const key = more.dataset.fileMore, sel = $(`[data-file-select="${key}"]`, m.el), f = fileFields.find((x) => x.key === key);
+    chooseWorkspaceFiles(ws, `Choose the file for ${f?.label || 'this question'}`, ([x]) => {
+      files[key] = { path: x.path, name: x.name };
+      if (![...sel.options].some((o) => o.value === x.path)) sel.insertAdjacentHTML('afterbegin', `<option value="${esc(x.path)}">${esc(x.rel)}</option>`);
+      sel.value = x.path;
+    }, false).catch((err) => toast(err.message, 'alert'));
+  });
   m.el.addEventListener('change', (e) => {
     const sel = e.target.closest('[data-file-select]'); if (!sel) return;
     const key = sel.dataset.fileSelect;
@@ -172,6 +182,7 @@ function openRecipeRunner(id, { conv = null } = {}) {
     sel.value = [...sel.options].some((o) => o.value === before) ? before : '';
     input.onchange = async () => {
       const file = input.files[0]; if (!file) return;
+      const tooLarge = tooLargeMessage(file); if (tooLarge) { toast(tooLarge, 'alert', { ms: 8000 }); return; }
       try {
         const res = await fetch(`/api/upload?workspace=${encodeURIComponent(ws)}&name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
         const data = await res.json().catch(() => ({}));

@@ -1,4 +1,4 @@
-// Intent 96: attaching files (intent 08) and pinning them (09). Upload from this computer, same-name uploads, drag and
+// Intent 96 and 94: attaching files (intent 08) and pinning them (09). Upload from this computer, same-name uploads, drag and
 // drop, the "/" list, Reference a file in your notebook, removing a chip, pinned files, the 25 MB limit, sending only a
 // file, and a Just chat turn with a workbook. "What did I send?" makes the Test engine show what it was given.
 const { test, expect } = require('@playwright/test');
@@ -151,15 +151,59 @@ test('09 · a pinned file is sent with the next two messages without attaching i
   await expect(page.locator('.msg.user .attach-chip')).toHaveCount(0);
 });
 
-test('08 · a file over 25 MB is refused with a message and is not saved', async ({ page, request }) => {
+test('94 · a file over 25 MB is refused before it is sent, with the size and what to do', async ({ page, request }) => {
   const ws = await workspace(request);
   const name = `${unique('huge')}.bin`;
+  const uploads = [];
+  page.on('request', (r) => { if (r.url().includes('/api/upload')) uploads.push(r.url()); });
   await home(page);
-  await upload(page, { name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(25 * 1024 * 1024 + 1) });
-  // Today the general message; intent 94 makes it say why.
-  await expect(page.locator('.toast', { hasText: `Couldn't attach ${name}` })).toBeVisible({ timeout: 20_000 });
+  await upload(page, { name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(30 * 1024 * 1024) });
+  const toast = page.locator('.toast', { hasText: `${name} is 30 MB. Files you upload can be up to 25 MB. Put it in your project folder and attach it from there instead.` });
+  await expect(toast).toBeVisible();
   await expect(page.locator('#attachList .attach-chip')).toHaveCount(0);
+  expect(uploads).toEqual([]);
   expect(fs.existsSync(path.join(ws, 'Attachments', name))).toBe(false);
+  await page.locator('#input').fill('Still works');
+  await expect(page.locator('#sendBtn')).toBeEnabled();
+});
+
+test('94 · a small file and a file over 25 MB together: the first attaches, the second is reported', async ({ page }) => {
+  const small = `${unique('small')}.txt`, huge = `${unique('huge')}.bin`;
+  await home(page);
+  await upload(page, [txt(small, 'ok'), { name: huge, mimeType: 'application/octet-stream', buffer: Buffer.alloc(30 * 1024 * 1024) }]);
+  await expect(chip(page, small)).toBeVisible();
+  await expect(chip(page, small)).not.toHaveClass(/uploading/);
+  await expect(page.locator('.toast', { hasText: `${huge} is 30 MB` })).toBeVisible();
+  await expect(chip(page, huge)).toHaveCount(0);
+});
+
+test('94 · a failed upload gives the reason the server sent, or says the connection was interrupted', async ({ page }) => {
+  const name = `${unique('refused')}.txt`, lost = `${unique('lost')}.txt`;
+  await home(page);
+  await page.route('**/api/upload**', (route) => (route.request().url().includes(encodeURIComponent(lost))
+    ? route.abort('failed')
+    : route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'The project folder can\u2019t be found.' }) })));
+  await upload(page, [txt(name, 'a'), txt(lost, 'b')]);
+  await expect(page.locator('.toast', { hasText: `Couldn't attach ${name}: The project folder can\u2019t be found.` })).toBeVisible();
+  await expect(page.locator('.toast', { hasText: `Couldn't attach ${lost}: the connection was interrupted.` })).toBeVisible();
+  await expect(page.locator('#attachList .attach-chip')).toHaveCount(0);
+});
+
+test('94 · the "/" list says when it shows only the first 5,000 files, and not for a small folder', async ({ page }) => {
+  const list = (truncated) => (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ workspace: 'x', truncated, files: [{ name: 'alpha.txt', rel: 'alpha.txt', path: 'C:\\x\\alpha.txt', mtime: 1, size: 1 }] }) });
+  await home(page);
+  await page.route('**/api/folder/files**', list(true));
+  await page.locator('#input').fill('/');
+  await expect(page.locator('.mention-menu')).toContainText('Showing the first 5,000 files');
+  await expect(page.locator('.mention-menu [data-mi]')).toHaveCount(1);
+  await page.locator('#input').fill('');
+  await page.reload();
+  await expect(page.locator('#input')).toBeVisible();
+  await page.unroute('**/api/folder/files**');
+  await page.route('**/api/folder/files**', list(false));
+  await page.locator('#input').fill('/');
+  await expect(page.locator('.mention-menu [data-mi]')).toHaveCount(1);
+  await expect(page.locator('.mention-menu')).not.toContainText('Showing the first 5,000');
 });
 
 test('08 · sending only a file sends "Please take a look at the attached file(s)." with the file named', async ({ page, request }) => {

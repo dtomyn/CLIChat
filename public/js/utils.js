@@ -19,12 +19,19 @@ const timeAgo = (t) => { const s = (Date.now() - t) / 1000; if (s < 60) return '
 const truncatedNote = (list) => (list?.truncated ? '<p class="pipeline-help">This folder has a lot of files, so only the first 5,000 are listed.</p>' : '');
 const firstName = () => (S.settings.userName || '').split(' ')[0];
 
-function toast(text, ic = 'check') {
+// The biggest file Lumen accepts as an upload, in whole MB (the server's limit, from GET /api/status; unknown until that answers).
+const uploadLimitMB = () => (S.limits?.uploadBytes ? Math.round(S.limits.uploadBytes / 1048576) : 0);
+// Why a file can't be uploaded, or '' when it can (a file already in the project folder is attached in place and has no limit).
+const tooLargeMessage = (file) => S.limits?.uploadBytes && file.size > S.limits.uploadBytes
+  ? `${file.name} is ${Math.ceil(file.size / 1048576)} MB. Files you upload can be up to ${uploadLimitMB()} MB. Put it in your project folder and attach it from there instead.` : '';
+
+// `ms`: how long it stays (longer text needs longer); a new line in `text` starts a new line in the toast.
+function toast(text, ic = 'check', { ms = 2800 } = {}) {
   const el = document.createElement('div');
   el.className = 'toast';
   el.innerHTML = `${icon(ic)}<span>${esc(text)}</span>`;
   $('#toasts').appendChild(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, 2800);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, ms);
 }
 
-export { $, $$, api, baseName, esc, extOf, firstName, fmtSize, timeAgo, toast, truncatedNote };
+export { $, $$, api, baseName, esc, extOf, firstName, fmtSize, timeAgo, toast, tooLargeMessage, truncatedNote };

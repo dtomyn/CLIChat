@@ -36,7 +36,10 @@ files, so that the right agent does a well-specified job without me writing the 
   is in the field's `accept`, and ranks them by words from the field key and label found in the file name, then by
   newest. It preselects the best match if its name scores, if it is the only match, or if every match is a version of
   one file (`X`, `X (updated)`, `X (proposed)`: the newest wins). A file already picked for another field is not
-  preselected again. No match: "No <ext> files in your project folder". Uploads go to the notebook (`/api/upload`).
+  preselected again. No match: "No <ext> files in your project folder". Uploads go to the notebook (`/api/upload`); a file over the upload
+  limit is refused with its size before it is sent ([94](94-clearer-attach-errors.md)). When the folder's list was cut short
+  at 5,000 files, a note under the list says so, with **Choose another file…**, which opens the file dialog and puts
+  the chosen file in the list.
 - **Required**: every field that is not `optional` and whose placeholder doesn't say "optional". Missing:
   toast "Please fill in “<label>”" or "Please choose “<label>”", and focus moves to it.
 - **Start** replaces each `{{key}}` with the answer (`(not specified)` if blank; file fields become `"<file name>"`),

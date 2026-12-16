@@ -216,6 +216,7 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 
 /* Menus */
 .menu { position: fixed; z-index: 60; min-width: 240px; max-width: 320px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 6px; animation: pop .16s cubic-bezier(.2,.8,.2,1); }
+.menu-note { font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-top: 1px solid var(--border); cursor: default; }
 .menu-title { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px 4px; }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: left; font-size: 14px; }
 .menu-item:hover, .menu-item.focus, .menu-item:focus-visible { background: var(--hover); }
@@ -504,7 +505,8 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .toasts { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 8px; animation: toast-in .3s cubic-bezier(.2,.8,.2,1) both; pointer-events: auto; }
 .toast.out { animation: toast-out .25s both; }
-.toast .ico { width: 16px; height: 16px; }
+.toast .ico { width: 16px; height: 16px; flex: none; }
+.toast span { white-space: pre-line; }
 .drop-overlay { position: fixed; inset: 0; z-index: 90; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; }
 .drop-overlay.show { display: flex; animation: fade .15s; }
 .drop-card { border: 2px dashed var(--accent); border-radius: 24px; padding: 40px 60px; text-align: center; background: var(--panel); box-shadow: var(--shadow-lg); font-weight: 600; font-size: 17px; display: flex; flex-direction: column; align-items: center; gap: 8px; }

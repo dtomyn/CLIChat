@@ -1,6 +1,6 @@
 // Lumen front-end: Message box: attachments, access level, "/" file picker.
 import { icon } from './icons.js';
-import { $, $$, api, baseName, esc, toast, truncatedNote } from './utils.js';
+import { $, $$, api, baseName, esc, toast, tooLargeMessage, truncatedNote } from './utils.js';
 import { ACCESS, S, assistantById, chatFolders, enginesKnown, isLive, provider } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
@@ -214,16 +214,17 @@ function bindComposer(root, { conv = null } = {}) {
 
 // "/" in the message box: pick a file from the notebook (project folder) or the chat's other folders, the way "/" references a file in
 // Microsoft 365 Copilot. The chosen file is attached by reference: nothing is copied.
-const fileCache = { ws: '', at: 0, files: [] };
+const fileCache = { ws: '', at: 0, files: [], truncated: false };
+// { files, truncated }: truncated when the server stopped listing a very large folder.
 async function notebookFiles(folders) {
   const key = [].concat(folders).join('|');
-  if (fileCache.ws === key && Date.now() - fileCache.at < 30000) return fileCache.files;
-  const { files } = await listChatFiles(folders);
-  Object.assign(fileCache, { ws: key, at: Date.now(), files });
-  return files;
+  if (fileCache.ws === key && Date.now() - fileCache.at < 30000) return { files: fileCache.files, truncated: fileCache.truncated };
+  const { files, truncated } = await listChatFiles(folders);
+  Object.assign(fileCache, { ws: key, at: Date.now(), files, truncated: !!truncated });
+  return { files, truncated: !!truncated };
 }
 function fileMention(input, workspace) {
-  const st = { el: null, items: [], i: 0, files: null };
+  const st = { el: null, items: [], i: 0, files: null, truncated: false };
   const TRIGGER = /(^|\s)\/([^\s/\\]*)$/;
   const query = () => { const m = TRIGGER.exec(input.value.slice(0, input.selectionStart)); return m ? m[2] : null; };
   const close = () => { st.el?.remove(); st.el = null; st.items = []; ctl.keepName = false; };
@@ -252,13 +253,14 @@ function fileMention(input, workspace) {
     }
     st.el.innerHTML = `<div class="menu-title">Files in your notebook</div>` + (st.items.length ? st.items.map((f, i) => `
       <button class="menu-item ${i === st.i ? 'focus' : ''}" data-mi="${i}" role="option" aria-selected="${i === st.i}">${icon('file')}<span class="mi-text"><span>${esc(f.name)}</span>${f.rel !== f.name ? `<span class="mi-hint">${esc(f.rel.slice(0, -f.name.length - 1))}</span>` : ''}</span></button>`).join('')
-      : `<div class="conv-empty" style="padding:10px">No files match “${esc(q)}”.</div>`);
+      : `<div class="conv-empty" style="padding:10px">No files match “${esc(q)}”.</div>`)
+      + (st.truncated ? '<div class="menu-note">Showing the first 5,000 files, so some may be missing. Use Upload from this device, or choose a smaller project folder.</div>' : '');
     const r = (input.closest('.composer') || input).getBoundingClientRect();
     Object.assign(st.el.style, { left: `${Math.max(8, r.left)}px`, bottom: `${innerHeight - r.top + 6}px`, top: 'auto', width: `${Math.min(r.width, 440)}px`, maxWidth: 'none' });
   };
   const update = async () => {
     if (query() === null) return close();
-    if (!st.files) { try { st.files = await notebookFiles(workspace()); } catch (e) { toast(e.message, 'alert'); return close(); } }
+    if (!st.files) { try { ({ files: st.files, truncated: st.truncated } = await notebookFiles(workspace())); } catch (e) { toast(e.message, 'alert'); return close(); } }
     draw();
   };
   input.addEventListener('blur', () => setTimeout(close, 120));
@@ -290,16 +292,24 @@ function syncAnySend() { const s = $('#sendBtn'), i = $('#input'); if (!s || !i 
 const currentWorkspace = () => S.current?.workspace || S.settings.workspace;
 
 async function uploadFiles(files) {
+  const failures = [];
+  const drop = (entry) => { const at = S.draft.attachments.indexOf(entry); if (at >= 0) S.draft.attachments.splice(at, 1); };
   for (const f of files) {
+    const tooLarge = tooLargeMessage(f); // refused here, so the file is never sent
+    if (tooLarge) { failures.push(tooLarge); continue; }
     const entry = { name: f.name, uploading: true };
     S.draft.attachments.push(entry); refreshAttach();
     try {
-      const r = await fetch(`/api/upload?workspace=${encodeURIComponent(currentWorkspace())}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
-      const data = await r.json(); if (!r.ok) throw new Error(data.error);
+      const r = await fetch(`/api/upload?workspace=${encodeURIComponent(currentWorkspace())}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f }).catch(() => null);
+      if (!r) throw new Error('the connection was interrupted');
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `the server answered ${r.status}`);
       Object.assign(entry, { path: data.path, name: data.name, uploading: false });
-    } catch (e) { const at = S.draft.attachments.indexOf(entry); if (at >= 0) S.draft.attachments.splice(at, 1); toast(`Couldn't attach ${f.name}`, 'alert'); }
+    } catch (e) { drop(entry); failures.push(`Couldn't attach ${f.name}: ${String(e.message).replace(/[.\s]+$/, '')}.`); }
     refreshAttach();
   }
+  // One toast for all the failures, one line each; the files that worked stay attached.
+  if (failures.length) toast(failures.join('\n'), 'alert', { ms: 5000 + 2500 * failures.length });
   $('#input')?.focus();
 }
 
