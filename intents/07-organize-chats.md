@@ -15,7 +15,7 @@ delete, so that I can get back to earlier work quickly.
 | **Search chats** | Filters the list as you type; after a short pause, with two or more characters, also lists chats that mention the words in a message ([84](84-search-inside-chats.md)). |
 | Chat ⋯ › **Rename** / title click | Opens **Rename chat** (prefilled, max 80 characters); **Save** stores it. |
 | Chat ⋯ › **Pin to top** / **Unpin** | Moves the chat into or out of the **Pinned** group. |
-| Chat ⋯ › **Delete** / header ⋯ › **Delete chat** | Asks **Delete this chat?** then deletes it. |
+| Chat ⋯ › **Delete** / header ⋯ › **Delete chat** | Moves the chat to Deleted chats at once; the toast has **Undo** ([78](78-chat-trash.md)). |
 | Header ⋯ › **Copy whole conversation** | Copies every message as "You:" / "<agent>:" blocks separated by `---`. |
 | Header ⋯ › **Open notebook** | Opens the Notebook drawer ([02](02-choose-notebook-folder.md)). |
 | **New chat** / Ctrl K, Enter | Clears the draft and returns to the home screen (Ctrl K opens **Find**, whose first row is **Start a new chat**). |
@@ -34,9 +34,16 @@ delete, so that I can get back to earlier work quickly.
 - **Search** matches, case-insensitively, the title or the preview (the first 120 characters of the last message).
   No match: "No chats match your search.".
 - **Rename**: an empty title is ignored; the server keeps up to 200 characters. The open chat's header updates at once.
-- **Delete**: the dialog says "This can't be undone. Files it created in your project folder are kept." Delete stops a
-  running reply, removes `data/conversations/<id>.json` and the chat's Azure DevOps change sets
-  (`changesets.removeConversation`), refreshes the list and returns home if the chat was open. Toast **Chat deleted**.
+- **Delete**: no question first. It stops a running reply, moves `data/conversations/<id>.json` to
+  `data/trash/conversations/<id>.json` (stamped `deletedAt`), discards the chat's pending approvals
+  (`changesets.removeConversation` and the Foundry and workflow ones), refreshes the list and returns home if the chat
+  was open. Toast **Chat deleted** with **Undo** (8 seconds; Undo does not navigate back). **Deleted chats (N)** at the
+  bottom of the list (only when there is one) opens a dialog with each chat's agent, when it was deleted and the day it
+  is removed, **Restore**, **Delete forever** and **Empty** (the last two ask once: "This can't be undone."). Restoring
+  keeps `updatedAt`, so the chat returns to its old place (pinned if it was); approvals that were waiting are not
+  brought back (their cards say the change is no longer available). Chats deleted more than 30 days ago are removed
+  when Lumen starts and once a day. Deleted chats are not in the list, **Search chats**, **Find**, Insights or the
+  Lumen guide's tools, because the file has left the chats folder.
 - **Unread**: scheduled-run chats arrive unread; opening a chat marks it read (`PATCH { unread: false }`).
 - A chat whose agent was deleted still opens and shows the first agent's look.
 
@@ -47,7 +54,7 @@ delete, so that I can get back to earlier work quickly.
 - The first reply of a new chat ends with a `title` event, and the saved chat has that title.
 - `PATCH /api/conversations/:id { pinned: true }` moves the chat to **Pinned**; `{ title }` longer than 200 characters
   is cut to 200.
-- `DELETE /api/conversations/:id` removes the chat file and its change sets (`test/ado-integration.test.js` › discard
+- `DELETE /api/conversations/:id` moves the chat file to the trash and removes its change sets (`test/ado-integration.test.js` › discard
   writes nothing; a changed connection blocks apply; read-only chats get no proposals, which also checks that deleting
   returns 200; `test/ado-changesets.test.js` › expired proposals cannot be applied and conversations clean up).
 - Unread is set for scheduled chats and cleared by `PATCH { unread: false }` (`test/schedules-api.test.js` › schedule
@@ -56,10 +63,10 @@ delete, so that I can get back to earlier work quickly.
 
 ## Limits
 - The title filter covers titles and the last message's preview; whole conversations are searched after a short pause, under **In messages** ([84](84-search-inside-chats.md), also in **Find**'s Chats group).
-- Delete is permanent; there is no archive or trash.
+- Deleted chats are kept 30 days (fixed), then removed; there is no archive. Restoring does not bring back approvals that were waiting.
 - Pinned chats have no manual order (newest activity first).
 
 ## Source
-`public/js/sidebar.js`, `public/js/chat.js`, `public/js/main.js` (`renderConvList`, `convMenu`, `renameConv`, `deleteConv`, `refreshConvs`, `renderChat` header menu,
+`public/js/sidebar.js`, `public/js/chat.js`, `public/js/main.js` (`renderConvList`, `convMenu`, `renameConv`, `deleteConv`, `refreshConvs`, `renderChat` header menu, `openDeletedChats`, `loadTrash`,
 `newChat`, `bindChrome`); `lib/server/chat.js` (`autoTitle`, `runTurn` `title` event, `GET|PATCH|DELETE /api/conversations`);
-`lib/store.js` (`conversations.list`, `save`, `remove`); `tools/ado/changesets.js` (`removeConversation`).
+`lib/store.js` (`conversations.list`, `save`, `remove`, `trash`, `restore`, `trashed`, `purge`, `purgeOlderThan`); `lib/server/routes/chat.js` (trash routes); `server.js` (daily purge); `test/chat-trash.test.js`, `e2e/chat-trash.spec.js`; `tools/ado/changesets.js` (`removeConversation`).

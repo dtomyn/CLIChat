@@ -46,7 +46,7 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
 
 ## Behaviour (proposed)
 - **What a backup holds:** agents, guided tasks, prompts, workflows, schedules, the lists of deleted built-ins, chats,
-  workflow runs, settings, the Azure DevOps record, and deleted chats if [78](78-chat-trash.md) is built. Plus one
+  workflow runs, settings, the Azure DevOps record, and deleted chats if [78](../78-chat-trash.md) is built. Plus one
   file, `lumen-backup.json`: `{ format: 1, version, createdAt, counts }`.
 - **What it leaves out, and says so in the dialog:** the Azure DevOps access key (it only works for this Windows user
   on this computer, so the user enters it again after a restore), changes waiting for approval, and project files.

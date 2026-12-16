@@ -65,7 +65,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 ### Not losing work
 | # | Intent | Size | Needs first |
 |---|---|---|---|
-| 78 | [Trash and undo for chats](78-chat-trash.md) | S | none |
 | 79 | [Back up and restore Lumen](79-backup-and-restore.md) | M | none |
 | 80 | [A shared team library](80-shared-team-library.md) | M | 79 helps (shared item checks) |
 | 81 | [Update built-in content without losing mine](81-update-built-ins.md) | M | none |
@@ -90,7 +89,7 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 1. **96** first: it adds the tests that protect the chat paths the other changes touch.
 2. The quick wins and small trust fixes: **86, 91, 94, 95, 93, 92, 87**.
 3. Finding things: (**75**, **76** and **84** are built: [Find](../75-find-anything.md), [agent catalogue](../76-agent-catalogue.md), [search inside chats](../84-search-inside-chats.md)).
-4. Not losing work: **78**, **81**, **79**, then **80**.
+4. Not losing work: (**78** is built: [trash and undo](../78-chat-trash.md)), then **81**, **79** and **80**.
 5. Chats: **83**, **82**, **85**.
 6. The larger piece when there is room: **77**.
 

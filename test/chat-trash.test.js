@@ -1,0 +1,54 @@
+// Deleting a chat moves it to Deleted chats (intent 78): the routes, and that search and the chat list no longer see it.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { once } = require('node:events');
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-chat-trash-'));
+process.env.LUMEN_DATA = path.join(temp, 'data');
+process.env.PORT = '0';
+const server = require('../server');
+const store = require('../lib/store');
+let base;
+
+async function request(url, method = 'GET', body) {
+  const res = await fetch(base + url, { method, headers: { Connection: 'close', 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  return { status: res.status, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+}
+const make = (title, content) => store.conversations.create({ title, assistantId: 'lumen', messages: [{ id: `m-${title}`, role: 'user', content }] });
+
+test.before(async () => { if (!server.listening) await once(server, 'listening'); base = `http://127.0.0.1:${server.address().port}`; });
+test.after(async () => { await new Promise((resolve) => server.close(resolve)); fs.rmSync(temp, { recursive: true, force: true }); });
+
+test('delete moves the chat to the trash, out of the list and out of search; restore finds it again', async () => {
+  const c = make('Budget talk', 'quarterly zebrafish forecast');
+  assert.equal((await request('/api/conversations/search?q=zebrafish')).data.results.length, 1);
+  assert.equal((await request(`/api/conversations/${c.id}`, 'DELETE')).status, 200);
+  assert.equal(fs.existsSync(path.join(store.DATA, 'conversations', `${c.id}.json`)), false);
+  assert.equal(fs.existsSync(path.join(store.DATA, 'trash', 'conversations', `${c.id}.json`)), true);
+  assert.ok(!(await request('/api/conversations')).data.some((x) => x.id === c.id));
+  assert.equal((await request('/api/conversations/search?q=zebrafish')).data.results.length, 0);
+  const trash = (await request('/api/conversations/trash')).data;
+  assert.equal(trash.length, 1);
+  assert.equal(trash[0].id, c.id); assert.equal(trash[0].title, 'Budget talk');
+  assert.equal(trash[0].removesAt - trash[0].deletedAt, 30 * 86400000);
+  assert.equal((await request(`/api/conversations/${c.id}/restore`, 'POST')).status, 200);
+  assert.equal((await request(`/api/conversations/${c.id}`)).data.messages.length, 1);
+  assert.equal((await request('/api/conversations/search?q=zebrafish')).data.results.length, 1);
+  assert.equal((await request('/api/conversations/trash')).data.length, 0);
+  assert.equal((await request(`/api/conversations/${c.id}/restore`, 'POST')).status, 404);
+});
+
+test('delete forever and empty remove the files for good', async () => {
+  const a = make('A', 'one'), b = make('B', 'two'), d = make('D', 'three');
+  for (const c of [a, b, d]) await request(`/api/conversations/${c.id}`, 'DELETE');
+  assert.equal((await request(`/api/conversations/trash/${a.id}`, 'DELETE')).status, 200);
+  assert.equal(fs.existsSync(path.join(store.DATA, 'trash', 'conversations', `${a.id}.json`)), false);
+  assert.equal((await request(`/api/conversations/trash/${a.id}`, 'DELETE')).status, 404);
+  assert.equal((await request('/api/conversations/trash')).data.length, 2);
+  assert.equal((await request('/api/conversations/trash', 'DELETE')).status, 200);
+  assert.equal((await request('/api/conversations/trash')).data.length, 0);
+});

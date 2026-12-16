@@ -34,6 +34,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 07 | Find and organize chats | [07-organize-chats.md](07-organize-chats.md) |
 | 75 | Find anything from one search box (Ctrl+K) | [75-find-anything.md](75-find-anything.md) |
 | 84 | Search inside chats | [84-search-inside-chats.md](84-search-inside-chats.md) |
+| 78 | Trash and undo for chats | [78-chat-trash.md](78-chat-trash.md) |
 | 08 | Attach and reference files | [08-attach-and-reference-files.md](08-attach-and-reference-files.md) |
 | 09 | Pin files to a chat | [09-pin-files-to-chat.md](09-pin-files-to-chat.md) |
 | 10 | Act on a reply (copy, next steps, feedback, shortcuts) | [10-act-on-a-reply.md](10-act-on-a-reply.md) |

@@ -3,7 +3,7 @@ import { hydrateIcons } from './icons.js';
 import { $, $$, api, esc, toast } from './utils.js';
 import { assistantById, enginesKnown, folderOf, isLive, provider, S, setAssistants } from './state.js';
 import { go, route } from './router.js';
-import { convMenu, onSearchInput, openHit, pollSchedules, renderConvList } from './sidebar.js';
+import { convMenu, loadTrash, onSearchInput, openDeletedChats, openHit, pollSchedules, renderConvList } from './sidebar.js';
 import { closeMenu, menuEl } from './menu.js';
 import { modal } from './modal.js';
 import { currentWorkspace, pinsFor, setPins, uploadFiles } from './composer.js';
@@ -25,6 +25,7 @@ async function boot() {
   if (innerWidth <= 860) $('#app').classList.add('collapsed'); // the chats panel overlays the page on small screens
   renderUser();
   renderConvList();
+  loadTrash();
   bindChrome();
   route();
   window.addEventListener('hashchange', route);
@@ -155,6 +156,7 @@ function bindChrome() {
   $('#convList').addEventListener('click', (e) => {
     const menu = e.target.closest('[data-conv-menu]');
     if (menu) { e.stopPropagation(); return convMenu(menu.dataset.convMenu, menu); }
+    if (e.target.closest('[data-open-trash]')) return openDeletedChats();
     const hit = e.target.closest('[data-hit]'); if (hit) return openHit(hit.dataset.hit, hit.dataset.hitMid);
     const c = e.target.closest('[data-cid]'); if (c) go(`c/${c.dataset.cid}`);
   });

@@ -20,7 +20,7 @@ function loadApproval(id) {
   approvalLoading.add(id);
   api(`/api/chat/${conv.id}/approvals/${id}`)
     .then((d) => { approvalCache.set(id, d); repaintApproval(id); })
-    .catch((e) => { approvalCache.set(id, { id, status: 'failed', title: 'Proposed change', rows: [], missing: true, result: { message: e.message, links: [] } }); repaintApproval(id); })
+    .catch((e) => { approvalCache.set(id, { id, status: 'failed', title: 'Proposed change', rows: [], missing: true, result: { message: /^(not found|that .*could not be found)/i.test(e.message || '') ? 'This proposed change is no longer available. Ask again to get a new one.' : e.message, links: [] } }); repaintApproval(id); })
     .finally(() => approvalLoading.delete(id));
 }
 // Repaints a card and the other cards of the same reply (their "Apply all" count depends on it).

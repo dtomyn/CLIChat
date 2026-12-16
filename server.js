@@ -115,6 +115,10 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Chats deleted more than 30 days ago are removed for good: at start and once a day (intent 78).
+let trashTimer = null;
+const purgeTrash = () => { try { store.conversations.purgeOlderThan(); } catch (e) { console.error(`Lumen couldn't clear old deleted chats: ${e.message}`); } };
+server.on('close', () => clearInterval(trashTimer));
 server.on('error', (e) => {
   if (e.code !== 'EADDRINUSE') throw e;
   console.error(`\n  Lumen is already running, or another program uses port ${PORT}. Open http://localhost:${PORT}, or set PORT to another number.\n`);
@@ -122,6 +126,7 @@ server.on('error', (e) => {
 });
 server.listen(PORT, HOST, () => {
   registry.status().catch(() => {}); // look for the AI engines now, so the list is usually ready when a page opens
+  purgeTrash(); trashTimer = setInterval(purgeTrash, 86400000); trashTimer.unref();
   state.scheduleRunner = scheduler.start({ runTurn, store, workspaceFile });
   const link = `http://localhost:${server.address().port}`;
   console.log(`\n  ✨ Lumen is running at ${link}\n`);
@@ -136,7 +141,7 @@ function shutdown() {
   if (closing) process.exit(1);
   closing = true;
   console.log('\n  Lumen is closing…');
-  state.scheduleRunner?.stop();
+  state.scheduleRunner?.stop(); clearInterval(trashTimer);
   for (const ac of running.values()) ac.abort();
   server.close();
   const since = Date.now();

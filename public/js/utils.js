@@ -26,12 +26,15 @@ const tooLargeMessage = (file) => S.limits?.uploadBytes && file.size > S.limits.
   ? `${file.name} is ${Math.ceil(file.size / 1048576)} MB. Files you upload can be up to ${uploadLimitMB()} MB. Put it in your project folder and attach it from there instead.` : '';
 
 // `ms`: how long it stays (longer text needs longer); a new line in `text` starts a new line in the toast.
-function toast(text, ic = 'check', { ms = 2800 } = {}) {
+// `action: { label, run }` adds a button (such as Undo); a toast with a button stays 8 seconds unless `ms` says otherwise.
+function toast(text, ic = 'check', { ms, action } = {}) {
   const el = document.createElement('div');
   el.className = 'toast';
-  el.innerHTML = `${icon(ic)}<span>${esc(text)}</span>`;
+  el.innerHTML = `${icon(ic)}<span>${esc(text)}</span>${action ? `<button class="toast-action" type="button">${esc(action.label)}</button>` : ''}`;
   $('#toasts').appendChild(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, ms);
+  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+  if (action) el.querySelector('.toast-action').addEventListener('click', () => { close(); action.run(); }, { once: true });
+  setTimeout(close, ms ?? (action ? 8000 : 2800));
 }
 
 export { $, $$, api, baseName, esc, extOf, firstName, fmtSize, timeAgo, toast, tooLargeMessage, truncatedNote };

@@ -75,7 +75,7 @@ function renderConvList() {
       </div>`).join('')}${settled.truncated ? '<div class="conv-empty">Showing the 30 newest chats. Add a word to narrow it down.</div>' : ''}` : '';
   if (!list.length) {
     const none = settled && !hits.length && !settled.failed;
-    el.innerHTML = hitHTML || `<div class="conv-empty">${none ? `No chats mention “${esc(S.search.trim())}”.` : q ? 'No chats match your search.' : 'Your conversations will show up here.'}</div>`;
+    el.innerHTML = (hitHTML || `<div class="conv-empty">${none ? `No chats mention “${esc(S.search.trim())}”.` : q ? 'No chats match your search.' : 'Your conversations will show up here.'}</div>`) + trashRow();
     return;
   }
   const day = 86400000; const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -94,10 +94,51 @@ function renderConvList() {
         ${c.unread ? '<i class="unread-dot" title="Unread" aria-label="Unread"></i>' : ''}
         ${S.live.has(c.id) ? '<i class="live-dot"></i>' : ''}
         <span class="conv-actions"><button data-conv-menu="${esc(c.id)}" title="More">${icon('dots')}</button></span>
-      </div>`).join('')}`).join('') + hitHTML;
+      </div>`).join('')}`).join('') + hitHTML + trashRow();
 }
 
-async function refreshConvs() { S.convs = await api('/api/conversations'); renderConvList(); }
+async function refreshConvs() { S.convs = await api('/api/conversations'); await loadTrash(false); renderConvList(); }
+
+// Deleted chats (intent 78): kept 30 days, listed at the bottom of the chat list when there is at least one.
+let trashed = [];
+const trashRow = () => trashed.length && !S.search.trim() ? `<button class="conv-trash" data-open-trash type="button">${icon('trash')}<span>Deleted chats (${trashed.length})</span></button>` : '';
+async function loadTrash(paint = true) {
+  try { const r = await api('/api/conversations/trash'); trashed = Array.isArray(r) ? r : []; } catch { trashed = []; }
+  if (paint) renderConvList();
+}
+const dayText = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+function trashRows() {
+  return trashed.map((t) => `<div class="trash-row" data-trash="${esc(t.id)}">
+      <span class="conv-emoji">${esc(assistantById(t.assistantId).emoji)}</span>
+      <span class="trash-text"><span class="trash-title" title="${esc(t.title)}">${esc(t.title)}</span><span class="trash-meta">${esc(assistantById(t.assistantId).name)} · deleted ${esc(timeAgo(t.deletedAt))} · removed on ${esc(dayText(t.removesAt))}</span></span>
+      <button class="btn ghost" data-restore="${esc(t.id)}" type="button">Restore</button>
+      <button class="btn ghost" data-purge="${esc(t.id)}" type="button">Delete forever</button>
+    </div>`).join('');
+}
+function openDeletedChats() {
+  const m = modal({
+    title: 'Deleted chats', sub: 'Chats stay here for 30 days, then they are removed.', wide: true,
+    body: `<div class="trash-list" id="trashList">${trashRows()}</div>`,
+    leftAction: { label: 'Empty', icon: 'trash', danger: true, run: () => { confirmForever('Delete all deleted chats forever?', async () => { await api('/api/conversations/trash', { method: 'DELETE' }); await afterTrashChange(m); }); return false; } },
+    actions: [{ label: 'Close', primary: true }],
+    onOpen: (wrap) => wrap.querySelector('#trashList').addEventListener('click', async (e) => {
+      const r = e.target.closest('[data-restore]'), p = e.target.closest('[data-purge]');
+      try {
+        if (r) { await api(`/api/conversations/${r.dataset.restore}/restore`, { method: 'POST' }); toast('Chat restored', 'check'); await afterTrashChange(m); }
+        else if (p) confirmForever('Delete this chat forever?', async () => { await api(`/api/conversations/trash/${p.dataset.purge}`, { method: 'DELETE' }); await afterTrashChange(m); });
+      } catch (err) { toast(err.message, 'alert'); }
+    }),
+  });
+}
+function confirmForever(title, run) {
+  modal({ title, sub: "This can't be undone.", actions: [{ label: 'Cancel' }, { label: 'Delete forever', danger: true, run }] });
+}
+async function afterTrashChange(m) {
+  await refreshConvs();
+  const list = m.el.querySelector('#trashList');
+  if (!trashed.length) return m.close();
+  if (list) list.innerHTML = trashRows();
+}
 
 async function pollSchedules() {
   if (!S.schedules.length) return;
@@ -142,17 +183,15 @@ function renameConv(cid) {
   });
 }
 
-function deleteConv(cid) {
-  modal({
-    title: 'Delete this chat?', sub: "This can't be undone. Files it created in your project folder are kept.",
-    actions: [{ label: 'Cancel' }, { label: 'Delete', danger: true, run: async () => {
-      S.live.get(cid)?.ac.abort();
-      await api(`/api/conversations/${cid}`, { method: 'DELETE' });
-      await refreshConvs();
-      if (S.current?.id === cid) go('');
-      toast('Chat deleted', 'trash');
-    } }],
-  });
+// Moves the chat to Deleted chats at once; the toast's Undo puts it back (intent 78).
+async function deleteConv(cid) {
+  S.live.get(cid)?.ac.abort();
+  try { await api(`/api/conversations/${cid}`, { method: 'DELETE' }); } catch (e) { toast(e.message, 'alert'); return; }
+  await refreshConvs();
+  if (S.current?.id === cid) go('');
+  toast('Chat deleted', 'trash', { action: { label: 'Undo', run: async () => {
+    try { await api(`/api/conversations/${cid}/restore`, { method: 'POST' }); await refreshConvs(); } catch (e) { toast(e.message, 'alert'); }
+  } } });
 }
 
-export { convMenu, deleteConv, onSearchInput, openHit, pinnedAgentIds, pollSchedules, refreshConvs, renameConv, renderConvList, togglePinAgent };
+export { convMenu, deleteConv, loadTrash, onSearchInput, openDeletedChats, openHit, pinnedAgentIds, pollSchedules, refreshConvs, renameConv, renderConvList, togglePinAgent };

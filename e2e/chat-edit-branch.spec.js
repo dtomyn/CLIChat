@@ -145,8 +145,7 @@ test('07 · a chat can be renamed, pinned and deleted from its menu in the sideb
   expect((await stored(request, id)).pinned).toBe(true);
 
   await choose('Delete');
-  await page.locator('.modal', { hasText: 'Delete this chat?' }).getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.locator('.toast', { hasText: 'Chat deleted' })).toBeVisible();
+  await expect(page.locator('.toast', { hasText: 'Chat deleted' })).toBeVisible(); // no question first: Undo is on the toast (intent 78)
   await expect(row).toHaveCount(0);
   await expect(page).not.toHaveURL(/#\/c\//);
   expect((await request.get(`/api/conversations/${id}`)).status()).toBe(404);

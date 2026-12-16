@@ -67,3 +67,31 @@ test("a built-in agent's file locked at start-up is not replaced by the shipped 
   assert.equal(fs.readFileSync(file, 'utf8'), before);
   assert.equal(ok(run(d, "console.log(require('./lib/store').assistants.get('lumen').name)")), 'My Lumen');
 });
+
+test('trash moves a chat out of the chats folder, restore brings it back unchanged, and purge removes by age (intent 78)', () => {
+  const d = tmp();
+  const out = ok(run(d, `const s=require('./lib/store'),fs=require('fs'),path=require('path');
+    const a=s.conversations.create({title:'Keep me',assistantId:'lumen',pinned:true,messages:[{id:'m1',role:'user',content:'hi'}]});
+    const before=s.conversations.get(a.id);
+    const r={};
+    r.trashed=s.conversations.trash(a.id);
+    r.inList=s.conversations.list().length; r.exists=s.conversations.exists(a.id);
+    r.inTrash=fs.existsSync(path.join(process.env.LUMEN_DATA,'trash','conversations',a.id+'.json'));
+    const t=s.conversations.trashed(); r.t=t.length; r.removes=t[0].removesAt-t[0].deletedAt;
+    r.restored=s.conversations.restore(a.id);
+    const after=s.conversations.get(a.id);
+    r.same=JSON.stringify(before)===JSON.stringify(after); r.stamp='deletedAt' in after; r.left=s.conversations.trashed().length;
+    // age: 31 days old goes, 29 days old stays
+    const old=s.conversations.create({title:'Old'}), recent=s.conversations.create({title:'Recent'});
+    s.conversations.trash(old.id); s.conversations.trash(recent.id);
+    for(const [c,days] of [[old,31],[recent,29]]){const f=path.join(process.env.LUMEN_DATA,'trash','conversations',c.id+'.json');const j=JSON.parse(fs.readFileSync(f,'utf8'));j.deletedAt=Date.now()-days*86400000;fs.writeFileSync(f,JSON.stringify(j));}
+    r.purged=s.conversations.purgeOlderThan(); r.kept=s.conversations.trashed().map((x)=>x.title);
+    r.emptied=s.conversations.purge(); r.none=s.conversations.trashed().length;
+    console.log(JSON.stringify(r));`));
+  assert.deepEqual(JSON.parse(out), { trashed: true, inList: 0, exists: false, inTrash: true, t: 1, removes: 30 * 86400000, restored: true, same: true, stamp: false, left: 0, purged: 1, kept: ['Recent'], emptied: 1, none: 0 });
+});
+
+test('an install with no trash folder lists nothing and purges nothing (intent 78)', () => {
+  const d = tmp();
+  assert.equal(ok(run(d, "const s=require('./lib/store');console.log(JSON.stringify([s.conversations.trashed(),s.conversations.purgeOlderThan(),s.conversations.purge(),s.conversations.restore('x')]))")), '[[],0,0,false]');
+});
