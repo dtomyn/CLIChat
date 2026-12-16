@@ -15,7 +15,7 @@ can use straight away shown first, so that I can find a helper without reading s
 | Control | Effect |
 |---|---|
 | Tabs **All**, one per category in use, **Other** (only if needed), **My agents**, **Microsoft Foundry** | Show that group's cards. The search box and **Sort by** apply inside the tab. |
-| Search box while a tab other than **All** is open | Switches the tab to **All** and searches every agent that **All** lists, so a search never misses an agent in another group. The box keeps its focus and text. |
+| Search box while a tab other than **All** is open | Switches the tab to **All** and searches every agent that **All** lists, so a search never misses an agent in another group. The box keeps its focus and text. Exception: on **Microsoft Foundry** while Foundry is not set up, the search stays on that tab (**All** would hide those agents) and filters its cards. |
 | **Open Settings** (on the **Microsoft Foundry** tab) | Opens Settings at the Microsoft Foundry project address. |
 | **Category** in the agent builder | Sets where the agent appears. **My agents** is the first choice and the default for a new agent. |
 
@@ -42,7 +42,7 @@ can use straight away shown first, so that I can find a helper without reading s
   (including a Foundry agent) are unchanged.
 - **Pickers** (`pickableAgents`, `agentOptionsHTML` in `public/js/state.js`). Foundry agents come last under a
   **Microsoft Foundry** heading (a group in the `<select>` lists), and only when Foundry is set up or the agent is
-  pinned or is the chat's, stage's or task's current agent. The other agents keep today's order (Lumen and pinned first,
+  pinned or is the chat's, stage's or task's current agent. In the pill menu a pinned Foundry agent is listed under **Pinned**. The other agents keep today's order (Lumen and pinned first,
   then A to Z, in the pill menu).
 - A chat or workflow stage that already uses a Foundry agent is unaffected.
 - `agentSearchText` (what the search looks at) is exported from `public/js/agents.js` for other searches to reuse.

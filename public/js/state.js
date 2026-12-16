@@ -29,6 +29,7 @@ function pickableAgents(currentId, pins = []) {
 }
 // <option>s for an agent <select>, with the Foundry agents last in their own group.
 function agentOptionsHTML(currentId, pins = []) {
+  // a local escape: importing esc from utils.js would make a circular import
   const e = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const opt = (a) => `<option value="${e(a.id)}" ${a.id === currentId ? 'selected' : ''}>${e(a.emoji)} ${e(a.name)}</option>`;
   const { main, foundry } = pickableAgents(currentId, pins);

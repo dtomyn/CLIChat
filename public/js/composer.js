@@ -196,12 +196,12 @@ function bindComposer(root, { conv = null } = {}) {
     const item = (a) => ({ emoji: a.emoji, label: a.name, hint: a.tagline, selected: cur === a.id, run: () => pickAgent(a) });
     const pins = pinnedAgentIds();
     const { main, foundry } = pickableAgents(cur, pins); // Microsoft Foundry agents come last, and only when they can answer or are in use
-    const top = main.filter((a) => a.id === 'lumen' || pins.includes(a.id));
+    const top = [...main, ...foundry].filter((a) => a.id === 'lumen' || pins.includes(a.id)); // a pinned Foundry agent sits under Pinned
     const rest = main.filter((a) => !top.includes(a)).sort((a, b) => a.name.localeCompare(b.name));
     openMenu(e.currentTarget, [
       { heading: 'Pinned' }, ...top.map(item),
       ...(rest.length ? [{ heading: 'All agents' }, ...rest.map(item)] : []),
-      ...(foundry.length ? [{ heading: 'Microsoft Foundry' }, ...foundry.map(item)] : []),
+      ...(foundry.some((a) => !top.includes(a)) ? [{ heading: 'Microsoft Foundry' }, ...foundry.filter((a) => !top.includes(a)).map(item)] : []),
       { sep: true }, { icon: 'plus', label: 'Create an agent', keep: true, run: () => openAssistantBuilder() },
     ], { title: 'Who should help?', search: 'Search agents' });
   });

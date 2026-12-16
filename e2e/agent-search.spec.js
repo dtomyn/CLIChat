@@ -143,9 +143,13 @@ test('sidebar default on a fresh install is four agents that can answer straight
   expect(await items.allTextContents()).toEqual(['Requirements Coach', 'Project Partner', 'Schedule Analyst', 'Ask the Plan']);
 });
 
-test('the agent pill lists no Foundry agent when Foundry is not set up,', async ({ page }) => {
+test('the agent pill lists no Foundry agent when Foundry is not set up', async ({ page }) => {
   await foundryOff(page);
+  // Foundry agents are also hidden until the engine check answers, so wait for that answer: the test must prove "not set up".
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
   await page.goto('/');
+  await checked;
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
   await expect(async () => {
     await page.locator('#assistantPill').click();
     await expect(page.locator('.menu-filter')).toBeFocused({ timeout: 1500 });
@@ -156,12 +160,14 @@ test('the agent pill lists no Foundry agent when Foundry is not set up,', async 
 
 test('with Foundry set up, the agent pill lists Foundry agents last under their own heading', async ({ page }) => {
   await page.goto('/');
+  // The menu is built when it opens; before the engine check answers there is no Foundry group, so reopen until it appears.
   await expect(async () => {
+    await page.keyboard.press('Escape');
     await page.locator('#assistantPill').click();
     await expect(page.locator('.menu-filter')).toBeFocused({ timeout: 1500 });
+    const titles = await page.locator('.menu-search .menu-title').allTextContents();
+    expect(titles[titles.length - 1]).toBe('Microsoft Foundry');
   }).toPass({ timeout: 15_000 });
-  const titles = await page.locator('.menu-search .menu-title').allTextContents();
-  expect(titles[titles.length - 1]).toBe('Microsoft Foundry');
 });
 
 test('a new agent can be given a category and then sits under that tab', async ({ page, request }) => {

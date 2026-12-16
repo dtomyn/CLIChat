@@ -70,7 +70,9 @@ function renderAssistantsPage() {
   const search = $('#agentSearch');
   search.addEventListener('input', () => {
     S.agentSearch = search.value;
-    if (S.agentTab !== 'All' && search.value.trim()) { // a search looks at every agent, so it leaves the tab
+    // A search looks at every agent, so it leaves the tab. The exception is the Microsoft Foundry tab while Foundry is not set up:
+    // All would hide those agents, so the search stays on that tab and filters its cards.
+    if (S.agentTab !== 'All' && !(S.agentTab === FOUNDRY_TAB && !foundryReady()) && search.value.trim()) {
       S.agentTab = 'All'; renderAssistantsPage();
       const again = $('#agentSearch'); again.focus(); again.setSelectionRange(again.value.length, again.value.length);
       return;
