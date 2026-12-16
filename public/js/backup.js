@@ -45,13 +45,18 @@ async function restoreFrom(file) {
   let summary;
   try { summary = await api('/api/backup/check', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file }); }
   catch (e) { return toast(e.message, 'alert', { ms: 6000 }); }
-  const rows = ROWS.map(([k, label]) => { const n = summary.items[k] || { total: 0, new: 0, existing: 0 }; return `<tr data-kind="${k}"><th scope="row">${label}</th><td>${n.total}</td><td>${n.new}</td><td>${n.existing}</td></tr>`; }).join('');
+  const rows = ROWS.map(([k, label]) => {
+    const n = summary.items[k] || { total: 0, new: 0, existing: 0, included: false };
+    return n.included === false
+      ? `<tr data-kind="${k}" class="not-included"><th scope="row">${label}</th><td colspan="3">Not in this backup</td></tr>`
+      : `<tr data-kind="${k}"><th scope="row">${label}</th><td>${n.total}</td><td>${n.new}</td><td>${n.existing}</td></tr>`;
+  }).join('');
   modal({
     title: 'Restore from a backup', sub: `${file.name}, made ${when(summary.createdAt)}.`, className: 'backup-restore',
     body: `<table class="backup-summary"><thead><tr><th scope="col">In the backup</th><th scope="col">Total</th><th scope="col">New here</th><th scope="col">Already here</th></tr></thead><tbody>${rows}</tbody></table>
       ${summary.deletedChats ? `<p class="help">It also holds ${summary.deletedChats === 1 ? '1 deleted chat' : `${summary.deletedChats} deleted chats`}.</p>` : ''}
       <p class="help"><b>Add to what's here</b> adds what is new. What is already here stays as it is, unless the backup's copy is newer. Your settings don't change.</p>
-      <p class="help"><b>Replace what's here</b> makes Lumen match the backup. Chats, agents and other items that aren't in it are removed, and your settings become the backup's.</p>
+      <p class="help"><b>Replace what's here</b> makes Lumen match the backup. Chats, agents and other items that aren't in it are removed, and your settings become the backup's. Anything marked "Not in this backup" is left as it is.</p>
       <p class="help">Either way, Lumen first saves a copy of what is here, and restored schedules are paused until you turn them on. The backup doesn't hold your Azure DevOps access key (enter it again in Settings), changes waiting for your approval, or the files in your project folders.</p>`,
     actions: [
       { label: 'Cancel' },
@@ -64,7 +69,7 @@ async function restoreFrom(file) {
 function confirmReplace(summary) {
   modal({
     title: 'Replace what\'s here?', className: 'backup-replace',
-    sub: `Your agents, guided tasks, prompts, workflows, schedules, chats, workflow runs and settings become the backup's from ${when(summary.createdAt)}. Anything not in the backup is removed. Lumen saves a copy of what is here first.`,
+    sub: `Your agents, guided tasks, prompts, workflows, schedules, chats, workflow runs and settings become the backup's from ${when(summary.createdAt)}. Anything not in the backup is removed, except kinds of items the backup doesn't hold at all. Lumen saves a copy of what is here first.`,
     actions: [{ label: 'Cancel' }, { label: 'Replace', danger: true, run: () => restore(summary.id, 'replace') }],
   });
 }

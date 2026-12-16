@@ -49,7 +49,7 @@ test('79 · Replace what\'s here asks once more, and Cancel leaves everything as
   await dialog.getByRole('button', { name: 'Replace what\'s here' }).click();
   const confirm = page.locator('.modal.backup-replace');
   await expect(confirm).toContainText('Replace what\'s here?');
-  await expect(confirm).toContainText('Anything not in the backup is removed.');
+  await expect(confirm).toContainText('Anything not in the backup is removed');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await expect(confirm).toBeHidden();
   await expect(dialog).toBeVisible(); // back at the summary

@@ -24,8 +24,9 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
   `runs/*.audit.jsonl`; `settings.json`; `builtins.json` (the built-in fingerprints of [81](81-update-built-ins.md));
   `ado-audit.jsonl` and earlier `ado-audit (from backup …).jsonl` copies. Plus `lumen-backup.json`:
   `{ format: 1, version, createdAt, counts: { chats, deletedChats, agents, guidedTasks, prompts, workflows, runs, schedules } }`.
-  A file here that can't be read or isn't valid JSON is left out and named in the manifest's `skipped`, so a backup never
-  holds a file its own restore would refuse.
+  A file here that can't be read or isn't valid JSON (or a list item without an id) is left out and named in the
+  manifest's `skipped`, so a backup never holds a file its own restore would refuse. Such files are never deleted by a
+  restore (see Apply).
 - **What it leaves out, and the Settings block and restore dialog say so:** the Azure DevOps access key (`secrets/`,
   protected for this Windows user on this computer; the user enters it again after a restore), changes waiting for
   approval (`ado-pending/`, `foundry-pending/`, `lumen-pending/`), project files, the Microsoft 365 connection check's
@@ -39,14 +40,18 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
   `application/zip` (415), more than 200 MB (413), not a zip or without `lumen-backup.json` ("This file isn't a Lumen
   backup."), `format` newer than 1 ("This backup was made by a newer version of Lumen. Update Lumen, then try again."),
   any entry whose name tries to leave the folder (`..`, a leading `/`, a drive, a backslash, control characters), any
-  entry outside the known names and folders (for example `secrets/…`), any file that is not valid JSON or JSON lines or
-  not the right shape (a list file must be a list of items with ids; a chat, agent or run file must hold an item whose
-  id matches its file name; a chat needs `messages`, a run `stages`), more than 200,000 entries, or files that unpack to
-  more than 1 GB in all (counted as they unpack, so a file that understates its size is stopped). Every name check is
-  in one function, `entryKind`. The dialog then shows when the backup was made and, for chats, agents, guided tasks,
-  prompts, workflows, workflow runs and schedules, the total, how many are new here and how many already here (a chat
-  in Deleted chats here counts as already here), plus how many deleted chats it holds. The checked file is kept in
-  memory for 30 minutes under a one-time id (only the latest check is kept).
+  entry outside the known names and folders (for example `secrets/…`), a Windows device name as an id (`CON`, `PRN`,
+  `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`: "a file name Windows keeps for itself"), two names that differ only in
+  capital letters, any file that is not valid JSON or JSON lines or not the right shape (a list file must be a list of
+  items with ids; a chat, agent or run file must hold an item whose id matches its file name; a chat needs
+  `messages`, a run `stages`), more than 200,000 entries, one file that unpacks to more than 100 MB ("<name> in this
+  backup is larger than 100 MB"), or files that unpack to more than 500 MB in all. Sizes are counted as the files
+  unpack, never taken from the zip, so a file that understates its size is stopped at the limit. Every name check is
+  in one function, `entryKind` (the capital-letters check is in `parse`). The dialog then shows when the backup was
+  made and, for chats, agents, guided tasks, prompts, workflows, workflow runs and schedules, the total, how many are
+  new here and how many already here (a chat in Deleted chats here counts as already here), or "Not in this backup"
+  for a kind it doesn't hold at all, plus how many deleted chats it holds. The checked file is kept in memory for 10
+  minutes under a one-time id (only the latest check is kept; it is let go once restored or refused).
 - **Apply** (step 2). The file is checked again, then an automatic backup of what is here is saved to
   `data/backups/before-restore-<time>.zip` (the newest three are kept). If that copy can't be saved nothing is
   restored. Then, all in one step that nothing else can interrupt:
@@ -57,13 +62,22 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
     changed. A built-in agent, guided task or prompt taken from the backup takes the backup's fingerprint with it.
   - **Replace what's here:** agents, guided tasks, prompts, workflows, schedules, the deleted-built-in lists, chats,
     deleted chats, runs and their records, settings and the built-in fingerprints become the backup's; items not in it
-    are removed. A list file the backup does not have is left as it is. The access key, waiting changes and sign-ins on
-    this computer are left alone.
+    are removed. **A kind the backup doesn't hold at all is left as it is:** a list or settings file it doesn't have,
+    and the agents, chats, deleted chats or runs when it has none of them and its manifest doesn't record them (Lumen's
+    own backups record every kind, empty ones as 0, so restoring one with no chats does clear the chats). So a
+    hand-made backup with only `settings.json` changes only the settings. The access key, waiting changes and sign-ins
+    on this computer are left alone.
+  - **Files the automatic copy doesn't hold** (unreadable or invalid files, older duplicates in the trash) are never
+    deleted or overwritten: when Replace would remove one, or either mode would write over one, it is moved to
+    `data/backups/set-aside-<time>/` (same layout), and the toast says so ("Files Lumen couldn't read were moved
+    to <folder>.").
   - Either way, restored schedules are **paused** (`enabled: false`; the scheduler re-reads them every minute, so no
     restart is needed), and items are written as they are in the backup (their `updatedAt` is kept).
-  - **If the restore fails partway**, the automatic copy taken just before is put back and the message says "Lumen
+  - **If the restore fails partway**, it is undone exactly: every file the automatic copy holds is written back as it
+    was (schedules as they were), every other file the restore wrote is removed (so a list or settings file that
+    wasn't there before is gone again), and every file it set aside goes back to its place. The message says "Lumen
     couldn't finish the restore, so it put everything back as it was." If even that fails, the message names the
-    copy's file so the user can restore it.
+    copy's file (and the set-aside folder) so the user can restore it.
   - Afterwards built-ins that a newer Lumen improved are brought up to date as at start-up (intent 81's `sync`).
 - **The Azure DevOps record is never overwritten:** the backup's `ado-audit.jsonl` is saved beside the current one as
   `ado-audit (from backup YYYY-MM-DD).jsonl` (the backup's date; " 2", " 3"… when a different copy has that name;
@@ -81,28 +95,30 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
 - `data/backups/before-restore-<time>.zip` and `data/backups/before-reset-<time>.zip`, `<time>` as
   `YYYY-MM-DD-HHMMSS` (three of each kept).
 - `data/ado-audit (from backup YYYY-MM-DD).jsonl` after restoring a backup that has an Azure DevOps record.
+- `data/backups/set-aside-<time>/` when a restore had to move files it couldn't read out of the way.
 - Routes in `lib/server/routes/backup.js` (behind `allowedRequest()` like all of `/api/`):
   - `GET /api/backup` → the zip, `Content-Disposition: attachment; filename="Lumen backup YYYY-MM-DD.zip"`.
   - `POST /api/backup/check` (the zip as the body, `Content-Type: application/zip`, up to 200 MB) →
-    `{ id, format, version, createdAt, items: { <kind>: { total, new, existing } }, deletedChats }`.
+    `{ id, format, version, createdAt, items: { <kind>: { total, new, existing, included } }, deletedChats }`.
   - `POST /api/backup/restore { id, mode: 'add' | 'replace' }` → `{ mode, added, updated, kept, records, createdAt,
-    saved, message }`; 400 for another mode or an unknown or used id ("Choose the backup file again.").
+    saved, setAside?, message }`; 400 for another mode or an unknown or used id ("Choose the backup file again.").
   - `POST /api/backup/folder` opens the automatic backups folder.
   - `POST /api/reset` now answers `{ ok, backup: <path> }`.
 
 ## Limits
 - No scheduled automatic backups; the copies before a restore and before Restore defaults cover the risky moments.
 - No password on the zip (`jszip` cannot encrypt).
-- A whole backup is read into memory (up to 200 MB packed, 1 GB unpacked).
+- A whole backup is read into memory (up to 200 MB packed, 500 MB unpacked, 100 MB per file).
+- Set-aside folders (`data/backups/set-aside-<time>/`) are not removed by Lumen; the person deletes them when done.
 - Replace removes chats that are not in the backup outright (not to Deleted chats); the automatic copy is the way back.
 - Add never removes anything, so a built-in the backup had deleted stays here.
-- A hand-made backup with no `agents/` files replaces the agents with none (built-ins return at the next start unless
+- A backup whose manifest records 0 agents replaces the agents with none (built-ins return at the next start unless
   the backup's deleted list names them).
 
 ## Source
 `lib/backup.js` (`entryKind`, `collect`, `build`, `parse`, `inspect`, `apply`, `autoBackup`, `describe`),
 `lib/server/routes/backup.js`, `server.js` (`ROUTES`), `lib/server/routes/core.js` (`/api/reset` backs up first),
-`lib/store.js` (`writeText`, `safeId`, `replace`/`setRemoved` on collections, `settings.replace`, `conversations.ids`,
+`lib/store.js` (`writeText`, `safeId`, `replace`/`setRemoved` on list collections, `settings.replace`, `conversations.ids`,
 `trashedIds`, `putTrashed`, `runs.put`, `runs.remove`), `lib/scheduler.js` (`busy`), `public/js/backup.js`
 (`backupFieldHTML`, `bindBackup`, `noteAfterReload`, `showReloadNote`), `public/js/settings.js`, `public/js/main.js`,
 `public/app.css` (`.backup-actions`, `.backup-summary`); tests `test/backup.test.js`, `test/request-guard.test.js`,

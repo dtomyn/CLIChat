@@ -196,6 +196,7 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .backup-summary th, .backup-summary td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
 .backup-summary th:first-child { text-align: left; font-weight: 500; }
 .backup-summary thead th { font-weight: 600; color: var(--text-2); font-size: 12px; }
+.backup-summary tr.not-included td { color: var(--text-2); font-style: italic; text-align: left; }
 
 /* Composer */
 .composer-wrap { width: 100%; }

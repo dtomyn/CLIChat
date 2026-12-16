@@ -39,7 +39,7 @@ function walk(dir, rel = '') {
 async function zipOf(entries) {
   const zip = new JSZip();
   for (const [name, value] of Object.entries(entries)) zip.file(name, typeof value === 'string' ? value : JSON.stringify(value, null, 2), { createFolders: false });
-  return zip.generateAsync({ type: 'nodebuffer' });
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 const manifest = (format = 1) => ({ format, version: '1.0.0', createdAt: '2026-12-01T10:00:00.000Z', counts: {} });
 async function refused(promise, re) { await assert.rejects(promise, (e) => { assert.match(e.message, re); assert.ok(e.httpStatus >= 400); return true; }); }
@@ -166,9 +166,9 @@ test('Add to what\'s here adds what is new, keeps what is here unless the backup
     'settings.json': { userName: 'Someone else' },
   });
   const summary = await backup.inspect(zip);
-  assert.deepEqual(summary.items.chats, { total: 2, new: 1, existing: 1 });
-  assert.deepEqual(summary.items.agents, { total: 2, new: 0, existing: 2 });
-  assert.deepEqual(summary.items.schedules, { total: 1, new: 1, existing: 0 });
+  assert.deepEqual(summary.items.chats, { total: 2, new: 1, existing: 1, included: true });
+  assert.deepEqual(summary.items.agents, { total: 2, new: 0, existing: 2, included: true });
+  assert.deepEqual(summary.items.schedules, { total: 1, new: 1, existing: 0, included: true });
   assert.equal(summary.createdAt, '2026-12-01T10:00:00.000Z');
 
   const r = await backup.apply(zip, 'add');
@@ -185,7 +185,7 @@ test('Add to what\'s here adds what is new, keeps what is here unless the backup
   assert.ok(fs.existsSync(r.saved));
 });
 
-test('Replace makes Lumen match the backup; only the last three automatic backups are kept', async () => {
+test('Replace makes Lumen match the backup for the kinds it holds; only the last three automatic backups are kept', async () => {
   const zip = await zipOf({
     'lumen-backup.json': manifest(),
     'conversations/only-one.json': chat('only-one', 'The only chat'),
@@ -194,22 +194,95 @@ test('Replace makes Lumen match the backup; only the last three automatic backup
   for (let i = 0; i < 3; i++) await backup.apply(zip, 'replace');
   assert.deepEqual(store.conversations.ids(), ['only-one']);
   assert.equal(store.settings.get().userName, 'From backup');
-  assert.equal(store.assistants.get('my-agent'), undefined, 'agents match the backup (which has none)');
+  assert.ok(store.assistants.get('my-agent'), 'a backup with no agents at all (and none recorded) leaves the agents as they are');
   assert.ok(store.recipes.get('my-task'), 'a list the backup does not hold is left as it is');
   const kept = fs.readdirSync(backup.BACKUP_DIR).filter((f) => f.startsWith('before-restore-'));
   assert.equal(kept.length, 3);
+  // A backup whose manifest records agents as 0 (as Lumen's own backups do) does replace them with none.
+  const summary = await backup.inspect(await zipOf({ 'lumen-backup.json': { ...manifest(), counts: { agents: 0 } } }));
+  assert.equal(summary.items.agents.included, true);
+  assert.equal(summary.items.chats.included, false);
 });
 
-test('a restore that fails partway puts everything back as it was', async () => {
+test('a settings-only backup under Replace changes the settings and leaves chats, agents and runs in place', async () => {
+  store.conversations.save(chat('stays-1', 'Stays'), { touch: false });
+  const chats = store.conversations.ids().sort(), agents = store.assistants.all().length, runs = store.runs.ids().sort();
+  const zip = await zipOf({ 'lumen-backup.json': manifest(), 'settings.json': { userName: 'Only settings' } });
+  const summary = await backup.inspect(zip);
+  for (const kind of ['chats', 'agents', 'runs', 'guidedTasks', 'prompts', 'workflows', 'schedules']) assert.equal(summary.items[kind].included, false, kind);
+  await backup.apply(zip, 'replace');
+  assert.equal(store.settings.get().userName, 'Only settings');
+  assert.deepEqual(store.conversations.ids().sort(), chats);
+  assert.equal(store.assistants.all().length, agents);
+  assert.deepEqual(store.runs.ids().sort(), runs);
+});
+
+test('a restore that fails partway puts everything back exactly, including files Lumen could not read', async () => {
   store.conversations.save(chat('keep-me', 'Keep me'), { touch: false });
-  const before = store.conversations.ids().sort();
-  const zip = await zipOf({ 'lumen-backup.json': manifest(), 'conversations/x1.json': chat('x1', 'One'), 'conversations/x2.json': chat('x2', 'Two') });
-  const save = store.conversations.save;
-  let calls = 0;
-  store.conversations.save = (c, o) => { if (++calls === 2) throw new Error('disk full'); return save(c, o); };
-  try { await refused(backup.apply(zip, 'replace'), /put everything back as it was/); } finally { store.conversations.save = save; }
-  assert.deepEqual(store.conversations.ids().sort(), before);
-  assert.equal(store.conversations.get('keep-me').title, 'Keep me');
+  write('conversations/broken.json', '{oops');
+  write('trash/conversations/old-copy.json.1700000000000.old', '{"id":"old-copy"}');
+  write('agents/unreadable.json', 'not json');
+  const settingsFile = path.join(DATA, 'settings.json');
+  const settingsText = fs.readFileSync(settingsFile, 'utf8');
+  fs.rmSync(settingsFile); // no settings file before the restore: none after a failed one either
+  const snapshot = () => Object.fromEntries(walk(DATA).filter((r) => !r.startsWith('backups/')).map((r) => [r, fs.readFileSync(path.join(DATA, r), 'utf8')]));
+  const before = snapshot();
+  const failing = (fn) => async (run) => { const real = store.conversations.save; let calls = 0; store.conversations.save = (c, o) => { if (++calls === 2) throw new Error('disk full'); return real(c, o); }; try { await run(); } finally { store.conversations.save = real; } };
+  const zip = await zipOf({
+    'lumen-backup.json': { ...manifest(), counts: { agents: 0, chats: 2, deletedChats: 0, runs: 0 } },
+    'conversations/x1.json': chat('x1', 'One'), 'conversations/x2.json': chat('x2', 'Two'),
+    'settings.json': { userName: 'Never kept' },
+  });
+  // Replace fails on the second chat (after it has swept the folders and set the unreadable files aside).
+  await failing()(() => refused(backup.apply(zip, 'replace'), /put everything back as it was/));
+  assert.deepEqual(snapshot(), before, 'every file is back as it was, and nothing new is left');
+  assert.ok(!fs.readdirSync(backup.BACKUP_DIR).some((f) => f.startsWith('set-aside-')), 'nothing is left set aside');
+  // Add fails the same way: the chat it added goes, and nothing else changes.
+  await failing()(() => refused(backup.apply(zip, 'add'), /put everything back as it was/));
+  assert.deepEqual(snapshot(), before);
+
+  // A Replace that succeeds sets the unreadable files aside instead of deleting them.
+  const r = await backup.apply(zip, 'replace');
+  assert.ok(r.setAside && fs.existsSync(r.setAside));
+  assert.equal(fs.readFileSync(path.join(r.setAside, 'conversations', 'broken.json'), 'utf8'), '{oops');
+  assert.equal(fs.readFileSync(path.join(r.setAside, 'agents', 'unreadable.json'), 'utf8'), 'not json');
+  assert.ok(fs.existsSync(path.join(r.setAside, 'trash', 'conversations', 'old-copy.json.1700000000000.old')));
+  assert.match(r.message, /Files Lumen couldn't read were moved to/);
+  assert.deepEqual(store.conversations.ids().sort(), ['x1', 'x2']);
+  fs.writeFileSync(settingsFile, settingsText);
+});
+
+test('limits: a file that unpacks past the limit for one file or for the whole backup is refused, even if it understates its size', async () => {
+  const saved = { ...backup.LIMITS };
+  try {
+    backup.LIMITS.entry = 1024 * 1024;
+    const big = await zipOf({ 'lumen-backup.json': manifest(), 'conversations/big.json': ' '.repeat(2 * 1024 * 1024) });
+    await refused(backup.inspect(big), /conversations\/big\.json in this backup is larger than 1 MB/);
+    // The same file with its stated size changed to 10 bytes in the zip's headers: still refused (Lumen counts what
+    // unpacks, and the zip reader itself refuses a size that doesn't match), never read in full.
+    for (let i = 0; i < big.length - 4; i++) {
+      const sig = big.readUInt32LE(i);
+      if (sig === 0x04034b50) big.writeUInt32LE(10, i + 22);
+      if (sig === 0x02014b50) big.writeUInt32LE(10, i + 24);
+    }
+    await refused(backup.inspect(big), /larger than 1 MB|damaged/);
+    backup.LIMITS.entry = saved.entry; backup.LIMITS.unpacked = 2 * 1024 * 1024;
+    const many = await zipOf({ 'lumen-backup.json': manifest(), 'recipes.json': `[${' '.repeat(1024 * 1024)}]`, 'prompts.json': `[${' '.repeat(1024 * 1024)}]` });
+    await refused(backup.inspect(many), /This backup unpacks to more than 2 MB/);
+  } finally { Object.assign(backup.LIMITS, saved); }
+  // At the real limit too: one file of 101 MB, packed into a small zip, is refused without being read whole.
+  const bomb = await zipOf({ 'lumen-backup.json': manifest(), 'conversations/bomb.json': ' '.repeat(101 * 1024 * 1024) });
+  assert.ok(bomb.length < 2 * 1024 * 1024);
+  await refused(backup.inspect(bomb), /larger than 100 MB/);
+});
+
+test('Windows names: two files that differ only in capital letters, and device names as ids, are refused', async () => {
+  await refused(backup.inspect(await zipOf({ 'lumen-backup.json': manifest(), 'conversations/abc.json': chat('abc', 'a'), 'conversations/ABC.json': chat('ABC', 'b') })), /differ only in capital letters/);
+  await refused(backup.inspect(await zipOf({ 'lumen-backup.json': manifest(), 'agents/CON.json': { id: 'CON', name: 'x' } })), /Windows keeps for itself/);
+  for (const name of ['agents/con.json', 'conversations/NUL.json', 'runs/com1.json', 'runs/LPT9.audit.jsonl', 'trash/conversations/aux.json', 'conversations/prn.json']) {
+    assert.throws(() => backup.entryKind(name), /Windows keeps for itself/, name);
+  }
+  for (const name of ['agents/console.json', 'conversations/con-1.json', 'runs/com10.json']) assert.ok(backup.entryKind(name).kind, name);
 });
 
 test('routes: download, check and restore; "wait" while a reply runs; Restore defaults saves a backup first', async () => {
