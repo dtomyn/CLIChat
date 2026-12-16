@@ -6,10 +6,16 @@ import { hasSteps, problemSentence, stepsText } from './engine-text.js';
 const copy = (text, done) => navigator.clipboard.writeText(text).then(() => toast(done), () => toast("Couldn't copy", 'alert'));
 
 function setupSteps(p) {
-  return `<details class="engine-how"><summary>How to set this up</summary>
+  return `<details class="engine-how" data-engine-how="${esc(p.id)}" ${openSteps.has(p.id) ? 'open' : ''}><summary>How to set this up</summary>
     <ol class="engine-steps">${p.steps.map((s, i) => `<li>${esc(s.text)}${s.command ? `<div class="engine-cmd"><code>${esc(s.command)}</code><button class="btn ghost sm" data-copy-step="${esc(p.id)}:${i}" title="Copy this line">${icon('copy')}Copy</button></div>` : ''}</li>`).join('')}</ol>
     <button class="btn soft sm" data-copy-steps="${esc(p.id)}">${icon('copy')}Copy these steps for my IT team</button></details>`;
 }
+
+const openSteps = new Set(); // engines whose steps the person opened: a redraw keeps them open
+document.addEventListener('toggle', (e) => {
+  const d = e.target; const id = d?.dataset?.engineHow;
+  if (id) { if (d.open) openSteps.add(id); else openSteps.delete(id); }
+}, true);
 
 /** The cards for the engines the person can pick. `S.providers` null means the check has not answered yet. */
 function engineCards(providers, selected) {

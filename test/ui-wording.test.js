@@ -60,11 +60,19 @@ function offenders(text) {
   return found;
 }
 
+// Known holes: a string containing = ; { or } is treated as code and skipped, and so is one with no space
+// (a lone lower-case word). Attribute values in index.html are checked (title, placeholder, aria-label, alt); those
+// inside JS template strings are not, because tags are stripped before scanning.
 const jsFiles = fs.readdirSync(path.join(PUBLIC, 'js')).filter((f) => f.endsWith('.js'));
 
 test('no banned words in the text of public/js/*.js', () => {
   const bad = [];
-  for (const f of jsFiles) for (const t of offenders(strings(fs.readFileSync(path.join(PUBLIC, 'js', f), 'utf8')))) bad.push(`${f}: ${t}`);
+  for (const f of jsFiles) {
+    const src = fs.readFileSync(path.join(PUBLIC, 'js', f), 'utf8');
+    for (const t of offenders(strings(src))) bad.push(`${f}: ${t}`);
+    const attrs = [...src.matchAll(/\b(?:title|placeholder|aria-label)="([^"$]*)"/g)].map((m) => m[1]);
+    for (const t of offenders(attrs)) bad.push(`${f} (attribute): ${t}`);
+  }
   assert.deepEqual(bad, []);
 });
 

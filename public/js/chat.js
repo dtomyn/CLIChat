@@ -155,7 +155,7 @@ function assistantInner(m, a, live, conv = S.current) {
     ${m.content ? `<div class="md">${md(m.content, live)}</div>` : live && !running ? `<div class="thinking"><span class="orb"></span><span class="shimmer">${esc(a.name)} is thinking…</span></div>` : ''}
     ${files.length ? `<div class="file-cards">${files.map((f) => `<div><button class="file-card" data-open-file="${esc(f)}" title="Open ${esc(f)}"><span class="file-icon">${esc(extOf(f))}</span><span class="file-info"><b>${esc(baseName(f))}</b><small>Saved to ${esc(savedTo(f, conv))} · Click to open</small></span></button>${/\.(xlsx|xml)$/i.test(f) ? `<button class="btn ghost sm" data-diff-file="${esc(f)}" title="${esc(LUMEN_ONLY_TIP)}">See changes / Compare with…</button>` : ''}</div>`).join('')}</div>` : ''}
     ${(m.approvals || []).length ? `<div class="approval-cards">${m.approvals.map((id) => approvalCard(id, m)).join('')}</div>` : ''}
-    ${m.error ? errorCard(m) : ''}
+    ${m.error ? errorCard(m, conv) : ''}
     ${m.stopped ? `<div class="msg-meta" style="margin:6px 0 0">Stopped</div>` : ''}
     ${!live && (m.content || m.error) ? `<div class="msg-actions"><button data-copy-msg="${m.id}">${icon('copy')}Copy</button>${m.error ? '' : `<button data-retry="${m.id}" title="Replace this reply with a new one">${icon('retry')}Retry</button>`}<button data-branch="${m.id}" title="Continue from here in a new chat">${icon('branch')}Branch</button>${m.content ? `<button data-save-as title="Export this reply to Word, Excel, PowerPoint or Markdown">${icon('save')}Export</button>${feedbackButtons(m)}` : ''}${usageMeta(m)}${m.content ? '<span class="ai-note">AI-generated content may be incorrect</span>' : ''}</div>` : ''}
     ${steps.length ? `<div class="suggest-chips">${steps.map((s) => `<button class="suggest-chip" data-suggest="${esc(s)}" title="${esc(s)}&#10;&#10;Click to send · Shift-click to edit first">${esc(s.length > 140 ? `${s.slice(0, 139)}…` : s)}</button>`).join('')}</div>` : ''}`;
@@ -180,8 +180,9 @@ const hasMdTable = (text) => /^\s*\|.*\|\s*$\n^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,
 const hasMdSlides = (text) => /^##\s+\S/m.test(text || '');
 
 // A failed reply: one plain sentence and a next step; the engine's own words stay under "Show details".
-function errorCard(m) {
-  const eng = provider()?.name || 'the AI engine';
+function errorCard(m, conv) {
+  const used = (S.providers || []).find((p) => p.id === (m.providerId || conv?.providerId));
+  const eng = used?.name || provider()?.name || 'the AI engine';
   const cause = classifyError(m.error, eng);
   const body = cause
     ? `<div style="color:var(--text-2);font-size:13.5px">${esc(cause.title)} ${esc(cause.next)}</div><details class="error-details"><summary>Show details</summary><div>${esc(m.error)}</div></details>`

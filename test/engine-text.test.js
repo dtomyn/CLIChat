@@ -32,10 +32,16 @@ test('reply errors are sorted into plain causes, and unknown text is left alone'
   const { classifyError } = await load();
   assert.match(classifyError('Error: 401 unauthorized', 'Claude Code').title, /signed out of Claude Code/);
   assert.match(classifyError("GitHub Copilot isn't signed in on this computer. no authentication", 'GitHub Copilot').title, /signed out/);
-  assert.match(classifyError('403 policy does not allow it', 'X').title, /can't use/);
+  assert.match(classifyError("Your GitHub account can't use GitHub Copilot on this computer (check your Copilot subscription). 403", 'X').title, /can't use/);
   assert.match(classifyError('429 rate limit', 'X').next, /few minutes/);
   assert.match(classifyError('getaddrinfo ENOTFOUND api.example.com', 'X').title, /internet/);
   assert.match(classifyError('Claude exited with code 1', 'Claude Code').title, /stopped unexpectedly/);
+  // Ordinary failures that share a word with a cause are left as they are (the real text stays visible).
+  for (const t of ['workbook not found: budget.xlsx', 'The credential column is missing', 'Policy sheet has no rows', 'Forbidden word list updated',
+    'Could not find the network drive', 'The internet-facing API list is empty', 'The busy sheet has 4 rows', 'Rate column is missing', 'Task spawn date is blank']) {
+    assert.equal(classifyError(t, 'X'), null, t);
+  }
+  assert.match(classifyError('spawn claude ENOENT', 'Claude Code').title, /could not be started/);
   assert.equal(classifyError('Microsoft 365: sign-in needed 401'), null);
   assert.equal(classifyError('Something nobody foresaw'), null);
   assert.equal(classifyError(''), null);
