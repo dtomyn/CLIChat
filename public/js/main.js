@@ -133,6 +133,7 @@ function openShortcuts() {
     title: 'Keyboard shortcuts', sub: 'Handy keys for working faster. Clicking works just as well.',
     body: `<div class="kbd-list">${rows.map(([label, keys]) => `<span>${esc(label)}</span><span class="kbd-keys">${keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span>`).join('')}</div>`,
     actions: [{ label: 'Done', primary: true }],
+    leftAction: { label: 'Show the welcome again', icon: 'spark', run: () => { setTimeout(() => openOnboarding({ again: true }), 0); } },
   });
 }
 

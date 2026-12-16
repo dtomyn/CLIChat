@@ -89,7 +89,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 | # | Intent | Size | Needs first |
 |---|---|---|---|
 | 92 | [Change a schedule without recreating it](92-edit-schedules.md) | S | none |
-| 93 | [Run the welcome again](93-rerun-welcome.md) | S | none |
 
 ## Suggested order
 

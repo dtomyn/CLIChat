@@ -5,6 +5,7 @@ import { ACCESS, S, provider } from './state.js';
 import { applyTheme, openShortcuts, renderUser, saveSettings } from './main.js';
 import { go } from './router.js';
 import { modal } from './modal.js';
+import { openOnboarding } from './onboarding.js';
 import { rerenderCurrent } from './chat-actions.js';
 import { otherFoldersList, pickFolder } from './folder.js';
 import { engineCards, useEngineList } from './engine-card.js';
@@ -43,7 +44,8 @@ function openSettings(focus) {
       <details class="advanced"><summary>${icon('settings')} Advanced</summary>
         <div class="field"><label>Reply details</label><button type="button" class="option-card skill-toggle ${s.showCost ? 'active' : ''}" id="sShowCost"><span class="oc-icon">💲</span><span class="oc-text"><span class="oc-title">Show the cost of each reply</span><span class="oc-desc">When the AI engine reports it. Leave off if you're on a subscription.</span></span><span class="switch"></span></button></div>
         <div class="field"><label>Reset built-in content</label><div class="help" style="margin:0 0 8px">Restores the original agents and prompts. Your chats are not affected.</div><button class="btn soft sm" id="sReset">${icon('refresh')}Restore defaults</button></div>
-      </details>`,
+      </details>
+      <div class="field"><button type="button" class="link" id="sWelcome">Show the welcome again</button><div class="help">Walk through your name, AI engine and notebook folder once more.</div></div>`,
     leftAction: { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => { openShortcuts(); return false; } },
     actions: [{ label: 'Close' }, { label: 'Save', primary: true, run: async (el) => {
       await saveSettings({ foundry: { endpoint: $('#sFoundry', el).value.trim() }, userName: $('#sName', el).value.trim(), providerId: s.providerId, access: s.access, workspace: s.workspace, theme: s.theme, showCost: !!s.showCost, model: s.providerId !== S.settings.providerId ? 'default' : S.settings.model });
@@ -54,6 +56,7 @@ function openSettings(focus) {
   const seg = (id, key, after) => $(`#${id}`, el).addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; s[key] = b.dataset.v; $$(`#${id} button`, el).forEach((x) => x.classList.toggle('active', x === b)); after?.(); });
   seg('sAccess', 'access'); seg('sTheme', 'theme', () => applyTheme(s.theme));
   $('#sShowCost', el).addEventListener('click', (e) => { s.showCost = !s.showCost; e.currentTarget.classList.toggle('active', s.showCost); });
+  $('#sWelcome', el).addEventListener('click', () => { m.close(); openOnboarding({ again: true }); });
   $('#sAdo', el).addEventListener('click', () => { m.close(); openAdoSettings(); });
   $('#sWorkiq', el).addEventListener('click', () => { m.close(); openWorkiqSettings(s.providerId); });
   $('#providerCards', el).addEventListener('click', (e) => { const b = e.target.closest('[data-provider]'); if (!b) return; s.providerId = b.dataset.provider; $('#providerCards', el).innerHTML = providerCards(s.providerId); });

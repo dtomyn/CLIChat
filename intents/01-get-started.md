@@ -63,7 +63,7 @@ screen that greets me by name and shows what I can do, so that I can start worki
 ## Limits
 - Picking a theme previews it immediately and writes `localStorage` even if Settings is closed without saving; the
   saved setting wins again on the next load.
-- The welcome cannot be re-run from the UI (only by removing `onboarded` from `data/settings.json`).
+- The welcome can be opened again from Settings or the shortcuts list ([93](93-rerun-welcome.md)); the first run cannot be closed.
 - The launcher is Windows-only; other systems use `npm install` and `npm start`.
 - Fonts come from the computer itself (Segoe UI on Windows, the system font elsewhere); nothing is loaded from the internet ([86](86-local-fonts.md)).
 
