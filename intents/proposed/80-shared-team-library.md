@@ -1,6 +1,6 @@
 # 80 — A shared team library (proposed)
 
-**Status:** proposed, not built · **Size:** M · **Needs first:** nothing; [79](79-backup-and-restore.md) helps (it
+**Status:** proposed, not built · **Size:** M · **Needs first:** nothing; [79](../79-backup-and-restore.md) helps (it
 adds the checks for files Lumen did not write). Ground rules and how to verify: [README](README.md).
 
 ## Intent

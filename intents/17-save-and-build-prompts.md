@@ -37,7 +37,8 @@ so that I (and later Microsoft 365 Copilot) can repeat it without retyping it.
 - The server applies the same id/colour/access cleaning as agents (`cleanItem`); new prompts are never `builtin`.
   Editing a built-in prompt saves in place.
 - Deleting a built-in prompt (via the API) records it in `data/recipes.removed.json`; **Restore defaults** brings
-  built-ins back and keeps the user's prompts unless **Also remove the ones I created** is ticked. A built-in guided
+  built-ins back and keeps the user's prompts unless **Also remove the ones I created** is ticked; it saves a backup
+  first ([79](79-backup-and-restore.md)). A built-in guided
   task the user edited has **Restore original** in its editor, and an **Update available** mark on its card when a
   newer Lumen ships a changed version ([81](81-update-built-ins.md)).
 

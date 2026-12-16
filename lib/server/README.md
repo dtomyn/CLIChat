@@ -16,6 +16,7 @@ Each file in `routes/` exports `async route(req, res, url, { resource, rid, acti
 | `chat.js` | `chat` (send, stop, approvals), `conversations` |
 | `schedules.js` | `schedules` |
 | `library.js` | `assistants`, `recipes`, `prompts` (and `/:id/builtin` for a changed built-in) |
+| `backup.js` | `backup` (download a backup, `check` and `restore` one, open the automatic backups `folder`; intent 79) |
 
 To add an API route, put it in the matching file (or add a new file and list it in `ROUTES`). Keep `allowedRequest()` in front of it.
 

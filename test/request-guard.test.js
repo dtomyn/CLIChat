@@ -55,6 +55,21 @@ test('another site cannot reach the API through a path that only parses to /api/
   assert.equal(await raw('/api/skills', { headers: { Origin: `http://localhost:${port}`, 'Sec-Fetch-Site': 'same-origin' } }), 200);
 });
 
+// Intent 79: the backup download and the restore upload pass allowedRequest() like every other /api/ route.
+test('another site cannot download a backup or send one to restore; Lumen itself can', async () => {
+  const same = { Origin: `http://localhost:${port}`, 'Sec-Fetch-Site': 'same-origin' };
+  assert.equal(await raw('/api/backup', { headers: { 'Sec-Fetch-Site': 'cross-site' } }), 403);
+  assert.equal(await raw('/api/backup', { headers: { Origin: 'https://evil.example' } }), 403);
+  assert.equal(await raw('/api/backup', { headers: same }), 200);
+  assert.equal(await raw('/api/backup', { headers: { 'Sec-Fetch-Site': 'none' } }), 200); // typed into the address bar
+  for (const target of ['/api/backup/check', '/api/backup/restore']) {
+    assert.equal(await raw(target, { method: 'POST', headers: { ...crossSite, 'Content-Type': 'application/zip' }, body: 'PK' }), 403, target);
+  }
+  // A form on another page can only send text/plain and the like: refused without the browser's say-so anyway.
+  assert.equal(await raw('/api/backup/check', { method: 'POST', headers: { ...same, 'Content-Type': 'text/plain' }, body: 'PK' }), 415);
+  assert.equal(await raw('/api/backup/check', { method: 'POST', headers: { ...same, 'Content-Type': 'application/zip' }, body: 'not a zip' }), 400);
+});
+
 test('a Host header with a port out of range is answered and Lumen keeps running', async () => {
   const status = await new Promise((resolve, reject) => {
     const socket = net.connect(port, '127.0.0.1', () => socket.write('GET / HTTP/1.1\r\nHost: localhost:99999\r\nConnection: close\r\n\r\n'));

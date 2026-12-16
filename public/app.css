@@ -190,6 +190,12 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .card-with-mark { position: relative; display: grid; }
 .card-with-mark > .update-mark { position: absolute; top: 14px; right: 14px; z-index: 1; }
 .builtin-diff td.builtin-text { white-space: pre-wrap; width: 42%; }
+/* Intent 79: Back up and restore in Settings › Advanced, and the restore dialog's summary of a backup. */
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.backup-summary { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 10px; }
+.backup-summary th, .backup-summary td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+.backup-summary th:first-child { text-align: left; font-weight: 500; }
+.backup-summary thead th { font-weight: 600; color: var(--text-2); font-size: 12px; }
 
 /* Composer */
 .composer-wrap { width: 100%; }

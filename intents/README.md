@@ -139,6 +139,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 61 | Keep everything local and safe | [61-local-and-private.md](61-local-and-private.md) |
 | 86 | Load nothing from the internet to show the page | [86-local-fonts.md](86-local-fonts.md) |
 | 87 | Turn the web off | [87-no-web-switch.md](87-no-web-switch.md) |
+| 79 | Back up and restore Lumen | [79-backup-and-restore.md](79-backup-and-restore.md) |
 
 ### Proposed (not implemented)
 New drafts go in `proposed/` with the same shape, using **Behaviour (proposed)**, **Open questions** and

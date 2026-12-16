@@ -37,5 +37,6 @@ The browser UI is made of native ES modules. There is no bundler and no build st
 | `prompt-lab.js` | Quick prompts: topic tabs under the home message box, Prompt Lab (dialog and page), [blanks] in the message box, saving your own |
 | `insights.js` | Insights page |
 | `settings.js` | Settings dialog |
+| `backup.js` | **Back up and restore** in Settings › Advanced: download a backup, check and restore one, the note shown after the page reloads |
 | `connections.js` | SharePoint & Microsoft 365 (WorkIQ) and Azure DevOps connection dialogs |
 | `onboarding.js` | First-run onboarding |

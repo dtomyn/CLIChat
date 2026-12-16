@@ -35,7 +35,8 @@ A live **Preview** card follows every edit.
 - The server keeps ids to `[A-Za-z0-9_-]{1,80}`, drops odd colour values and normalises `access` (`cleanItem`); a new
   agent never gets `builtin`. Customizing a built-in edits it in place (it stays built-in). Its **⋯ › Restore
   original**, or **Settings › Advanced › Restore defaults** for every built-in, puts it back; Restore defaults keeps
-  the agents the user created unless **Also remove the ones I created** is ticked. When a newer Lumen ships a changed
+  the agents the user created unless **Also remove the ones I created** is ticked, and saves a backup first
+  ([79](79-backup-and-restore.md)). When a newer Lumen ships a changed
   version of an agent the user customized, the card shows **Update available** ([81](81-update-built-ins.md)).
 - **Skills** (18 shipped, one folder each under `skills/` with `SKILL.md`): Microsoft Project plans, Excel workbooks,
   Azure DevOps work items & wiki, Meeting → RAID log, AI-assisted delivery lifecycle, Program knowledge layer,

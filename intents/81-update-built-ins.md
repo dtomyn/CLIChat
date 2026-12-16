@@ -62,7 +62,8 @@ without losing the ones I changed or created, so that I never have to choose bet
 - **Restore defaults** writes every shipped built-in back and clears `*.removed.json`; the user's own items stay (after
   the built-ins in a list file). With the box ticked it first removes everything, as before. A list that cannot be read
   is left unchanged and the restore fails, rather than losing the user's items. The fingerprints are then recorded, so
-  nothing is marked afterwards. Workflows are not touched.
+  nothing is marked afterwards. Workflows are not touched. A backup of what was there is saved first
+  (`data/backups/before-reset-<time>.zip`, [79](79-backup-and-restore.md)); if it can't be saved nothing is reset.
 - `customized` and `updateAvailable` are worked out when listed and never stored: the server drops them from saved
   bodies.
 
@@ -73,7 +74,7 @@ without losing the ones I changed or created, so that I never have to choose bet
   and `updateAvailable: true` where they apply; `GET /api/<kind>/:id/builtin` → `{ name, kind, updateAvailable,
   changes: [{ field, mine, shipped }] }`; `POST /api/<kind>/:id/builtin { action: 'take' | 'keep' | 'restore' }` →
   `{ ok, copy? }` (404 for an id that is not a built-in, 400 for another action); `POST /api/reset { removeMine }`
-  (`removeMine` defaults to false); `GET /api/status` adds `builtinsUpdated` after a start that updated something.
+  (`removeMine` defaults to false) → `{ ok, backup }`; `GET /api/status` adds `builtinsUpdated` after a start that updated something.
 
 ## Acceptance criteria
 - A saved agent from an older version, unchanged by the user, gets the shipped instructions at the next start
@@ -97,7 +98,6 @@ without losing the ones I changed or created, so that I never have to choose bet
   version has not changed since they changed it (nothing recorded says which version they started from).
 - A field the user did not change is not merged: **Use the new version** takes the whole shipped item, and **Keep
   mine** keeps the whole of theirs.
-- Restore defaults does not make a backup first ([79](proposed/79-backup-and-restore.md) is not built yet).
 
 ## Source
 `lib/builtin-updates.js` (`fingerprint`, `plan`, `apply`, `sync`, `annotate`, `compare`, `decide`), `lib/store.js`

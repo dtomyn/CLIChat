@@ -46,7 +46,8 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
   install shows Requirements Coach, Project Partner, Schedule Analyst and Ask the Plan. Empty list text: "Pin agents here from the Agents page."
 - Deleting a built-in agent records it in `data/assistants.removed.json`, so it is not re-added on the next start;
   **Settings › Advanced › Restore defaults** brings it back. Restore defaults keeps the agents the user created unless
-  **Also remove the ones I created** is ticked ([81](81-update-built-ins.md)).
+  **Also remove the ones I created** is ticked ([81](81-update-built-ins.md)), and saves a backup first
+  (`data/backups/before-reset-<time>.zip`; bring it back with **Restore from a backup**, [79](79-backup-and-restore.md)).
 - Each agent is its own file, `data/agents/<id>.json` (built-ins ship as `agents/<id>.json` in the app folder). An older single `data/assistants.json` is split into that folder on first start and kept as `assistants.json.bak`.
 - New built-ins from a newer version are added to the saved list on start unless the user deleted them. Changed
   built-ins replace the saved copy on start when the user never changed it; otherwise the card shows **Update

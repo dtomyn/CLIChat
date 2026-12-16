@@ -11,6 +11,7 @@ import { rerenderCurrent } from './chat-actions.js';
 import { stopConv } from './streaming.js';
 import { changeFolder, closeDrawer, openDrawer } from './folder.js';
 import { openSettings } from './settings.js';
+import { showReloadNote } from './backup.js';
 import { openOnboarding } from './onboarding.js';
 import { pollRuns, updateRunsBadge } from './runs.js';
 import { openFind } from './find.js';
@@ -35,6 +36,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollRuns(); }); // catch up when the tab comes back
   if (!S.settings.onboarded) openOnboarding();
   builtinsNote(status.builtinsUpdated);
+  showReloadNote(); // after a restore or Restore defaults (intent 79)
   loadLists();
   loadEngines();
 }
