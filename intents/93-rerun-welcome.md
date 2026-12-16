@@ -23,7 +23,7 @@ welcome steps again, so that I can redo my name, AI engine and project folder in
   agents, pins and other settings are untouched. A folder that is not allowed (a whole drive) shows the same message
   and keeps the dialog open.
 - The engine step reads the current engine list, so an engine installed since is offered.
-- Unsaved edits in Settings are dropped when the welcome opens from it.
+- Opening the welcome closes any dialog still open (such as Settings, behind the shortcuts list), so its Save cannot undo the welcome's changes; unsaved Settings edits are dropped.
 
 ## Outputs
 The same three settings as the first run. No new stored fields.

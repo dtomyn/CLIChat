@@ -9,6 +9,7 @@ import { pickFolder } from './folder.js';
 import { providerCards } from './settings.js';
 
 function openOnboarding({ again = false } = {}) {
+  if (again) document.querySelectorAll('#modalRoot [data-x]').forEach((b) => b.click()); // no Settings dialog may stay open underneath: its Save would undo the welcome's changes
   let step = 0;
   const draft = { userName: S.settings.userName || '', providerId: S.settings.providerId, workspace: S.settings.workspace };
   const steps = [

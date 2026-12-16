@@ -48,3 +48,23 @@ test('93 · the shortcuts list also offers the welcome', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.locator('.welcome')).toHaveCount(0);
 });
+
+test('93 · from Settings via the shortcuts list, no Settings dialog is left to undo the new name', async ({ page }) => {
+  await home(page);
+  const before = await status(page);
+  await expect(async () => {
+    await page.locator('#settingsBtn').click();
+    await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  await page.getByRole('button', { name: 'Show the welcome again' }).last().click();
+  await expect(page.getByRole('heading', { name: 'Welcome to Lumen' })).toBeVisible();
+  await page.locator('#obName').fill('Shortcut Tester');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Start using Lumen' }).click();
+  await expect(page.locator('#modalRoot .modal')).toHaveCount(0);
+  await expect(page.locator('#userName')).toHaveText('Shortcut Tester');
+  expect((await status(page)).userName).toBe('Shortcut Tester');
+  await page.request.put('/api/settings', { data: { userName: before.userName || '' } });
+});
