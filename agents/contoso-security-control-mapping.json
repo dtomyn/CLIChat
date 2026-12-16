@@ -5,6 +5,7 @@
   "emoji": "🛡️",
   "color": "rose",
   "tagline": "Maps security controls to solution components · runs in Microsoft Foundry",
+  "category": "Security",
   "builtin": true,
   "access": "read",
   "skills": [],

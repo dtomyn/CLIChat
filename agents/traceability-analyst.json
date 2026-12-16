@@ -5,6 +5,7 @@
   "emoji": "🔗",
   "color": "rose",
   "tagline": "Coverage, gaps & change impact across requirements, design & stories",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [

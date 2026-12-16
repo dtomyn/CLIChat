@@ -5,6 +5,7 @@
   "emoji": "🔮",
   "color": "green",
   "tagline": "Models what-if changes on a copy of the plan · runs in Microsoft Foundry",
+  "category": "Project plans",
   "builtin": true,
   "access": "read",
   "skills": [],

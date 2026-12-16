@@ -5,6 +5,7 @@
   "emoji": "🤖",
   "color": "teal",
   "tagline": "Turns designed test cases into tagged Playwright regression tests with evidence",
+  "category": "Engineering",
   "builtin": true,
   "access": "read",
   "skills": [

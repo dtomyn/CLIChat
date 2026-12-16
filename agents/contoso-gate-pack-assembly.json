@@ -5,6 +5,7 @@
   "emoji": "📦",
   "color": "amber",
   "tagline": "Assembles a traceable pack for a governance gate · runs in Microsoft Foundry",
+  "category": "Architecture",
   "builtin": true,
   "access": "read",
   "skills": [],

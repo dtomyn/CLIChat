@@ -5,6 +5,7 @@
   "emoji": "🔄",
   "color": "violet",
   "tagline": "Interviews → change impacts, consolidated CIA & training needs",
+  "category": "Change & training",
   "builtin": true,
   "access": "read",
   "skills": [

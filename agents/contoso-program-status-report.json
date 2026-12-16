@@ -5,6 +5,7 @@
   "emoji": "📰",
   "color": "amber",
   "tagline": "Drafts the weekly status report and executive deck · runs in Microsoft Foundry",
+  "category": "Projects",
   "builtin": true,
   "access": "read",
   "skills": [],

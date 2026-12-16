@@ -5,6 +5,7 @@
   "emoji": "📊",
   "color": "teal",
   "tagline": "Profiles data extracts against the data dictionary and writes the DQ findings report",
+  "category": "Data",
   "builtin": true,
   "access": "read",
   "skills": [

@@ -16,6 +16,7 @@ from scratch.
 | **Name** | Required, up to 40 characters. |
 | **Color** / **Icon** | One of 7 colours and 24 emojis. |
 | **Description** | One line, up to 80 characters (the agent's tagline). |
+| **Category** | **My agents** (the default for a new agent) or one of the 16 categories; sets the tab the agent appears under on the Agents page ([76](76-agent-catalogue.md)). |
 | **Instructions** | The system prompt, in plain English. |
 | **Starter prompts** | Three inputs, shown as suggestions on home. |
 | **Capabilities** (**Lumen only**) | One toggle per skill in `skills/` (title, emoji, description). |

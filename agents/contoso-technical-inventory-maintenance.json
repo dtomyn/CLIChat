@@ -5,6 +5,7 @@
   "emoji": "🗄️",
   "color": "violet",
   "tagline": "Keeps the technical catalogues current · runs in Microsoft Foundry",
+  "category": "Architecture",
   "builtin": true,
   "access": "read",
   "skills": [],

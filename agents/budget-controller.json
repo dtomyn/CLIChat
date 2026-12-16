@@ -5,6 +5,7 @@
   "emoji": "💰",
   "color": "green",
   "tagline": "Budgets, forecasts, invoices & burn rate in Excel",
+  "category": "Budgets & Excel",
   "builtin": true,
   "access": "read",
   "skills": [

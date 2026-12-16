@@ -5,6 +5,7 @@
   "emoji": "🧾",
   "color": "blue",
   "tagline": "Designs OpenAPI specs to the program standards, then generates a mock and code stubs",
+  "category": "Integration",
   "builtin": true,
   "access": "read",
   "skills": [

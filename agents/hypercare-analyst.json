@@ -5,6 +5,7 @@
   "emoji": "📉",
   "color": "rose",
   "tagline": "Hypercare defect trends, exit criteria and the closure report",
+  "category": "Release",
   "builtin": true,
   "access": "read",
   "skills": [

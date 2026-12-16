@@ -5,6 +5,7 @@
   "emoji": "🏛️",
   "color": "blue",
   "tagline": "Design consistency against standards and ADRs, with a remediation backlog",
+  "category": "Architecture",
   "builtin": true,
   "access": "read",
   "skills": [

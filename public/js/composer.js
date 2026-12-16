@@ -1,7 +1,7 @@
 // Lumen front-end: Message box: attachments, access level, "/" file picker.
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, toast, tooLargeMessage, truncatedNote } from './utils.js';
-import { ACCESS, S, accessDesc, assistantById, chatFolders, enginesKnown, isLive, provider, webOn } from './state.js';
+import { ACCESS, S, accessDesc, assistantById, chatFolders, enginesKnown, isLive, pickableAgents, provider, webOn } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
 import { openMenu } from './menu.js';
@@ -194,11 +194,14 @@ function bindComposer(root, { conv = null } = {}) {
   $('#assistantPill', root)?.addEventListener('click', (e) => {
     const cur = conv ? conv.assistantId : S.draft.assistantId || 'lumen';
     const item = (a) => ({ emoji: a.emoji, label: a.name, hint: a.tagline, selected: cur === a.id, run: () => pickAgent(a) });
-    const top = S.assistants.filter((a) => a.id === 'lumen' || pinnedAgentIds().includes(a.id));
-    const rest = S.assistants.filter((a) => !top.includes(a)).sort((a, b) => a.name.localeCompare(b.name));
+    const pins = pinnedAgentIds();
+    const { main, foundry } = pickableAgents(cur, pins); // Microsoft Foundry agents come last, and only when they can answer or are in use
+    const top = main.filter((a) => a.id === 'lumen' || pins.includes(a.id));
+    const rest = main.filter((a) => !top.includes(a)).sort((a, b) => a.name.localeCompare(b.name));
     openMenu(e.currentTarget, [
       { heading: 'Pinned' }, ...top.map(item),
       ...(rest.length ? [{ heading: 'All agents' }, ...rest.map(item)] : []),
+      ...(foundry.length ? [{ heading: 'Microsoft Foundry' }, ...foundry.map(item)] : []),
       { sep: true }, { icon: 'plus', label: 'Create an agent', keep: true, run: () => openAssistantBuilder() },
     ], { title: 'Who should help?', search: 'Search agents' });
   });

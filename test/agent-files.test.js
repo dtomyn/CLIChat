@@ -59,3 +59,38 @@ test('a built-in the user deleted is not re-added on restart', () => {
   const has = run(d, "console.log(require('./lib/store').assistants.all().some(a=>a.id==='lumen'))");
   assert.strictEqual(has, 'false');
 });
+
+// Intent 76: every shipped agent has a category from the one list, and the guided tasks use names from it too.
+const builtin = require('../lib/builtin-agents');
+
+test('every shipped agent has a category from the list', () => {
+  assert.strictEqual(defaults.length, 62);
+  for (const a of defaults) assert.ok(builtin.CATEGORIES.includes(a.category), `${a.id} has category ${JSON.stringify(a.category)}`);
+  assert.ok(!builtin.CATEGORIES.includes(builtin.MINE));
+  // every category is used, so no tab or builder choice is dead
+  for (const c of builtin.CATEGORIES) assert.ok(defaults.some((a) => a.category === c), `no agent in ${c}`);
+});
+
+test("the browser's category list is the server's, and every guided task category is in it", () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'state.js'), 'utf8');
+  const list = src.match(/const AGENT_CATEGORIES = (\[[^\]]*\])/)[1];
+  assert.deepStrictEqual(JSON.parse(list.replace(/'/g, '"')), builtin.CATEGORIES);
+  const recipes = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defaults', 'recipes.json'), 'utf8'));
+  for (const r of recipes) if (r.category) assert.ok(builtin.CATEGORIES.includes(r.category), `${r.id} uses ${r.category}`);
+});
+
+test('a saved agent without a category gets the shipped one, My agents or Other when listed, and nothing is rewritten', () => {
+  const d = tmp();
+  const out = JSON.parse(run(d, `
+    const s = require('./lib/store').assistants;
+    const fs = require('fs'), path = require('path');
+    const f = path.join(process.env.LUMEN_DATA, 'agents', 'security-control-mapper.json');
+    const saved = JSON.parse(fs.readFileSync(f, 'utf8')); delete saved.category; fs.writeFileSync(f, JSON.stringify(saved));
+    s.upsert({ id: 'mine', name: 'Mine', instructions: 'x' });
+    s.upsert({ id: 'old-built-in', name: 'Old', instructions: 'x', builtin: true });
+    const listed = require('./lib/builtin-agents').withCategory(s.all());
+    const cat = (id) => listed.find((a) => a.id === id).category;
+    console.log(JSON.stringify({ shipped: cat('security-control-mapper'), mine: cat('mine'), other: cat('old-built-in'), kept: cat('lumen'), onDisk: JSON.parse(fs.readFileSync(f, 'utf8')).category }));
+  `));
+  assert.deepStrictEqual(out, { shipped: 'Security', mine: 'My agents', other: 'Other', kept: 'Everyday' });
+});

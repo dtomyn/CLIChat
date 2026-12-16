@@ -8,7 +8,10 @@ with its sources, and approve the agent's pauses, without having to know how the
 
 ## Where
 - **Agents** page: 23 agents whose cards show a **Microsoft Foundry** tag (files `agents/contoso-*.json`, order 600+).
-  They appear for existing installs too (built-ins added in newer versions are picked up automatically).
+  They appear for existing installs too (built-ins added in newer versions are picked up automatically). Until the
+  Foundry project address is set up they are kept out of **All**, the category tabs, the sidebar default and the agent
+  pickers; they are always listed on the **Microsoft Foundry** tab, which says where to add the address
+  ([76](76-agent-catalogue.md)).
 - A new chat with one of them shows the agent's **📎 what to attach** hint under its name.
 - **Settings → Microsoft Foundry project (for the Contoso agents)**: the project address, with a Ready / Not set up tag.
 - **Approve cards** under a reply when an agent pauses for a decision (title from the agent, "Microsoft Foundry ·

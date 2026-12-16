@@ -5,6 +5,7 @@
   "emoji": "🔐",
   "color": "rose",
   "tagline": "Drafts and checks security design document sections · runs in Microsoft Foundry",
+  "category": "Security",
   "builtin": true,
   "access": "read",
   "skills": [],

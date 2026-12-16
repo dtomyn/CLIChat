@@ -61,7 +61,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 | # | Intent | Size | Needs first |
 |---|---|---|---|
 | 75 | [Find anything from one search box](75-find-anything.md) | M | none (84 adds whole-chat search) |
-| 76 | [A tidier agent catalogue](76-agent-catalogue.md) | S–M | none |
 | 77 | [A simpler workflow builder](77-simple-workflow-builder.md) | M–L | none |
 
 ### Not losing work
@@ -92,7 +91,7 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 
 1. **96** first: it adds the tests that protect the chat paths the other changes touch.
 2. The quick wins and small trust fixes: **86, 91, 94, 95, 93, 92, 87**.
-3. Finding things: **76**, then **75**, then **84**.
+3. Finding things: **75**, then **84** (**76** is built: [agent catalogue](../76-agent-catalogue.md)).
 4. Not losing work: **78**, **81**, **79**, then **80**.
 5. Chats: **83**, **82**, **85**.
 6. The larger piece when there is room: **77**.

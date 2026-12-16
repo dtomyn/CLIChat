@@ -5,6 +5,7 @@
   "emoji": "🧭",
   "color": "teal",
   "tagline": "Drafts ADRs and weighs reuse against new builds · runs in Microsoft Foundry",
+  "category": "Architecture",
   "builtin": true,
   "access": "read",
   "skills": [],

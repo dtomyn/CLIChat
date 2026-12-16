@@ -2,9 +2,9 @@
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, extOf, toast, truncatedNote } from './utils.js';
 import { highlight, md } from './markdown.js';
-import { S } from './state.js';
+import { S, agentOptionsHTML } from './state.js';
 import { go, setNav } from './router.js';
-import { refreshConvs } from './sidebar.js';
+import { pinnedAgentIds, refreshConvs } from './sidebar.js';
 import { modal } from './modal.js';
 import { chooseWorkspaceFiles } from './composer.js';
 import { lumenOnlyBadge } from './home.js';
@@ -484,7 +484,7 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
         return `<label>Workflow<select class="select" data-stage-field="pipelineId">${s.pipelineId && usable.some((p) => p.id === s.pipelineId) ? '' : '<option value="">Choose a workflow</option>'}${usable.map((p) => `<option value="${esc(p.id)}" ${p.id === s.pipelineId ? 'selected' : ''}>${esc(p.emoji || '')} ${esc(p.name)}</option>`).join('')}</select></label>
       <p class="pipeline-help">Starting this stage starts a run of that workflow in a folder of its own, with this run's source files, the outputs of the stages it starts after, and the run settings it shares by name. When every stage of that run is approved or skipped, its last approved output comes back here as this stage's output for you to review. Sending this stage back sends that run's last stage back.</p>`;
       })() : ''}
-      ${kindOf(s) === 'agent' ? `<label>Agent<select class="select" data-stage-field="assistantId">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === s.assistantId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></label>` : ''}
+      ${kindOf(s) === 'agent' ? `<label>Agent<select class="select" data-stage-field="assistantId">${agentOptionsHTML(s.assistantId, pinnedAgentIds())}</select></label>` : ''}
       <label>Output filename<input class="input" data-stage-field="output" maxlength="120" value="${esc(s.output)}" placeholder="01-deliverable.md"></label>
       <label>${kindOf(s) === 'person' ? 'Instructions for the person' : kindOf(s) === 'workflow' ? 'Notes <span class="muted">(optional: the other workflow has its own instructions)</span>' : 'Instructions'}<textarea class="input" data-stage-field="prompt" rows="3" maxlength="8000">${esc(s.prompt)}</textarea></label>
       ${kindOf(s) === 'person' ? '<p class="pipeline-help">There is no agent and no chat. When the stages it starts after are approved, the run page shows these instructions and waits for a person to choose a file in the project folder or mark the stage as done with a note. Lumen saves it as this stage\'s output, and it is approved like any other stage.</p>' : ''}
@@ -511,7 +511,7 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
     <section class="pipeline-gate">
       <label class="pipeline-check"><input type="checkbox" id="pipelineGateEnabled" ${pipeline.gateCheck?.assistantId ? 'checked' : ''}> Include a traceability check at review</label>
       <div id="pipelineGateFields" ${pipeline.gateCheck?.assistantId ? '' : 'hidden'}>
-        <label>Check agent<select class="select" id="pipelineGateAgent">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === pipeline.gateCheck?.assistantId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></label>
+        <label>Check agent<select class="select" id="pipelineGateAgent">${agentOptionsHTML(pipeline.gateCheck?.assistantId, pinnedAgentIds())}</select></label>
         <label>Check instructions<textarea class="input" id="pipelineGatePrompt" rows="3" maxlength="8000">${esc(pipeline.gateCheck?.prompt || 'Check the previous approved output against the current stage. Report gaps and findings only; do not change any files.')}</textarea></label>
       </div>
       <fieldset class="pipeline-after pipeline-block"><legend>Block approval while</legend>

@@ -2,7 +2,8 @@
 // Quick text prompts and the Prompt Lab live in prompt-lab.js.
 import { icon } from './icons.js';
 import { $, $$, api, esc, toast, tooLargeMessage } from './utils.js';
-import { ACCESS, S, assistantById, isLive } from './state.js';
+import { ACCESS, S, agentOptionsHTML, assistantById, isLive } from './state.js';
+import { pinnedAgentIds } from './sidebar.js';
 import { go, setNav } from './router.js';
 import { modal } from './modal.js';
 import { chooseWorkspaceFiles, currentWorkspace } from './composer.js';
@@ -324,7 +325,7 @@ function openRecipeBuilder(existing, prefill) {
       </div>
       <div class="field"><label for="rDesc">Short description</label><input class="input" id="rDesc" value="${esc(r.description || '')}" placeholder="What does it produce?"></div>
       <div class="row">
-        <div class="field"><label for="rAsst">Agent</label><select class="select" id="rAsst">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === r.assistantId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="rAsst">Agent</label><select class="select" id="rAsst">${agentOptionsHTML(r.assistantId, pinnedAgentIds())}</select></div>
         <div class="field"><label for="rAccess">File access</label><select class="select" id="rAccess"><option value="">Use my default</option>${Object.entries(ACCESS).map(([k, v]) => `<option value="${k}" ${r.access === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
       </div>
       <div class="field"><label>Questions to ask</label><div id="rFields">${fieldsHTML()}</div><button class="btn ghost sm" id="addField">${icon('plus')}Add a question</button></div>

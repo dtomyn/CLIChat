@@ -5,6 +5,7 @@
   "emoji": "✍️",
   "color": "amber",
   "tagline": "Epics, features & stories from the approved design",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [

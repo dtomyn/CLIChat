@@ -5,6 +5,7 @@
   "emoji": "📤",
   "color": "green",
   "tagline": "Flags stale wiki content and prepares publishing · runs in Microsoft Foundry",
+  "category": "Azure DevOps",
   "builtin": true,
   "access": "read",
   "skills": [],

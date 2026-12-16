@@ -5,6 +5,7 @@
   "emoji": "⏱️",
   "color": "blue",
   "tagline": "Live cutover status from the run-sheet: late steps, critical path, finish",
+  "category": "Release",
   "builtin": true,
   "access": "read",
   "skills": [

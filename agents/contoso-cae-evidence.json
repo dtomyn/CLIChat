@@ -5,6 +5,7 @@
   "emoji": "🗂️",
   "color": "teal",
   "tagline": "Indexes security assessment evidence and finds gaps · runs in Microsoft Foundry",
+  "category": "Security",
   "builtin": true,
   "access": "read",
   "skills": [],

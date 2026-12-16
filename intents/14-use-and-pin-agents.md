@@ -7,12 +7,12 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 ## Where
 - **Agents** page (left rail **Agents**, or **All agents** in the sidebar): one card per agent with **Start chat**,
   **Customize** and **⋯** (**Customize**, **Pin to sidebar** / **Unpin from sidebar**, **Duplicate**, **Export to
-  Microsoft 365 Copilot**, **Use in VS Code**, **Delete**), with a **Search agents** box and a **Sort by** list above
-  the cards.
+  Microsoft 365 Copilot**, **Use in VS Code**, **Delete**), with tabs by category, a **Search agents** box and a
+  **Sort by** list above the cards ([76](76-agent-catalogue.md)).
 - Home screen: the agent pill in the composer (no agent list on the home screen; use the pill or the **Agents** page)
   (**Who should help?** menu). The menu opens with a focused **Search agents** box (filters by name and tagline;
-  arrow keys and Enter pick), lists Lumen and the sidebar's pinned agents first, then **All agents** A–Z, and scrolls
-  inside a fixed height. **Create an agent** stays visible while filtering (`e2e/agent-search.spec.js`).
+  arrow keys and Enter pick), lists Lumen and the sidebar's pinned agents first, then **All agents** A–Z, then (last, under **Microsoft Foundry**) the
+  Foundry agents when Foundry is set up or one is pinned or current, and scrolls inside a fixed height. **Create an agent** stays visible while filtering (`e2e/agent-search.spec.js`).
 - Sidebar **Agents** list (`#agentList`).
 
 ## Inputs & controls
@@ -28,7 +28,7 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 | **⋯ › Delete** | Confirms "Delete <name>?" ("Existing chats with this agent are kept."), then removes it. |
 
 ## Behaviour (as implemented)
-- 39 built-in agents ship in `agents/<id>.json`; **Lumen** ✨ is the default when none is picked.
+- 62 built-in agents ship in `agents/<id>.json` (39 native and 23 Contoso, each with a `category`, see [76](76-agent-catalogue.md)); **Lumen** ✨ is the default when none is picked.
 - An agent is a system prompt (`instructions`), a tagline, up to 3 starters, a colour, an emoji, an optional default
   file `access` and a list of `skills`. `buildSystemPrompt` puts the instructions first, then Lumen's own rules, then
   each active skill's text (see [15](15-build-an-agent.md)).
@@ -38,7 +38,8 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
   (see [06](06-control-access-and-response-mode.md)).
 - Sidebar list (`pinnedAgentIds`): once the user has pinned or unpinned anything, it shows exactly `pinnedAgents`
   (ids of deleted agents are dropped). Before that, it shows up to 4: agents used in recent chats first, topped up with
-  the first built-ins, never **Lumen**. Empty list text: "Pin agents here from the Agents page."
+  the first built-ins in the server's order (`S.assistantOrder`), never **Lumen** and never a Foundry agent. A fresh
+  install shows Requirements Coach, Project Partner, Schedule Analyst and Ask the Plan. Empty list text: "Pin agents here from the Agents page."
 - Deleting a built-in agent records it in `data/assistants.removed.json`, so it is not re-added on the next start;
   **Settings › Advanced › Restore defaults** brings it back (and removes agents the user created).
 - Each agent is its own file, `data/agents/<id>.json` (built-ins ship as `agents/<id>.json` in the app folder). An older single `data/assistants.json` is split into that folder on first start and kept as `assistants.json.bak`.
@@ -63,14 +64,14 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 - Choosing an agent on the Agents page, home chips, pill menu or sidebar starts the next chat with that agent and its
   default access.
 - Pin and unpin persist in settings and survive a reload; an unpinned agent leaves the sidebar immediately.
-- With no pins saved, the sidebar shows at most 4 agents, recent ones first, and never Lumen.
+- With no pins saved, the sidebar shows at most 4 agents, recent ones first, and never Lumen or an agent that needs Microsoft Foundry.
 - Deleting an agent keeps its chats; a deleted built-in stays deleted until **Restore defaults**.
 - Each domain's agents exist with their skills: `test/change.test.js` › change and bilingual agents, prompts and skills
   are wired up (and the matching "… are wired up" tests in `test/release.test.js`, `test/governance.test.js`,
   `test/data.test.js`, `test/openapi.test.js`, `test/controls.test.js`, `test/tests.test.js`, `test/drift.test.js`).
 - In an open chat, the agent pill in the message box switches the agent. The new agent answers from the next
   message and sees the conversation so far (`test/switch-agent.test.js`).
-  No automated test covers pinning. `e2e/agent-search.spec.js` covers the search box and the sort list.
+  No automated test covers pinning. `e2e/agent-search.spec.js` covers the search box, the sort list, the category tabs and the sidebar default.
 
 ## Limits
 - Workflow stage chats keep the agent the workflow chose, and the agent can't be switched while a reply is running.

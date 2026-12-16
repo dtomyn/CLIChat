@@ -5,6 +5,7 @@
   "emoji": "🗓️",
   "color": "green",
   "tagline": "Answers questions about the integrated plan · runs in Microsoft Foundry",
+  "category": "Project plans",
   "builtin": true,
   "access": "read",
   "skills": [],

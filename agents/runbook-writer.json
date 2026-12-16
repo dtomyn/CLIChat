@@ -5,6 +5,7 @@
   "emoji": "📗",
   "color": "green",
   "tagline": "Operational runbook from the design, deployment steps and support model",
+  "category": "Release",
   "builtin": true,
   "access": "read",
   "skills": [

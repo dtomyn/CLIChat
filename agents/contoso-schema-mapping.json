@@ -5,6 +5,7 @@
   "emoji": "🔀",
   "color": "violet",
   "tagline": "Maps source fields to the canonical model · runs in Microsoft Foundry",
+  "category": "Data",
   "builtin": true,
   "access": "read",
   "skills": [],

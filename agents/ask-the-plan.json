@@ -5,6 +5,7 @@
   "emoji": "🔎",
   "color": "blue",
   "tagline": "Plain-English questions about your MS Project plan, with exact answers",
+  "category": "Project plans",
   "builtin": true,
   "access": "read",
   "skills": [

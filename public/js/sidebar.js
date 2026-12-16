@@ -1,7 +1,7 @@
 // Lumen front-end: Sidebar: pinned agents and the chats list.
 import { icon } from './icons.js';
 import { $, api, esc, toast } from './utils.js';
-import { S, assistantById } from './state.js';
+import { S, assistantById, isFoundryAgent } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
 import { openMenu } from './menu.js';
@@ -13,7 +13,8 @@ import { renderRecipesPage } from './prompts.js';
 function pinnedAgentIds() {
   if (Array.isArray(S.settings.pinnedAgents)) return S.settings.pinnedAgents.filter((id) => S.assistants.some((a) => a.id === id));
   const recent = [...new Set(S.convs.map((c) => c.assistantId))].filter((id) => id !== 'lumen' && S.assistants.some((a) => a.id === id));
-  const fill = S.assistants.map((a) => a.id).filter((id) => id !== 'lumen' && !recent.includes(id));
+  // The top-up follows the shipped order and leaves out Lumen and Microsoft Foundry agents (they need a project set up first).
+  const fill = S.assistantOrder.filter((id) => id !== 'lumen' && !recent.includes(id) && S.assistants.some((a) => a.id === id && !isFoundryAgent(a)));
   return [...recent, ...fill].slice(0, 4);
 }
 async function togglePinAgent(id) {

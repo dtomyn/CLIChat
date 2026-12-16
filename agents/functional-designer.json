@@ -5,6 +5,7 @@
   "emoji": "🧩",
   "color": "violet",
   "tagline": "Functional design from approved requirements",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [

@@ -5,6 +5,7 @@
   "emoji": "🔌",
   "color": "violet",
   "tagline": "Drafts interface control documents from contracts · runs in Microsoft Foundry",
+  "category": "Integration",
   "builtin": true,
   "access": "read",
   "skills": [],

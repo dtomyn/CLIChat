@@ -5,6 +5,7 @@
   "emoji": "⏱️",
   "color": "amber",
   "tagline": "Compares the current plan with its baseline · runs in Microsoft Foundry",
+  "category": "Project plans",
   "builtin": true,
   "access": "read",
   "skills": [],

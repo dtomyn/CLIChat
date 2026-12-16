@@ -5,6 +5,7 @@
   "emoji": "🗂️",
   "color": "teal",
   "tagline": "Checks control evidence: missing, stale and orphan files, and the remediation list",
+  "category": "Security",
   "builtin": true,
   "access": "read",
   "skills": [

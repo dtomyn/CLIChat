@@ -5,6 +5,7 @@
   "emoji": "🛠️",
   "color": "blue",
   "tagline": "Technical design that realises the functional design",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [

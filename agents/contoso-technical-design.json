@@ -5,6 +5,7 @@
   "emoji": "🛠️",
   "color": "blue",
   "tagline": "Drafts a technical design from an approved FDD · runs in Microsoft Foundry",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [],

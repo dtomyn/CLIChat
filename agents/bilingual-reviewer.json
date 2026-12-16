@@ -5,6 +5,7 @@
   "emoji": "🍁",
   "color": "rose",
   "tagline": "French drafts from approved English & EN/FR QA",
+  "category": "Change & training",
   "builtin": true,
   "access": "read",
   "skills": [

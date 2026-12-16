@@ -5,6 +5,7 @@
   "emoji": "🔀",
   "color": "violet",
   "tagline": "Compares schemas and drafts the source-to-target mapping for review",
+  "category": "Data",
   "builtin": true,
   "access": "read",
   "skills": [

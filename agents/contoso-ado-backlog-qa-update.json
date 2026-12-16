@@ -5,6 +5,7 @@
   "emoji": "🧮",
   "color": "blue",
   "tagline": "Answers backlog questions and checks story readiness · runs in Microsoft Foundry",
+  "category": "Azure DevOps",
   "builtin": true,
   "access": "read",
   "skills": [],
