@@ -9,6 +9,10 @@ const { once } = require('node:events');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-chat-trash-'));
 process.env.LUMEN_DATA = path.join(temp, 'data');
 process.env.PORT = '0';
+const registry = require('../providers');
+const originalGet = registry.get;
+let script = async () => {};
+registry.get = (id) => id === 'fake' ? { id: 'fake', models: [], supportsResume: true, complete: async () => '', run: async (opts, emit) => script(opts, emit) } : originalGet(id);
 const server = require('../server');
 const store = require('../lib/store');
 let base;
@@ -51,4 +55,18 @@ test('delete forever and empty remove the files for good', async () => {
   assert.equal((await request('/api/conversations/trash')).data.length, 2);
   assert.equal((await request('/api/conversations/trash', 'DELETE')).status, 200);
   assert.equal((await request('/api/conversations/trash')).data.length, 0);
+});
+
+test('a reply running when the chat is deleted stops and does not bring the chat back', async () => {
+  store.settings.set({ workspace: temp, providerId: 'fake', access: 'chat' });
+  let started; const running = new Promise((r) => { started = r; });
+  script = async (opts, emit) => { started(); await new Promise((r) => opts.signal.addEventListener('abort', r, { once: true })); emit({ type: 'text', text: 'Too late' }); };
+  const res = fetch(base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Connection: 'close' }, body: JSON.stringify({ message: 'Long one', assistantId: 'lumen', workspace: temp }) });
+  await running;
+  const [live] = store.conversations.list();
+  assert.equal((await request(`/api/conversations/${live.id}`, 'DELETE')).status, 200);
+  await (await res).text();
+  assert.equal(store.conversations.exists(live.id), false);
+  assert.equal((await request('/api/conversations')).data.some((x) => x.id === live.id), false);
+  assert.equal(fs.existsSync(path.join(store.DATA, 'trash', 'conversations', `${live.id}.json`)), true);
 });

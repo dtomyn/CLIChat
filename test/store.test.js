@@ -95,3 +95,18 @@ test('an install with no trash folder lists nothing and purges nothing (intent 7
   const d = tmp();
   assert.equal(ok(run(d, "const s=require('./lib/store');console.log(JSON.stringify([s.conversations.trashed(),s.conversations.purgeOlderThan(),s.conversations.purge(),s.conversations.restore('x')]))")), '[[],0,0,false]');
 });
+
+test('a trash file without deletedAt is stamped, not purged by its age; a second trash of the same id keeps the older copy (intent 78)', () => {
+  const d = tmp();
+  const out = ok(run(d, `const s=require('./lib/store'),fs=require('fs'),path=require('path');
+    const dir=path.join(process.env.LUMEN_DATA,'trash','conversations'); fs.mkdirSync(dir,{recursive:true});
+    const f=path.join(dir,'old-1.json'); fs.writeFileSync(f,JSON.stringify({id:'old-1',title:'Unstamped',messages:[]}));
+    const past=new Date(Date.now()-90*86400000); fs.utimesSync(f,past,past);
+    const r={}; r.purged=s.conversations.purgeOlderThan(); r.still=s.conversations.trashed().map((x)=>x.title);
+    r.stamped=Number.isFinite(JSON.parse(fs.readFileSync(f,'utf8')).deletedAt);
+    const a=s.conversations.create({title:'First'}); s.conversations.trash(a.id);
+    s.conversations.save({id:a.id,title:'Second',messages:[],createdAt:1}); const origErr=console.error; console.error=()=>{}; s.conversations.trash(a.id); console.error=origErr;
+    r.title=s.conversations.trashed().find((x)=>x.id===a.id).title; r.aside=fs.readdirSync(dir).filter((x)=>x.endsWith('.old')).length;
+    console.log(JSON.stringify(r));`));
+  assert.deepEqual(JSON.parse(out), { purged: 0, still: ['Unstamped'], stamped: true, title: 'Second', aside: 1 });
+});
