@@ -137,7 +137,10 @@ test('sidebar default on a fresh install is four agents that can answer straight
     body.providers = (body.providers || []).map((p) => (p.id === 'foundry' ? { ...p, available: false } : p));
     await route.fulfill({ response: res, json: body });
   });
+  // Wait for the full engine check too: the list must hold after it, and the test must not end while it is answered.
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
   await page.goto('/');
+  await checked;
   const items = page.locator('#agentList .agent-item .conv-title');
   await expect(items).toHaveCount(4, { timeout: 15_000 });
   expect(await items.allTextContents()).toEqual(['Requirements Coach', 'Project Partner', 'Schedule Analyst', 'Ask the Plan']);
@@ -176,7 +179,7 @@ test('a new agent can be given a category and then sits under that tab', async (
   await page.locator('#fName').fill('E2E Category Agent');
   await expect(page.locator('#fCategory')).toHaveValue('My agents');
   await page.locator('#fCategory').selectOption('Data');
-  await page.getByRole('button', { name: 'Create agent' }).click();
+  await page.locator('#modalRoot').getByRole('button', { name: 'Create agent' }).click(); // the dialog's, not the page's
   await expect(page.locator('#assistantPill')).toContainText('E2E Category Agent', { timeout: 15_000 });
   await openAgents(page);
   await page.locator('.agent-tabs .tab', { hasText: /^Data$/ }).click();

@@ -6,7 +6,8 @@ const path = require('path');
 const { busy, home, idle, lastReply, replies, send, sentReport, startChat, stored, unique, workspace, writeFile } = require('./chat-helpers');
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
-const clipboard = (page) => page.evaluate(() => navigator.clipboard.readText());
+// Windows keeps text on the clipboard with \r\n line ends; they are read back as \n.
+const clipboard = (page) => page.evaluate(() => navigator.clipboard.readText()).then((t) => t.replace(/\r\n/g, '\n'));
 const blur = (page) => page.evaluate(() => document.activeElement?.blur());
 
 test('10 · Copy puts a reply on the clipboard, Ctrl+Shift+C copies the last reply, and ⋯ copies the whole chat', async ({ page }) => {

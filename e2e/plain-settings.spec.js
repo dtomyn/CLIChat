@@ -18,6 +18,9 @@ async function withMissingCopilot(page) {
   });
 }
 
+// The clipboard's text. Windows keeps text on the clipboard with \r\n line ends, so they are read back as \n.
+const clipboard = (page) => page.evaluate(() => navigator.clipboard.readText()).then((t) => t.replace(/\r\n/g, '\n'));
+
 async function openSettings(page) {
   await expect(async () => {
     await page.locator('#settingsBtn').click();
@@ -39,11 +42,10 @@ test('95 · a missing engine shows one plain sentence, and its steps only when o
   await card.getByText('How to set this up').click();
   await expect(card.getByText('winget install GitHub.Copilot')).toBeVisible();
   await card.getByRole('button', { name: 'Copy', exact: true }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('winget install GitHub.Copilot');
+  await expect.poll(() => clipboard(page)).toBe('winget install GitHub.Copilot');
   await card.getByRole('button', { name: 'Copy these steps for my IT team' }).click();
-  const text = await page.evaluate(() => navigator.clipboard.readText());
-  expect(text).toContain('1. Open the Start menu, type PowerShell and press Enter.');
-  expect(text).toContain('2. Paste this line and press Enter:\n   winget install GitHub.Copilot');
+  await expect.poll(() => clipboard(page)).toContain('1. Open the Start menu, type PowerShell and press Enter.');
+  expect(await clipboard(page)).toContain('2. Paste this line and press Enter:\n   winget install GitHub.Copilot');
 });
 
 test('95 · a reply that fails because the engine is signed out says so, with the raw text under Show details', async ({ page }) => {

@@ -10,6 +10,8 @@ const deleteFromMenu = async (page, id) => {
 };
 
 test('Delete asks nothing, Undo puts the chat back, Restore from Deleted chats too, Delete forever asks first', async ({ page, request }) => {
+  // Earlier specs share this data folder and leave deleted chats behind: start from an empty Deleted chats list.
+  expect((await request.delete('/api/conversations/trash')).ok()).toBeTruthy();
   const tag = unique('Trash');
   const id = await startChat(page, `Say "${tag}"`);
   await home(page);

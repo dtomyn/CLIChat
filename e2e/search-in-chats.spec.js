@@ -27,6 +27,8 @@ test('typing words from an old message lists the chat under "In messages", and t
 test('one character runs no server search; clearing the box returns the normal list', async ({ page }) => {
   const tag = unique('zeta');
   await startChat(page, `Say "${tag} in a message"`);
+  // A later message, so the match is not in the chat's last message (that one the title filter already lists).
+  await send(page, 'Say "Noted"');
   await home(page);
   const asked = [];
   page.on('request', (r) => { if (r.url().includes('/api/conversations/search')) asked.push(r.url()); });
