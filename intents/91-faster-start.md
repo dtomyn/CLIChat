@@ -24,7 +24,8 @@ None.
   seconds is returned at once and refreshed behind ("refresh after", no longer "wait after").
 - **The rest loads behind the first paint** (`loadLists`): guided tasks, prompts, skills, workflows, runs and schedules
   each fill in when their own request answers, and the open page is drawn again (`refreshView`) unless a reply is
-  streaming or a message is being typed. The full status (`loadEngines`) updates the engine line, then fires a
+  streaming or a message is being typed. An empty message box that had the focus gets it back in the same step, so a
+  key pressed just as the page is drawn again lands in the new box instead of being lost. The full status (`loadEngines`) updates the engine line, then fires a
   `lumen:engines` event that the open Settings and welcome dialogs listen for.
 - **While engines are unknown** (`S.providers === null`, `enginesKnown()` false) the sidebar's engine line says
   "Checking…", the engine cards in Settings and the welcome say "Checking…", the message box works, and no "no AI

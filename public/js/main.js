@@ -81,8 +81,11 @@ function refreshView() {
   const chatBusy = S.view === 'chat' && isLive(S.current);
   if (busy || chatBusy) { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshView, 400); return; }
   clearTimeout(refreshTimer); refreshTimer = null;
+  const inBox = a?.id === 'input';
   if (['home', 'runs', 'prompts', 'recipes', 'assistants', 'samples', 'insights'].includes(S.view)) route();
   else if (S.view === 'chat') rerenderCurrent();
+  // The empty message box had the focus: give it to the new box at once, so a key pressed right now is not lost.
+  if (inBox && !$('#modalRoot').children.length) $('#input')?.focus();
 }
 const retryRefresh = () => { if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshView, 150); } };
 document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
