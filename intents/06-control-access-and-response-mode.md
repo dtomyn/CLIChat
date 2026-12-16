@@ -90,6 +90,6 @@ needed.
 
 ## Source
 `public/js/state.js`, `public/js/composer.js`, `public/js/settings.js` (`ACCESS`, `composerHTML`, `bindComposer` access and mode menus, `openSettings`); `lib/server/workspace.js`, `lib/server/chat.js`, `lib/server/routes/core.js`, `lib/server/routes/chat.js`
-(`ACCESS_LEVELS`, `cleanAccess`, `runTurn`, `PUT /api/settings`, `PATCH /api/conversations/:id`, `cleanItem`);
+(`ACCESS_LEVELS`, `cleanAccess`, `runTurn`, `PUT /api/settings`, `PATCH /api/conversations/:id`), `lib/clean-item.js` (`cleanItem`);
 `providers/claude-cli.js` (`ACCESS_TOOLS`, `buildArgs`, `allowRules`, `rulePath`, `models`); `providers/copilot-cli.js` (`ACCESS_FLAGS`, `models`);
 `lib/skills.js` (`toolConfig`, `promptFor`); `lib/scheduler.js`.

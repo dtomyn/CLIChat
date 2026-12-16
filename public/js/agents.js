@@ -13,20 +13,25 @@ import { rerenderCurrent } from './chat-actions.js';
 import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
+import { makeOwnCopy, newSharedNote, shareWithTeam, sharedBadge, teamReady } from './team-library.js';
 
-// Agents page tabs: All, one per category in use, My agents, and Microsoft Foundry (always there, so the Contoso agents can be found).
+// Agents page tabs: All, one per category in use, My agents, Shared (the team library's, intent 80), and Microsoft Foundry
+// (always there, so the Contoso agents can be found).
 const FOUNDRY_TAB = 'Microsoft Foundry';
-const agentCategory = (a) => a.category || (a.builtin ? 'Other' : MY_AGENTS);
+const SHARED_TAB = 'Shared';
+const agentCategory = (a) => a.category || (a.shared ? SHARED_TAB : a.builtin ? 'Other' : MY_AGENTS);
+const isMine = (a) => !a.builtin && !a.shared;
 const visibleAgents = () => S.assistants.filter((a) => foundryReady() || !isFoundryAgent(a)); // Foundry agents wait for their own tab until Foundry is set up
 function agentTabs() {
   const shown = visibleAgents();
-  const cats = [...new Set(shown.map(agentCategory).filter((c) => c !== MY_AGENTS && c !== 'Other'))].sort((a, b) => a.localeCompare(b));
-  return ['All', ...cats, ...(shown.some((a) => agentCategory(a) === 'Other') ? ['Other'] : []), ...(shown.some((a) => !a.builtin) ? [MY_AGENTS] : []), FOUNDRY_TAB];
+  const cats = [...new Set(shown.map(agentCategory).filter((c) => c !== MY_AGENTS && c !== 'Other' && c !== SHARED_TAB))].sort((a, b) => a.localeCompare(b));
+  return ['All', ...cats, ...(shown.some((a) => agentCategory(a) === 'Other') ? ['Other'] : []), ...(shown.some(isMine) ? [MY_AGENTS] : []), ...(shown.some((a) => a.shared) ? [SHARED_TAB] : []), FOUNDRY_TAB];
 }
 function agentsInTab(tab) {
   if (tab === FOUNDRY_TAB) return S.assistants.filter(isFoundryAgent);
   if (tab === 'All') return visibleAgents();
-  if (tab === MY_AGENTS) return visibleAgents().filter((a) => !a.builtin);
+  if (tab === MY_AGENTS) return visibleAgents().filter(isMine);
+  if (tab === SHARED_TAB) return visibleAgents().filter((a) => a.shared);
   return visibleAgents().filter((a) => agentCategory(a) === tab);
 }
 
@@ -45,6 +50,7 @@ function renderAssistantsPage() {
         <div class="search-wrap agent-search">${icon('search')}<input id="agentSearch" type="search" placeholder="Search agents by name, what they do or skill" autocomplete="off" aria-label="Search agents" value="${esc(S.agentSearch || '')}"></div>
         <label class="agent-sort"><span>Sort by</span><select class="select" id="agentSort">${Object.entries(AGENT_SORTS).map(([k, v]) => `<option value="${k}" ${k === agentSortKey() ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
       </div>
+      ${newSharedNote('assistants', S.assistants)}
       <div class="tabs agent-tabs" role="tablist">${tabs.map((c) => `<button class="tab ${c === S.agentTab ? 'active' : ''}" role="tab" aria-selected="${c === S.agentTab}" data-agent-tab="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       ${S.agentTab === FOUNDRY_TAB && !foundryReady() ? '<p class="help foundry-note">These agents run in your organisation\'s Microsoft Foundry project. Add its address in Settings to use them. <button class="link" data-open-settings>Open Settings</button></p>' : ''}
       <p class="agent-search-empty" hidden>No agents match your search.</p>
@@ -54,13 +60,13 @@ function renderAssistantsPage() {
             <div class="a-card-top"><span class="a-badge lg">${esc(a.emoji)}</span>
               <button class="icon-btn" data-assistant-menu="${esc(a.id)}" title="More">${icon('dots')}</button></div>
             <div><h3>${esc(a.name)}</h3></div>
-            ${updateMarkHTML(a)}
+            ${updateMarkHTML(a)}${sharedBadge(a)}
             <p class="tagline">${esc(a.tagline || '')}</p>
             ${a.foundry?.agent ? '<span class="status-tag ok" title="Runs in your Microsoft Foundry project">Microsoft Foundry</span>' : ''}
             ${skillChips(a)}
             <div class="a-card-actions">
               <button class="btn primary sm" data-chat-with="${esc(a.id)}">${icon('spark')}Start chat</button>
-              <button class="btn soft sm" data-edit-assistant="${esc(a.id)}">${icon('edit')}Customize</button>
+              ${a.shared ? `<button class="btn soft sm" data-copy-assistant="${esc(a.id)}">${icon('copy')}Make my own copy</button>` : `<button class="btn soft sm" data-edit-assistant="${esc(a.id)}">${icon('edit')}Customize</button>`}
             </div>
           </div>`).join('')}
         <button class="a-card new-card" data-new-assistant>
@@ -85,7 +91,7 @@ function renderAssistantsPage() {
   filterAgentCards();
   setTimeout(() => { if (!$('#modalRoot').children.length) search.focus(); }, 50);
   $('#view').firstElementChild.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update]'); if (!t) return;
+    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant]'); if (!t) return;
     if (t.dataset.builtinUpdate) openBuiltinUpdate('assistants', assistantById(t.dataset.builtinUpdate), reloadAssistants);
     else if (t.dataset.agentTab) { S.agentTab = t.dataset.agentTab; renderAssistantsPage(); }
     else if ('openSettings' in t.dataset) openSettings('foundry');
@@ -94,12 +100,19 @@ function renderAssistantsPage() {
     else if ('newAssistant' in t.dataset) openAssistantBuilder();
     else if (t.dataset.chatWith) { S.draft.assistantId = t.dataset.chatWith; S.draft.access = assistantById(t.dataset.chatWith).access || null; go(''); }
     else if (t.dataset.editAssistant) openAssistantBuilder(assistantById(t.dataset.editAssistant));
+    else if (t.dataset.copyAssistant) makeOwnCopy('assistants', assistantById(t.dataset.copyAssistant));
     else if (t.dataset.assistantMenu) {
       const a = assistantById(t.dataset.assistantMenu);
+      // A shared agent is read-only here: it can be used, pinned and copied (intent 80).
+      if (a.shared) return openMenu(t, [
+        { icon: 'pin', label: pinnedAgentIds().includes(a.id) ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePinAgent(a.id) },
+        { icon: 'copy', label: 'Make my own copy', hint: 'Copy it into your agents, where you can change it', run: () => makeOwnCopy('assistants', a) },
+      ], { align: 'right' });
       openMenu(t, [
         { icon: 'edit', label: 'Customize', run: () => openAssistantBuilder(a) },
         { icon: 'pin', label: pinnedAgentIds().includes(a.id) ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePinAgent(a.id) },
         ...(a.builtin && a.customized ? [{ icon: 'refresh', label: 'Restore original', hint: 'Undo your changes to this built-in agent', run: () => restoreOriginal('assistants', a, reloadAssistants) }] : []),
+        ...(isMine(a) && teamReady() ? [{ icon: 'users', label: 'Share with my team', hint: 'Save a copy in your team library', run: () => shareWithTeam('assistants', a) }] : []),
         { icon: 'copy', label: 'Duplicate', run: async () => { const { id, builtin, order, createdAt, updatedAt, customized, updateAvailable, ...rest } = a; try { await api('/api/assistants', { method: 'POST', body: { ...rest, name: `${a.name} (copy)` } }); await reloadAssistants(); toast('Agent duplicated'); } catch (e) { toast(e.message, 'alert'); } } },
         { sep: true },
         ...(a.id === 'lumen' ? [] : [{ icon: 'external', label: 'Export to Microsoft 365 Copilot', hint: 'For Agent Builder, or as an app package for IT', run: () => exportToCopilot(a) }]),
@@ -136,7 +149,7 @@ function sortedAgents() {
     recent: (a) => -(last[a.id] || 0),
     most: (a) => -(count[a.id] || 0),
     pinned: (a) => (pins.includes(a.id) ? pins.indexOf(a.id) - pins.length : 0),
-    mine: (a) => (a.builtin ? 1 : 0),
+    mine: (a) => (isMine(a) ? 0 : 1),
   }[key];
   return [...S.assistants].sort((a, b) => rank(a) - rank(b) || byName(a, b));
 }

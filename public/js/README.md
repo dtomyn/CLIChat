@@ -38,5 +38,6 @@ The browser UI is made of native ES modules. There is no bundler and no build st
 | `insights.js` | Insights page |
 | `settings.js` | Settings dialog |
 | `backup.js` | **Back up and restore** in Settings › Advanced: download a backup, check and restore one, the note shown after the page reloads |
+| `team-library.js` | **Team library** in Settings, the **Shared** badge, **Share with my team**, **Make my own copy** and the "new shared items" note (intent 80) |
 | `connections.js` | SharePoint & Microsoft 365 (WorkIQ) and Azure DevOps connection dialogs |
 | `onboarding.js` | First-run onboarding |

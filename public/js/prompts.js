@@ -13,13 +13,15 @@ import { rerenderCurrent, switchAgent } from './chat-actions.js';
 import { sendMessage } from './streaming.js';
 import { quickFromRecipe, usePrompt } from './prompt-lab.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
+import { makeOwnCopy, newSharedNote, shareWithTeam, teamReady } from './team-library.js';
 
 function renderRecipesPage() {
   S.view = 'recipes'; setNav('recipes');
   const catOf = (r) => r.category || 'Other';
-  const cats = ['All', ...[...new Set(S.recipes.map(catOf).filter((c) => c !== 'Scheduled'))].sort((a, b) => a.localeCompare(b)), 'Scheduled'];
+  // A Shared tab when the team library has guided tasks (intent 80).
+  const cats = ['All', ...[...new Set(S.recipes.map(catOf).filter((c) => c !== 'Scheduled' && c !== 'Shared'))].sort((a, b) => a.localeCompare(b)), ...(S.recipes.some((r) => r.shared) ? ['Shared'] : []), 'Scheduled'];
   if (!cats.includes(S.recipeTab)) S.recipeTab = 'All';
-  const list = S.recipes.filter((r) => S.recipeTab === 'All' || catOf(r) === S.recipeTab)
+  const list = S.recipes.filter((r) => S.recipeTab === 'All' || (S.recipeTab === 'Shared' ? r.shared : catOf(r) === S.recipeTab))
     .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   $('#view').innerHTML = `
     <div class="page"><div class="page-inner">
@@ -27,6 +29,7 @@ function renderRecipesPage() {
         <div><h1>Guided tasks</h1><p>Answer a few simple questions, choose your files, and the right agent produces a finished deliverable. For a quick prompt you can change yourself, see <a href="#/prompts" data-go-prompts>Prompts</a>.</p></div>
         <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn soft" data-export-prompts title="Save every prompt as plain text you can use in Microsoft 365 Copilot">${icon('external')}Export to Copilot</button><button class="btn grad" data-new-recipe>${icon('plus')}New guided task</button></div>
       </div>
+      ${newSharedNote('recipes', S.recipes)}
       <div class="tabs">${cats.map((c) => `<button class="tab ${c === S.recipeTab ? 'active' : ''}" data-tab="${esc(c)}">${esc(c === 'Scheduled' ? 'Scheduled' : c)}</button>`).join('')}</div>
       ${S.recipeTab === 'Scheduled' ? `<div class="help schedule-notice">Scheduled prompts run only while Lumen is running. Missed runs happen once when Lumen starts again. Monthly dates that don't exist in a month are skipped.</div>
       <div class="schedule-list">${S.schedules.length ? S.schedules.map((s) => {
@@ -84,8 +87,11 @@ function openRecipeRunner(id, { conv = null } = {}) {
       <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:4px" data-color="${esc(a.color)}"><span class="a-badge sm">${esc(a.emoji)}</span>${esc(a.name)} will take it from here${r.access === 'edit' ? ' and save the result to your project folder' : ''}.</div>
       ${conv && built.id !== a.id ? `<div class="prompt-agent-hint">Built for ${esc(built.emoji)} ${esc(built.name)}. <button class="link" data-switch-agent>Switch to ${esc(built.name)}</button></div>` : ''}
       <div class="prompt-agent-hint"><button class="link" data-just-prompt>Just give me the prompt</button> to change it yourself in the message box.</div>
-      ${needsMore ? `<div class="prompt-agent-hint">This prompt needs “${esc(ACCESS[r.access]?.label || r.access)}”. Starting it changes this chat to that.</div>` : ''}`,
-    leftAction: { label: 'Edit', icon: 'edit', run: () => openRecipeBuilder(r) },
+      ${needsMore ? `<div class="prompt-agent-hint">This prompt needs “${esc(ACCESS[r.access]?.label || r.access)}”. Starting it changes this chat to that.</div>` : ''}
+      ${r.shared ? `<div class="prompt-agent-hint">${esc(r.sharedBy ? `Shared by ${r.sharedBy}` : 'Shared')} from your team library. Make your own copy to change it.</div>` : ''}
+      ${!r.shared && !r.builtin && teamReady() ? '<div class="prompt-agent-hint"><button class="link" data-share-team>Share with my team</button></div>' : ''}`,
+    // A shared guided task is read-only here (intent 80): it can be used and copied, not changed or repeated on a schedule.
+    leftAction: r.shared ? { label: 'Make my own copy', icon: 'copy', run: () => makeOwnCopy('recipes', r) } : { label: 'Edit', icon: 'edit', run: () => openRecipeBuilder(r) },
     actions: [{ label: 'Cancel' }, { label: 'Copy for Copilot', icon: 'copy', run: async (el) => {
       // Answers filled in so far go in; anything blank stays as a [placeholder]. Files become "/name", the way
       // you'd reference them in Microsoft 365 Copilot.
@@ -96,7 +102,7 @@ function openRecipeRunner(id, { conv = null } = {}) {
       });
       try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into Microsoft 365 Copilot and choose Save prompt'); } catch { toast("Couldn't copy the prompt", 'alert'); }
       return false;
-    } }, ...(conv ? [] : [{ label: 'Repeat…', run: (el) => {
+    } }, ...(conv || r.shared ? [] : [{ label: 'Repeat…', run: (el) => {
       const values = readValues(el, true); if (!values) return false;
       openScheduleForm(r, values, () => m.close()); return false;
     } }]), { label: 'Start', icon: 'play', grad: true, run: async (el) => {
@@ -153,6 +159,7 @@ function openRecipeRunner(id, { conv = null } = {}) {
       seg.nextElementSibling.value = opt.textContent;
       return;
     }
+    if (e.target.closest('[data-share-team]')) { shareWithTeam('recipes', r); return; }
     if (e.target.closest('[data-just-prompt]')) {
       // Answers so far go in; blank questions stay as [blanks]; chosen files are attached and named in the text.
       const q = quickFromRecipe(r);

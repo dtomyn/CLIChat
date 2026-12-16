@@ -11,6 +11,7 @@ import { renderHome } from './home.js';
 import { openRecipeRunner } from './prompts.js';
 import { refreshAttach } from './composer.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
+import { makeOwnCopy, shareWithTeam, sharedByText, teamReady } from './team-library.js';
 
 const TOPICS = ['Analyze', 'Ask', 'Catch up', 'Create', 'Edit', 'Learn', 'Plan', 'Prepare', 'Review', 'Summarize', 'Track'];
 const TOPIC_RULES = [
@@ -32,7 +33,7 @@ function quickFromRecipe(r) {
     return `[${String(f.label || f.key).replace(/[[\]]/g, '').replace(/\?$/, '').replace(/^optional\s*[—-]\s*/i, '')}]`;
   };
   const text = String(r.template || '').replace(/\{\{(\w+)\}\}/g, (_, k) => blank((r.fields || []).find((f) => f.key === k)));
-  return { id: `task:${r.id}`, title: r.name, text, topic: topicOf(r), group: r.category || 'Other', agentId: r.assistantId, access: r.access, recipeId: r.id, builtin: true };
+  return { id: `task:${r.id}`, title: r.name, text, topic: topicOf(r), group: r.category || 'Other', agentId: r.assistantId, access: r.access, recipeId: r.id, ...(r.shared ? { shared: true, sharedBy: r.sharedBy, sharedAt: r.sharedAt } : { builtin: true }) };
 }
 
 const quickPrompts = () => [...(S.prompts || []), ...S.recipes.map(quickFromRecipe)];
@@ -119,7 +120,8 @@ function bindPromptTabs(root, agentId) {
 function labNav(st) {
   const topics = [...new Set([...TOPICS, ...quickPrompts().map((p) => p.topic).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
   const item = (key, label) => `<button class="lab-nav-item ${st.section === key && !st.q ? 'active' : ''}" data-lab-section="${esc(key)}">${esc(label)}</button>`;
-  return `${item('saved', 'Your saved prompts')}${item('builtin', 'Built-in prompts')}${item('tasks', 'Guided tasks')}
+  const shared = quickPrompts().some((p) => p.shared) ? item('shared', 'Shared with my team') : ''; // the team library's (intent 80)
+  return `${item('saved', 'Your saved prompts')}${item('builtin', 'Built-in prompts')}${shared}${item('tasks', 'Guided tasks')}
     <div class="lab-nav-head">Prompt topics</div>${topics.map((t) => item(`topic:${t}`, t)).join('')}`;
 }
 function labList(st) {
@@ -127,14 +129,15 @@ function labList(st) {
   const hit = (s) => words.every((w) => s.toLowerCase().includes(w));
   let quick = quickPrompts(), tasks = S.recipes;
   if (words.length) { quick = quick.filter((p) => hit(`${p.title} ${p.text} ${p.topic} ${p.group || ''}`)); tasks = tasks.filter((r) => hit(`${r.name} ${r.description || ''} ${r.category || ''}`)); }
-  else if (st.section === 'saved') { quick = quick.filter((p) => !p.builtin); tasks = []; }
+  else if (st.section === 'saved') { quick = quick.filter((p) => !p.builtin && !p.shared); tasks = []; }
+  else if (st.section === 'shared') { quick = quick.filter((p) => p.shared); tasks = []; }
   else if (st.section === 'builtin') { quick = quick.filter((p) => p.builtin); tasks = []; }
   else if (st.section === 'tasks') quick = [];
   else { const t = st.section.slice(6); quick = quick.filter((p) => p.topic === t); tasks = []; }
   const who = (p) => { const a = assistantById(p.agentId || 'lumen'); return a.id === 'lumen' ? '' : ` · ${esc(a.emoji)} ${esc(a.name)}`; };
   const q = quick.map((p) => `<div class="lab-item">
-      <button class="lab-use" data-qp="${esc(p.id)}" title="Put this in the message box"><small class="lab-title">${esc(p.title || 'Prompt')}</small><span class="lab-text">${blankHTML(p.text)}</span><small class="lab-meta">${p.builtin ? 'Built-in' : 'Saved by you'}${who(p)}</small></button>
-      <span class="lab-actions">${updateMarkHTML(p)}${p.recipeId ? `<button class="btn ghost sm" data-pick-recipe="${esc(p.recipeId)}" title="Answer a few questions instead">Guided form</button>` : ''}${p.builtin && p.customized ? `<button class="icon-btn" data-qp-restore="${esc(p.id)}" title="Restore original">${icon('refresh')}</button>` : ''}${p.builtin ? '' : `<button class="icon-btn" data-qp-edit="${esc(p.id)}" title="Edit">${icon('edit')}</button><button class="icon-btn" data-qp-del="${esc(p.id)}" title="Delete">${icon('trash')}</button>`}</span>
+      <button class="lab-use" data-qp="${esc(p.id)}" title="Put this in the message box"><small class="lab-title">${esc(p.title || 'Prompt')}</small><span class="lab-text">${blankHTML(p.text)}</span><small class="lab-meta">${p.builtin ? 'Built-in' : p.shared ? `<span class="status-tag shared-tag">${icon('users')}Shared</span> ${esc(sharedByText(p))}` : 'Saved by you'}${who(p)}</small></button>
+      <span class="lab-actions">${updateMarkHTML(p)}${p.recipeId ? `<button class="btn ghost sm" data-pick-recipe="${esc(p.recipeId)}" title="Answer a few questions instead">Guided form</button>` : ''}${p.builtin && p.customized ? `<button class="icon-btn" data-qp-restore="${esc(p.id)}" title="Restore original">${icon('refresh')}</button>` : ''}${p.shared ? (p.recipeId ? '' : `<button class="icon-btn" data-qp-copy="${esc(p.id)}" title="Make my own copy" aria-label="Make my own copy">${icon('copy')}</button>`) : p.builtin ? '' : `${teamReady() ? `<button class="icon-btn" data-qp-share="${esc(p.id)}" title="Share with my team" aria-label="Share with my team">${icon('users')}</button>` : ''}<button class="icon-btn" data-qp-edit="${esc(p.id)}" title="Edit">${icon('edit')}</button><button class="icon-btn" data-qp-del="${esc(p.id)}" title="Delete">${icon('trash')}</button>`}</span>
     </div>`).join('');
   const t = tasks.map((r) => `<button class="prompt-pick" data-pick-recipe="${esc(r.id)}"><span class="recipe-emoji">${esc(r.emoji)}</span><span><b>${esc(r.name)}</b><small>${esc(r.description || '')}</small></span></button>`).join('');
   const empty = st.section === 'saved' && !words.length ? '<p class="muted">No saved prompts yet. Choose <b>Save prompt</b> under any message you sent, or <b>New prompt</b>.</p>' : '<p class="muted">No prompts match.</p>';
@@ -151,7 +154,7 @@ function bindLab(el, st, { conv = null, close = () => {} } = {}) {
   const redraw = () => { $('.lab-nav', el).innerHTML = labNav(st); $('#labList', el).innerHTML = labList(st); };
   $('#promptSearch', el).addEventListener('input', (e) => { st.q = e.target.value; redraw(); });
   el.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-lab-section],[data-qp],[data-pick-recipe],[data-qp-edit],[data-qp-del],[data-qp-new],[data-builtin-update],[data-qp-restore]'); if (!t || !el.contains(t)) return;
+    const t = e.target.closest('[data-lab-section],[data-qp],[data-pick-recipe],[data-qp-edit],[data-qp-del],[data-qp-new],[data-builtin-update],[data-qp-restore],[data-qp-copy],[data-qp-share]'); if (!t || !el.contains(t)) return;
     const reload = async () => { S.prompts = await api('/api/prompts'); redraw(); };
     if (t.dataset.builtinUpdate) openBuiltinUpdate('prompts', findPrompt(t.dataset.builtinUpdate), reload);
     else if (t.dataset.qpRestore) restoreOriginal('prompts', findPrompt(t.dataset.qpRestore), reload);
@@ -159,6 +162,8 @@ function bindLab(el, st, { conv = null, close = () => {} } = {}) {
     else if (t.dataset.pickRecipe) { close(); openRecipeRunner(t.dataset.pickRecipe, conv ? { conv } : {}); }
     else if (t.dataset.qp) { const p = findPrompt(t.dataset.qp); close(); usePrompt(p, conv); }
     else if (t.dataset.qpEdit) openPromptEditor(findPrompt(t.dataset.qpEdit), {}, redraw);
+    else if (t.dataset.qpCopy) { if (await makeOwnCopy('prompts', findPrompt(t.dataset.qpCopy), { redraw: false })) { st.section = 'saved'; st.q = ''; $('#promptSearch', el).value = ''; redraw(); } }
+    else if (t.dataset.qpShare) shareWithTeam('prompts', findPrompt(t.dataset.qpShare), { redraw: false });
     else if ('qpNew' in t.dataset) openPromptEditor(null, {}, () => { st.section = 'saved'; redraw(); });
     else if (t.dataset.qpDel) {
       const id = t.dataset.qpDel, p = findPrompt(id);

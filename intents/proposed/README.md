@@ -65,7 +65,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 ### Not losing work
 | # | Intent | Size | Needs first |
 |---|---|---|---|
-| 80 | [A shared team library](80-shared-team-library.md) | M | [79](../79-backup-and-restore.md) (built) helps (shared item checks) |
 
 ### Better chats
 | # | Intent | Size | Needs first |
@@ -87,7 +86,7 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 1. **96** first: it adds the tests that protect the chat paths the other changes touch.
 2. The quick wins and small trust fixes: **86, 91, 94, 95, 93, 92, 87**.
 3. Finding things: (**75**, **76** and **84** are built: [Find](../75-find-anything.md), [agent catalogue](../76-agent-catalogue.md), [search inside chats](../84-search-inside-chats.md)).
-4. Not losing work: (**78**, **81** and **79** are built: [trash and undo](../78-chat-trash.md), [updating built-ins](../81-update-built-ins.md), [back up and restore](../79-backup-and-restore.md)), then **80**.
+4. Not losing work: (**78**, **81**, **79** and **80** are built: [trash and undo](../78-chat-trash.md), [updating built-ins](../81-update-built-ins.md), [back up and restore](../79-backup-and-restore.md), [a shared team library](../80-shared-team-library.md)).
 5. Chats: **83**, **82**, **85**.
 6. The larger piece when there is room: **77**.
 

@@ -55,6 +55,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 73 | Use the Contoso agents hosted in Microsoft Foundry | [73-contoso-foundry-agents.md](73-contoso-foundry-agents.md) |
 | 76 | A tidier agent catalogue: categories, tabs and a sensible default | [76-agent-catalogue.md](76-agent-catalogue.md) |
 | 81 | Update built-in agents, guided tasks and prompts without losing mine | [81-update-built-ins.md](81-update-built-ins.md) |
+| 80 | A shared team library | [80-shared-team-library.md](80-shared-team-library.md) |
 | 17 | Save a chat as a prompt and build prompts | [17-save-and-build-prompts.md](17-save-and-build-prompts.md) |
 | 18 | Run prompts on a schedule | [18-schedule-prompts.md](18-schedule-prompts.md) |
 | 92 | Change a schedule without recreating it | [92-edit-schedules.md](92-edit-schedules.md) |

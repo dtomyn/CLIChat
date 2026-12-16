@@ -11,6 +11,7 @@ import { otherFoldersList, pickFolder } from './folder.js';
 import { engineCards, useEngineList } from './engine-card.js';
 import { adoReady, openAdoSettings, openWorkiqSettings } from './connections.js';
 import { backupFieldHTML, bindBackup, noteAfterReload } from './backup.js';
+import { bindTeamLibrary, teamFieldHTML } from './team-library.js';
 
 useEngineList(() => S.providers);
 const providerCards = (selected) => engineCards(S.providers, selected);
@@ -42,6 +43,7 @@ function openSettings(focus) {
       <div class="field"><label>Web</label><button type="button" class="option-card skill-toggle ${s.web !== false ? 'active' : ''}" id="sWeb"><span class="oc-icon">🌐</span><span class="oc-text"><span class="oc-title">Let Lumen use the web</span><span class="oc-desc">Turn off to stop Lumen searching or reading web pages. A chat can still turn it back on. Your messages still go to your AI engine, and connections you have set up, such as Azure DevOps and Microsoft 365, keep working. Microsoft Foundry agents follow their Foundry project.</span></span><span class="switch"></span></button></div>
       <div class="field"><label>Default notebook (project folder)</label><div class="row" style="align-items:center"><input class="input" id="sFolder" value="${esc(s.workspace)}" readonly style="flex:1"><button class="btn soft" id="sFolderBtn" style="flex:0 0 auto">${icon('folder')}Change</button></div><div class="help">Your notebook: where Lumen reads and saves documents unless a chat uses a different folder. Keep it in OneDrive so Microsoft 365 Copilot can find the same files later.</div></div>
       <div class="field"><label>Other folders Lumen can use</label><div class="of-list" id="sOtherFolders"></div><button type="button" class="btn soft sm" id="sOtherAdd">${icon('plus')}Add a folder</button><div class="help">Every chat can use these folders besides its project folder, with the chat's access. A chat can add its own from its folder menu. Changes here are saved at once.</div></div>
+      ${teamFieldHTML()}
       <div class="field"><label>Appearance</label><div class="seg" id="sTheme">${[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-v="${k}" class="${(s.theme || 'system') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
       <details class="advanced"><summary>${icon('settings')} Advanced</summary>
         <div class="field"><label>Reply details</label><button type="button" class="option-card skill-toggle ${s.showCost ? 'active' : ''}" id="sShowCost"><span class="oc-icon">💲</span><span class="oc-text"><span class="oc-title">Show the cost of each reply</span><span class="oc-desc">When the AI engine reports it. Leave off if you're on a subscription.</span></span><span class="switch"></span></button></div>
@@ -76,6 +78,7 @@ function openSettings(focus) {
   $('#sOtherAdd', el).addEventListener('click', () => otherFolders.add());
   $('#sFolderBtn', el).addEventListener('click', async () => { const p = await pickFolder(s.workspace); if (p) { s.workspace = p; $('#sFolder', el).value = p; } });
   bindBackup(el);
+  bindTeamLibrary(el);
   // Restore defaults (intent 81): built-ins go back and deleted ones return; the user's own are kept unless ticked.
   // A backup of what is here is saved first (intent 79); the note after the reload says where.
   $('#sReset', el).addEventListener('click', () => modal({
@@ -88,6 +91,7 @@ function openSettings(focus) {
     } }],
   }));
   if (focus === 'engine') setTimeout(() => $('#engineField', el).scrollIntoView({ block: 'center' }), 50);
+  if (focus === 'team') setTimeout(() => $('#teamField', el).scrollIntoView({ block: 'center' }), 50);
   if (focus === 'foundry') setTimeout(() => { $('#foundryField', el).scrollIntoView({ block: 'center' }); $('#sFoundry', el).focus(); }, 50);
 }
 

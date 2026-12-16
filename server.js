@@ -21,6 +21,7 @@ const { workspaceFile } = require('./lib/server/workspace');
 const { runTurn, running } = require('./lib/server/chat');
 const { openPath } = require('./lib/server/folders');
 const builtinUpdates = require('./lib/builtin-updates');
+const teamLibrary = require('./lib/team-library');
 
 const PORT = process.env.PORT === undefined ? 4317 : Number(process.env.PORT);
 const HOST = '127.0.0.1'; // local only
@@ -126,7 +127,7 @@ try {
 // Chats deleted more than 30 days ago are removed for good: at start and once a day (intent 78).
 let trashTimer = null;
 const purgeTrash = () => { try { store.conversations.purgeOlderThan(); } catch (e) { console.error(`Lumen couldn't clear old deleted chats: ${e.message}`); } };
-server.on('close', () => clearInterval(trashTimer));
+server.on('close', () => { clearInterval(trashTimer); teamLibrary.stop(); });
 server.on('error', (e) => {
   if (e.code !== 'EADDRINUSE') throw e;
   console.error(`\n  Lumen is already running, or another program uses port ${PORT}. Open http://localhost:${PORT}, or set PORT to another number.\n`);
@@ -135,6 +136,7 @@ server.on('error', (e) => {
 server.listen(PORT, HOST, () => {
   registry.status().catch(() => {}); // look for the AI engines now, so the list is usually ready when a page opens
   purgeTrash(); trashTimer = setInterval(purgeTrash, 86400000); trashTimer.unref();
+  teamLibrary.start(); // the shared team library (intent 80): read in the background now and every few minutes, never waited for
   state.scheduleRunner = scheduler.start({ runTurn, store, workspaceFile });
   const link = `http://localhost:${server.address().port}`;
   console.log(`\n  ✨ Lumen is running at ${link}\n`);
@@ -149,7 +151,7 @@ function shutdown() {
   if (closing) process.exit(1);
   closing = true;
   console.log('\n  Lumen is closing…');
-  state.scheduleRunner?.stop(); clearInterval(trashTimer);
+  state.scheduleRunner?.stop(); clearInterval(trashTimer); teamLibrary.stop();
   for (const ac of running.values()) ac.abort();
   server.close();
   const since = Date.now();

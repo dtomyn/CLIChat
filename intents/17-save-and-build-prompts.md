@@ -61,5 +61,5 @@ so that I (and later Microsoft 365 Copilot) can repeat it without retyping it.
 
 ## Source
 `public/js/chat-actions.js`, `public/js/prompts.js`, `public/js/chat.js` (`saveAsRecipe`, `openRecipeBuilder`, `msgHTML` **Save prompt** action, `rerenderPage`),
-`lib/server/routes/library.js` (`/api/recipes` POST/PUT/DELETE, `cleanItem`), `lib/store.js` (`collection('recipes')`),
+`lib/server/routes/library.js` (`/api/recipes` POST/PUT/DELETE), `lib/clean-item.js` (`cleanItem`), `lib/store.js` (`collection('recipes')`),
 `lib/builtin-updates.js`, `public/js/builtin-updates.js`.

@@ -7,8 +7,10 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 ## Where
 - **Agents** page (left rail **Agents**, or **All agents** in the sidebar): one card per agent with **Start chat**,
   **Customize** and **⋯** (**Customize**, **Pin to sidebar** / **Unpin from sidebar**, **Duplicate**, **Export to
-  Microsoft 365 Copilot**, **Use in VS Code**, **Delete**), with tabs by category, a **Search agents** box and a
-  **Sort by** list above the cards ([76](76-agent-catalogue.md)).
+  Microsoft 365 Copilot**, **Use in VS Code**, **Share with my team** when a team library is set, **Delete**), with tabs
+  by category, a **Search agents** box and a **Sort by** list above the cards ([76](76-agent-catalogue.md)). Agents from
+  the team library ([80](80-shared-team-library.md)) have a **Shared** badge, their own **Shared** tab, **Make my own
+  copy** in place of **Customize**, and a **⋯** with only **Pin to sidebar** and **Make my own copy**.
 - Home screen: the agent pill in the composer (no agent list on the home screen; use the pill or the **Agents** page)
   (**Who should help?** menu). The menu opens with a focused **Search agents** box (filters by name and tagline;
   arrow keys and Enter pick), lists Lumen and the sidebar's pinned agents first, then **All agents** A–Z, then (last, under **Microsoft Foundry**) the
@@ -30,6 +32,8 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 | **⋯ › Restore original** (a built-in you changed) | Puts that agent back to how it ships ([81](81-update-built-ins.md)). |
 | **Update available** (on the card of a built-in you changed) | Compares yours with the newer shipped version: **Use the new version** or **Keep mine** ([81](81-update-built-ins.md)). |
 | **⋯ › Delete** | Confirms "Delete <name>?" ("Existing chats with this agent are kept."), then removes it. |
+| **⋯ › Share with my team** (an agent you made, team library set) | After a confirmation naming the folder, writes it into the team library ([80](80-shared-team-library.md)). |
+| **Make my own copy** (a shared agent) | Saves a copy as one of your agents, where you can change it ([80](80-shared-team-library.md)). |
 
 ## Behaviour (as implemented)
 - 62 built-in agents ship in `agents/<id>.json` (39 native and 23 Contoso, each with a `category`, see [76](76-agent-catalogue.md)); **Lumen** ✨ is the default when none is picked.
@@ -40,6 +44,11 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
   the agent cannot be changed inside an existing chat.
 - Picking an agent with an `access` value (most built-ins use `read`) sets the draft's file access to it
   (see [06](06-control-access-and-response-mode.md)).
+- **Shared agents** ([80](80-shared-team-library.md)) come from the team library folder with ids starting `team-`. They
+  never carry an `access` value, so a chat with one starts at the user's default access; their skills are limited to
+  the ones this install has. They can be used and pinned but not changed or deleted here. `runTurn` and switching a
+  chat's agent look agents up with `teamLibrary.agent` (the user's own and built-ins first, then shared); a chat whose
+  shared agent is gone carries on with Lumen.
 - Sidebar list (`pinnedAgentIds`): once the user has pinned or unpinned anything, it shows exactly `pinnedAgents`
   (ids of deleted agents are dropped). Before that, it shows up to 4: agents used in recent chats first, topped up with
   the first built-ins in the server's order (`S.assistantOrder`), never **Lumen** and never a Foundry agent. A fresh
@@ -88,5 +97,5 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 ## Source
 `public/js/agents.js`, `public/js/sidebar.js`, `public/js/home.js`, `public/js/composer.js` (`renderAssistantsPage`, `agentSearchText`, `filterAgentCards`, `AGENT_SORTS`, `sortedAgents`, `pinnedAgentIds`, `togglePinAgent`, `renderAgentList`, `renderHome`,
 `homeClicks`, `skillChips`, `#assistantPill` menu and `pickAgent` in `bindComposer`), `public/js/state.js` (`setAssistants`), `lib/server/routes/chat.js` (`PATCH /api/conversations/:id` `assistantId`), `public/index.html` (`#agentList`),
-`lib/server/routes/library.js`, `lib/server/chat.js` (`/api/assistants` routes, `buildSystemPrompt`, `runTurn`), `lib/store.js` (`folderCollection`: one file per agent, legacy split, seeding,
+`lib/server/routes/library.js`, `lib/server/chat.js` (`/api/assistants` routes, `buildSystemPrompt`, `runTurn`), `lib/team-library.js` and `public/js/team-library.js` (shared agents, [80](80-shared-team-library.md)), `lib/store.js` (`folderCollection`: one file per agent, legacy split, seeding,
 `removed.json`, `reset`), `lib/builtin-agents.js`, `lib/builtin-updates.js`, `public/js/builtin-updates.js`, `agents/<id>.json`.

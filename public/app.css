@@ -190,6 +190,16 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .card-with-mark { position: relative; display: grid; }
 .card-with-mark > .update-mark { position: absolute; top: 14px; right: 14px; z-index: 1; }
 .builtin-diff td.builtin-text { white-space: pre-wrap; width: 42%; }
+/* Intent 80: the shared team library: the Shared badge, the "new shared" note and the Settings block. */
+.status-tag.shared-tag { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); align-self: flex-start; }
+.status-tag.shared-tag svg { width: 12px; height: 12px; }
+.badge.shared-badge { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); border-color: transparent; }
+.lab-meta .status-tag.shared-tag { font-size: 10.5px; padding: 1px 6px; vertical-align: middle; }
+.help.team-new { display: flex; align-items: center; gap: 6px; margin: -6px 0 12px; }
+.help.team-new svg { width: 14px; height: 14px; }
+.team-status .help { margin: 6px 0 0; }
+.team-status .team-unreachable { color: var(--warn); }
+.team-skipped ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-2); max-height: 140px; overflow: auto; }
 /* Intent 79: Back up and restore in Settings › Advanced, and the restore dialog's summary of a backup. */
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .backup-summary { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 10px; }
