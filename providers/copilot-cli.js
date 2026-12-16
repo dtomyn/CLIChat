@@ -67,6 +67,21 @@ const ACCESS_FLAGS = {
   full: ['--allow-all'],
 };
 
+const WEB_TOOL_NAMES = ['web_fetch', 'web_search'];
+/** The permission flags for an access level. With the web off no address is allowed and both web tools are removed
+ *  and denied (denials win), at every level. */
+function accessFlags(access, web = true) {
+  const flagsFor = ACCESS_FLAGS[access] || ACCESS_FLAGS.read;
+  if (web !== false) return flagsFor;
+  const flags = flagsFor.flatMap((f) => {
+    if (f === '--allow-all-urls') return [];
+    if (f === '--allow-all') return ['--allow-all-tools', '--allow-all-paths']; // --allow-all includes every address
+    if (f === '--available-tools=web_fetch') return ['--available-tools='];
+    return [f];
+  });
+  return [...flags, `--excluded-tools=${WEB_TOOL_NAMES.join(',')}`, ...WEB_TOOL_NAMES.map((t) => `--deny-tool=${t}`)];
+}
+
 function friendlyTool(name, input = {}, d = {}) {
   if (d.mcpServerName === 'office' && d.mcpToolName) return officeLabel(d.mcpToolName, input);
   if (d.mcpServerName === 'lumen' && d.mcpToolName) return lumenLabel(d.mcpToolName, input);
@@ -149,7 +164,7 @@ module.exports = {
     { id: 'auto', label: 'Auto', hint: 'Copilot picks the best model for each request' },
   ],
   supportsResume: true,
-  sessionArgs, // exported for tests
+  sessionArgs, accessFlags, // exported for tests
   folderArgs, // exported for tests
   _resetHelp: () => { helpText = null; }, // test hook
 
@@ -179,7 +194,7 @@ module.exports = {
     });
   },
 
-  run({ prompt, sessionId, systemPrompt, cwd, folders = [], model, access = 'read', signal, tools: extra }, emit) {
+  run({ prompt, sessionId, systemPrompt, cwd, folders = [], model, access = 'read', web = true, signal, tools: extra }, emit) {
     return runHelp().then((help) => new Promise((resolve) => {
       if (signal?.aborted) return resolve(); // Stop was pressed while Lumen checked the engine's options
       // A new chat's id is only kept once Copilot has answered with it (see 'close'): if this turn fails, the next one
@@ -196,7 +211,7 @@ module.exports = {
         full = `Follow these instructions for the whole conversation:\n<instructions>\n${instructions}\n</instructions>\n\n${prompt}`;
       }
 
-      const args = [...COMMON, ...sessionArgs(help, session), ...(ACCESS_FLAGS[access] || ACCESS_FLAGS.read)];
+      const args = [...COMMON, ...sessionArgs(help, session), ...accessFlags(access, web)];
       if (access !== 'chat') args.push(...folderArgs(folders)); // the chat's other folders; "Just chat" reaches no files
       if (model && model !== 'default' && module.exports.models.some((m) => m.id === model)) args.push('--model', model);
       if (managedWorkiq) {

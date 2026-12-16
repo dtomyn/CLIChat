@@ -18,7 +18,7 @@ async function sendMessage({ text, attachments = [], assistantId, access, trunca
   const ac = new AbortController();
 
   if (!conv) {
-    conv = { id: null, title: text.slice(0, 48), assistantId: aId, access: acc, workspace: S.settings.workspace, pinned_files: [...(S.draft.pinned || [])], messages: [] };
+    conv = { id: null, title: text.slice(0, 48), assistantId: aId, access: acc, ...(typeof S.draft.web === 'boolean' ? { web: S.draft.web } : {}), workspace: S.settings.workspace, pinned_files: [...(S.draft.pinned || [])], messages: [] };
     S.current = conv;
   }
   conv.messages.push(userMsg, msg);
@@ -45,7 +45,7 @@ async function sendMessage({ text, attachments = [], assistantId, access, trunca
   try {
     const res = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ac.signal,
-      body: JSON.stringify({ conversationId: conv.id, message: text, attachments: attachments.map((f) => f.path), pinned_files: conv.pinned_files || [], assistantId: aId, access: acc, workspace: conv.workspace, providerId: S.settings.providerId, model: S.settings.model, truncateFrom, recipeId, foundryApproval }),
+      body: JSON.stringify({ conversationId: conv.id, message: text, attachments: attachments.map((f) => f.path), pinned_files: conv.pinned_files || [], assistantId: aId, access: acc, ...(!conv.id && typeof conv.web === 'boolean' ? { web: conv.web } : {}), workspace: conv.workspace, providerId: S.settings.providerId, model: S.settings.model, truncateFrom, recipeId, foundryApproval }),
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Request failed (${res.status})`);
     const reader = res.body.getReader();

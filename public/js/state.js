@@ -20,10 +20,14 @@ const assistantById = (id) => S.assistants.find((a) => a.id === id) || S.assista
 const enginesKnown = () => Array.isArray(S.providers);
 const provider = () => !S.providers ? undefined : S.providers.find((p) => p.id === S.settings.providerId && !p.agentOnly) || S.providers.find((p) => !p.agentOnly) || S.providers[0];
 const ACCESS = {
-  chat: { emoji: '💬', label: 'Just chat', short: 'Chat only', desc: "Answers questions and can search the web. Won't look at your files." },
+  chat: { emoji: '💬', label: 'Just chat', short: 'Chat only', desc: "Answers questions. Won't look at your files." },
   read: { emoji: '👀', label: 'Read my files', short: 'Can read files', desc: 'Can open and read documents in your project folder and any other folders you add.' },
   edit: { emoji: '✍️', label: 'Create & edit files', short: 'Can edit files', desc: 'Can write new documents and update files in your project folder and any other folders you add.' },
 };
+// Whether this chat may search and read the web: the chat's own choice, else Settings (on when neither says).
+const webOn = (conv = S.current) => (typeof conv?.web === 'boolean' ? conv.web : S.settings.web !== false);
+// An access level's description; "Just chat" only mentions web search while the web is on.
+const accessDesc = (key, conv = S.current) => (key === 'chat' && webOn(conv) ? "Answers questions and can search the web. Won't look at your files." : ACCESS[key].desc);
 // A chat's folders, the project folder first, then its own other folders and the ones Settings gives every chat (the
 // server's chatFolders without the disk check: one that can't be found is shown as such and skipped when listing).
 const folderKey = (p) => String(p || '').replace(/[\\/]+$/, '').toLowerCase();
@@ -56,4 +60,4 @@ function savedTo(file, conv = S.current) {
 const COLORS = ['violet', 'teal', 'amber', 'rose', 'blue', 'green', 'slate'];
 const EMOJIS = ['✨', '🧭', '📋', '🪶', '📊', '🧠', '🚀', '🎯', '💡', '🛠️', '📈', '🧾', '🗂️', '🤝', '🔍', '🧪', '📣', '🏗️', '💬', '🌱', '⚖️', '🗓️', '🦉', '🎨'];
 
-export { ACCESS, COLORS, EMOJIS, S, assistantById, chatFolders, folderOf, enginesKnown, isLive, pillFolders, provider, savedTo, setAssistants };
+export { ACCESS, COLORS, accessDesc, webOn, EMOJIS, S, assistantById, chatFolders, folderOf, enginesKnown, isLive, pillFolders, provider, savedTo, setAssistants };

@@ -46,7 +46,7 @@ module.exports = {
 
 `access` is one of the plain-language permission levels the user picks in the UI. Map each one to your tool's own permission flags:
 
-- `chat`: no file access (web search is fine)
+- `chat`: no file access (web search is fine unless `web` is false: engines must then start without web tools)
 - `read`: read files in `cwd`
 - `edit`: read, create and edit files in `cwd`
 - `full`: no restrictions (not shown in the UI, kept for power users)

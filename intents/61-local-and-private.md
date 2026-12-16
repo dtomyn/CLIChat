@@ -142,7 +142,8 @@ Copilot** card in the welcome, and the **Lumen only** badges.
 ## Limits
 - Messages and files the AI reads are sent to the chosen engine's cloud service (Anthropic or GitHub); "local" means
   the app, its data and its tools, not the model.
-- Web search and web fetch are available in every access level.
+- Web search and web fetch are available in every access level unless the web is turned off in Settings or for a chat
+  ([87](87-no-web-switch.md)); it does not stop the engine's cloud service receiving the conversation.
 - Claude's own file tools are allowed by Claude Code's permission rules for the chat's folder (checked by Claude Code,
   not Lumen; symlinks are Claude Code's to resolve); Copilot's (`view`/`edit`) follow Copilot's own path rules. Lumen's
   folder checks cover its API and Office tools.

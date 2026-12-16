@@ -83,7 +83,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 ### Trust
 | # | Intent | Size | Needs first |
 |---|---|---|---|
-| 87 | [Turn the web off](87-no-web-switch.md) | S | none |
 
 ### Quick wins
 | # | Intent | Size | Needs first |

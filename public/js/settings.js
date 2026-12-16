@@ -38,6 +38,7 @@ function openSettings(focus) {
         <input class="input" id="sFoundry" value="${esc(s.foundry?.endpoint || '')}" placeholder="https://<name>.services.ai.azure.com/api/projects/<project>" spellcheck="false">
         <div class="help">The Contoso agents run in this Foundry project. Lumen signs in with your Azure account (run "az login" once on this computer).</div></div>
       <div class="field"><label>Default file access</label><div class="seg" id="sAccess">${Object.entries(ACCESS).map(([k, v]) => `<button data-v="${k}" class="${s.access === k ? 'active' : ''}">${v.emoji} ${esc(v.label)}</button>`).join('')}</div></div>
+      <div class="field"><label>Web</label><button type="button" class="option-card skill-toggle ${s.web !== false ? 'active' : ''}" id="sWeb"><span class="oc-icon">🌐</span><span class="oc-text"><span class="oc-title">Let Lumen use the web</span><span class="oc-desc">Turn off to stop Lumen searching or reading web pages. A chat can still turn it back on. Your messages still go to your AI engine, and connections you have set up, such as Azure DevOps and Microsoft 365, keep working. Microsoft Foundry agents follow their Foundry project.</span></span><span class="switch"></span></button></div>
       <div class="field"><label>Default notebook (project folder)</label><div class="row" style="align-items:center"><input class="input" id="sFolder" value="${esc(s.workspace)}" readonly style="flex:1"><button class="btn soft" id="sFolderBtn" style="flex:0 0 auto">${icon('folder')}Change</button></div><div class="help">Your notebook: where Lumen reads and saves documents unless a chat uses a different folder. Keep it in OneDrive so Microsoft 365 Copilot can find the same files later.</div></div>
       <div class="field"><label>Other folders Lumen can use</label><div class="of-list" id="sOtherFolders"></div><button type="button" class="btn soft sm" id="sOtherAdd">${icon('plus')}Add a folder</button><div class="help">Every chat can use these folders besides its project folder, with the chat's access. A chat can add its own from its folder menu. Changes here are saved at once.</div></div>
       <div class="field"><label>Appearance</label><div class="seg" id="sTheme">${[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-v="${k}" class="${(s.theme || 'system') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
@@ -48,13 +49,14 @@ function openSettings(focus) {
       <div class="field"><button type="button" class="link" id="sWelcome">Show the welcome again</button><div class="help">Walk through your name, AI engine and notebook folder once more.</div></div>`,
     leftAction: { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => { openShortcuts(); return false; } },
     actions: [{ label: 'Close' }, { label: 'Save', primary: true, run: async (el) => {
-      await saveSettings({ foundry: { endpoint: $('#sFoundry', el).value.trim() }, userName: $('#sName', el).value.trim(), providerId: s.providerId, access: s.access, workspace: s.workspace, theme: s.theme, showCost: !!s.showCost, model: s.providerId !== S.settings.providerId ? 'default' : S.settings.model });
+      await saveSettings({ foundry: { endpoint: $('#sFoundry', el).value.trim() }, userName: $('#sName', el).value.trim(), providerId: s.providerId, access: s.access, workspace: s.workspace, theme: s.theme, showCost: !!s.showCost, web: s.web !== false, model: s.providerId !== S.settings.providerId ? 'default' : S.settings.model });
       applyTheme(s.theme); rerenderCurrent(); toast('Settings saved');
     } }],
   });
   const el = m.el;
   const seg = (id, key, after) => $(`#${id}`, el).addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; s[key] = b.dataset.v; $$(`#${id} button`, el).forEach((x) => x.classList.toggle('active', x === b)); after?.(); });
   seg('sAccess', 'access'); seg('sTheme', 'theme', () => applyTheme(s.theme));
+  $('#sWeb', el).addEventListener('click', (e) => { s.web = s.web === false; e.currentTarget.classList.toggle('active', s.web !== false); });
   $('#sShowCost', el).addEventListener('click', (e) => { s.showCost = !s.showCost; e.currentTarget.classList.toggle('active', s.showCost); });
   $('#sWelcome', el).addEventListener('click', () => { m.close(); openOnboarding({ again: true }); });
   $('#sAdo', el).addEventListener('click', () => { m.close(); openAdoSettings(); });

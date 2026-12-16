@@ -1017,3 +1017,7 @@ body { font-size: 14.5px; }
 .error-details { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
 .error-details summary { cursor: pointer; }
 .error-details div { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+
+/* The web is off for a chat: a small mark on the access pill and a line under the message box. */
+.pill .no-web { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--amber, #b7791f) 18%, transparent); color: inherit; margin-left: 2px; }
+.composer-hint .web-note { margin-left: 8px; font-weight: 600; }
