@@ -198,7 +198,19 @@ test('without a teamLibrary setting nothing changes: no shared items, status say
 test('Settings refuses a folder that does not exist, a whole drive and Lumen\'s own data folder; Clear removes it', async () => {
   assert.equal((await api('/api/settings', { method: 'PUT', body: { teamLibrary: path.join(temp, 'missing') } })).status, 400);
   assert.equal((await api('/api/settings', { method: 'PUT', body: { teamLibrary: path.parse(temp).root } })).status, 400);
-  assert.match((await api('/api/settings', { method: 'PUT', body: { teamLibrary: store.DATA } })).body.error, /data folder/);
+  assert.match((await api('/api/settings', { method: 'PUT', body: { teamLibrary: store.DATA } })).body.error, /Lumen's own folders/);
+  assert.match((await api('/api/settings', { method: 'PUT', body: { teamLibrary: path.join(__dirname, '..', 'agents') } })).body.error, /Lumen's own folders/, 'the app folder');
+  // Not a folder a chat may write to (the notebook, a chat's or Settings' other folders), nor inside or around one.
+  const inNotebook = path.join(workspace, 'team'); fs.mkdirSync(inNotebook, { recursive: true });
+  assert.match((await api('/api/settings', { method: 'PUT', body: { teamLibrary: inNotebook } })).body.error, /notebook/);
+  assert.match((await api('/api/settings', { method: 'PUT', body: { teamLibrary: temp } })).body.error, /own folders|notebook/, 'a folder holding the notebook');
+  const other = library(); store.settings.set({ extraFolders: [other] });
+  try { assert.match((await api('/api/settings', { method: 'PUT', body: { teamLibrary: other } })).body.error, /notebook/); } finally { store.settings.set({ extraFolders: [] }); }
+  // Links are followed: a junction to the data folder is the data folder.
+  const link = path.join(temp, `link to data ${n}`);
+  let linked = true;
+  try { fs.symlinkSync(store.DATA, link, 'junction'); } catch { linked = false; }
+  if (linked) assert.match((await api('/api/settings', { method: 'PUT', body: { teamLibrary: link } })).body.error, /Lumen's own folders/);
   assert.equal((await api('/api/settings', { method: 'PUT', body: { teamLibrary: 5 } })).status, 400);
   const dir = library();
   assert.equal((await api('/api/settings', { method: 'PUT', body: { teamLibrary: dir } })).body.teamLibrary, dir);
@@ -316,4 +328,37 @@ test('GET /api/status does not wait for the team library', async () => {
     fs.promises.realpath = realpath; release?.(dir);
     await reading;
   } finally { fs.promises.realpath = realpath; }
+});
+
+test('a folder that hangs is looked at once: later reads and shares answer at once until that look comes back', async () => {
+  team.LIMITS.opMs = 50;
+  const dir = library({ 'prompts/p.json': { text: 'Hi' } });
+  store.settings.set({ teamLibrary: dir });
+  const mine = (await api('/api/prompts', { method: 'POST', body: { text: 'Mine' } })).body;
+  const realpath = fs.promises.realpath;
+  let calls = 0, release;
+  fs.promises.realpath = (p, ...rest) => {
+    if (path.resolve(String(p)).toLowerCase().startsWith(dir.toLowerCase())) { calls += 1; return new Promise((resolve) => { release = () => resolve(p); }); }
+    return realpath(p, ...rest);
+  };
+  try {
+    for (let i = 0; i < 3; i++) assert.equal((await api('/api/team-library/refresh', { method: 'POST', body: {} })).body.reachable, false);
+    for (let i = 0; i < 2; i++) assert.equal((await api('/api/team-library/share', { method: 'POST', body: { kind: 'prompts', id: mine.id } })).status, 503);
+    assert.equal((await team.read(dir)).error, 'slow');
+    assert.equal(calls, 1, 'only the first look was started');
+  } finally { fs.promises.realpath = realpath; }
+  release();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await api('/api/team-library/refresh', { method: 'POST', body: {} })).body.reachable, true, 'once it answers, the folder is read again');
+  store.prompts.remove(mine.id);
+});
+
+test('a shared item\'s category that names one of the pages\' own tabs is dropped; saving keeps no sharedBy or sharedAt', async () => {
+  const r = await team.read(library({ 'agents/a.json': { ...AGENT, category: 'Shared' }, 'tasks/t.json': { name: 'T', template: 'x', category: 'Scheduled' }, 'agents/b.json': { ...AGENT, category: 'Analysis' } }));
+  assert.equal(r.items.assistants.find((a) => a.id === 'team-a').category, undefined);
+  assert.equal(r.items.assistants.find((a) => a.id === 'team-b').category, 'Analysis');
+  assert.equal(r.items.recipes[0].category, undefined);
+  const saved = (await api('/api/prompts', { method: 'POST', body: { text: 'x', sharedBy: 'Someone', sharedAt: '2026-01-01', shared: true } })).body;
+  assert.equal('sharedBy' in saved || 'sharedAt' in saved || 'shared' in saved, false);
+  store.prompts.remove(saved.id);
 });

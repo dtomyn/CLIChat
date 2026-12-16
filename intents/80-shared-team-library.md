@@ -36,7 +36,9 @@ everyone's Lumen reads, so that a good prompt written by one person is there for
   at a time). The lists (`GET /api/assistants`, `/api/recipes`, `/api/prompts`) add the last good read's items after the
   user's own, each marked `shared: true` with the id `team-<file name>` (so a file can't take a built-in id or one of the
   user's). Start-up, `GET /api/status` and the lists never wait for the folder. Every look at it (finding the folder,
-  listing a subfolder, reading a file) has a 5-second limit, and a whole read a 60-second limit.
+  listing a subfolder, reading a file) has a 5-second limit, and a whole read a 60-second limit. A look that runs out
+  of time is remembered until it answers: while it is still out, no new look at that folder is started (a later read
+  or share answers "can't be reached" at once), so a hanging share holds at most one of Node's background threads.
 - **Shared items are read-only here.** They can be used, pinned and copied. **Edit**, **Customize**, **Delete**,
   **Duplicate**, the exports and **Repeat…** (schedules) are not offered. `PUT` and `DELETE` on a `team-` id, and saving
   any item with a `team-` id, answer 400 "Shared items can't be changed here. Make your own copy first." A shared guided
@@ -52,7 +54,8 @@ everyone's Lumen reads, so that a good prompt written by one person is there for
     instructions, starters, skills, attach hint; guided task: name, emoji, category, description, agent, questions,
     request; prompt: title, text, topic, group, agent), then through the same `cleanItem` as a saved item
     (`lib/clean-item.js`). Anything else is dropped: **file access**, the Microsoft Foundry link, built-in marks and any
-    tool or other setting. Questions keep only simple keys and known answer types.
+    tool or other setting. Questions keep only simple keys and known answer types. A category named like one of the
+    pages' own tabs (All, Scheduled, Shared, Microsoft Foundry, My agents) is dropped.
   - A shared agent never raises what the AI may do: it has no `access`, so a chat started with it uses the user's
     default access (the user can still raise it for that chat). Shared guided tasks and prompts carry no access either.
   - A shared agent's skills are limited to the skills this install has.
@@ -67,8 +70,16 @@ everyone's Lumen reads, so that a good prompt written by one person is there for
   saves", "is larger than 256 KB", "would make more than 300 shared agents"), or, when the folder can't be reached
   (offline, not synced yet, removed), "The team library can't be reached right now. Showing what was read on <date>."
   The last good read stays in use; a folder never read since Lumen started lists nothing.
-- **Choosing the folder:** it must exist, not be a whole drive and not be (or be inside, or hold) Lumen's own data
-  folder. A folder saved before is kept when Settings is saved while it can't be reached. `null` or `''` clears it.
+- **Choosing the folder** (`folderProblem`): it must exist and not be a whole drive. With links and junctions
+  followed, it can't be, hold or sit inside Lumen's own data or app folder, or a folder an AI chat may write to (the
+  default notebook, Settings' other folders, and every chat's project folder and other folders), so a chat with edit
+  access can't plant shared items. A folder saved before is kept when Settings is saved while it can't be reached.
+  `null` or `''` clears it.
+- **Backups** ([79](79-backup-and-restore.md)): a backup whose agents, guided tasks or prompts have ids starting `team-`
+  is refused as damaged (and Lumen's own backups leave such items out). A `teamLibrary` in a restored `settings.json`
+  (Replace) gets the same checks unless it is the folder already set; one that fails them is left out. The library is
+  read again after every restore.
+- Saving an item (`POST`/`PUT`) never keeps `sharedBy`, `sharedAt` or `shared` sent by the page.
 - **Sharing** (`POST /api/team-library/share`) writes only items the user made (not built-ins, not shared items) to
   `<folder>/<agents|tasks|prompts>/<id>.json`, through a temporary file renamed into place. It refuses a kind folder
   that leads outside the library, and anything other than a plain file where the item's file would go. If a file for
@@ -98,17 +109,19 @@ everyone's Lumen reads, so that a good prompt written by one person is there for
 - On the computer that shared an item, the item shows twice: the user's own and the shared copy.
 - Workflows are not shared (a workflow names agents by id and is upgraded by `lib/pipeline-migrate.js`).
 - Lumen can't decide who may share; the folder's permissions do. Shared items can't be removed from Lumen.
+- The folder checks run when the team library is chosen (or restored). A chat folder added later inside or around the
+  team library is not refused.
 - A shared item's instructions are another person's text: they go to the AI as that agent's instructions, with the
   same tools and access as any chat the user starts.
 
 ## Source
 `lib/team-library.js` (`read`, `cleanShared`, `refresh`, `status`, `items`, `find`, `agent`, `share`, `folderProblem`,
 `start`, `stop`), `lib/clean-item.js` (`cleanItem`, moved out of the library route), `lib/backup.js` (`DEVICE`,
-`isObject`, reused), `lib/server/routes/library.js` (`/api/team-library/*`, shared items in the lists, read-only
+`isObject`, reused; `validLibraryItem` and the restore's team library check), `lib/server/routes/library.js` (`/api/team-library/*`, shared items in the lists, read-only
 answers), `lib/server/routes/core.js` (`teamLibrary` in `PUT /api/settings`), `lib/server/chat.js` (`runTurn`'s agent
 lookup), `lib/server/routes/chat.js` (switching to a shared agent), `server.js` (background reads started after
 listening, stopped on close), `public/js/team-library.js` (`teamFieldHTML`, `bindTeamLibrary`, `sharedBadge`,
 `shareWithTeam`, `makeOwnCopy`, `newSharedNote`, `reloadShared`), `public/js/settings.js`, `public/js/agents.js`,
-`public/js/prompts.js`, `public/js/prompt-lab.js`, `public/js/home.js` (`recipeCard`), `public/app.css`
+`public/js/prompts.js`, `public/js/prompt-lab.js`, `public/js/home.js` (`recipeCard`), `public/js/composer.js` (`pickAgent`: a shared agent starts at the default access), `public/app.css`
 (`.shared-tag`, `.shared-badge`, `.team-new`, `.team-status`, `.team-skipped`); tests `test/team-library.test.js`,
-`e2e/team-library.spec.js`.
+`test/backup.test.js` (intent 80 case), `e2e/team-library.spec.js`.

@@ -91,7 +91,7 @@ function tabsFor(agentId) {
   const groups = new Map();
   for (const p of own) { if (!groups.has(p.topic)) groups.set(p.topic, []); groups.get(p.topic).push(p); }
   for (const [name, list] of groups) if (tabs.length < 4) tabs.push({ name, list });
-  const saved = (S.prompts || []).filter((p) => !p.builtin && p.agentId === a.id);
+  const saved = (S.prompts || []).filter((p) => !p.builtin && !p.shared && p.agentId === a.id);
   if (saved.length) tabs.push({ name: 'Yours', list: saved });
   return tabs.slice(0, 4);
 }

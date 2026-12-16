@@ -79,6 +79,9 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
     couldn't finish the restore, so it put everything back as it was." If even that fails, the message names the
     copy's file (and the set-aside folder) so the user can restore it.
   - Afterwards built-ins that a newer Lumen improved are brought up to date as at start-up (intent 81's `sync`).
+  - Team library ([80](80-shared-team-library.md)): agents, guided tasks and prompts with ids starting `team-` are
+    refused as damaged; a restored `settings.teamLibrary` (Replace) gets the Settings folder checks unless it is the
+    folder already set, and is left out when it fails them; the team library is read again afterwards.
 - **The Azure DevOps record is never overwritten:** the backup's `ado-audit.jsonl` is saved beside the current one as
   `ado-audit (from backup YYYY-MM-DD).jsonl` (the backup's date; " 2", " 3"… when a different copy has that name;
   nothing is written when the same text is already there).

@@ -206,7 +206,7 @@ function bindComposer(root, { conv = null } = {}) {
     ], { title: 'Who should help?', search: 'Search agents' });
   });
   async function pickAgent(a) {
-    if (!conv) { S.draft.assistantId = a.id; if (a.access) S.draft.access = a.access; renderHome(); return; }
+    if (!conv) { S.draft.assistantId = a.id; if (a.access) S.draft.access = a.access; else if (a.shared) S.draft.access = null; renderHome(); return; } // a shared agent starts at the default access (intent 80)
     await switchAgent(conv, a);
   }
   $('#accessPill', root).addEventListener('click', (e) => {

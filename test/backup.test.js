@@ -217,6 +217,31 @@ test('a settings-only backup under Replace changes the settings and leaves chats
   assert.deepEqual(store.runs.ids().sort(), runs);
 });
 
+test('intent 80: items with a team library id are refused, and a restored team library folder gets the Settings checks', async () => {
+  // A "team-" id belongs only to items read from the team library: a backup can't bring one in as an item of mine.
+  for (const entries of [{ 'agents/team-x.json': { id: 'team-x', name: 'Planted' } }, { 'prompts.json': [{ id: 'team-p', text: 'x' }] }, { 'recipes.json': [{ id: 'team-t', name: 'x', template: 'x' }] }]) {
+    await refused(backup.apply(await zipOf({ 'lumen-backup.json': manifest(), ...entries }), 'add'), /damaged/);
+  }
+  assert.equal(store.assistants.get('team-x'), undefined);
+  // A folder that doesn't exist, or that is Lumen's own data folder, is left out of the restored settings.
+  for (const teamLibrary of [path.join(temp, 'no such team folder'), DATA, 42]) {
+    await backup.apply(await zipOf({ 'lumen-backup.json': manifest(), 'settings.json': { userName: 'Restored', teamLibrary } }), 'replace');
+    assert.equal(store.settings.get().userName, 'Restored');
+    assert.equal('teamLibrary' in store.settings.get(), false, String(teamLibrary));
+  }
+  // A good one is kept, and read after the restore.
+  const team = path.join(temp, 'team folder');
+  fs.mkdirSync(path.join(team, 'prompts'), { recursive: true });
+  fs.writeFileSync(path.join(team, 'prompts', 'p1.json'), JSON.stringify({ text: 'Shared prompt' }));
+  await backup.apply(await zipOf({ 'lumen-backup.json': manifest(), 'settings.json': { teamLibrary: team } }), 'replace');
+  assert.equal(store.settings.get().teamLibrary, team);
+  const teamLibrary = require('../lib/team-library');
+  await teamLibrary.refresh();
+  assert.deepEqual(teamLibrary.items('prompts').map((p) => p.id), ['team-p1']);
+  store.settings.set({ teamLibrary: '' });
+  await teamLibrary.refresh();
+});
+
 test('a restore that fails partway puts everything back exactly, including files Lumen could not read', async () => {
   store.conversations.save(chat('keep-me', 'Keep me'), { touch: false });
   write('conversations/broken.json', '{oops');
