@@ -12,6 +12,7 @@ import { lumenOnlyBadge } from './home.js';
 import { rerenderCurrent } from './chat-actions.js';
 import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
+import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
 
 // Agents page tabs: All, one per category in use, My agents, and Microsoft Foundry (always there, so the Contoso agents can be found).
 const FOUNDRY_TAB = 'Microsoft Foundry';
@@ -53,6 +54,7 @@ function renderAssistantsPage() {
             <div class="a-card-top"><span class="a-badge lg">${esc(a.emoji)}</span>
               <button class="icon-btn" data-assistant-menu="${esc(a.id)}" title="More">${icon('dots')}</button></div>
             <div><h3>${esc(a.name)}</h3></div>
+            ${updateMarkHTML(a)}
             <p class="tagline">${esc(a.tagline || '')}</p>
             ${a.foundry?.agent ? '<span class="status-tag ok" title="Runs in your Microsoft Foundry project">Microsoft Foundry</span>' : ''}
             ${skillChips(a)}
@@ -83,8 +85,9 @@ function renderAssistantsPage() {
   filterAgentCards();
   setTimeout(() => { if (!$('#modalRoot').children.length) search.focus(); }, 50);
   $('#view').firstElementChild.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering]'); if (!t) return;
-    if (t.dataset.agentTab) { S.agentTab = t.dataset.agentTab; renderAssistantsPage(); }
+    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update]'); if (!t) return;
+    if (t.dataset.builtinUpdate) openBuiltinUpdate('assistants', assistantById(t.dataset.builtinUpdate), reloadAssistants);
+    else if (t.dataset.agentTab) { S.agentTab = t.dataset.agentTab; renderAssistantsPage(); }
     else if ('openSettings' in t.dataset) openSettings('foundry');
     else if ('exportAll' in t.dataset) exportToCopilot(null, t);
     else if ('exportEngineering' in t.dataset) exportEngineeringPacks();
@@ -96,7 +99,8 @@ function renderAssistantsPage() {
       openMenu(t, [
         { icon: 'edit', label: 'Customize', run: () => openAssistantBuilder(a) },
         { icon: 'pin', label: pinnedAgentIds().includes(a.id) ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePinAgent(a.id) },
-        { icon: 'copy', label: 'Duplicate', run: async () => { const { id, builtin, order, createdAt, updatedAt, ...rest } = a; try { await api('/api/assistants', { method: 'POST', body: { ...rest, name: `${a.name} (copy)` } }); await reloadAssistants(); toast('Agent duplicated'); } catch (e) { toast(e.message, 'alert'); } } },
+        ...(a.builtin && a.customized ? [{ icon: 'refresh', label: 'Restore original', hint: 'Undo your changes to this built-in agent', run: () => restoreOriginal('assistants', a, reloadAssistants) }] : []),
+        { icon: 'copy', label: 'Duplicate', run: async () => { const { id, builtin, order, createdAt, updatedAt, customized, updateAvailable, ...rest } = a; try { await api('/api/assistants', { method: 'POST', body: { ...rest, name: `${a.name} (copy)` } }); await reloadAssistants(); toast('Agent duplicated'); } catch (e) { toast(e.message, 'alert'); } } },
         { sep: true },
         ...(a.id === 'lumen' ? [] : [{ icon: 'external', label: 'Export to Microsoft 365 Copilot', hint: 'For Agent Builder, or as an app package for IT', run: () => exportToCopilot(a) }]),
         { icon: 'code', label: 'Use in VS Code', hint: 'Save for Claude Code & GitHub Copilot', run: () => exportAssistant(a) },
@@ -273,7 +277,7 @@ function openAssistantBuilder(existing) {
       if (!a.name.trim()) { toast('Give your agent a name', 'alert'); $('#fName').focus(); return false; }
       if (!a.instructions.trim()) a.instructions = `You are ${a.name}, a helpful assistant. ${a.tagline}`;
       a.starters = a.starters.filter((s) => s.trim());
-      const { builtin, ...body } = a;
+      const { builtin, customized, updateAvailable, ...body } = a;
       const saved = existing ? await api(`/api/assistants/${existing.id}`, { method: 'PUT', body }) : await api('/api/assistants', { method: 'POST', body });
       await reloadAssistants();
       toast(existing ? 'Changes saved' : `${saved.name} is ready!`, 'spark');

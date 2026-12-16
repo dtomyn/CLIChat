@@ -110,3 +110,32 @@ test('a trash file without deletedAt is stamped, not purged by its age; a second
     console.log(JSON.stringify(r));`));
   assert.deepEqual(JSON.parse(out), { purged: 0, still: ['Unstamped'], stamped: true, title: 'Second', aside: 1 });
 });
+
+test('reset puts built-ins back and keeps what the user created, unless removeMine (intent 81)', () => {
+  const d = tmp();
+  const out = JSON.parse(ok(run(d, `const s=require('./lib/store');
+    const r={};
+    for (const name of ['assistants','recipes','prompts']) {
+      const col=s[name], first=col.shipped()[0].id;
+      const mine=col.upsert({name:'Mine',title:'Mine',text:'x'});
+      col.upsert({id:first,name:'Changed',title:'Changed'});
+      col.remove(col.shipped()[1].id);
+      col.reset();
+      const kept={mine:!!col.get(mine.id),builtin:JSON.stringify(col.get(first))===JSON.stringify(col.shipped()[0]),deletedBack:!!col.get(col.shipped()[1].id),count:col.all().length-col.shipped().length};
+      col.reset({removeMine:true});
+      r[name]={kept,removed:!col.get(mine.id),count:col.all().length-col.shipped().length};
+    }
+    console.log(JSON.stringify(r));`)));
+  for (const name of ['assistants', 'recipes', 'prompts']) {
+    assert.deepEqual(out[name], { kept: { mine: true, builtin: true, deletedBack: true, count: 1 }, removed: true, count: 0 }, name);
+  }
+});
+
+test('reset refuses to replace a list it cannot read when keeping the user\'s items', () => {
+  const d = tmp();
+  ok(run(d, "require('./lib/store').recipes.upsert({id:'mine',name:'Mine'})"));
+  const file = path.join(d, 'recipes.json');
+  const r = run(d, `const s=require('./lib/store'),fs=require('fs');fs.writeFileSync(${JSON.stringify(file)},'[{"id":"mi');try{s.recipes.reset();console.log('wrote')}catch(e){console.log(e.code)}`);
+  assert.equal(ok(r), 'EUNREADABLE');
+  assert.equal(fs.readFileSync(file, 'utf8'), '[{"id":"mi');
+});

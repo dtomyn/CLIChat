@@ -44,7 +44,7 @@ function openSettings(focus) {
       <div class="field"><label>Appearance</label><div class="seg" id="sTheme">${[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-v="${k}" class="${(s.theme || 'system') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
       <details class="advanced"><summary>${icon('settings')} Advanced</summary>
         <div class="field"><label>Reply details</label><button type="button" class="option-card skill-toggle ${s.showCost ? 'active' : ''}" id="sShowCost"><span class="oc-icon">💲</span><span class="oc-text"><span class="oc-title">Show the cost of each reply</span><span class="oc-desc">When the AI engine reports it. Leave off if you're on a subscription.</span></span><span class="switch"></span></button></div>
-        <div class="field"><label>Reset built-in content</label><div class="help" style="margin:0 0 8px">Restores the original agents and prompts. Your chats are not affected.</div><button class="btn soft sm" id="sReset">${icon('refresh')}Restore defaults</button></div>
+        <div class="field"><label>Reset built-in content</label><div class="help" style="margin:0 0 8px">Puts the built-in agents, guided tasks and prompts back to how they ship. The ones you created and your chats are kept.</div><button class="btn soft sm" id="sReset">${icon('refresh')}Restore defaults</button></div>
       </details>
       <div class="field"><button type="button" class="link" id="sWelcome">Show the welcome again</button><div class="help">Walk through your name, AI engine and notebook folder once more.</div></div>`,
     leftAction: { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => { openShortcuts(); return false; } },
@@ -73,7 +73,12 @@ function openSettings(focus) {
   const otherFolders = otherFoldersList($('#sOtherFolders', el), null, { addButton: () => $('#sOtherAdd', el) });
   $('#sOtherAdd', el).addEventListener('click', () => otherFolders.add());
   $('#sFolderBtn', el).addEventListener('click', async () => { const p = await pickFolder(s.workspace); if (p) { s.workspace = p; $('#sFolder', el).value = p; } });
-  $('#sReset', el).addEventListener('click', () => modal({ title: 'Restore defaults?', sub: 'Built-in agents and prompts go back to how they shipped. Ones you created are removed.', actions: [{ label: 'Cancel' }, { label: 'Restore', danger: true, run: async () => { await api('/api/reset', { method: 'POST' }); toast('Defaults restored'); location.reload(); } }] }));
+  // Restore defaults (intent 81): built-ins go back and deleted ones return; the user's own are kept unless ticked.
+  $('#sReset', el).addEventListener('click', () => modal({
+    title: 'Restore defaults?', sub: 'Built-in agents, guided tasks and prompts go back to how they ship, and built-ins you deleted come back. Your changes to them are lost. Ones you created are kept. Workflows and chats are not affected.',
+    body: '<label class="schedule-permission"><input type="checkbox" id="resetRemoveMine"> Also remove the ones I created</label>',
+    actions: [{ label: 'Cancel' }, { label: 'Restore', danger: true, run: async (dlg) => { await api('/api/reset', { method: 'POST', body: { removeMine: $('#resetRemoveMine', dlg).checked } }); toast('Defaults restored'); location.reload(); } }],
+  }));
   if (focus === 'engine') setTimeout(() => $('#engineField', el).scrollIntoView({ block: 'center' }), 50);
   if (focus === 'foundry') setTimeout(() => { $('#foundryField', el).scrollIntoView({ block: 'center' }); $('#sFoundry', el).focus(); }, 50);
 }

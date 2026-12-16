@@ -43,11 +43,13 @@ test.after(async () => {
 
 test('another site cannot reach the API through a path that only parses to /api/', async () => {
   store.assistants.upsert({ id: 'custom-agent', name: 'Mine' });
+  store.assistants.upsert({ id: 'lumen', name: 'Changed Lumen' }); // Restore defaults keeps custom agents (intent 81) but not this
   assert.equal(await raw('/api/reset', { method: 'POST', headers: crossSite, body: '{}' }), 403);
   for (const target of ['//x/api/reset', '/\\x/api/reset', 'http://localhost/api/reset']) {
     assert.equal(await raw(target, { method: 'POST', headers: crossSite, body: '{}' }), 400, target);
   }
   assert.ok(store.assistants.get('custom-agent'), 'nothing was reset');
+  assert.equal(store.assistants.get('lumen').name, 'Changed Lumen', 'nothing was reset');
   // The page itself still loads, and same-origin API calls still work.
   assert.equal(await raw('/'), 200);
   assert.equal(await raw('/api/skills', { headers: { Origin: `http://localhost:${port}`, 'Sec-Fetch-Site': 'same-origin' } }), 200);

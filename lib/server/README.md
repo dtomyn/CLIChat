@@ -15,7 +15,7 @@ Each file in `routes/` exports `async route(req, res, url, { resource, rid, acti
 | `connections.js` | `connections/workiq`, `connections/ado` |
 | `chat.js` | `chat` (send, stop, approvals), `conversations` |
 | `schedules.js` | `schedules` |
-| `library.js` | `assistants`, `recipes` |
+| `library.js` | `assistants`, `recipes`, `prompts` (and `/:id/builtin` for a changed built-in) |
 
 To add an API route, put it in the matching file (or add a new file and list it in `ROUTES`). Keep `allowedRequest()` in front of it.
 
@@ -48,6 +48,6 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `insights.js` | Usage numbers for the Insights page |
 | `workflow-insights.js` | The Insights page's Workflows section, free of the store: `workflowInsights` (stage times, send-back rates and causes, overrides, decisions, rounds; finished runs only, from the run records) |
 | `http-util.js` | `send`, `readBody`, `json` |
-| `state.js` | Handles set at startup (`scheduleRunner`) |
+| `state.js` | Handles set at startup (`scheduleRunner`, `builtinsUpdated`) |
 
 Dependencies go one way: routes → shared logic → `workspace.js` / `http-util.js`. `lifecycle.js` uses `chat.js`, but `chat.js` must not require `lifecycle.js`. That is why the stage labels are in their own module.

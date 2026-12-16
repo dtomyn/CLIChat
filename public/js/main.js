@@ -34,8 +34,16 @@ async function boot() {
   setInterval(pollRuns, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollRuns(); }); // catch up when the tab comes back
   if (!S.settings.onboarded) openOnboarding();
+  builtinsNote(status.builtinsUpdated);
   loadLists();
   loadEngines();
+}
+
+// After a start that updated built-ins the user never changed (intent 81): a quiet note, once per start (not again on reload).
+function builtinsNote(note) {
+  if (!note?.count) return;
+  try { if (localStorage.getItem('lumen-builtins-note') === String(note.at)) return; localStorage.setItem('lumen-builtins-note', String(note.at)); } catch { /* no storage: show it */ }
+  toast(note.count === 1 ? '1 built-in agent or prompt was updated.' : `${note.count} built-in agents and prompts were updated.`, 'refresh', { ms: 6000 });
 }
 
 // The lists the first paint does not need. Each fills in when its own request answers; one that fails is named in a

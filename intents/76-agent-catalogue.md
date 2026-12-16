@@ -65,8 +65,9 @@ can use straight away shown first, so that I can find a helper without reading s
 ## Limits
 - Whether Foundry is set up is what the engine check reports; until it has answered, the page treats Foundry as not set
   up.
-- Saved copies of built-in agents are full copies, so a category changed in a newer shipped file does not reach an
-  existing install by itself ([81](proposed/81-update-built-ins.md)); only a missing category is filled in.
+- Saved copies of built-in agents are full copies. A category changed in a newer shipped file reaches an install at
+  start-up only when the user has not changed that agent ([81](81-update-built-ins.md)); otherwise the agent is marked
+  **Update available**. A missing category is filled in when listed.
 - The guided tasks' categories are data in `defaults/recipes.json`, not read from the shared list; a test keeps them
   inside it.
 

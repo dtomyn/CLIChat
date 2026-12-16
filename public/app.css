@@ -184,6 +184,12 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .recipe-meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: auto; padding-top: 6px; }
 .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); color: var(--text-2); border: 1px solid var(--border); }
 .badge.accent { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+/* Intent 81: "Update available" on a built-in the user changed, and the dialog comparing the two versions. */
+.update-mark { align-self: flex-start; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); border: 1px solid transparent; cursor: pointer; position: relative; white-space: nowrap; }
+.update-mark:hover, .update-mark:focus-visible { border-color: var(--accent); }
+.card-with-mark { position: relative; display: grid; }
+.card-with-mark > .update-mark { position: absolute; top: 14px; right: 14px; z-index: 1; }
+.builtin-diff td.builtin-text { white-space: pre-wrap; width: 42%; }
 
 /* Composer */
 .composer-wrap { width: 100%; }

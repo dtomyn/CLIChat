@@ -32,6 +32,7 @@ The browser UI is made of native ES modules. There is no bundler and no build st
 | `folder.js` | Project folder picker and files drawer |
 | `runs.js` | Guided lifecycle runs, workflow editor, `showDiff` |
 | `agents.js` | Agents page and agent builder |
+| `builtin-updates.js` | Built-ins the user changed: the **Update available** mark, the compare dialog, **Restore original** |
 | `prompts.js` | Guided tasks (recipes): gallery page, question form (runner), builder and schedules |
 | `prompt-lab.js` | Quick prompts: topic tabs under the home message box, Prompt Lab (dialog and page), [blanks] in the message box, saving your own |
 | `insights.js` | Insights page |

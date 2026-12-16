@@ -20,6 +20,7 @@ const { send } = require('./lib/server/http-util');
 const { workspaceFile } = require('./lib/server/workspace');
 const { runTurn, running } = require('./lib/server/chat');
 const { openPath } = require('./lib/server/folders');
+const builtinUpdates = require('./lib/builtin-updates');
 
 const PORT = process.env.PORT === undefined ? 4317 : Number(process.env.PORT);
 const HOST = '127.0.0.1'; // local only
@@ -114,6 +115,13 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, e.httpStatus || 500, { error: e.message }); else res.end();
   }
 });
+
+// Built-ins a newer Lumen improved arrive by themselves when the user never changed them (intent 81). Runs once, after the
+// store has loaded and added new built-ins; the page shows the count once as a note (GET /api/status).
+try {
+  const { updated } = builtinUpdates.sync(store);
+  if (updated) state.builtinsUpdated = { count: updated, at: Date.now() };
+} catch (e) { console.error(`Lumen couldn't check its built-in agents and prompts for updates: ${e.message}`); }
 
 // Chats deleted more than 30 days ago are removed for good: at start and once a day (intent 78).
 let trashTimer = null;

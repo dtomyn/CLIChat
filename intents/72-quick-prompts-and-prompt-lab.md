@@ -25,7 +25,9 @@ Microsoft 365 Copilot), so that I can start quickly without filling in a form.
 
 ## Behaviour (as implemented)
 - Quick prompts are `{ id, title, text, topic, group?, agentId, builtin? }`, stored in `data/prompts.json`. 26
-  built-ins ship in `defaults/prompts.json`. Installs that already exist pick them up on the next start.
+  built-ins ship in `defaults/prompts.json`. Installs that already exist pick them up on the next start, and a changed
+  built-in replaces the saved one unless the user changed it; a changed one shows **Update available** and a
+  **Restore original** icon on its row ([81](81-update-built-ins.md)).
 - Every guided task also appears as a quick prompt (`task:<id>`). Its `{{field}}` placeholders become `[label]`, a
   pick-one becomes `[a / b / c]`, and its topic is guessed from the name and description.
 - Tabs for **Lumen** come from built-in prompts grouped by `group` (first four groups). For another agent the tabs

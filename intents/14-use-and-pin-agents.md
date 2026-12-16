@@ -27,6 +27,8 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 | Sidebar agent | Clears the draft and opens home with that agent selected. |
 | **⋯ › Pin to sidebar / Unpin from sidebar** | Adds or removes the agent from `settings.pinnedAgents`; toast "Pinned to the sidebar" / "Removed from the sidebar". |
 | **⋯ › Duplicate** | Saves a copy named `<name> (copy)` (new id, not built-in). |
+| **⋯ › Restore original** (a built-in you changed) | Puts that agent back to how it ships ([81](81-update-built-ins.md)). |
+| **Update available** (on the card of a built-in you changed) | Compares yours with the newer shipped version: **Use the new version** or **Keep mine** ([81](81-update-built-ins.md)). |
 | **⋯ › Delete** | Confirms "Delete <name>?" ("Existing chats with this agent are kept."), then removes it. |
 
 ## Behaviour (as implemented)
@@ -43,9 +45,12 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
   the first built-ins in the server's order (`S.assistantOrder`), never **Lumen** and never a Foundry agent. A fresh
   install shows Requirements Coach, Project Partner, Schedule Analyst and Ask the Plan. Empty list text: "Pin agents here from the Agents page."
 - Deleting a built-in agent records it in `data/assistants.removed.json`, so it is not re-added on the next start;
-  **Settings › Advanced › Restore defaults** brings it back (and removes agents the user created).
+  **Settings › Advanced › Restore defaults** brings it back. Restore defaults keeps the agents the user created unless
+  **Also remove the ones I created** is ticked ([81](81-update-built-ins.md)).
 - Each agent is its own file, `data/agents/<id>.json` (built-ins ship as `agents/<id>.json` in the app folder). An older single `data/assistants.json` is split into that folder on first start and kept as `assistants.json.bak`.
-- New built-ins from a newer version are added to the saved list on start unless the user deleted them.
+- New built-ins from a newer version are added to the saved list on start unless the user deleted them. Changed
+  built-ins replace the saved copy on start when the user never changed it; otherwise the card shows **Update
+  available** ([81](81-update-built-ins.md)).
 - Each card shows its skills as chips with a **Lumen only** badge (`skillChips`).
 - **Search** (`agentSearchText`, `filterAgentCards`): case-insensitive; every typed word must appear in the agent's
   name, tagline, description or skill titles. Agents whose name matches are listed first. **Create an agent** always
@@ -83,4 +88,4 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 `public/js/agents.js`, `public/js/sidebar.js`, `public/js/home.js`, `public/js/composer.js` (`renderAssistantsPage`, `agentSearchText`, `filterAgentCards`, `AGENT_SORTS`, `sortedAgents`, `pinnedAgentIds`, `togglePinAgent`, `renderAgentList`, `renderHome`,
 `homeClicks`, `skillChips`, `#assistantPill` menu and `pickAgent` in `bindComposer`), `public/js/state.js` (`setAssistants`), `lib/server/routes/chat.js` (`PATCH /api/conversations/:id` `assistantId`), `public/index.html` (`#agentList`),
 `lib/server/routes/library.js`, `lib/server/chat.js` (`/api/assistants` routes, `buildSystemPrompt`, `runTurn`), `lib/store.js` (`folderCollection`: one file per agent, legacy split, seeding,
-`removed.json`, `reset`), `lib/builtin-agents.js`, `agents/<id>.json`.
+`removed.json`, `reset`), `lib/builtin-agents.js`, `lib/builtin-updates.js`, `public/js/builtin-updates.js`, `agents/<id>.json`.

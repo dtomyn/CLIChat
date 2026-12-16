@@ -12,6 +12,7 @@ import { pickFolder } from './folder.js';
 import { rerenderCurrent, switchAgent } from './chat-actions.js';
 import { sendMessage } from './streaming.js';
 import { quickFromRecipe, usePrompt } from './prompt-lab.js';
+import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
 
 function renderRecipesPage() {
   S.view = 'recipes'; setNav('recipes');
@@ -34,13 +35,14 @@ function renderRecipesPage() {
         return `<div class="schedule-card"><div><strong>${esc(r?.name || 'Deleted prompt')}</strong><div class="help">${!s.enabled ? 'Paused' : s.nextRunAt ? `Next run: ${esc(new Date(s.nextRunAt).toLocaleString())}` : 'Window finished'} · ${esc(result)}</div>${s.lastConversationId ? `<button class="schedule-link" data-schedule-chat="${esc(s.lastConversationId)}">Open last chat</button>` : ''}</div>
           <div class="schedule-actions">${r ? `<button class="btn soft sm" data-schedule-edit="${esc(s.id)}" ${s.running ? 'disabled title="Running now. Try again when it finishes."' : ''}>Edit</button>` : ''}<button class="btn soft sm" data-schedule-toggle="${esc(s.id)}">${s.enabled ? 'Pause' : 'Resume'}</button><button class="btn soft sm" data-schedule-run="${esc(s.id)}" ${s.running ? 'disabled' : ''}>Run now</button><button class="btn soft sm" data-schedule-delete="${esc(s.id)}">Delete</button></div></div>`;
       }).join('') : '<div class="conv-empty">No scheduled tasks yet. Open a guided task and choose Repeat…</div>'}</div>` : `<div class="recipe-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
-        ${list.map((r) => recipeCard(r, true)).join('')}
+        ${list.map((r) => (r.updateAvailable ? `<div class="card-with-mark">${recipeCard(r, true)}${updateMarkHTML(r)}</div>` : recipeCard(r, true))).join('')}
         <button class="recipe-card new-card" data-new-recipe style="min-height:170px"><span class="plus" style="width:40px;height:40px">${icon('plus')}</span><b>Create a guided task</b></button>
       </div>`}
     </div></div>`;
   $('#view').firstElementChild.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-tab],[data-recipe],[data-new-recipe],[data-schedule-toggle],[data-schedule-edit],[data-schedule-run],[data-schedule-delete],[data-schedule-chat],[data-export-prompts],[data-go-prompts]'); if (!t) return;
+    const t = e.target.closest('[data-tab],[data-recipe],[data-new-recipe],[data-schedule-toggle],[data-schedule-edit],[data-schedule-run],[data-schedule-delete],[data-schedule-chat],[data-export-prompts],[data-go-prompts],[data-builtin-update]'); if (!t) return;
     if ('goPrompts' in t.dataset) return go('prompts');
+    if (t.dataset.builtinUpdate) return openBuiltinUpdate('recipes', S.recipes.find((x) => x.id === t.dataset.builtinUpdate), reloadRecipes);
     if ('exportPrompts' in t.dataset) exportPromptsToCopilot();
     else if (t.dataset.tab) { S.recipeTab = t.dataset.tab; renderRecipesPage(); }
     else if (t.dataset.recipe) openRecipeRunner(t.dataset.recipe);
@@ -333,12 +335,13 @@ function openRecipeBuilder(existing, prefill) {
         <div class="chip-list" id="rChips" style="margin-bottom:8px">${chipsHTML()}</div>
         <textarea class="textarea" id="rTemplate" rows="6" placeholder="Write the request. Click the chips above to drop in the answers. e.g. Prepare 10 interview questions about {{topic}}...">${esc(r.template)}</textarea>
         <div class="help">Answers are inserted wherever you see {{like_this}}.</div></div>`,
-    leftAction: existing && !existing.builtin ? { label: 'Delete', icon: 'trash', danger: true, run: async () => { await api(`/api/recipes/${existing.id}`, { method: 'DELETE' }); S.recipes = await api('/api/recipes'); rerenderPage(); toast('Prompt deleted', 'trash'); } } : null,
+    leftAction: existing && !existing.builtin ? { label: 'Delete', icon: 'trash', danger: true, run: async () => { await api(`/api/recipes/${existing.id}`, { method: 'DELETE' }); S.recipes = await api('/api/recipes'); rerenderPage(); toast('Prompt deleted', 'trash'); } }
+      : existing?.customized ? { label: 'Restore original', icon: 'refresh', run: () => restoreOriginal('recipes', existing, reloadRecipes) } : null, // a built-in the user changed (intent 81)
     actions: [{ label: 'Cancel' }, { label: existing ? 'Save' : 'Create', grad: true, run: async (el) => {
       collect(el);
       if (!r.name.trim()) { toast('Give it a name', 'alert'); return false; }
       if (!r.template.trim()) r.template = r.fields.map((f) => `${f.label}: {{${f.key}}}`).join('\n');
-      const { builtin, ...body } = r;
+      const { builtin, customized, updateAvailable, ...body } = r;
       if (existing) await api(`/api/recipes/${existing.id}`, { method: 'PUT', body }); else await api('/api/recipes', { method: 'POST', body });
       S.recipes = await api('/api/recipes'); rerenderPage();
       toast(existing ? 'Prompt saved' : 'Prompt saved to your gallery', 'spark');
@@ -380,5 +383,6 @@ async function exportPromptsToCopilot() {
 }
 
 function rerenderPage() { if (S.view === 'recipes') renderRecipesPage(); else rerenderCurrent(); }
+async function reloadRecipes() { S.recipes = await api('/api/recipes'); rerenderPage(); }
 
 export { openRecipeBuilder, openRecipeRunner, renderRecipesPage };
