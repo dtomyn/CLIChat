@@ -99,7 +99,7 @@ function friendlyError(msg) {
     return `Microsoft 365: ${workiq.diagnostic(msg)} Open Settings > Connections > SharePoint & Microsoft 365 to check sign-in and connection details.`;
   }
   if (/no authentication|not (logged|signed) in|\/login|unauthori[sz]ed|401/i.test(msg)) {
-    return 'GitHub Copilot isn\'t signed in on this computer. Open a terminal, run `copilot` and type `/login` (or run `gh auth login`), then try again.';
+    return `GitHub Copilot isn't signed in on this computer. ${msg}`;
   }
   if (/subscription|not enabled|access denied|policy|403/i.test(msg)) return `Your GitHub account can't use GitHub Copilot on this computer (check your Copilot subscription or your organization's policy). ${msg}`;
   if (/quota|rate.?limit|429/i.test(msg)) return `Copilot's usage limit was reached. Try again later or pick a different model. ${msg}`;
@@ -162,10 +162,18 @@ module.exports = {
   detect() {
     return new Promise((resolve) => {
       run(['--no-auto-update', '--version'], { timeout: 15000 }, (err, stdout) => {
-        if (err) return resolve({ available: false, message: 'GitHub Copilot isn\'t installed on this computer. Install it (`winget install GitHub.Copilot` or `npm i -g @github/copilot`), then run `copilot` and `/login` once — or sign in with `gh auth login`.' });
+        if (err) return resolve({ available: false, problem: 'missing', message: 'GitHub Copilot isn\'t installed on this computer. Install it (`winget install GitHub.Copilot` or `npm i -g @github/copilot`), then run `copilot` and `/login` once — or sign in with `gh auth login`.', steps: [
+          { text: 'Open the Start menu, type PowerShell and press Enter.' },
+          { text: 'Paste this line and press Enter:', command: 'winget install GitHub.Copilot' },
+          { text: 'When it has finished, type this line and press Enter:', command: 'copilot' },
+          { text: 'Type this and press Enter, then follow the sign-in page that opens:', command: '/login' },
+          { text: 'Come back to Lumen, open Settings and choose Check again.' }] });
         const version = String(stdout).trim().split('\n')[0];
         const major = Number((/(\d+)\.\d+/.exec(version) || [])[1]);
-        if (major < 1) return resolve({ available: false, version, message: `${version} is too old for Lumen. Update it with \`copilot update\` (1.0 or later is needed).` });
+        if (major < 1) return resolve({ available: false, version, problem: 'old', steps: [
+          { text: 'Open the Start menu, type PowerShell and press Enter.' },
+          { text: 'Paste this line and press Enter:', command: 'copilot update' },
+          { text: 'Come back to Lumen, open Settings and choose Check again.' }], message: `${version} is too old for Lumen. Update it with \`copilot update\` (1.0 or later is needed).` });
         resolve({ available: true, version });
       });
     });

@@ -7,17 +7,11 @@ import { go } from './router.js';
 import { modal } from './modal.js';
 import { rerenderCurrent } from './chat-actions.js';
 import { otherFoldersList, pickFolder } from './folder.js';
+import { engineCards, useEngineList } from './engine-card.js';
 import { adoReady, openAdoSettings, openWorkiqSettings } from './connections.js';
 
-function providerCards(selected) {
-  if (!S.providers) return '<div class="help" id="enginesChecking">Checking…</div>';
-  return S.providers.filter((p) => !p.agentOnly).map((p) => `
-    <button class="option-card ${p.id === selected ? 'active' : ''}" data-provider="${esc(p.id)}">
-      <span class="oc-icon">${p.id.startsWith('claude') ? '🟣' : p.id.startsWith('copilot') ? '🐙' : '🔌'}</span>
-      <span class="oc-text"><span class="oc-title">${esc(p.name)} ${p.available ? `<span class="status-tag ok"><i class="dot ok" style="box-shadow:none"></i>Installed</span>` : `<span class="status-tag bad">Not set up</span>`}</span>
-      <span class="oc-desc">${esc(p.available ? `${p.vendor}${p.version ? ` · ${p.version}` : ''}` : p.message || p.description)}</span></span>
-    </button>`).join('');
-}
+useEngineList(() => S.providers);
+const providerCards = (selected) => engineCards(S.providers, selected);
 
 function foundryTag() {
   const f = (S.providers || []).find((p) => p.id === 'foundry');
@@ -33,7 +27,7 @@ function openSettings(focus) {
       <div class="field"><label for="sName">Your name</label><input class="input" id="sName" value="${esc(s.userName || '')}" placeholder="What should Lumen call you?"></div>
       <div class="field" id="engineField"><label style="display:flex;align-items:center;justify-content:space-between">AI engine <button class="link" id="refreshEngines" style="font-weight:500">${icon('refresh')} Check again</button></label>
         <div class="option-cards" id="providerCards">${providerCards(s.providerId)}</div>
-        <div class="help">Lumen is pluggable — it runs on whichever AI tool is installed on this computer. Add more engines by dropping a file into the <code>providers</code> folder.</div></div>
+        <div class="help">Lumen uses an AI tool installed on this computer. Choose the one to use by default.</div></div>
       <div class="field" id="connectionsField"><label>Connections</label><div class="option-cards">
         <button type="button" class="option-card" id="sAdo"><span class="oc-icon">🔷</span><span class="oc-text"><span class="oc-title">Azure DevOps ${adoReady() ? `<span class="status-tag ok"><i class="dot ok" style="box-shadow:none"></i>Connected</span>` : '<span class="status-tag">Not set up</span>'}</span>
           <span class="oc-desc">${adoReady() ? esc(`${S.settings.ado.project}${S.settings.ado.team ? ` · ${S.settings.ado.team}` : ''} · ${S.settings.ado.orgUrl.replace(/^https:\/\//, '')}`) : 'Search and update work items and wiki pages. Every change waits for your approval.'}</span></span></button>

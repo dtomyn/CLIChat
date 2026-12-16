@@ -155,7 +155,11 @@ module.exports = {
     return new Promise((resolve) => {
       const c = cli.command(BIN, ['--version']);
       execFile(c.command, c.args, { ...c.options, timeout: 15000, windowsHide: true }, (err, stdout) => {
-        if (err) return resolve({ available: false, message: 'Claude Code isn\'t installed on this computer. Install it from https://claude.com/claude-code, then run `claude` once to sign in.' });
+        if (err) return resolve({ available: false, problem: 'missing', message: 'Claude Code isn\'t installed on this computer. Install it from https://claude.com/claude-code, then run `claude` once to sign in.', steps: [
+          { text: 'Open https://claude.com/claude-code in your web browser and follow the download instructions for Windows.' },
+          { text: 'When it has installed, open the Start menu, type PowerShell and press Enter.' },
+          { text: 'Type this line and press Enter. Follow the sign-in page that opens:', command: 'claude' },
+          { text: 'Come back to Lumen, open Settings and choose Check again.' }] });
         resolve({ available: true, version: String(stdout).trim() });
       });
     });
