@@ -68,7 +68,7 @@ None stored.
    `limits: { uploadBytes }`), and read it in the page, so the number is not written twice.
 3. `notebookFiles` returns `{ files, truncated }`; `fileMention` draws the note. `openRecipeRunner` keeps
    `truncated` from its own request and draws the same note.
-4. Tests: a browser test for the three cases is part of [96](96-chat-path-tests.md); a unit test that a 26 MB body
+4. Tests: a browser test for the three cases is part of [96](../96-chat-path-tests.md); a unit test that a 26 MB body
    to `/api/upload` answers 413 with the message.
 5. Update [08](../08-attach-and-reference-files.md) and [16](../16-run-a-prompt.md).
 

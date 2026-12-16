@@ -1,6 +1,6 @@
 # 82 — Keep the thread in long chats (proposed)
 
-**Status:** proposed, not built · **Size:** M · **Needs first:** nothing ([96](96-chat-path-tests.md) first is
+**Status:** proposed, not built · **Size:** M · **Needs first:** nothing ([96](../96-chat-path-tests.md) first is
 safer). Ground rules and how to verify: [README](README.md).
 
 ## Intent
