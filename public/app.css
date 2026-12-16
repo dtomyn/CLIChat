@@ -130,6 +130,7 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .schedule-list { display: grid; gap: 12px; }
 .schedule-card { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .schedule-actions, .schedule-days { display: flex; flex-wrap: wrap; gap: 8px; }
+.schedule-answers-head { margin: 14px 0 8px; font-size: 14px; }
 .schedule-days label, .schedule-permission { display: inline-flex; align-items: center; gap: 5px; }
 .schedule-link { color: var(--accent-text); font-size: 13px; text-decoration: underline; }
 @media (max-width: 600px) { .schedule-card { align-items: flex-start; flex-direction: column; } }

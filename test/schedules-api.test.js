@@ -95,3 +95,16 @@ test('changing a schedule keeps its id and history, keeps it paused, and takes n
   await request(`/api/schedules/${created.id}/run-now`, 'POST'); await finished(created.id);
   assert.match(calls.at(-1).prompt, /Write about budget/);
 });
+
+test('timing restarts only when When actually changes', async () => {
+  const recipe = store.recipes.upsert({ name: 'Restart note', assistantId: 'lumen', access: 'chat', fields: [{ key: 'topic', label: 'Topic', type: 'text' }], template: 'About {{topic}}' });
+  const when = { kind: 'weekly', time: '09:00', days: [1] };
+  const made = (await request('/api/schedules', 'POST', { recipeId: recipe.id, values: { topic: 'a' }, workspace, when })).data;
+  store.schedules.upsert({ id: made.id, resumedAt: 111 });
+  await request(`/api/schedules/${made.id}`, 'PUT', { values: { topic: 'b' }, workspace });
+  assert.equal(store.schedules.get(made.id).resumedAt, 111);
+  await request(`/api/schedules/${made.id}`, 'PUT', { when: { days: [1], time: '09:00', kind: 'weekly' }, values: { topic: 'c' } });
+  assert.equal(store.schedules.get(made.id).resumedAt, 111);
+  await request(`/api/schedules/${made.id}`, 'PUT', { when: { ...when, time: '10:00' } });
+  assert.notEqual(store.schedules.get(made.id).resumedAt, 111);
+});

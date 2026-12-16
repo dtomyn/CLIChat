@@ -235,7 +235,9 @@ function openScheduleForm(recipe, values, onSaved, schedule = null) {
         for (const f of fields) vals[f.key] = f.type === 'file' ? (files[f.key]?.path || '') : ($(`[data-field="${f.key}"]`, el)?.value || '').trim();
         const required = fields.filter((f) => !f.optional && !/optional/i.test(f.placeholder || '')).find((f) => !vals[f.key]);
         if (required) { toast(`Please ${required.type === 'file' ? 'choose' : 'fill in'} “${required.label}”`, 'alert'); $(`[data-field="${required.key}"],[data-file-select="${required.key}"]`, el)?.focus(); return false; }
-        await api(`/api/schedules/${schedule.id}`, { method: 'PUT', body: { when, values: vals, workspace: folder, allowEdit } });
+        const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
+        // Timing restarts only when When changed, so it is sent only then.
+        await api(`/api/schedules/${schedule.id}`, { method: 'PUT', body: { ...(same(when, schedule.when) ? {} : { when }), values: vals, workspace: folder, allowEdit } });
       }
       S.schedules = await api('/api/schedules'); onSaved(); toast(editing ? 'Schedule changed' : 'Schedule saved');
     } }],
@@ -251,6 +253,7 @@ function openScheduleForm(recipe, values, onSaved, schedule = null) {
     const v = values[f.key] ?? '';
     if (f.type === 'file') { if (v) files[f.key] = { path: v, name: v.split(/[\\/]/).pop() }; continue; }
     const input = $(`[data-field="${f.key}"]`, m.el); if (!input) continue;
+    if (f.type === 'select' && !(f.options || []).includes(v)) continue; // no longer one of the choices: keep the default
     input.value = v;
     if (f.type === 'select') $$('[data-seg-opt]', m.el).filter((b) => b.parentElement.dataset.seg === f.key).forEach((b) => { const on = b.textContent === v; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
   }
