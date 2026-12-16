@@ -155,7 +155,18 @@ if (!REAL) registry.providers.fake = {
       emit({ type: 'text', text: r.text });
     } catch (e) { emit({ type: 'error', message: e.message }); }
   },
-  async complete() { return 'Test chat'; },
+  // "Draft it" in the workflow editor (intent 77) gets a fixed workflow: its second stage names an agent this install
+  // doesn't have, so it is drafted with Lumen. Every other short answer (chat titles) is "Test chat".
+  async complete({ prompt } = {}) {
+    if (/^Design a delivery workflow/.test(prompt || '')) {
+      return JSON.stringify({ name: 'Vendor onboarding', emoji: '🤝', stages: [
+        { name: 'Gather requirements', agent: 'requirements-refiner', instructions: 'List the vendor requirements in {{sources}}.' },
+        { name: 'Security review', agent: 'no-such-agent', instructions: 'Review {{prev}} for security risks.' },
+        { name: 'Write stories', agent: 'story-writer', instructions: 'Turn {{prev}} into user stories.' },
+      ] });
+    }
+    return 'Test chat';
+  },
 };
 
 // Stand-in Microsoft Foundry (Contoso agents): canned hosted-agent replies, no Azure. E2E_FOUNDRY=live uses the real

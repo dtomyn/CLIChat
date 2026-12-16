@@ -163,3 +163,77 @@ test('a workflow that a stage of an unfinished run still runs cannot be deleted'
   assert.match(refused.data.error, /The run "Parent run" still uses this workflow/);
   assert.ok(store.pipelines.get(child.data.id));
 });
+
+// Intent 77: opening a workflow in the editor and saving it without changes writes the same record. The editor reads
+// every field back whether or not its section is open (e2e/workflow-stage-kinds.spec.js checks the page); this checks the
+// server half for the six built-in workflows: what GET /api/pipelines gives, PUT back as it is, is stored unchanged.
+test('the six built-in workflows saved back unchanged keep the same record', async () => {
+  const norm = (v) => (Array.isArray(v) ? v.map(norm) : v && typeof v === 'object'
+    ? Object.fromEntries(Object.keys(v).filter((k) => !['updatedAt', 'builtin'].includes(k) && !(k === 'gateCheck' && v[k] == null)).sort().map((k) => [k, norm(v[k])])) : v);
+  const builtins = (await request('/api/pipelines')).data.filter((p) => p.builtin);
+  assert.deepEqual(builtins.map((p) => p.id).sort(), ['aidlc', 'architecture', 'change-training', 'change-triage', 'data-mapping', 'release']);
+  for (const p of builtins) {
+    const { builtin, ...body } = p;
+    assert.equal((await request(`/api/pipelines/${p.id}`, 'PUT', body)).status, 200, p.id);
+    const after = (await request('/api/pipelines')).data.find((x) => x.id === p.id);
+    assert.deepEqual(norm(after), norm(p), p.id);
+  }
+});
+
+// "Draft it" (intent 77): the engine's answer is checked the way a saved workflow is, and nothing is saved.
+const { checkDraft, UNUSABLE } = require('../lib/server/pipeline-draft');
+const draftStage = (name, agent, instructions) => ({ name, agent, instructions });
+
+test('a drafted workflow runs its stages one after another, with agents this install has and a person approving each', () => {
+  const raw = `Here it is:\n${JSON.stringify({ name: 'Vendor onboarding', emoji: '🤝', stages: [
+    draftStage('Gather requirements', 'requirements-refiner', 'List the requirements in {{sources}}.'),
+    draftStage('Security review', 'no-such-agent', 'Review the requirements for {{input.region}} risks.'),
+    { name: 'Write stories', agent: 'story-writer', instructions: 'Turn {{prev}} into stories.', approves: false, when: { stage: 'stage-1', is: ['x'] }, after: [] },
+  ] })}\nDone.`;
+  const d = checkDraft(raw);
+  assert.equal(d.name, 'Vendor onboarding');
+  assert.equal(d.emoji, '🤝');
+  assert.equal(d.id, undefined);
+  assert.deepEqual(d.stages.map((s) => s.assistantId), ['requirements-refiner', 'lumen', 'story-writer']);
+  assert.deepEqual(d.stages.map((s) => s.output), ['01-gather-requirements.md', '02-security-review.md', '03-write-stories.md']);
+  // The stage that names no earlier output gets it; a run-setting placeholder (no run settings are drafted) is plain text.
+  assert.equal(d.stages[1].prompt, 'From {{prev}}: Review the requirements for region risks.');
+  for (const s of d.stages) {
+    for (const key of ['after', 'when', 'gate', 'choices', 'loops', 'requires', 'optional']) assert.equal(s[key], undefined, `${s.name} ${key}`);
+  }
+  assert.equal(d.gateCheck, null);
+  assert.equal(d.inputs, undefined);
+});
+
+test('a draft that is not JSON, or has too few or too many stages, is refused in plain words', () => {
+  const stages = (n) => Array.from({ length: n }, (_, i) => draftStage(`Stage ${i + 1}`, 'lumen', 'Do it from {{prev}} {{sources}}.'));
+  assert.throws(() => checkDraft('Test chat'), { message: UNUSABLE });
+  assert.throws(() => checkDraft('{"name": "Broken", "stages": [}'), { message: UNUSABLE });
+  assert.throws(() => checkDraft(JSON.stringify({ name: 'One', stages: stages(1) })), { message: UNUSABLE });
+  assert.throws(() => checkDraft(JSON.stringify({ name: 'Nine', stages: stages(9) })), { message: UNUSABLE });
+  assert.throws(() => checkDraft(JSON.stringify({ name: 'Odd', stages: [null, 'x'] })), { message: UNUSABLE });
+  assert.equal(checkDraft(JSON.stringify({ name: 'Eight', stages: stages(8) })).stages.length, 8);
+  assert.equal(UNUSABLE, "Lumen couldn't draft that. Describe it differently, or add the stages yourself.");
+});
+
+test('POST /api/pipelines/draft returns a draft from the engine and saves nothing', async () => {
+  const saved = (await request('/api/pipelines')).data.length;
+  const prompts = [];
+  fake.complete = async ({ prompt }) => { prompts.push(prompt); return JSON.stringify({ name: 'Two step', emoji: '✅', stages: [draftStage('Draft', 'lumen', 'Draft from {{sources}}.'), draftStage('Check', 'unknown', 'Check {{prev}}.')] }); };
+  try {
+    const ok = await request('/api/pipelines/draft', 'POST', { description: 'Draft a memo, then check it' });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(ok.data.stages.map((s) => s.assistantId), ['lumen', 'lumen']);
+    assert.match(prompts[0], /Draft a memo, then check it/);
+    assert.match(prompts[0], /"requirements-refiner" = /);
+    assert.equal((await request('/api/pipelines')).data.length, saved);
+    // An engine that isn't working, or a reply with nothing usable, gets the same plain message.
+    fake.complete = async () => { throw new Error('not signed in'); };
+    const broken = await request('/api/pipelines/draft', 'POST', { description: 'Anything' });
+    assert.equal(broken.status, 400);
+    assert.equal(broken.data.error, UNUSABLE);
+    fake.complete = async () => 'Test chat';
+    assert.equal((await request('/api/pipelines/draft', 'POST', { description: 'Anything' })).data.error, UNUSABLE);
+    assert.equal((await request('/api/pipelines/draft', 'POST', { description: '  ' })).status, 400);
+  } finally { fake.complete = async () => 'Test chat'; }
+});

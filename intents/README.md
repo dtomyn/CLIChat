@@ -86,6 +86,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 32 | Ground answers in program knowledge documents | [32-program-knowledge.md](32-program-knowledge.md) |
 | 33 | Refine requirements into design and stories | [33-requirements-to-stories.md](33-requirements-to-stories.md) |
 | 34 | Run the lifecycle as stages with approval gates | [34-guided-lifecycle-runs.md](34-guided-lifecycle-runs.md) |
+| 77 | A simpler workflow builder | [77-simple-workflow-builder.md](77-simple-workflow-builder.md) |
 | 35 | Check requirements traceability and change impact | [35-requirements-traceability.md](35-requirements-traceability.md) |
 | 36 | Save drafts in the program's Word and PowerPoint templates | [36-save-in-program-templates.md](36-save-in-program-templates.md) |
 

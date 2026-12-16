@@ -60,7 +60,6 @@ Sizes: **S** under half a session, **M** about one session, **L** more than one.
 ### Finding the right thing
 | # | Intent | Size | Needs first |
 |---|---|---|---|
-| 77 | [A simpler workflow builder](77-simple-workflow-builder.md) | M–L | none |
 
 ### Not losing work
 | # | Intent | Size | Needs first |

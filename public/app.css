@@ -798,6 +798,28 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .pipeline-requires > label { flex:1 1 180px; }
 .pipeline-requires > label:first-of-type { flex-basis:100%; }
 .pipeline-requires .pipeline-help { margin:0; width:100%; }
+/* The workflow editor's two levels (intent 77): a stage's basics, then "More options"; the workflow's checks and run
+   settings in one closed section. */
+.pipeline-after .pipeline-help { margin:0; width:100%; }
+.pipeline-more { border-top:1px dashed var(--border); padding-top:8px; }
+.pipeline-more > summary, .pipeline-checks > summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--text-2); }
+.pipeline-more > summary:hover, .pipeline-checks > summary:hover { color:var(--text); }
+.pipeline-more-body, .pipeline-checks-body { display:grid; gap:10px; margin-top:10px; }
+.pipeline-more-body > .pipeline-help { margin:-6px 0 0; }
+.pipeline-checks { padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--panel); }
+.pipeline-checks > summary .muted { font-weight:400; }
+.pipeline-checks .pipeline-gate { padding:0; border:0; background:none; }
+.pipeline-gate > .pipeline-help { margin:-6px 0 0; }
+.pipeline-stage-note { margin:-4px 0 0; font-size:13px; color:var(--accent-text); }
+.pipeline-field { display:grid; gap:5px; font-size:13px; }
+.pipeline-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.pipeline-chips .chip { border:0; cursor:pointer; font-family:inherit; }
+.pipeline-id-pick { display:grid; gap:6px; flex:1 1 180px; }
+.pipeline-stage-note[hidden], .pipeline-id-box[hidden] { display:none; }
+.pipeline-draft { margin-bottom:0; }
+.pipeline-draft > label { display:flex!important; align-items:center; gap:8px; font-weight:600; }
+.pipeline-draft textarea { flex:1; resize:vertical; }
+.pipeline-draft .pipeline-help { margin:8px 0 0; }
 .run-checks-failed { color:var(--warn); }
 .run-checks-failed ul { color:var(--text); }
 .run-error { color:var(--danger); }

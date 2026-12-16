@@ -9,7 +9,7 @@ Each file in `routes/` exports `async route(req, res, url, { resource, rid, acti
 | Route file | Resources |
 | --- | --- |
 | `core.js` | `status`, `skills`, `demo`, `reset`, `settings`, `insights` |
-| `pipelines.js` | `pipelines` |
+| `pipelines.js` | `pipelines` (and `draft`: "Draft it" in the workflow editor; intent 77) |
 | `runs.js` | `runs` |
 | `files.js` | `diff`, `file-pair`, `changes` (a reply's file changes, `undo`, `redo`; intent 85), `file-status`, `export`, `upload`, `folder` |
 | `connections.js` | `connections/workiq`, `connections/ado` |
@@ -37,6 +37,7 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `stage-chats.js` | Which lifecycle stage a chat belongs to: `stageOfChat` reads the chat's `lifecycle` link (stamped when the stage's chat is made; older chats once) |
 | `stage-facts.js` | Facts counted in a stage's output and inputs (`stageFacts`, `countFacts`, `findIds`, ID pattern checks), with `file:line` refs |
 | `conditions.js` | "Runs only when" conditions (decision, otherwise, fact, run setting, all/any) and gate checks: `validateWhen`, `evaluateWhen`, `conditionRulesOut`, `gateBlockers` (gate checks and failed output checks), `hasApprovalChecks`; `stageDeps` (which stages a stage starts after) |
+| `pipeline-draft.js` | "Draft it" in the workflow editor (intent 77): `draftPipeline` asks the engine for a workflow, `checkDraft` checks its answer with `validatePipeline` (unknown agents become Lumen, 2 to 8 stages) |
 | `output-checks.js` | What a stage's output must have (`requires`: headings, IDs, minimum words), free of the store: `validateRequires`, `outputChecks` (pure, run with the facts), `requiresPrompt`, `describeRequires` |
 | `run-inputs.js` | Run settings a workflow asks for at run start, free of the store: `validateInputDefs`, `cleanRunInputs`, `fillInputs` (`{{input.<id>}}`), `unknownPlaceholders`, `inputMatches`, `describeInputs` |
 | `gate-override.js` | "Blocked: approve anyway with a reason" (`passGate`, `recordGate`, `clearGateOverride`) |
