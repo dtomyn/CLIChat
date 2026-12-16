@@ -36,15 +36,22 @@ allowing edits is not a leap of faith.
      it once, or notes it as created when it wasn't there, in the snapshot folder's log `.written.lumen.jsonl`. Later
      writes of the same file in that reply change nothing in the record. Lumen's own `.lumen` files are never recorded.
   2. *The engine's own file tools*: at the start of the turn (`startTurn`, before the engine runs) Lumen copies the
-     files the chat already points at, attached, pinned and saved by earlier replies, when each is a file in the chat's
-     folders of at most 20 MB. It also lists the names of the files in the chat's folders (hidden folders and
-     `node_modules` are not looked into; at most 50,000 names and 10 seconds). The engine waits at most a second for
-     that list; a longer list goes on beside it, and a file the engine makes meanwhile then counts as having no earlier
-     version (never the other way round). When the reply ends, each file it reported (a `file` event, or an engine
+     files the chat already points at, in this order: attached, pinned, then the files saved by the most recent replies
+     (the latest 200 named), each a file in the chat's folders of at most 20 MB. The copies together stop at 100 MB or
+     2 seconds (`options.copyBytes`, `options.copyMs`); a copy still running then is not waited for and is removed when
+     it ends. Files left over have no earlier version. Lumen also lists the names of the files in the chat's folders
+     (hidden folders and `node_modules` are not looked into; at most 50,000 names). The engine waits at most a second
+     for that list (`options.headStartMs`); a longer list goes on beside it. When the reply ends, Lumen waits for the
+     list until 10 seconds after the turn started (`options.listMs`), even if a folder never answers; after that the
+     list counts as incomplete. A file the engine makes while the list is being made, or with an incomplete list,
+     counts as having no earlier version (never the other way round). When the reply ends, each file it reported (a `file` event, or an engine
      file tool marked `writes`) is matched to its copy, or recorded as created when it wasn't in the list.
   A file the reply reported that is in neither group is recorded as changed with no "before" copy, unless it was not
-  written since the turn started (then the reply only named it, and it is left out). A file whose bytes are the same as
-  its copy is left out too.
+  written since the turn started, with two seconds' leeway (then the reply only named it, and it is left out). A file
+  whose content is the same as its copy is left out too. Files are compared by size and SHA-256; files over 50 MB by
+  size and last-changed time, so they are never read in full.
+  A new file is always written, even when its note can't be kept (Lumen then decides from the list of names); an
+  existing file is not replaced by a Lumen tool when its copy can't be kept (the tool reports the error).
 - **Undo** for a file (`POST /api/changes/undo`):
   - Changed: the current file is moved to `<folder>/.lumen/undone/<reply id>/<same relative path>` and the "before" copy
     is copied into its place (the copy stays, for **See changes** and a later undo).
@@ -59,10 +66,15 @@ allowing edits is not a leap of faith.
   - A file left in `.lumen/undone/` by an earlier undo is renamed `<name>.<time>.old`, never replaced.
 - **Redo** (`POST /api/changes/redo`) moves the reply's versions back from `.lumen/undone/<reply id>/`. A file changed
   since the undo is asked about the same way ("… changed since the undo. Redo anyway?"); with **Redo anyway** the
-  version there now is kept under `.lumen/undone/<reply id>-replaced-<time>/`. Once the undone copy is cleaned up, Redo
-  says "the version from the reply was cleaned up".
+  version there now is kept under `.lumen/undone/<reply id>-replaced-<time>/`. A file whose copies were cleaned up is
+  reported by name ("the version from the reply was cleaned up").
+- **After the clean-up.** Before it asks anything, the page checks what can still be done (`GET /api/changes`). When
+  the copies are gone it says "Lumen no longer has the earlier versions from this reply (it keeps them for 30 days), so
+  this can't be undone or redone." (or, for Redo, that the versions were cleaned up) instead of offering a dialog.
+- **One at a time.** Undo and Redo in one chat run one after the other (`serial`), so two clicks or two tabs never
+  interleave their file moves; each reads the reply again when its turn comes.
 - **The reply remembers.** `undoneFiles` (full paths) on the reply, and `undone: true` when every file that can be
-  undone is; after a reload the line reads "Changes undone." with **Redo**. Some files undone: "This reply changed 2
+  undone is, and every file of the record could be looked at (none left out because its folder can't be reached now); after a reload the line reads "Changes undone." with **Redo**. Some files undone: "This reply changed 2
   files. 1 file is undone." with both buttons.
 - **Undo does not touch the conversation.** The reply's text stays. A note for the AI is kept on the chat (`adoNotes`,
   id `files-<reply id>`) and added to the next message Lumen sends in this chat: "The user undid the file changes from
@@ -75,8 +87,8 @@ allowing edits is not a leap of faith.
 - **See changes** finds the reply's "before" copy from its record (`/api/file-pair?…&conversation=<id>`), also in
   another of the chat's folders; text, Markdown and CSV compare line by line, Word paragraph by paragraph
   ([13](13-see-file-changes.md)).
-- **Clean-up**: when Lumen starts, in every folder a saved chat uses (each looked at first, so a share that doesn't
-  answer is skipped), snapshot and undone folders older than 30 days are removed (`cleanUpAll`). A snapshot's age is
+- **Clean-up**: when Lumen starts, in every folder a saved chat or a chat in Deleted chats uses (each looked at first,
+  so a share that doesn't answer is skipped), snapshot and undone folders older than 30 days are removed (`cleanUpAll`). A snapshot's age is
   its record's date, else the folder's date. Links and junctions are never followed.
 - **Only the chat's folders.** Every file in a record must be inside one of the chat's folders, as written and on disk
   (links and junctions resolved), and outside `.lumen`; its "before" copy must be a file in that folder's snapshot
@@ -98,6 +110,10 @@ allowing edits is not a leap of faith.
   the note; Redo puts the reply's version back and the next turn tells the AI (`test/changes.test.js`).
 - A workbook changed by a Lumen tool is undone to the same hash; a file a tool created without a file card is recorded
   and removed (same file).
+- Start-of-turn copies stop at their budget, the rest have no earlier version; a folder that never answers leaves the
+  list incomplete without holding up the turn; two Undos at once undo once; Redo anyway keeps the hand-made version
+  under `-replaced-`; a reply is fully undone only when every file of its record was looked at; the clean-up covers
+  chats in the trash; a new file is written even when its note can't be kept (same file).
 - A new file: Undo removes it from the folder and it is under `.lumen/undone/<reply id>/`; Redo brings it back.
 - A file changed by hand after the reply: Undo answers with a conflict and touches nothing; with `force` the
   hand-changed version is in `.lumen/undone/`.
@@ -120,6 +136,10 @@ allowing edits is not a leap of faith.
 - A file the engine deleted is not recorded. Folders a reply created are left in place (empty) after an undo.
 - Undo across a moved or renamed project folder fails (the record holds full paths).
 - Old copies are cleared only when Lumen starts, not while it runs.
+- A reply cut off because Lumen closed or stopped before the reply was saved gets no record, so it has no Undo.
+- In a long chat, only the files of the most recent replies get a start-of-turn copy (100 MB / 2 seconds in all); an
+  older file the engine changes then has no earlier version.
+- A large file (over 50 MB) changed and changed back to the same content within the same second may not be told apart.
 
 ## Source
 - `tools/snapshot.js` (`beforeWrite`, `fingerprint`, `readLog`, `safeDir`); `snapshot.beforeWrite` calls in
@@ -127,7 +147,7 @@ allowing edits is not a leap of faith.
   `tools/governance.js`, `tools/openapi.js`, `tools/project.js`, `tools/publish.js`, `tools/raid.js`,
   `tools/release.js`, `tools/status.js`, `tools/tests.js`, `tools/ado/backlog.js`.
 - `lib/server/changes.js` (`startTurn`, `finishTurn`, `loadManifest`, `status`, `undo`, `redo`, `record`, `cleanUp`,
-  `cleanUpAll`); `lib/server/chat.js` (`takeTurn`: start-of-turn copies, `asstMsg.changes`, the `done` event);
+  `cleanUpAll`, `serial`, `options`); `lib/server/chat.js` (`takeTurn`: start-of-turn copies, `asstMsg.changes`, the `done` event);
   `lib/server/routes/files.js` (`/api/changes`, `/api/changes/undo`, `/api/changes/redo`, `/api/file-pair`);
   `lib/server/routes/chat.js` (fork); `lib/server/lifecycle.js` (`diffFiles`, `diffKind`, `sequenceDiff`); `server.js`
   (clean-up at start).

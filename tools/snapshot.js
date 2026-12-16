@@ -70,14 +70,27 @@ function beforeWrite(target) {
   const rel = path.relative(root, full);
   const dir = snapshotDirFor(root, all[0]);
   const dirRel = path.relative(root, dir);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !dirRel || dirRel.startsWith('..') || path.isAbsolute(dirRel)) throw new Error('Cannot snapshot a file outside the project folder.');
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !dirRel || dirRel.startsWith('..') || path.isAbsolute(dirRel)) {
+    if (!fs.existsSync(full)) return; // a new file: its write is never refused here (the tool's own checks decide)
+    throw new Error('Cannot snapshot a file outside the project folder.');
+  }
   if (rel.split(path.sep)[0].toLowerCase() === '.lumen') return; // Lumen's own history and copies
   let st = null; try { st = fs.statSync(full); } catch {}
   if (st && !st.isFile()) return;
+  if (!st) {
+    // A new file: noted as created when that can be done. A write is never refused for it: with no note, Lumen decides
+    // when the reply ends (from the list of files taken at the start), or the file has no earlier version.
+    try {
+      safeDir(root, dirRel);
+      if (!readLog(dir).some((e) => key(e.path) === key(full))) fs.appendFileSync(path.join(dir, LOG_NAME), `${JSON.stringify({ path: full, existed: false })}\n`);
+    } catch {}
+    return;
+  }
+  // An existing file is only replaced once its copy is kept: when that fails, the write fails too.
   safeDir(root, dirRel);
   if (readLog(dir).some((e) => key(e.path) === key(full))) return; // the first write of this reply decides
-  const entry = { path: full, existed: !!st };
-  if (st && !RESERVED.has(rel.toLowerCase())) {
+  const entry = { path: full, existed: true };
+  if (!RESERVED.has(rel.toLowerCase())) {
     const copy = path.join(dir, rel);
     safeDir(root, path.relative(root, path.dirname(copy)));
     // A copy already there was taken at the start of the reply (the engine may have changed the file since).
@@ -87,13 +100,17 @@ function beforeWrite(target) {
   fs.appendFileSync(path.join(dir, LOG_NAME), `${JSON.stringify(entry)}\n`);
 }
 
-/** Size and SHA-256 of a file, or null when it isn't there. */
-async function fingerprint(file) {
+// Files larger than this are told apart by size and last-changed time instead of being read in full.
+const HASH_LIMIT = 50 * 1024 * 1024;
+
+/** Size and SHA-256 of a file (size and last-changed time over `limit`, 50 MB), or null when it isn't there. */
+async function fingerprint(file, { limit = HASH_LIMIT } = {}) {
   let st; try { st = await fs.promises.stat(file); } catch { return null; }
   if (!st.isFile()) return null;
+  if (st.size > limit) return { size: st.size, hash: `modified:${Math.round(st.mtimeMs)}` };
   const hash = crypto.createHash('sha256');
   await new Promise((resolve, reject) => { fs.createReadStream(file).on('data', (d) => hash.update(d)).on('end', resolve).on('error', reject); });
   return { size: st.size, hash: hash.digest('hex') };
 }
 
-module.exports = { beforeWrite, fingerprint, readLog, safeDir, snapshotDirFor, LOG_NAME, MANIFEST_NAME, RESERVED };
+module.exports = { HASH_LIMIT, beforeWrite, fingerprint, readLog, safeDir, snapshotDirFor, LOG_NAME, MANIFEST_NAME, RESERVED };

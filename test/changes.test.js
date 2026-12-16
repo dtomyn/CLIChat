@@ -323,3 +323,109 @@ test('See changes finds the reply\'s own "before" copy', async () => {
   const pair = await request(`/api/file-pair?workspace=${encodeURIComponent(workspace)}&file=${encodeURIComponent(f)}&message=${reply.id}&conversation=${id}`);
   assert.equal(fs.readFileSync(pair.data.pair, 'utf8'), 'v1\n');
 });
+
+test('Redo with "Redo anyway" keeps the version made by hand after the undo under a -replaced- folder', async () => {
+  const f = path.join(workspace, 'redo-force.md');
+  fs.writeFileSync(f, 'one\n');
+  script = engineWrites({ 'redo-force.md': 'two\n' });
+  const { id, reply } = await turn('Edit redo-force.md', { attachments: [f] });
+  await undo({ conversation: id, message: reply.id });
+  fs.writeFileSync(f, 'by hand\n');
+  const ask = await redo({ conversation: id, message: reply.id });
+  assert.deepEqual(ask.data.conflicts.map((c) => c.name), ['redo-force.md']);
+  assert.equal(fs.readFileSync(f, 'utf8'), 'by hand\n');
+  const forced = await redo({ conversation: id, message: reply.id, force: true });
+  assert.deepEqual(forced.data.done, [f]);
+  assert.equal(fs.readFileSync(f, 'utf8'), 'two\n');
+  const aside = fs.readdirSync(path.join(workspace, '.lumen', 'undone')).filter((d) => d.startsWith(`${reply.id}-replaced-`));
+  assert.equal(aside.length, 1);
+  assert.equal(fs.readFileSync(path.join(workspace, '.lumen', 'undone', aside[0], 'redo-force.md'), 'utf8'), 'by hand\n');
+});
+
+test('two Undos at once run one after the other: the file is undone once, nothing is moved twice', async () => {
+  const f = path.join(workspace, 'twice.md');
+  fs.writeFileSync(f, 'first\n');
+  script = engineWrites({ 'twice.md': 'second\n' });
+  const { id, reply } = await turn('Edit twice.md', { attachments: [f] });
+  const [a, b] = await Promise.all([undo({ conversation: id, message: reply.id }), undo({ conversation: id, message: reply.id })]);
+  assert.deepEqual([a.data.done.length, b.data.done.length].sort(), [0, 1]);
+  assert.equal(fs.readFileSync(f, 'utf8'), 'first\n');
+  assert.deepEqual(fs.readdirSync(undoneIn(reply.id)), ['twice.md'], 'no ".old" copy from a second move');
+  assert.equal(fs.readFileSync(undoneIn(reply.id, 'twice.md'), 'utf8'), 'second\n');
+});
+
+test('start-of-turn copies stop at their budget, most important files first; the rest have no earlier version', async () => {
+  const dir = path.join(temp, 'budget'); fs.mkdirSync(dir);
+  const [a, b, c] = ['a.md', 'b.md', 'c.md'].map((n) => { const p = path.join(dir, n); fs.writeFileSync(p, '1234'); return p; });
+  const saved = { ...changes.options };
+  Object.assign(changes.options, { copyBytes: 10 });
+  try {
+    const t = await changes.startTurn({ folders: [dir], mid: 'budget-1', files: [a, b, c] });
+    assert.deepEqual([...t.copies.keys()].map((k) => path.basename(k)), ['a.md', 'b.md']);
+    assert.equal(t.skipped, 1);
+    fs.writeFileSync(c, 'changed'); fs.writeFileSync(a, 'changed');
+    const summary = await changes.finishTurn(t, { files: [a, c] });
+    assert.deepEqual(summary, { changed: [a], created: [], noCopy: [c] });
+    assert.equal(fs.existsSync(path.join(dir, '.lumen', 'snapshots', 'budget-1', 'b.md')), false, 'an unused copy is removed');
+  } finally { Object.assign(changes.options, saved); }
+});
+
+test('a folder that never answers does not hold up the turn: the list counts as incomplete', async () => {
+  const dir = path.join(temp, 'slow'); fs.mkdirSync(dir);
+  const saved = { ...changes.options }, readdir = fs.promises.readdir;
+  Object.assign(changes.options, { listMs: 300, headStartMs: 50 });
+  fs.promises.readdir = (p, ...rest) => (path.resolve(String(p)) === dir ? new Promise(() => {}) : readdir.call(fs.promises, p, ...rest));
+  try {
+    const started = Date.now();
+    const t = await changes.startTurn({ folders: [dir], mid: 'slow-1', files: [] });
+    assert.ok(Date.now() - started < 1000, 'the engine is not kept waiting');
+    const made = path.join(dir, 'new.md'); fs.writeFileSync(made, 'x');
+    const summary = await changes.finishTurn(t, { files: [made] });
+    assert.ok(Date.now() - started < 2000, 'the end of the turn is bounded too');
+    assert.equal(t.complete, false);
+    assert.deepEqual(summary, { changed: [], created: [], noCopy: [made] }, 'never taken for a file the reply created');
+  } finally { fs.promises.readdir = readdir; Object.assign(changes.options, saved); }
+});
+
+test('a new file is written even when its note cannot be kept; an existing file is not replaced without its copy', () => {
+  const snapshot = require('../tools/snapshot');
+  const dir = path.join(temp, 'notes-root'); fs.mkdirSync(dir);
+  const away = path.join(temp, 'away'); fs.mkdirSync(away);
+  fs.symlinkSync(away, path.join(dir, 'link'), 'junction');
+  Object.assign(process.env, { OFFICE_MCP_ROOT: dir, LUMEN_SNAPSHOT_DIR: path.join(dir, 'link', 'reply') });
+  try {
+    assert.doesNotThrow(() => snapshot.beforeWrite(path.join(dir, 'new.md')));
+    fs.writeFileSync(path.join(dir, 'old.md'), 'x');
+    assert.throws(() => snapshot.beforeWrite(path.join(dir, 'old.md')), /Snapshot folder must stay inside/);
+    assert.deepEqual(fs.readdirSync(away), []);
+  } finally { delete process.env.OFFICE_MCP_ROOT; delete process.env.LUMEN_SNAPSHOT_DIR; }
+});
+
+test('large files are told apart by size and time, not read in full', async () => {
+  const { fingerprint } = require('../tools/snapshot');
+  const f = path.join(temp, 'big.bin'); fs.writeFileSync(f, Buffer.alloc(64));
+  assert.match((await fingerprint(f, { limit: 10 })).hash, /^modified:\d+$/);
+  assert.match((await fingerprint(f)).hash, /^[0-9a-f]{64}$/);
+});
+
+test('a reply is marked fully undone only when every file of its record could be looked at', () => {
+  const other = path.join(temp, 'other-folder'); fs.mkdirSync(other);
+  const a = path.join(workspace, 'rec-a.md'), b = path.join(other, 'rec-b.md');
+  const conv = store.conversations.create({ workspace, extraFolders: [other], messages: [{ id: 'u1', role: 'user', content: 'x' }, { id: 'rec-1', role: 'assistant', content: 'y', changes: { changed: [], created: [a, b], noCopy: [] } }] });
+  const dir = path.join(workspace, '.lumen', 'snapshots', 'rec-1'); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, MANIFEST_NAME), JSON.stringify({ createdAt: Date.now(), files: [{ path: a, existed: false, after: null }, { path: b, existed: false, after: null }] }));
+  let m = changes.record(conv.id, 'rec-1', [workspace], { undone: [a] }); // the other folder can't be reached
+  assert.equal(m.undone, undefined);
+  assert.deepEqual(m.undoneFiles, [a]);
+  m = changes.record(conv.id, 'rec-1', [workspace, other], { undone: [b] });
+  assert.equal(m.undone, true);
+});
+
+test('the clean-up also covers the folders of chats in the trash', async () => {
+  const folder = path.join(temp, 'trashed-folder'), old = path.join(folder, '.lumen', 'undone', 'gone');
+  fs.mkdirSync(old, { recursive: true });
+  const past = new Date(Date.now() - 40 * 86400000); fs.utimesSync(old, past, past);
+  store.conversations.putTrashed({ id: 'trashed-chat-1', title: 'x', workspace: folder, messages: [], deletedAt: Date.now() });
+  await changes.cleanUpAll();
+  assert.equal(fs.existsSync(old), false);
+});

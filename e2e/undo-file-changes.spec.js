@@ -14,6 +14,7 @@ test('85 · a file an earlier reply saved is changed, compared, undone (also aft
   const ws = await workspace(request);
   const name = `${unique('undo')}.md`;
   const file = writeFile(ws, name, '# Notes\n\nOld line\n');
+  const earlier = new Date(Date.now() - 60_000); fs.utimesSync(file, earlier, earlier); // written well before the chat
   const id = await startChat(page, `Save "${name}"`);
   await expect(lastReply(page).locator('.file-card', { hasText: name })).toBeVisible();
   await expect(lastReply(page).locator('.changes-line')).toHaveCount(0); // naming a file is not changing it

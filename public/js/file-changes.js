@@ -70,11 +70,24 @@ async function act(kind, c, m, files, rerender) {
   else if (r.done?.length) toast(kind === 'undo' ? `Undid the changes to ${plural(r.done.length, 'file', 'files')}` : `Put back ${plural(r.done.length, 'file', 'files')}`, 'check');
 }
 
+const CLEANED = 'Lumen no longer has the earlier versions from this reply (it keeps them for 30 days), so this can\'t be undone or redone.';
+// What can be done with the reply's files now (the copies may have been cleaned up after 30 days). Null after a toast.
+async function current(c, m) {
+  try {
+    const st = await api(`/api/changes?conversation=${encodeURIComponent(c.id)}&message=${encodeURIComponent(m.id)}`);
+    if (st.none || !st.files?.length) { toast(CLEANED, 'alert'); return null; }
+    return st.files;
+  } catch (e) { toast(e.message, 'alert'); return null; }
+}
+
 /** Undo these changes (files: null) or Undo on one card: asks first, listing what will happen. */
 async function undoChanges(c, m, files, rerender) {
   const ch = changesOf(m); if (!ch || !c?.id) return;
-  const todo = (files || ch.undoable).filter((p) => has(ch.undoable, p) && !has(m.undoneFiles, p));
+  let todo = (files || ch.undoable).filter((p) => has(ch.undoable, p) && !has(m.undoneFiles, p));
   if (!todo.length) return;
+  const now = await current(c, m); if (!now) return;
+  todo = todo.filter((p) => now.some((f) => f.canUndo && same(f.path, p)));
+  if (!todo.length) return toast(CLEANED, 'alert');
   const back = todo.filter((p) => has(ch.changed, p)), gone = todo.filter((p) => has(ch.created, p));
   const choice = await ask({
     title: todo.length === 1 ? `Undo the changes to ${baseName(todo[0])}?` : 'Undo this reply\'s changes?',
@@ -89,7 +102,10 @@ async function undoChanges(c, m, files, rerender) {
 /** Redo (after an undo): puts the reply's versions back. */
 async function redoChanges(c, m, files, rerender) {
   if (!changesOf(m) || !c?.id) return;
-  try { await act('redo', c, m, files, rerender); } catch (e) { toast(e.message, 'alert'); }
+  const now = await current(c, m); if (!now) return;
+  const wanted = (files || m.undoneFiles || []).filter((p) => now.some((f) => f.canRedo && same(f.path, p)));
+  if (!wanted.length) return toast('The versions from this reply were cleaned up (Lumen keeps them for 30 days), so they can\'t be put back.', 'alert');
+  try { await act('redo', c, m, files ? wanted : null, rerender); } catch (e) { toast(e.message, 'alert'); }
 }
 
 export { changesLineHTML, fileUndoHTML, redoChanges, undoChanges };

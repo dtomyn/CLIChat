@@ -40,7 +40,8 @@ plan before and after, cell by cell or task by task, so that I can check what th
   workbooks, plans, Word, PowerPoint, Markdown, HTML and the other files the tools in `tools/*.js` save), an existing
   file is copied there once, so later edits in the same reply still compare against the true original; a new file is
   noted as created. At the start of the turn Lumen also copies the files the chat already points at (attached, pinned,
-  saved by earlier replies; up to 20 MB each), so a file the engine's own file tools rewrite has a copy too
+  saved by the most recent replies; up to 20 MB each and 100 MB / 2 seconds in all), so a file the engine's own file
+  tools rewrite has a copy too
   ([85](85-undo-file-changes.md)). A file in one of the
   chat's other folders keeps its copy in that folder's own `.lumen/snapshots/<reply id>/`, so each folder keeps its
   history (`test/extra-folders-tools.test.js` › an update in another folder keeps its "See changes" copy in that
