@@ -58,10 +58,18 @@ async function loadLists(names = Object.keys(LISTS)) {
 }
 
 // Draws the open page again once something it shows has arrived, unless that would disturb a reply or a message being typed.
+let refreshWaiting = false;
 function refreshView() {
+  // Never rebuild the page under someone who is typing or has a menu open; do it when they let go.
+  const a = document.activeElement;
+  const typing = a && (a.matches?.('input, textarea, select, [contenteditable]') || false);
+  if (typing || S.draft.text || document.querySelector('.menu')) { refreshWaiting = true; return; }
+  refreshWaiting = false;
   if (['home', 'runs', 'prompts', 'recipes', 'assistants', 'samples', 'insights'].includes(S.view)) route();
   else if (S.view === 'chat' && !isLive(S.current) && !S.draft.text) rerenderCurrent();
 }
+
+document.addEventListener('focusout', () => setTimeout(() => { if (refreshWaiting) refreshView(); }, 150));
 
 function showListNotice() {
   let el = $('#listNotice');
@@ -74,7 +82,7 @@ function showListNotice() {
 // The full engine check; the page already shows "Checking…" for the engine until it answers.
 async function loadEngines() {
   try { S.providers = (await api('/api/status')).providers; }
-  catch { S.providers = []; } // could not ask: show "no engine" rather than "Checking…" forever
+  catch { if (!S.providers) S.providers = []; } // could not ask: show "no engine" rather than "Checking…" forever
   renderUser();
   document.dispatchEvent(new CustomEvent('lumen:engines'));
   refreshView();

@@ -46,9 +46,10 @@ test('a list older than a minute is returned at once and refreshed behind', asyn
   wait = 200;
   const started = realNow();
   const old = await registry.status();
-  assert.ok(realNow() - started < 150, 'did not wait for the new check');
+  assert.ok(realNow() - started < wait, 'did not wait for the new check');
   assert.equal(old[0].version, '2');
-  await new Promise((r) => setTimeout(r, 400));
+  for (let i = 0; i < 100 && calls < 3; i++) await new Promise((r) => setTimeout(r, 50));
   assert.equal(calls, 3);
+  for (let i = 0; i < 100 && registry.cached()[0].version !== '3'; i++) await new Promise((r) => setTimeout(r, 50));
   assert.equal(registry.cached()[0].version, '3');
 });

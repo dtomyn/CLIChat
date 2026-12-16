@@ -62,3 +62,22 @@ test('91 · a list that fails to load does not stop the page', async ({ page }) 
   await page.locator('#listRetry').click();
   await expect(page.locator('#listNotice')).toHaveCount(0);
 });
+
+test('91 · typing in the message box is not interrupted when the engine check ends', async ({ page }) => {
+  let releaseFull;
+  const full = new Promise((r) => { releaseFull = r; });
+  await page.route('**/api/status?fast=1', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), providers: null } });
+  });
+  await page.route(/\/api\/status$/, async (route) => { await full; await route.continue(); });
+  await page.goto('/');
+  await expect(page.locator('#engineStatus')).toHaveText('Checking…');
+  await page.locator('#input').click();
+  await page.keyboard.type('half a message');
+  releaseFull();
+  await expect(page.locator('#engineStatus')).toContainText('Test engine');
+  await page.keyboard.type(' and more');
+  await expect(page.locator('#input')).toBeFocused();
+  await expect(page.locator('#input')).toHaveValue('half a message and more');
+});

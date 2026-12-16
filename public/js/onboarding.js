@@ -42,7 +42,8 @@ function openOnboarding() {
     if (!e.target.closest('[data-next]')) return;
     if (step === 0) draft.userName = $('#obName', m.el).value.trim();
     if (step < steps.length - 1) { step++; draw(); return; }
-    try { await saveSettings({ ...draft, onboarded: true }); } catch (err) { toast(err.message, 'alert'); return; } // such as a whole drive
+    const { providerId, ...rest } = draft; // the engine is saved only once the list of engines has shown it is usable
+    try { await saveSettings({ ...(S.providers ? draft : rest), onboarded: true }); } catch (err) { toast(err.message, 'alert'); return; } // such as a whole drive
     m.close(); celebrate(); rerenderCurrent();
   });
   const pickReady = () => { const list = S.providers || []; if (!list.find((p) => p.id === draft.providerId)?.available) { const ready = list.find((p) => p.available && !p.agentOnly); if (ready) draft.providerId = ready.id; } };
