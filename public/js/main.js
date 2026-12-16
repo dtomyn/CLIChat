@@ -58,18 +58,23 @@ async function loadLists(names = Object.keys(LISTS)) {
 }
 
 // Draws the open page again once something it shows has arrived, unless that would disturb a reply or a message being typed.
-let refreshWaiting = false;
+let refreshTimer = null, pointerDown = false;
 function refreshView() {
-  // Never rebuild the page under someone who is typing or has a menu open; do it when they let go.
+  // Never rebuild the page under someone who is typing, pressing, or has a menu open; try again shortly (a held-back
+  // redraw lands once focus leaves, the button is released or the menu closes). The draft text is kept by the redraw.
   const a = document.activeElement;
-  const typing = a && (a.matches?.('input, textarea, select, [contenteditable]') || false);
-  if (typing || S.draft.text || document.querySelector('.menu')) { refreshWaiting = true; return; }
-  refreshWaiting = false;
+  const busy = pointerDown || document.querySelector('.menu') || (a && a.matches?.('input, textarea, select, [contenteditable]') && (a.id !== 'input' || a.value)); // an empty message box is refocused by the redraw
+  const chatBusy = S.view === 'chat' && isLive(S.current);
+  if (busy || chatBusy) { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshView, 400); return; }
+  clearTimeout(refreshTimer); refreshTimer = null;
   if (['home', 'runs', 'prompts', 'recipes', 'assistants', 'samples', 'insights'].includes(S.view)) route();
-  else if (S.view === 'chat' && !isLive(S.current) && !S.draft.text) rerenderCurrent();
+  else if (S.view === 'chat') rerenderCurrent();
 }
-
-document.addEventListener('focusout', () => setTimeout(() => { if (refreshWaiting) refreshView(); }, 150));
+const retryRefresh = () => { if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshView, 150); } };
+document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
+document.addEventListener('pointerup', () => { pointerDown = false; retryRefresh(); }, true);
+document.addEventListener('pointercancel', () => { pointerDown = false; retryRefresh(); }, true);
+document.addEventListener('focusout', retryRefresh);
 
 function showListNotice() {
   let el = $('#listNotice');
