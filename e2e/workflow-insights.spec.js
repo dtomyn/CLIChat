@@ -40,7 +40,12 @@ test('the Workflows section shows how often a stage was sent back, linked to the
     await finish(request, run, 'build');
   }
 
+  // The page is drawn once the lists are in and again when the full engine check ends: wait for that second drawing,
+  // so the elements below are not replaced while the test uses them.
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
   await page.goto('/#insights');
+  await checked;
+  await expect(page.locator('#engineStatus')).toContainText('Test engine');
   const block = page.locator('.insights-flow', { has: page.locator('h3', { hasText: name }) });
   await expect(block).toBeVisible({ timeout: 15_000 });
   await expect(block.locator('h3')).toContainText('2 finished runs');
