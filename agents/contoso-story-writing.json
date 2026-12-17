@@ -5,6 +5,7 @@
   "emoji": "📋",
   "color": "amber",
   "tagline": "Breaks approved designs into epics, features and stories · runs in Microsoft Foundry",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [],

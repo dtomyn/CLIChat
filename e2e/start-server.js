@@ -60,12 +60,60 @@ async function answer(prompt, cwd) {
   return { text: 'This is the test engine. It only answers the new project-plan prompts.' };
 }
 
+// Phrases for the chat-path tests (e2e/chat-*.spec.js), read from the typed message only (never from the replayed history):
+//   Fail with "<text>"       ends with that error.
+//   Fail once with "<text>"  the same, but only the first time that message is sent in a chat (Try again then answers).
+//   Take <n> seconds         streams its reply in pieces over that time ("Part 1. Part 2. … All done."); Stop ends it early.
+//                            "… with a step" first shows one finished step, "Reading the brief".
+//   Say "<text>"             replies with exactly that text (everything up to the message's last quote).
+//   Write "<text>" to "<file>"  writes that text (\n for a new line) to the file in the project folder and reports it.
+//   What did I send?         replies with what the engine was given: the message, attachments, pinned files, access,
+//                            file tools and the prompt (with the conversation replayed), in a code block.
+const failedOnce = new Set();
+const pause = (ms, signal) => new Promise((resolve) => {
+  if (signal?.aborted) return resolve();
+  const t = setTimeout(resolve, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+});
+function whatWasSent(opts) {
+  const rel = (p) => { const r = path.relative(opts.cwd || '', p); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : p; };
+  const pinned = /Key files for this chat \(read them when relevant\): ([^\n]*)/.exec(opts.systemPrompt || '')?.[1];
+  const tools = (opts.tools?.allow || []).filter((t) => t.server !== 'lumen').map((t) => t.tool);
+  return ['````text', `Message: ${opts.message || ''}`, `Attachments: ${(opts.attachments || []).map(rel).join(', ') || 'none'}`,
+    `Pinned: ${pinned || 'none'}`, `Access: ${opts.access}`, `File tools: ${[...new Set(tools)].join(', ') || 'none'}`, 'Prompt:', opts.prompt || '', '````'].join('\n');
+}
+
 const registry = require('../providers');
 if (!REAL) registry.providers.fake = {
   id: 'fake', name: 'Test engine', vendor: 'Lumen tests', description: 'Stand-in engine for browser tests', models: [], supportsResume: false,
-  async detect() { return { available: true, version: 'test' }; },
+  async detect() {
+    // LUMEN_E2E_DETECT_DELAY_MS makes the engine check slow, to test that the page does not wait for it.
+    const wait = Number(process.env.LUMEN_E2E_DETECT_DELAY_MS) || 0;
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    return { available: true, version: 'test' };
+  },
   async run(opts, emit) {
     try {
+      const said = opts.message || '';
+      const fail = /Fail (once )?with "([^"]*)"/.exec(said);
+      if (fail) {
+        const key = `${opts.conversationId}\n${said}`;
+        if (!fail[1] || !failedOnce.has(key)) { failedOnce.add(key); emit({ type: 'error', message: fail[2] }); return; }
+      }
+      const slow = /Take (\d+(?:\.\d+)?) seconds?/.exec(said);
+      if (slow) {
+        if (/with a step/.test(said)) { emit({ type: 'tool', id: 'step1', icon: 'file', label: 'Reading the brief' }); emit({ type: 'tool_done', id: 'step1', ok: true }); }
+        const pieces = Math.max(1, Math.round(Number(slow[1]) * 4));
+        for (let i = 1; i <= pieces && !opts.signal?.aborted; i++) {
+          emit({ type: 'text', text: `Part ${i}. ` });
+          await pause(250, opts.signal);
+        }
+        if (!opts.signal?.aborted) emit({ type: 'text', text: 'All done.' });
+        return;
+      }
+      if (/What did I send\?/.test(said)) { emit({ type: 'text', text: whatWasSent(opts) }); return; }
+      const say = /Say "([\s\S]*)"/.exec(said);
+      if (say) { emit({ type: 'text', text: say[1] }); return; }
       // "Start a run of "<workflow>" named "<name>" on "<file>"": calls the Lumen guide's real proposal tool, with the
       // chat and project folder the tool server would get, and shows its Approve card the way a real engine's would.
       const ask = /Start a run of "([^"]+)" named "([^"]+)" on "([^"]+)"/.exec(opts.message || '');
@@ -77,6 +125,22 @@ if (!REAL) registry.providers.fake = {
         emit({ type: 'tool_done', id: 't1', ok: true });
         emit({ type: 'approval', id: pendingChangeSet(text) });
         emit({ type: 'text', text: 'I have proposed the run. It is waiting for you to click **Apply**.' });
+        return;
+      }
+      // "Write "<text>" to "<file>"": writes the text to that file in the project folder, the way a real engine's own file
+      // tool does (a step, then the file event), so Undo can be tested (intent 85).
+      const writes = [...(opts.message || '').matchAll(/Write "([^"]*)" to "([^"]+)"/g)];
+      if (writes.length) {
+        for (const [i, [, text, p]] of writes.entries()) {
+          const target = path.resolve(opts.cwd, p);
+          if (path.relative(opts.cwd, target).startsWith('..')) throw new Error('The test engine only writes in the project folder.');
+          emit({ type: 'tool', id: `w${i}`, icon: 'pen', label: `Updating ${path.basename(target)}`, file: target, writes: true });
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, text.replace(/\\n/g, '\n'));
+          emit({ type: 'tool_done', id: `w${i}`, ok: true });
+          emit({ type: 'file', path: target });
+        }
+        emit({ type: 'text', text: `Wrote ${writes.length} file(s).` });
         return;
       }
       // "Save "<file>" …": reports each named file as saved, the way a real engine's file event does (file cards).
@@ -91,7 +155,18 @@ if (!REAL) registry.providers.fake = {
       emit({ type: 'text', text: r.text });
     } catch (e) { emit({ type: 'error', message: e.message }); }
   },
-  async complete() { return 'Test chat'; },
+  // "Draft it" in the workflow editor (intent 77) gets a fixed workflow: its second stage names an agent this install
+  // doesn't have, so it is drafted with Lumen. Every other short answer (chat titles) is "Test chat".
+  async complete({ prompt } = {}) {
+    if (/^Design a delivery workflow/.test(prompt || '')) {
+      return JSON.stringify({ name: 'Vendor onboarding', emoji: '🤝', stages: [
+        { name: 'Gather requirements', agent: 'requirements-refiner', instructions: 'List the vendor requirements in {{sources}}.' },
+        { name: 'Security review', agent: 'no-such-agent', instructions: 'Review {{prev}} for security risks.' },
+        { name: 'Write stories', agent: 'story-writer', instructions: 'Turn {{prev}} into user stories.' },
+      ] });
+    }
+    return 'Test chat';
+  },
 };
 
 // Stand-in Microsoft Foundry (Contoso agents): canned hosted-agent replies, no Azure. E2E_FOUNDRY=live uses the real

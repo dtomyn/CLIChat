@@ -75,6 +75,9 @@ test('the editor shows fact conditions and blocking checks, and saves a combined
   const editor = page.locator('.pipeline-editor');
   const fix = editor.locator('.pipeline-stage', { hasText: 'Close gaps' });
   await fix.locator('[data-toggle-stage]').click();
+  // Conditions are under the stage's "More options" (intent 77), which says how many are in use.
+  await expect(fix.locator('[data-more] > summary')).toHaveText('More options · 1 in use');
+  await fix.locator('[data-more] > summary').click();
   const when = fix.locator('.pipeline-when');
   await expect(when.locator('[data-cond-source]')).toHaveValue('f:design');
   await expect(when.locator('[data-cond-fact]')).toHaveValue('uncoveredIds');
@@ -109,12 +112,14 @@ test('decision conditions still edit as before, and a stage can take the "anythi
   const editor = page.locator('.pipeline-editor');
   const major = editor.locator('.pipeline-stage[data-stage-id="major"]');
   await major.locator('[data-toggle-stage]').click();
+  await major.locator('[data-more] > summary').click();
   await expect(major.locator('[data-cond-source]')).toHaveValue('d:triage');
   await expect(major.locator('[data-cond-is="Major"]')).toBeChecked();
   await expect(major.locator('[data-cond-is="Minor"]')).not.toBeChecked();
   await major.locator('[data-cond-is="Unsure"]').check();
   const other = editor.locator('.pipeline-stage[data-stage-id="other"]');
   await other.locator('[data-toggle-stage]').click();
+  await other.locator('[data-more] > summary').click();
   await expect(other.locator('.pipeline-when')).toContainText('Always runs.');
   await other.getByRole('button', { name: 'Add a condition' }).click();
   await expect(other.locator('[data-cond-source]')).toHaveValue('d:triage');

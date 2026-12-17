@@ -1,7 +1,7 @@
 // Lumen front-end: Message box: attachments, access level, "/" file picker.
 import { icon } from './icons.js';
-import { $, $$, api, baseName, esc, toast, truncatedNote } from './utils.js';
-import { ACCESS, S, assistantById, chatFolders, isLive, provider } from './state.js';
+import { $, $$, api, baseName, esc, toast, tooLargeMessage, truncatedNote } from './utils.js';
+import { ACCESS, S, accessDesc, assistantById, chatFolders, enginesKnown, isLive, pickableAgents, provider, webOn } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
 import { openMenu } from './menu.js';
@@ -14,6 +14,11 @@ import { sendMessage, stopConv } from './streaming.js';
 import { openAssistantBuilder } from './agents.js';
 import { openSettings } from './settings.js';
 import { pinnedAgentIds } from './sidebar.js';
+
+// The web setting for what the box is showing: the open chat, or the new chat being drafted.
+const chatWeb = (conv) => webOn(conv || { web: S.draft.web });
+// Microsoft Foundry agents use their Foundry project's tools, so the switch makes no promise for them.
+const foundryChat = (a) => !!a?.foundry?.agent;
 
 function composerHTML({ home = false, conv = null } = {}) {
   const d = S.draft;
@@ -32,21 +37,21 @@ function composerHTML({ home = false, conv = null } = {}) {
         <div class="composer-row">
           <button class="pill round" id="attachBtn" title="Add content">${icon('plus')}</button>
           ${home || conv ? `<button class="pill outline" id="assistantPill" title="Which agent answers" data-color="${esc(a.color)}"><span class="a-badge sm">${esc(a.emoji)}</span><span class="lbl">${esc(a.name)}</span>${icon('chevron', 'caret')}</button>` : ''}
-          <button class="pill" id="accessPill" title="What Lumen is allowed to do">${ACCESS[access]?.emoji || '👀'} <span class="lbl">${esc(ACCESS[access]?.short || 'Can read files')}</span>${icon('chevron', 'caret')}</button>
+          <button class="pill" id="accessPill" title="What Lumen is allowed to do">${ACCESS[access]?.emoji || '👀'} <span class="lbl">${esc(ACCESS[access]?.short || 'Can read files')}</span>${chatWeb(conv) || foundryChat(a) ? '' : '<span class="no-web" title="Lumen will not search or read the web in this chat">No web</span>'}${icon('chevron', 'caret')}</button>
           <span class="spacer"></span>
           ${model && p.models.length > 1 ? `<button class="pill" id="modelPill" title="Response mode">${icon('gauge')}<span class="lbl">${esc(model.label)}</span>${icon('chevron', 'caret')}</button>` : ''}
           <button class="send-btn ${live ? 'stop' : ''}" id="sendBtn" title="${live ? 'Stop' : 'Send (Enter)'}">${icon(live ? 'stop' : 'send')}</button>
         </div>
         <input type="file" id="fileInput" multiple hidden>
       </div>
-      <div class="composer-hint">${!home && !live && suggestedNextStep(conv) ? `<span class="suggest-hint"><kbd>↑</kbd> fills in the suggested next step · </span>` : ''}${boundaryNote(a)}</div>
+      <div class="composer-hint">${!home && !live && suggestedNextStep(conv) ? `<span class="suggest-hint"><kbd>↑</kbd> fills in the suggested next step · </span>` : ''}${boundaryNote(a)}${chatWeb(conv) || foundryChat(a) ? '' : ' <span class="web-note">The web is off for this chat.</span>'}</div>
     </div>`;
 }
 
 // Lumen looks like Microsoft 365 Copilot on purpose, so say plainly which tool (and which AI service) this is.
 function boundaryNote(agent) {
   // Contoso agents run in Microsoft Foundry whatever engine is chosen for other chats.
-  const p = agent?.foundry?.agent ? (S.providers.find((x) => x.id === 'foundry') || { name: 'Microsoft Foundry', vendor: 'Microsoft' }) : provider();
+  const p = agent?.foundry?.agent ? ((S.providers || []).find((x) => x.id === 'foundry') || { name: 'Microsoft Foundry', vendor: 'Microsoft' }) : provider();
   return `<span class="boundary-note" title="Lumen sends your messages and files to ${esc(p?.name || 'the AI engine')} through ${esc(p?.vendor || 'its command-line tool')}. Microsoft 365 Copilot's data protections don't apply here.">${icon('shield')}<span>You're in <b>Lumen</b>, powered by ${esc(p?.name || 'your AI engine')}. This isn't Microsoft 365 Copilot.</span></span>`;
 }
 
@@ -189,41 +194,55 @@ function bindComposer(root, { conv = null } = {}) {
   $('#assistantPill', root)?.addEventListener('click', (e) => {
     const cur = conv ? conv.assistantId : S.draft.assistantId || 'lumen';
     const item = (a) => ({ emoji: a.emoji, label: a.name, hint: a.tagline, selected: cur === a.id, run: () => pickAgent(a) });
-    const top = S.assistants.filter((a) => a.id === 'lumen' || pinnedAgentIds().includes(a.id));
-    const rest = S.assistants.filter((a) => !top.includes(a)).sort((a, b) => a.name.localeCompare(b.name));
+    const pins = pinnedAgentIds();
+    const { main, foundry } = pickableAgents(cur, pins); // Microsoft Foundry agents come last, and only when they can answer or are in use
+    const top = [...main, ...foundry].filter((a) => a.id === 'lumen' || pins.includes(a.id)); // a pinned Foundry agent sits under Pinned
+    const rest = main.filter((a) => !top.includes(a)).sort((a, b) => a.name.localeCompare(b.name));
     openMenu(e.currentTarget, [
       { heading: 'Pinned' }, ...top.map(item),
       ...(rest.length ? [{ heading: 'All agents' }, ...rest.map(item)] : []),
+      ...(foundry.some((a) => !top.includes(a)) ? [{ heading: 'Microsoft Foundry' }, ...foundry.filter((a) => !top.includes(a)).map(item)] : []),
       { sep: true }, { icon: 'plus', label: 'Create an agent', keep: true, run: () => openAssistantBuilder() },
     ], { title: 'Who should help?', search: 'Search agents' });
   });
   async function pickAgent(a) {
-    if (!conv) { S.draft.assistantId = a.id; if (a.access) S.draft.access = a.access; renderHome(); return; }
+    if (!conv) { S.draft.assistantId = a.id; if (a.access) S.draft.access = a.access; else if (a.shared) S.draft.access = null; renderHome(); return; } // a shared agent starts at the default access (intent 80)
     await switchAgent(conv, a);
   }
   $('#accessPill', root).addEventListener('click', (e) => {
     const cur = conv ? (conv.access || S.settings.access) : (S.draft.access || assistantById(S.draft.assistantId).access || S.settings.access);
-    openMenu(e.currentTarget, [{ heading: 'What can Lumen do?' }, ...Object.entries(ACCESS).map(([k, v]) => ({ emoji: v.emoji, label: v.label, hint: v.desc, selected: cur === k, run: async () => {
+    const web = chatWeb(conv);
+    openMenu(e.currentTarget, [{ heading: 'What can Lumen do?' }, ...Object.entries(ACCESS).map(([k, v]) => ({ emoji: v.emoji, label: v.label, hint: accessDesc(k, conv || { web: S.draft.web }), selected: cur === k, run: async () => {
       if (conv) { conv.access = k; if (conv.id) await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { access: k } }); renderChat(); } else { S.draft.access = k; renderHome(); }
       toast(`${v.label} — ${k === 'edit' ? 'Lumen can now save files' : k === 'read' ? 'Lumen can read your folder' : 'files are off-limits'}`, 'shield');
-    } }))]);
+    } })),
+    ...(foundryChat(assistantById(conv ? conv.assistantId : S.draft.assistantId || 'lumen')) ? [] : [{ sep: true },
+    { icon: 'globe', label: `Web: ${web ? 'on' : 'off'}`, hint: web ? 'Lumen can search and read web pages. Choose to turn it off for this chat.' : 'Lumen will not search or read the web. Choose to turn it on for this chat.', run: async () => {
+      const next = !web;
+      if (conv) {
+        if (conv.id) { try { await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { web: next } }); } catch (err) { toast(err.message, 'alert'); return; } }
+        conv.web = next; renderChat();
+      } else { S.draft.web = next; renderHome(); }
+      toast(next ? 'The web is on for this chat' : 'The web is off for this chat', 'shield');
+    } }])]);
   });
-  $('#modelPill', root)?.addEventListener('click', (e) => openMenu(e.currentTarget, [{ heading: 'Response mode' }, ...provider().models.map((m) => ({ label: m.label, hint: m.hint, selected: S.settings.model === m.id, run: async () => { await saveSettings({ model: m.id }); rerenderCurrent(); } }))], { align: 'right' }));
+  $('#modelPill', root)?.addEventListener('click', (e) => openMenu(e.currentTarget, [{ heading: 'Response mode' }, ...(provider()?.models || []).map((m) => ({ label: m.label, hint: m.hint, selected: S.settings.model === m.id, run: async () => { await saveSettings({ model: m.id }); rerenderCurrent(); } }))], { align: 'right' }));
   root._sync = syncSend;
 }
 
 // "/" in the message box: pick a file from the notebook (project folder) or the chat's other folders, the way "/" references a file in
 // Microsoft 365 Copilot. The chosen file is attached by reference: nothing is copied.
-const fileCache = { ws: '', at: 0, files: [] };
+const fileCache = { ws: '', at: 0, files: [], truncated: false };
+// { files, truncated }: truncated when the server stopped listing a very large folder.
 async function notebookFiles(folders) {
   const key = [].concat(folders).join('|');
-  if (fileCache.ws === key && Date.now() - fileCache.at < 30000) return fileCache.files;
-  const { files } = await listChatFiles(folders);
-  Object.assign(fileCache, { ws: key, at: Date.now(), files });
-  return files;
+  if (fileCache.ws === key && Date.now() - fileCache.at < 30000) return { files: fileCache.files, truncated: fileCache.truncated };
+  const { files, truncated } = await listChatFiles(folders);
+  Object.assign(fileCache, { ws: key, at: Date.now(), files, truncated: !!truncated });
+  return { files, truncated: !!truncated };
 }
 function fileMention(input, workspace) {
-  const st = { el: null, items: [], i: 0, files: null };
+  const st = { el: null, items: [], i: 0, files: null, truncated: false };
   const TRIGGER = /(^|\s)\/([^\s/\\]*)$/;
   const query = () => { const m = TRIGGER.exec(input.value.slice(0, input.selectionStart)); return m ? m[2] : null; };
   const close = () => { st.el?.remove(); st.el = null; st.items = []; ctl.keepName = false; };
@@ -252,16 +271,19 @@ function fileMention(input, workspace) {
     }
     st.el.innerHTML = `<div class="menu-title">Files in your notebook</div>` + (st.items.length ? st.items.map((f, i) => `
       <button class="menu-item ${i === st.i ? 'focus' : ''}" data-mi="${i}" role="option" aria-selected="${i === st.i}">${icon('file')}<span class="mi-text"><span>${esc(f.name)}</span>${f.rel !== f.name ? `<span class="mi-hint">${esc(f.rel.slice(0, -f.name.length - 1))}</span>` : ''}</span></button>`).join('')
-      : `<div class="conv-empty" style="padding:10px">No files match “${esc(q)}”.</div>`);
+      : `<div class="conv-empty" style="padding:10px">No files match “${esc(q)}”.</div>`)
+      + (st.truncated ? '<div class="menu-note">Showing the first 5,000 files, so some may be missing. Use Upload from this device, or choose a smaller project folder.</div>' : '');
     const r = (input.closest('.composer') || input).getBoundingClientRect();
     Object.assign(st.el.style, { left: `${Math.max(8, r.left)}px`, bottom: `${innerHeight - r.top + 6}px`, top: 'auto', width: `${Math.min(r.width, 440)}px`, maxWidth: 'none' });
   };
   const update = async () => {
     if (query() === null) return close();
-    if (!st.files) { try { st.files = await notebookFiles(workspace()); } catch (e) { toast(e.message, 'alert'); return close(); } }
+    if (!st.files) { try { ({ files: st.files, truncated: st.truncated } = await notebookFiles(workspace())); } catch (e) { toast(e.message, 'alert'); return close(); } }
     draw();
   };
-  input.addEventListener('blur', () => setTimeout(close, 120));
+  // Closes once the box has lost the focus, not if it has it again by then (the "+" menu's "Reference a file" gives it
+  // back and opens the list, which a close left over from clicking "+" would otherwise shut).
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 120));
   const ctl = {
     keepName: false,
     update,
@@ -290,16 +312,24 @@ function syncAnySend() { const s = $('#sendBtn'), i = $('#input'); if (!s || !i 
 const currentWorkspace = () => S.current?.workspace || S.settings.workspace;
 
 async function uploadFiles(files) {
+  const failures = [];
+  const drop = (entry) => { const at = S.draft.attachments.indexOf(entry); if (at >= 0) S.draft.attachments.splice(at, 1); };
   for (const f of files) {
+    const tooLarge = tooLargeMessage(f); // refused here, so the file is never sent
+    if (tooLarge) { failures.push(tooLarge); continue; }
     const entry = { name: f.name, uploading: true };
     S.draft.attachments.push(entry); refreshAttach();
     try {
-      const r = await fetch(`/api/upload?workspace=${encodeURIComponent(currentWorkspace())}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
-      const data = await r.json(); if (!r.ok) throw new Error(data.error);
+      const r = await fetch(`/api/upload?workspace=${encodeURIComponent(currentWorkspace())}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f }).catch(() => null);
+      if (!r) throw new Error('the connection was interrupted');
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `the server answered ${r.status}`);
       Object.assign(entry, { path: data.path, name: data.name, uploading: false });
-    } catch (e) { const at = S.draft.attachments.indexOf(entry); if (at >= 0) S.draft.attachments.splice(at, 1); toast(`Couldn't attach ${f.name}`, 'alert'); }
+    } catch (e) { drop(entry); failures.push(`Couldn't attach ${f.name}: ${String(e.message).replace(/[.\s]+$/, '')}.`); }
     refreshAttach();
   }
+  // One toast for all the failures, one line each; the files that worked stay attached.
+  if (failures.length) toast(failures.join('\n'), 'alert', { ms: 5000 + 2500 * failures.length });
   $('#input')?.focus();
 }
 
@@ -309,7 +339,7 @@ function submit(textOverride) {
   if (!text && !attachments.length) return;
   if (S.draft.attachments.some((a) => a.uploading)) { toast('Wait for the file to finish attaching', 'alert'); return; }
   const p = provider();
-  if (!p?.available) { openSettings('engine'); toast('Connect an AI engine first', 'alert'); return; }
+  if (enginesKnown() && !p?.available) { openSettings('engine'); toast('Connect an AI engine first', 'alert'); return; }
   S.draft.text = ''; S.draft.attachments = [];
   sendMessage({ text: text || 'Please take a look at the attached file(s).', attachments });
 }

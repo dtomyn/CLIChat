@@ -7,7 +7,7 @@ screen that greets me by name and shows what I can do, so that I can start worki
 ## Where
 - **`Start Lumen.cmd`** (Windows) or `npm start`; the browser opens at `http://localhost:4317`.
 - The 3-step welcome dialog on first run.
-- The home screen (rail **Chat**, the Lumen logo, or **New chat** / Ctrl K).
+- The home screen (rail **Chat**, the Lumen logo, or **New chat**, or Ctrl K then Enter).
 - **Settings** (the user card at the bottom of the sidebar): **Your name**, **Appearance**.
 
 ## Inputs & controls
@@ -45,7 +45,7 @@ screen that greets me by name and shows what I can do, so that I can start worki
   to avoid a flash. On start, the saved `settings.theme` is applied again.
 - **Layout**: an app rail (**Chat**, **Agents**, **Prompts**, **Notebook**, **Lifecycle**, **Insights**) mirrors
   Microsoft 365 Copilot, with **Samples** ([04](04-install-demo-and-samples.md)) at the bottom; the sidebar collapses with the rail button and starts collapsed at 860 px wide or less.
-- If the first API calls fail, the page shows **Lumen couldn't start** with the error.
+- The page draws once the quick status, agents and chats have answered; the engine check and the other lists load behind it ([91](91-faster-start.md)), and the engine line says "Checking…" until it ends. If those first calls fail, the page shows **Lumen couldn't start** with the error; a later list that fails shows a small notice with **Try again**.
 
 ## Outputs
 - `data/settings.json` with `userName`, `providerId`, `workspace`, `theme`, `onboarded`.
@@ -63,9 +63,9 @@ screen that greets me by name and shows what I can do, so that I can start worki
 ## Limits
 - Picking a theme previews it immediately and writes `localStorage` even if Settings is closed without saving; the
   saved setting wins again on the next load.
-- The welcome cannot be re-run from the UI (only by removing `onboarded` from `data/settings.json`).
+- The welcome can be opened again from Settings or the shortcuts list ([93](93-rerun-welcome.md)); the first run cannot be closed.
 - The launcher is Windows-only; other systems use `npm install` and `npm start`.
-- Fonts (Inter, JetBrains Mono) load from Google Fonts; Segoe UI is used on Windows.
+- Fonts come from the computer itself (Segoe UI on Windows, the system font elsewhere); nothing is loaded from the internet ([86](86-local-fonts.md)).
 
 ## Source
 `Start Lumen.cmd`; `public/index.html` (rail, sidebar, theme script); `public/js/main.js`, `public/js/onboarding.js`, `public/js/home.js`, `public/js/utils.js`, `public/js/settings.js` (`boot`, `openOnboarding`,

@@ -5,6 +5,7 @@
   "emoji": "🧪",
   "color": "teal",
   "tagline": "SIT & UAT test cases from acceptance criteria, and coverage gaps",
+  "category": "Quality engineering",
   "builtin": true,
   "access": "read",
   "skills": [

@@ -5,6 +5,7 @@
   "emoji": "📈",
   "color": "green",
   "tagline": "Rolls up Azure DevOps progress into plan tasks · runs in Microsoft Foundry",
+  "category": "Azure DevOps",
   "builtin": true,
   "access": "read",
   "skills": [],

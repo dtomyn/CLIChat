@@ -34,9 +34,12 @@ The message box on the home screen and at the bottom of every chat; the reply ar
   finish first."). Different chats can run at once; running chats show a live dot in the sidebar.
 - **Stop** (`stopConv`): calls `POST /api/chat/:id/stop`, which aborts the engine process, and cancels the stream. The
   partial reply is saved with `stopped` and shows **Stopped**.
-- **Closing the tab does not cancel**: the server keeps the engine running and saves the reply when it ends. Opening
-  the chat again while it runs (`running: true`) shows a placeholder reply and polls every 2 s until it lands
-  (`waitForBackground`); **Stop** still works.
+- **Closing the tab does not cancel**: the server keeps the engine running and saves the reply when it ends (and,
+  marked partial, every 10 seconds along the way). Opening the chat again while it runs (`running: true`), after a
+  refresh or in a second tab, joins the reply (`waitForBackground` → `GET /api/chat/:id/stream`): the text and steps so
+  far appear at once and it carries on live; **Stop** works from any tab. A reply that finishes unseen marks its chat
+  unread; a reply cut off by Lumen ending shows "This reply was interrupted" with **Try again**
+  ([83](83-background-replies-and-notify.md)).
 - **Deleting a chat while it replies** stops the reply, and the finished turn doesn't bring the chat back
   (`store.conversations.exists`). Access and folder changed while a reply runs are kept; a folder change also makes
   the next turn start the engine afresh from the stored history.
@@ -57,8 +60,12 @@ The message box on the home screen and at the bottom of every chat; the reply ar
   call the working directory "your project folder", today's date, and optionally to end with
   "**Suggested next step:** …" ([10](10-act-on-a-reply.md)), plus active skill instructions and pinned files.
 - **Memory**: the engine's own session is resumed per chat; when there is none (new engine, after a rewind, after a
-  folder change, or when the engine has lost it) the last 12 messages are replayed as text, naming the files attached
-  to them ([03](03-choose-ai-engine.md)).
+  folder or agent change, or when the engine has lost it) the chat is replayed as text, naming the files attached
+  to its messages ([03](03-choose-ai-engine.md)). A chat longer than that replay carries in full (the last 12 messages,
+  fewer when they are very long) also gets a list of the files used earlier and an AI-written summary of its earlier
+  part, kept on the chat; the reply then says "Lumen is working from a summary of the earlier part of this chat." with
+  **See the summary**, or "Lumen could only see the last 12 messages for this reply." when no summary could be made
+  ([82](82-long-chat-memory.md)).
 - **Rendering**: `marked` (GFM) + DOMPurify + highlight.js; tables get **Copy table**, code blocks **Copy**; links open
   in a new tab ([61](61-local-and-private.md)).
 - **Errors** show **Something went wrong.** with a plain-language reason and **Try again**; a failed request shows
@@ -69,7 +76,9 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 
 ## Outputs
 - The chat saved as `data/conversations/<id>.json` with user and assistant messages (content, tools, files, approvals,
-  error, stopped, usage, providerId).
+  error, stopped, usage, providerId; `partial` while a reply is being written, `interrupted` on one cut off by Lumen
+  ending; `contextNote` on a reply written from a replay of a long chat), and `summary` on a long chat
+  ([82](82-long-chat-memory.md)).
 - Streamed reply, step list, file and Approve cards.
 
 ## Acceptance criteria
@@ -80,25 +89,28 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 - Closing the browser mid-reply still saves the complete reply.
 - Chat turns are exercised through `/api/chat` with a stand-in engine in `test/lifecycle-context.test.js` › pinned
   context persists, activates skills and ignores removed and outside files, and `test/ado-integration.test.js` › a
-  proposal becomes an Approve card; only Apply writes, once, and the AI hears the outcome. The browser-side streaming,
-  Stop and background polling have no automated test.
+  proposal becomes an Approve card; only Apply writes, once, and the AI hears the outcome.
+- In the browser, `e2e/chat-basics.spec.js` ([96](96-chat-path-tests.md)): a message and its reply appear and the chat
+  is listed with its title; the event order; Stop and Esc keep the partial reply (an Esc that closes a menu doesn't
+  stop); a second message mid-reply gets 409; after a refresh the reply so far shows at once and carries on to the end,
+  and Stop still works; closing the page still saves the whole reply; an error card with Try again.
 - `test/chat-runtime.test.js`: a lost conversation is retried once only before anything was shown; one engine keeps
   its memory; moving a chat to another folder starts afresh; a missing folder is reported and the chat isn't moved;
   outcomes are kept until a turn goes through; deleting a chat mid-reply stops it and it stays deleted; access and
   folder changed mid-reply are kept; replayed history names attached files; files outside the folder (including
-  `\\server\share` paths) are dropped.
+  `\\server\share` paths) are dropped; long chats are replayed with a summary ([82](82-long-chat-memory.md)).
 
 ## Limits
-- Only the last 12 messages are replayed when the engine has no session, so older context is dropped after an engine
-  switch or rewind.
+- When the engine has no session, messages before the last 12 reach it only through the AI-written summary
+  ([82](82-long-chat-memory.md)), which can leave things out.
 - Stop from the browser reaches the server only once the chat has an id (after the first `conversation` event).
-- Polling a background reply shows no partial text, only a placeholder until it finishes.
 - A chat that is an approved lifecycle stage can't take new messages until it is sent back
   ([34](34-guided-lifecycle-runs.md)).
 
 ## Source
 `public/js/composer.js`, `public/js/streaming.js`, `public/js/chat.js`, `public/js/markdown.js` (`composerHTML`, `bindComposer`, `submit`, `sendMessage`, `stopConv`, `openConversation`,
-`waitForBackground`, `renderChat`, `assistantInner`, `usageMeta`, `friendlyError`, `md`); `lib/server/routes/chat.js`, `lib/server/chat.js` (`handleChat`,
-`runTurn`, `buildSystemPrompt`, `historyPrompt`, `running`, `POST /api/chat`, `POST /api/chat/:id/stop`,
+`waitForBackground`, `joinReply`, `foldEvent`, `renderChat`, `assistantInner`, `usageMeta`, `friendlyError`, `md`); `lib/server/routes/chat.js`, `lib/server/chat.js` (`handleChat`,
+`runTurn`, `buildSystemPrompt`, `replayPlan`, `replayText`, `ensureSummary`, `running`, `POST /api/chat`, `POST /api/chat/:id/stop`, `GET /api/chat/:id/stream`,
 `GET /api/conversations/:id`); `providers/claude-cli.js`, `providers/copilot-cli.js` (`friendlyTool`, `run`);
-`lib/tool-labels.js`.
+`lib/tool-labels.js`. Browser tests: `e2e/chat-basics.spec.js` (with the Test engine's phrases in `e2e/start-server.js`
+and the steps in `e2e/chat-helpers.js`).

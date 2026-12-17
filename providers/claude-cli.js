@@ -60,10 +60,14 @@ function rulePath(dir, platform = process.platform) {
   return `/${p.replace(/\/+$/, '').replace(/[^\p{L}\p{N}/._~-]/gu, (c) => (c.length > 1 ? '*' : '?'))}`;
 }
 
+const WEB_TOOLS = ['WebSearch', 'WebFetch'];
+/** The Claude Code tools for an access level; with the web off, the two web tools are left out. */
+const toolsFor = (access, web = true) => (ACCESS_TOOLS[access] || ACCESS_TOOLS.read).filter((t) => web !== false || !WEB_TOOLS.includes(t));
+
 /** The --allowedTools entries for an access level: other tools by name, file tools only inside these folders (the
  *  project folder, the chat's other folders, and Lumen's skills folder for reading). */
-function allowRules(access, cwd, skillsDir = SKILLS_DIR, platform = process.platform, folders = []) {
-  const tools = ACCESS_TOOLS[access] || ACCESS_TOOLS.read;
+function allowRules(access, cwd, skillsDir = SKILLS_DIR, platform = process.platform, folders = [], web = true) {
+  const tools = toolsFor(access, web);
   const rules = tools.filter((t) => !FILE_TOOLS.has(t));
   if (tools.includes('Read')) { // Read rules also cover Glob and Grep
     if (cwd) rules.push(`Read(${rulePath(cwd, platform)}/**)`);
@@ -78,7 +82,7 @@ function allowRules(access, cwd, skillsDir = SKILLS_DIR, platform = process.plat
 }
 
 /** The command-line arguments for one turn (no side effects; tested in test/claude-args.test.js). */
-function buildArgs({ access = 'read', cwd, folders = [], model, sessionId, systemPrompt, systemPromptFile, tools: extra, skillsDir = SKILLS_DIR, platform = process.platform } = {}) {
+function buildArgs({ access = 'read', cwd, folders = [], model, sessionId, systemPrompt, systemPromptFile, tools: extra, skillsDir = SKILLS_DIR, platform = process.platform, web = true } = {}) {
   folders = access === 'chat' ? [] : (folders || []).filter((f) => typeof f === 'string' && f); // "Just chat" reaches no files
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
   if (model && model !== 'default') args.push('--model', model);
@@ -95,10 +99,13 @@ function buildArgs({ access = 'read', cwd, folders = [], model, sessionId, syste
     args.push('--permission-mode', 'acceptEdits');
     if (mcpAllowed.length) args.push('--allowedTools', mcpAllowed.join(','));
   } else {
-    args.push('--tools', (ACCESS_TOOLS[access] || ACCESS_TOOLS.read).join(','));
-    args.push('--allowedTools', [...allowRules(access, cwd, skillsDir, platform, folders), ...mcpAllowed].join(','));
+    args.push('--tools', toolsFor(access, web).join(','));
+    const allowedList = [...allowRules(access, cwd, skillsDir, platform, folders, web), ...mcpAllowed];
+    if (allowedList.length) args.push('--allowedTools', allowedList.join(','));
     if (access === 'edit') args.push('--permission-mode', 'acceptEdits');
   }
+  // The web off: refused by name as well, so no level (not even one that lists every tool) can search or read the web.
+  if (web === false) args.push('--disallowedTools', WEB_TOOLS.join(','));
   // The chat's other folders are working folders too (the rules above say what may be done in them).
   for (const f of folders) args.push('--add-dir', f);
   return args;
@@ -143,7 +150,7 @@ module.exports = {
     { id: 'opus', label: 'Think deeper', hint: 'Opus — careful reasoning, slower' },
   ],
   supportsResume: true,
-  buildArgs, rulePath, allowRules, // exported for tests
+  buildArgs, rulePath, allowRules, toolsFor, // exported for tests
   _resetHelp: () => { help = null; }, // test hook
 
   async connectWorkiq({ cwd }) {
@@ -155,7 +162,11 @@ module.exports = {
     return new Promise((resolve) => {
       const c = cli.command(BIN, ['--version']);
       execFile(c.command, c.args, { ...c.options, timeout: 15000, windowsHide: true }, (err, stdout) => {
-        if (err) return resolve({ available: false, message: 'Claude Code isn\'t installed on this computer. Install it from https://claude.com/claude-code, then run `claude` once to sign in.' });
+        if (err) return resolve({ available: false, problem: 'missing', message: 'Claude Code isn\'t installed on this computer. Install it from https://claude.com/claude-code, then run `claude` once to sign in.', steps: [
+          { text: 'Open https://claude.com/claude-code in your web browser and follow the download instructions for Windows.' },
+          { text: 'When it has installed, open the Start menu, type PowerShell and press Enter.' },
+          { text: 'Type this line and press Enter. Follow the sign-in page that opens:', command: 'claude' },
+          { text: 'Come back to Lumen, open Settings and choose Check again.' }] });
         resolve({ available: true, version: String(stdout).trim() });
       });
     });
@@ -167,7 +178,7 @@ module.exports = {
    *         {type:'tool_done', id, ok} {type:'usage', costUsd, durationMs} {type:'error', message}
    *         {type:'session_lost'}: the conversation to continue is gone from Claude Code (runTurn starts afresh)
    */
-  run({ prompt, sessionId, systemPrompt, cwd, folders, model, access = 'read', signal, tools: extra }, emit) {
+  run({ prompt, sessionId, systemPrompt, cwd, folders, model, access = 'read', web = true, signal, tools: extra }, emit) {
     return claudeHelp().then((helpText) => new Promise((resolve) => {
       if (signal?.aborted) return resolve(); // Stop was pressed while Lumen checked the engine's options
 
@@ -179,7 +190,7 @@ module.exports = {
       }
       const removePromptFile = () => { if (promptFile) { try { fs.rmSync(promptFile, { force: true }); } catch {} promptFile = null; } };
 
-      const args = buildArgs({ access, cwd, folders, model, sessionId, systemPrompt, systemPromptFile: promptFile, tools: extra });
+      const args = buildArgs({ access, cwd, folders, model, sessionId, systemPrompt, systemPromptFile: promptFile, tools: extra, web });
       if (cli.tooLong(cli.command(BIN, args))) {
         const update = promptFile ? '' : ' Updating Claude Code may also help.';
         removePromptFile();
@@ -290,8 +301,8 @@ module.exports = {
     }));
   },
 
-  /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants). */
-  complete({ prompt, cwd }) {
+  /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants, long-chat summaries). */
+  complete({ prompt, cwd, signal }) {
     return new Promise((resolve) => {
       // No tools and none of the person's own MCP servers: an empty --mcp-config with --strict-mcp-config.
       const child = launch(['-p', '--model', 'haiku', '--tools', '', '--mcp-config', '{"mcpServers":{}}', '--strict-mcp-config', '--no-session-persistence'], { cwd: cwd || os.tmpdir() });
@@ -300,6 +311,7 @@ module.exports = {
       child.stdout.on('data', (c) => { out += c; });
       child.stdin.on('error', () => {});
       const timer = setTimeout(() => cli.stop(child), 60000);
+      signal?.addEventListener('abort', () => cli.stop(child), { once: true }); // Lumen stopped waiting (a summary that took too long)
       child.on('error', () => { clearTimeout(timer); resolve(''); });
       child.on('close', () => { clearTimeout(timer); resolve(out.trim()); });
       child.stdin.end(prompt);

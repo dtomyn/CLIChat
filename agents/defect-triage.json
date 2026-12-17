@@ -5,6 +5,7 @@
   "emoji": "🐞",
   "color": "rose",
   "tagline": "Duplicates, severity mismatches & ageing from a defect export",
+  "category": "Quality engineering",
   "builtin": true,
   "access": "read",
   "skills": [

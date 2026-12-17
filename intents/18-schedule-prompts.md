@@ -17,10 +17,10 @@ run it.
 | **Time (local)** | Default 09:00 (not shown for the interval kind). |
 | **Days** (weekly) | Sun–Sat check boxes; Monday is preselected. |
 | **Day of month** (monthly) | 1–31, default 1 ("Months without this date are skipped."). |
-| **Every** / **From** / **Until** (interval) | 15, 30 (default), 45 minutes or **Hour**; local start and end date-times. |
+| **Every** / **From** / **Until** (interval) | 5, 10, 15, 30 (default), 45 minutes, **Hour**, 2, 4 or 12 hours; local start and end date-times. |
 | **Allow this schedule to save files** | Shown only for prompts with `access: 'edit'`. |
 | **Save schedule** | Saves with the answers currently in the prompt's form. |
-| Schedule card: **Pause** / **Resume**, **Run now**, **Delete**, **Open last chat** | Manage one schedule. |
+| Schedule card: **Edit**, **Pause** / **Resume**, **Run now**, **Delete**, **Open last chat** | Manage one schedule. **Edit** changes it in place ([92](92-edit-schedules.md)). |
 
 ## Behaviour (as implemented)
 - **Repeat…** first checks the form's required questions like **Start** does; file answers are saved as full paths.
@@ -73,8 +73,7 @@ run it.
 - Missed runs run once, not once per missed slot.
 
 ## Limits
-- No UI to edit a schedule's time or answers; delete and recreate it.
-- The form offers 15–60 minute intervals although the server accepts 5–720.
+- A schedule's guided task cannot be changed; make a new schedule.
 - Scheduled runs use the default AI engine and model in Settings.
 
 ## Source

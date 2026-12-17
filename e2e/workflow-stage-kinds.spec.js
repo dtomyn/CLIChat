@@ -20,7 +20,8 @@ test('run settings are declared in the editor, asked for at run start, shown on 
   const dialog = page.locator('.modal');
   await dialog.locator('#pipelineName').fill(name);
 
-  // Two run settings: a required release name, and a region with choices.
+  // Two run settings: a required release name, and a region with choices (under "Checks and run settings", intent 77).
+  await dialog.locator('[data-checks] > summary').click();
   await dialog.getByRole('button', { name: 'Add a run setting' }).click();
   let row = dialog.locator('[data-input-row]').nth(0);
   await row.locator('[data-input-label]').fill('Release name');
@@ -39,6 +40,9 @@ test('run settings are declared in the editor, asked for at run start, shown on 
   await dialog.locator('.pipeline-stage').nth(0).locator('[data-stage-field="prompt"]').fill('Write notes for {{input.release}} from {{sources}}');
   await dialog.getByRole('button', { name: 'Add stage' }).click();
   const second = dialog.locator('.pipeline-stage').nth(1);
+  // Each run setting has a chip above the instructions.
+  await expect(second.locator('.pipeline-chips')).toContainText('Release name');
+  await second.locator('[data-more] > summary').click();
   await second.getByRole('button', { name: 'Add a condition' }).click();
   await second.locator('[data-cond-source]').selectOption('i:region');
   await dialog.locator('.pipeline-stage').nth(1).locator('[data-cond-in="UK"]').check();
@@ -90,6 +94,7 @@ test('"Output must have" is saved from the editor, a missing heading blocks appr
   // The editor sets what the output must have.
   await page.goto('/#runs');
   await page.locator('.workflow-card', { hasText: name }).getByRole('button', { name: 'Customize' }).click();
+  await page.locator('.pipeline-stage').first().locator('[data-more] > summary').click();
   const box = page.locator('.pipeline-stage').first().locator('.pipeline-requires');
   await expect(box).toContainText('Output must have');
   await box.locator('[data-req-headings]').fill('Scope\nStage output');
@@ -134,6 +139,9 @@ test('a person stage is made in the editor, waits for a person on the run page, 
   await expect(dialog.locator('.pipeline-stage').first().locator('[data-stage-field="assistantId"]')).toBeHidden();
   await expect(dialog.locator('.pipeline-stage').first()).toContainText('Instructions for the person');
   await dialog.locator('.pipeline-stage').first().locator('[data-stage-field="prompt"]').fill('Interview the SME about {{sources}} and save your notes.');
+  // The output filename followed the name until it is edited (under More options).
+  await expect(dialog.locator('.pipeline-stage').first().locator('[data-stage-field="output"]')).toHaveValue('01-sme-interview.md');
+  await dialog.locator('.pipeline-stage').first().locator('[data-more] > summary').click();
   await dialog.locator('.pipeline-stage').first().locator('[data-stage-field="output"]').fill('01-sme-notes.md');
   await dialog.getByRole('button', { name: 'Add stage' }).click();
   await dialog.locator('.pipeline-stage').first().screenshot({ path: path.join(SHOTS, 'workflow-person-stage-editor.png') });
@@ -191,6 +199,7 @@ test('a stage runs another workflow as a run of its own, shows its progress, and
   await expect(first.locator('[data-stage-field="assistantId"]')).toHaveCount(0);
   await expect(first.locator('[data-stage-field="choices"]')).toHaveCount(0);
   await first.locator('[data-stage-field="pipelineId"]').selectOption(child.id);
+  await first.locator('[data-more] > summary').click();
   await first.locator('[data-stage-field="output"]').fill('01-signoff.md');
   await first.screenshot({ path: path.join(SHOTS, 'workflow-sub-workflow-editor.png') });
   await dialog.getByRole('button', { name: 'Create workflow' }).click();
@@ -240,4 +249,141 @@ test('a stage runs another workflow as a run of its own, shows its progress, and
   await page.screenshot({ path: path.join(SHOTS, 'workflow-sub-workflow-stopped.png') });
   await page.locator('.run-child').getByRole('link', { name: 'Open that run' }).click();
   await expect(page.locator('.run-parent')).toContainText('That stage was sent back and no longer waits for this run');
+});
+
+// A simpler workflow builder (intent 77): two levels, chips for placeholders, filenames that follow the name, ID pattern
+// choices, and "Draft it".
+test('Customize shows each stage\'s basics and a closed "More options", and the long help paragraph is gone', async ({ page }) => {
+  await page.goto('/#runs');
+  await page.locator('.workflow-card', { hasText: 'Requirements to stories' }).getByRole('button', { name: 'Customize' }).click();
+  const dialog = page.locator('.modal');
+  await dialog.getByRole('button', { name: 'Expand all' }).click();
+  const stages = dialog.locator('.pipeline-stage');
+  await expect(stages).toHaveCount(5);
+  for (let i = 0; i < 5; i++) {
+    const stage = stages.nth(i);
+    // Stage name, Done by, Agent, Instructions, Needs a person's approval.
+    await expect(stage.locator('.pipeline-stage-body').locator('input:visible, select:visible, textarea:visible')).toHaveCount(5);
+    await expect(stage.locator('[data-more]')).not.toHaveAttribute('open', '');
+    await expect(stage.locator('[data-more] > summary')).toContainText('More options');
+  }
+  await expect(dialog.locator('[data-checks]')).not.toHaveAttribute('open', '');
+  await expect(dialog).not.toContainText('Use {{sources}} for the selected project files');
+  await expect(dialog.locator('#pipelineDescribe')).toHaveCount(0);
+  await page.screenshot({ path: path.join(SHOTS, 'workflow-builder-basics.png') });
+});
+
+test('a stage with a condition says so under its name and on "More options"; a chip inserts at the cursor', async ({ page, request }) => {
+  const name = `Condition flow ${Date.now()}`;
+  const created = await request.post('/api/pipelines', { data: { name, stages: [
+    { id: 'reqs', name: 'Requirements', assistantId: 'requirements-refiner', output: 'reqs.md', prompt: 'Write the requirements from {{sources}}' },
+    { id: 'fix', name: 'Close gaps', assistantId: 'requirements-refiner', output: 'fix.md', prompt: 'Close the gaps in  please.', when: { fact: 'uncoveredIds', of: 'reqs', op: '>', value: 0 } },
+  ] } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  await page.goto('/#runs');
+  await page.locator('.workflow-card', { hasText: name }).getByRole('button', { name: 'Customize' }).click();
+  const fix = page.locator('.pipeline-stage[data-stage-id="fix"]');
+  await fix.locator('[data-toggle-stage]').click();
+  await expect(fix.locator('[data-more] > summary')).toHaveText('More options · 1 in use');
+  await expect(fix.locator('[data-stage-note]')).toHaveText('Runs only if uncovered IDs > 0');
+  await expect(page.locator('.pipeline-stage[data-stage-id="reqs"] [data-more] > summary')).toHaveText('More options');
+
+  // "Source files" puts {{sources}} where the cursor is.
+  const prompt = fix.locator('[data-stage-field="prompt"]');
+  await prompt.click();
+  await prompt.evaluate((ta) => ta.setSelectionRange(18, 18));
+  await fix.getByRole('button', { name: '+ Source files' }).click();
+  await expect(prompt).toHaveValue('Close the gaps in {{sources}} please.');
+  await fix.screenshot({ path: path.join(SHOTS, 'workflow-builder-condition.png') });
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const saved = (await (await request.get('/api/pipelines')).json()).find((p) => p.name === name);
+  expect(saved.stages[1].prompt).toBe('Close the gaps in {{sources}} please.');
+  expect(saved.stages[1].when).toEqual({ fact: 'uncoveredIds', of: 'reqs', op: '>', value: 0 });
+});
+
+test('a new stage\'s output filename follows its name until the filename is edited, and ID patterns are ready choices', async ({ page, request }) => {
+  const name = `Named flow ${Date.now()}`;
+  await page.goto('/#runs');
+  await page.getByRole('button', { name: 'Create workflow' }).click();
+  const dialog = page.locator('.modal');
+  await dialog.locator('#pipelineName').fill(name);
+  await expect(dialog.locator('.pipeline-stage').first().locator('[data-stage-field="prompt"]')).toHaveValue('From {{sources}}: ');
+  await dialog.getByRole('button', { name: 'Add stage' }).click();
+  const second = dialog.locator('.pipeline-stage').nth(1);
+  await expect(second.locator('[data-stage-field="prompt"]')).toHaveValue('From {{prev}}: ');
+  await second.locator('[data-stage-field="name"]').fill('Security review');
+  await expect(second.locator('[data-stage-field="output"]')).toHaveValue('02-security-review.md');
+  await second.locator('[data-more] > summary').click();
+  await second.locator('[data-stage-field="output"]').fill('02-risks.md');
+  await second.locator('[data-stage-field="name"]').fill('Security and privacy review');
+  await expect(second.locator('[data-stage-field="output"]')).toHaveValue('02-risks.md');
+
+  // The stage's IDs: a ready choice; only "Something else" shows the pattern box.
+  await second.locator('[data-req-ids-choice]').selectOption('req');
+  await expect(second.locator('[data-req-ids]')).toBeHidden();
+  // The workflow's IDs: "Something else" with a pattern of its own.
+  await dialog.locator('[data-checks] > summary').click();
+  await expect(dialog.locator('#pipelineIdPattern')).toBeHidden();
+  await dialog.locator('#pipelineIdChoice').selectOption('other');
+  await dialog.locator('#pipelineIdPattern').fill('SEC-\\d+');
+  await dialog.locator('#pipelineIdPattern').blur();
+  await expect(dialog.locator('[data-checks-summary]')).toContainText('own ID pattern');
+  await dialog.getByRole('button', { name: 'Create workflow' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const saved = (await (await request.get('/api/pipelines')).json()).find((p) => p.name === name);
+  expect(saved.stages.map((s) => s.output)).toEqual(['01-first-stage.md', '02-risks.md']);
+  expect(saved.stages[1].requires).toEqual({ ids: '\\bREQ-\\d+\\b' });
+  expect(saved.idPattern).toBe('SEC-\\d+');
+});
+
+test('opening and saving each built-in workflow without changes writes the same record', async ({ page, request }) => {
+  const norm = (v) => (Array.isArray(v) ? v.map(norm) : v && typeof v === 'object'
+    ? Object.fromEntries(Object.keys(v).filter((k) => !['updatedAt', 'builtin'].includes(k) && !(k === 'gateCheck' && v[k] == null)).sort().map((k) => [k, norm(v[k])])) : v);
+  const builtins = (await (await request.get('/api/pipelines')).json()).filter((p) => p.builtin);
+  expect(builtins).toHaveLength(6);
+  await page.goto('/#runs');
+  for (const p of builtins) {
+    await page.locator(`[data-edit-pipeline="${p.id}"]`).click();
+    await page.getByRole('button', { name: 'Save workflow' }).click();
+    await expect(page.locator('.modal')).toHaveCount(0);
+    const after = (await (await request.get('/api/pipelines')).json()).find((x) => x.id === p.id);
+    expect(norm(after), p.name).toEqual(norm(p));
+  }
+});
+
+test('"Draft it" fills the form with a checked draft; Cancel saves nothing, and an unknown agent is saved as Lumen', async ({ page, request }) => {
+  const before = (await (await request.get('/api/pipelines')).json()).map((p) => p.id).sort();
+  await page.goto('/#runs');
+  await page.getByRole('button', { name: 'Create workflow' }).click();
+  const dialog = page.locator('.modal');
+  await dialog.locator('#pipelineDescribe').fill('Onboard a vendor: gather requirements, review security, write stories');
+  await dialog.getByRole('button', { name: 'Draft it' }).click();
+  await expect(page.locator('.toast').last()).toContainText('Drafted. Check each stage before you save.');
+  // The test engine drafts "Vendor onboarding" with three stages; its second names an agent this install doesn't have.
+  await expect(dialog.locator('#pipelineName')).toHaveValue('Vendor onboarding');
+  const stages = dialog.locator('.pipeline-stage');
+  await expect(stages).toHaveCount(3);
+  const agents = (await (await request.get('/api/assistants')).json()).map((a) => a.id);
+  for (let i = 0; i < 3; i++) expect(agents).toContain(await stages.nth(i).locator('[data-stage-field="assistantId"]').inputValue());
+  await expect(stages.nth(1).locator('[data-stage-field="assistantId"]')).toHaveValue('lumen');
+  await expect(stages.nth(1).locator('[data-stage-field="output"]')).toHaveValue('02-security-review.md');
+  for (let i = 0; i < 3; i++) await expect(stages.nth(i).locator('[data-stage-field="gate"]')).toBeChecked();
+  await page.screenshot({ path: path.join(SHOTS, 'workflow-builder-draft.png') });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  expect((await (await request.get('/api/pipelines')).json()).map((p) => p.id).sort()).toEqual(before);
+
+  // Drafted again and created: the stage keeps Lumen.
+  await page.getByRole('button', { name: 'Create workflow' }).click();
+  await page.locator('#pipelineDescribe').fill('Onboard a vendor');
+  await page.locator('.modal').getByRole('button', { name: 'Draft it' }).click();
+  await expect(page.locator('#pipelineName')).toHaveValue('Vendor onboarding');
+  const name = `Vendor onboarding ${Date.now()}`;
+  await page.locator('#pipelineName').fill(name);
+  await page.locator('.modal').getByRole('button', { name: 'Create workflow' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const saved = (await (await request.get('/api/pipelines')).json()).find((p) => p.name === name);
+  expect(saved.stages.map((s) => s.assistantId)).toEqual(['requirements-refiner', 'lumen', 'story-writer']);
+  expect(saved.stages.some((s) => s.gate === false || s.after || s.when)).toBe(false);
 });

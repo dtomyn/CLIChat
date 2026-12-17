@@ -5,6 +5,7 @@
   "emoji": "📚",
   "color": "teal",
   "tagline": "Cited answers from approved program content · runs in Microsoft Foundry",
+  "category": "Everyday",
   "builtin": true,
   "access": "read",
   "skills": [],

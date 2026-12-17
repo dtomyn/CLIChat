@@ -17,7 +17,7 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   stage. The AI only proposes it; an Approve card in the chat creates the run (the same `createRun` as the run setup) or
   starts the stage (`startStage`, never overriding the approval gate) when a person clicks **Apply**, then links to the
   run page. Approving, deciding, sending back and skipping stay on the run page.
-- The run page (`#/run/<id>`): a flow diagram with one box per stage, coloured by status (click or Enter selects a stage), and the selected stage's actions. **Start all N ready stages** appears when more than one pending stage has its inputs approved.
+- The run page (`#/run/<id>`): a flow diagram with one box per stage, coloured by status (click or Enter selects a stage), and the selected stage's actions. Until a stage is picked, the page shows the first stage not yet approved or skipped and, as it refreshes, follows the run to the stage that needs attention now (so it shows the gate autopilot stopped at); a stage the person picked stays shown. **Start all N ready stages** appears when more than one pending stage has its inputs approved.
 
 ## Inputs & controls
 | Control | Effect |
@@ -25,14 +25,16 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Run name** | Up to 80 characters; `<>:"/\|?*` and control characters are removed, trailing dots/spaces trimmed. Names the folder `Lifecycle/<run name>/`. |
 | **Source files** | Checkboxes for every file in the current project folder; at least one is required. |
 | **Run settings** (run setup) | One field per run setting the workflow declares: a list when it has choices, a line of text otherwise, marked *(required)* when it must be filled in. **Create run** says "Fill in "<label>"" for an empty required one. |
-| **Run settings** (editor) | **Add a run setting**: a **Label**, a **Name in instructions** (used as `{{input.<name>}}`; made from the label when left empty), **Required**, and optional **Choices** (one per line). Up to 10. |
+| **Run settings** (editor, under **Checks and run settings**) | **Add a run setting**: a **Label**, a **Name in instructions** (used as `{{input.<name>}}`; made from the label when left empty), **Required**, and optional **Choices** (one per line). Up to 10. |
 | **Run automatically until a gate** (run setup, off by default) | Turns on autopilot for the run: ready stages start by themselves, and stages that don't need a person's approval are approved automatically. Needs your name in Settings. |
 | **Run automatically until a gate** / **Resume** / **Turn off** (run page) | Turns autopilot on for an existing run, resumes it after a pause, or turns it off. The bar says who started it and, when paused, why. |
 | **Done by** (editor, per stage) | **An agent** (the default), **A person (they provide a file or mark it as done)** or **Another workflow (it runs as a run of its own)**. A person stage has no **Agent** list, and its instructions read **Instructions for the person**. A workflow stage has a **Workflow** list instead (saved workflows other than this one that don't run a workflow themselves), optional **Notes**, and no **Decision choices** or **Sends work back**. |
 | **Start its workflow** / **Open that run** (run page, workflow stage) | **Start its workflow** starts the other workflow's run (**Start a new run of it** after the stage went back with an earlier stage). The stage then shows how many of that run's stages are approved, which wait for you there, and links to it. That run's page says which run it is part of, with a link back. |
 | **Choose the file…** / **Mark as done** (run page, person stage) | Shown under **What to do** once the stages it starts after are approved or skipped. **Choose the file…** picks a file in the project folder; **Mark as done** needs a note (up to 4,000 characters). Either becomes the stage's output, and the stage goes to review. |
 | **Needs a person's approval** (editor, per stage, ticked by default) | Unticked, a run on autopilot approves the stage by itself once its output is ready (saved as `gate: false`). Ticked stages are the gates where the run waits. |
-| **Create workflow** / **Customize** / **Duplicate** | Opens the editor to configure workflow details, stage order and instructions, agents, output filenames, templates, optional stages and traceability checks. |
+| **Create workflow** / **Customize** / **Duplicate** | Opens the editor to configure workflow details, stage order and instructions, agents, output filenames, templates, optional stages and traceability checks. Each stage shows its basics (**Stage name**, **Done by**, the agent / workflow choice, **Instructions**, **Needs a person's approval**) and puts the rest under **More options**; the workflow's run settings and checks are under **Checks and run settings**. See [77](77-simple-workflow-builder.md). |
+| **Describe your process** / **Draft it** (new workflows only) | Fills the form with a draft workflow from the AI engine; nothing is saved until **Create workflow**. See [77](77-simple-workflow-builder.md). |
+| Chips above **Instructions** (editor) | **Source files**, **Earlier stages' outputs** (not on the first stage) and one per run setting insert `{{sources}}`, `{{prev}}` or `{{input.<name>}}` at the cursor. |
 | **Skip optional stage** / **Add this stage to the run** | Skips an optional stage, or restores it if no later stage has started. After a skip, the stages that start after it use what it would have used. |
 | **Start stage** / **Run again** | Starts a `pending` or `rework` stage in its own chat. |
 | **Start anyway** (dialog "Use unapproved inputs?") | Overrides the gate when a stage it starts after isn't approved. |
@@ -43,9 +45,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
 | **Approve anyway…** (dialog "Approve anyway?") | Shown while a gate check on the counted facts holds or an output check fails; needs a reason (up to 300 characters), recorded with your name. |
 | **Facts** box (stage in review or approved) | **Output checks** (passed, or each check that fails, as "The output has no "Scope" heading"), then what Lumen counted in the output: IDs from the inputs it never mentions, new IDs that trace to nothing, open questions, words and headings, and a pinned traceability workbook's gaps. Each ID or question opens its file; its `file:line` shows next to it. **Count again** recounts a stage in review. |
 | **Runs only when** (editor) | **Always runs**, or one or more conditions: *<stage> decides…* (tick choices, or **Anything else**), *<stage>'s output has…* (a fact, **more than** / **exactly** / **fewer than**, a number) or *Run setting "<label>" is…* (tick its choices, or type values separated by commas). With run settings the first stage has the box too. With two or more, **Runs when** *all of these hold* / *any of these holds*. |
-| **Output must have** (editor, per stage) | **Headings** (one per line, up to 20), **IDs matching** (a regular expression) and **Minimum words**. Lumen checks the output for them when it is ready for review; while one is missing, approving needs a reason. |
+| **Output must have** (editor, per stage, under **More options**) | **Headings** (one per line, up to 20), **IDs** (**No IDs needed**, the usual IDs, **Only requirement IDs (REQ-…)**, or **Something else** with a regular expression) and **Minimum words**. Lumen checks the output for them when it is ready for review; while one is missing, approving needs a reason. |
 | **Block approval while** (editor, with the traceability check) | Checks on counted facts, for **any stage's output** or one stage's; while one holds, approving needs a reason. |
-| **ID pattern** (editor) | Optional regular expression for the IDs Lumen counts (up to 200 characters); empty means `\b(BR|RR|REQ|FD|TD|US)-\d+\b`. |
+| **IDs Lumen counts** (editor, under **Checks and run settings**) | **BR-1, REQ-12, FD-3 … (the usual IDs)** (saved as no `idPattern`, meaning `\b(BR|RR|REQ|FD|TD|US)-\d+\b`), **Only requirement IDs (REQ-…)** (`\bREQ-\d+\b`), or **Something else**, which shows a box for a regular expression (up to 200 characters). A saved pattern that is not one of the ready ones opens as **Something else**. |
 | **Send back** | Returns a stage in review or approved to `rework` and opens its chat. |
 | **Stop waiting for this run** (a stage that runs another workflow, while it waits) | Asks first, then sends the stage back for rework: its output no longer comes back from that run, and that run's autopilot pauses. Running the stage again starts a new run of the workflow. |
 | **Sends work back** (editor, under **Decision choices**) | Picks the decision that sends work back, the earlier stage it goes back to, and up to how many rounds (1 to 5, default 3). |
@@ -76,7 +78,9 @@ hand-offs are visible, auditable and never built on unapproved work without sayi
   Without `after` a stage starts after the stage directly above it, so older workflows stay sequential. Ticking
   several stages makes it wait for all of them (fan-in); several stages starting after the same one run side by side
   (fan-out); ticking none makes it start from the sources. `after` may only name earlier stages (400 otherwise) and is
-  stored only when it differs from the default. A **Flow** diagram in the editor updates as you change it.
+  stored only when it differs from the default. A **Flow** diagram in the editor updates as you change it; it is
+  optional, since every link it makes can also be made with **Starts after**. How the editor is laid out (two levels,
+  chips, filenames that follow the stage name, **Draft it**) is in [77](77-simple-workflow-builder.md).
 - **Decisions and conditions**: a stage can list **Decision choices** (saved as `choices`, 2 to 8 different entries of up
   to 60 characters). A later stage can be set to **Runs only when** that stage decides one or more of them (saved as
   `when: { stage, is }`); it then also starts after the deciding stage. A condition must name a stage above it and

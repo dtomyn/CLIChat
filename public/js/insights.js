@@ -53,12 +53,15 @@ function workflowsHTML(d) {
 async function renderInsightsPage() {
   S.view = 'insights'; setNav('insights');
   $('#view').innerHTML = `<div class="page"><div class="page-inner"><div class="page-head"><div><h1>Insights</h1><p>Which agents and prompts are working, from the 👍 and 👎 people give replies, and where lifecycle workflows slow down or get sent back. Everything here comes from chats and runs on this computer and isn't sent anywhere.</p></div></div><div id="insightsBody"><div class="conv-empty"><span class="spinner" style="width:18px;height:18px"></span></div></div></div></div>`;
+  // The page can be drawn again while this waits (refreshView in main.js); only the newest drawing fills in its body,
+  // so an older answer neither replaces it nor adds a second click handler to it.
+  const body = $('#insightsBody');
   let d;
-  try { d = await api('/api/insights'); } catch (e) { $('#insightsBody').innerHTML = `<div class="conv-empty">${esc(e.message)}</div>`; return; }
-  if (S.view !== 'insights') return;
+  try { d = await api('/api/insights'); } catch (e) { if (body.isConnected) body.innerHTML = `<div class="conv-empty">${esc(e.message)}</div>`; return; }
+  if (S.view !== 'insights' || !body.isConnected) return;
   const thumbs = (x) => `<td class="num">${x.up || ''}</td><td class="num">${x.down || ''}</td>`;
   const table = (head, rows, empty) => rows.length ? `<div class="table-wrap"><table class="insights-table"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="insights-empty">${empty}</p>`;
-  $('#insightsBody').innerHTML = `
+  body.innerHTML = `
     <div class="section-label"><span>Agents</span></div>
     ${table('<th>Agent</th><th class="num">Chats</th><th class="num">Replies</th><th class="num">👍</th><th class="num">👎</th><th class="num">Typical reply time</th>',
       d.assistants.map((a) => `<tr><td>${esc(a.emoji)} ${esc(a.name)}</td><td class="num">${a.chats}</td><td class="num">${a.replies}</td>${thumbs(a)}<td class="num">${a.medianMs ? fmtDuration(a.medianMs) : '—'}</td></tr>`),
@@ -74,7 +77,7 @@ async function renderInsightsPage() {
     <div class="section-label"><span>Workflows</span></div>
     <p class="insights-note">Counted by Lumen from the record of each finished run (every stage approved or skipped). Click a number to see the runs behind it.</p>
     ${workflowsHTML(d)}`;
-  $('#insightsBody').addEventListener('click', (e) => {
+  body.addEventListener('click', (e) => {
     const a = e.target.closest('[data-go-conv],[data-insight-runs]');
     if (!a) return;
     if (a.dataset.goConv) return go(`c/${a.dataset.goConv}`);

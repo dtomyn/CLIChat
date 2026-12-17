@@ -5,6 +5,7 @@
   "emoji": "🔗",
   "color": "teal",
   "tagline": "Checks requirements trace to design, stories and tests · runs in Microsoft Foundry",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [],

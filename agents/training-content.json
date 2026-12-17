@@ -5,6 +5,7 @@
   "emoji": "🎓",
   "color": "green",
   "tagline": "Role-based PowerPoint decks, job aids, FAQs & knowledge checks",
+  "category": "Change & training",
   "builtin": true,
   "access": "read",
   "skills": [

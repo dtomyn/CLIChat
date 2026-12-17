@@ -54,7 +54,7 @@ Suggested order: 21 → 19 → 20 → 23 → 22 → 25 → 27 → 24 → 26.
 | Global shortcuts | `bindChrome` in `public/js/main.js` → `document.addEventListener('keydown', …)` |
 | Markdown renderer | `renderer.code` / `renderer.table` / `md()` in `public/js/markdown.js` |
 | Chat endpoint | `handleChat` in `lib/server/routes/chat.js` (it stores `userMsg` and `asstMsg` and resumes the CLI session through `conv.sessions[providerId]`) |
-| History replay when there's no session | `historyPrompt` in `lib/server/chat.js` |
+| History replay when there's no session | `replayPlan`, `replayText`, `ensureSummary` in `lib/server/chat.js` |
 | REST router | `api()` in `server.js` dispatches `/api/<resource>/<id>/<action>` to `lib/server/routes/*.js` |
 | Storage | `lib/store.js` (`conversations`, `assistants`, `recipes`, `settings`) |
 | Provider events | `providers/claude-cli.js` emits `text`, `tool`, `tool_done`, `file`, `session`, `usage {costUsd, durationMs}` and `error` |

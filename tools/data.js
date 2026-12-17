@@ -21,6 +21,7 @@ const excel = require('./excel');
 const { readSheet } = require('./release');
 const { decodeText } = require('./text-decode');
 const { outsideRoot, citePath } = require('./confine');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const cellText = excel.cellText;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -743,6 +744,7 @@ async function writeSttm(file, rows = [], { comparison, created } = {}) {
   about.getColumn(1).width = 110;
   const saved = freeName(file);
   fs.mkdirSync(path.dirname(saved), { recursive: true });
+  snapshot.beforeWrite(saved);
   await wb.xlsx.writeFile(saved);
   const needs = all.filter((r) => /^needs input/i.test(text(r.rule))).length;
   return { saved, rows: all.length, needsInput: needs, unmatched: comparison ? { source: comparison.unmatchedSource.length, target: comparison.unmatchedTarget.length } : null, warnings, summary: `${plural(all.length, 'mapping row')} saved as Draft${needs ? `, ${needs} marked Needs input` : ''}. A reviewer must set Status to Approved before code is generated.` };
@@ -888,6 +890,7 @@ async function generatePipelineCode(sttmFile, opts = {}) {
     fs.mkdirSync(dir, { recursive: true });
     for (const [f, body] of [[`${name}_load.py`, py], [`${name}_load.sql`, sql], [`pl_${lay}_${name}.json`, JSON.stringify(adf, null, 2) + '\n'], [`test_${name}_load.py`, test], [`${name}_reconciliation.sql`, recon]]) {
       const out = freeName(path.join(dir, f));
+      snapshot.beforeWrite(out);
       fs.writeFileSync(out, body, 'utf8');
       written.push(rel(opts.root, out));
     }

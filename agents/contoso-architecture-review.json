@@ -5,6 +5,7 @@
   "emoji": "🏛️",
   "color": "blue",
   "tagline": "Finds inconsistencies across design documents · runs in Microsoft Foundry",
+  "category": "Architecture",
   "builtin": true,
   "access": "read",
   "skills": [],

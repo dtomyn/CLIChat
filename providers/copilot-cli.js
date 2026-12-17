@@ -67,6 +67,24 @@ const ACCESS_FLAGS = {
   full: ['--allow-all'],
 };
 
+const WEB_TOOL_NAMES = ['web_fetch', 'web_search'];
+// An empty --available-tools= means "no limit" to Copilot, so "Just chat" with the web off names a tool that does not
+// exist: nothing real is available, and the list is never empty.
+const NO_TOOLS = 'lumen_no_tools';
+/** The permission flags for an access level. With the web off no address is allowed and both web tools are removed
+ *  (the list of tools the model sees) and every address is denied (denials win), at every level. */
+function accessFlags(access, web = true) {
+  const flagsFor = ACCESS_FLAGS[access] || ACCESS_FLAGS.read;
+  if (web !== false) return flagsFor;
+  const flags = flagsFor.flatMap((f) => {
+    if (f === '--allow-all-urls') return [];
+    if (f === '--allow-all') return ['--allow-all-tools', '--allow-all-paths']; // --allow-all includes every address
+    if (f === '--available-tools=web_fetch') return [`--available-tools=${NO_TOOLS}`];
+    return [f];
+  });
+  return [...flags, `--excluded-tools=${WEB_TOOL_NAMES.join(',')}`, '--deny-tool=url'];
+}
+
 function friendlyTool(name, input = {}, d = {}) {
   if (d.mcpServerName === 'office' && d.mcpToolName) return officeLabel(d.mcpToolName, input);
   if (d.mcpServerName === 'lumen' && d.mcpToolName) return lumenLabel(d.mcpToolName, input);
@@ -99,7 +117,7 @@ function friendlyError(msg) {
     return `Microsoft 365: ${workiq.diagnostic(msg)} Open Settings > Connections > SharePoint & Microsoft 365 to check sign-in and connection details.`;
   }
   if (/no authentication|not (logged|signed) in|\/login|unauthori[sz]ed|401/i.test(msg)) {
-    return 'GitHub Copilot isn\'t signed in on this computer. Open a terminal, run `copilot` and type `/login` (or run `gh auth login`), then try again.';
+    return `GitHub Copilot isn't signed in on this computer. ${msg}`;
   }
   if (/subscription|not enabled|access denied|policy|403/i.test(msg)) return `Your GitHub account can't use GitHub Copilot on this computer (check your Copilot subscription or your organization's policy). ${msg}`;
   if (/quota|rate.?limit|429/i.test(msg)) return `Copilot's usage limit was reached. Try again later or pick a different model. ${msg}`;
@@ -149,7 +167,7 @@ module.exports = {
     { id: 'auto', label: 'Auto', hint: 'Copilot picks the best model for each request' },
   ],
   supportsResume: true,
-  sessionArgs, // exported for tests
+  sessionArgs, accessFlags, // exported for tests
   folderArgs, // exported for tests
   _resetHelp: () => { helpText = null; }, // test hook
 
@@ -162,16 +180,24 @@ module.exports = {
   detect() {
     return new Promise((resolve) => {
       run(['--no-auto-update', '--version'], { timeout: 15000 }, (err, stdout) => {
-        if (err) return resolve({ available: false, message: 'GitHub Copilot isn\'t installed on this computer. Install it (`winget install GitHub.Copilot` or `npm i -g @github/copilot`), then run `copilot` and `/login` once — or sign in with `gh auth login`.' });
+        if (err) return resolve({ available: false, problem: 'missing', message: 'GitHub Copilot isn\'t installed on this computer. Install it (`winget install GitHub.Copilot` or `npm i -g @github/copilot`), then run `copilot` and `/login` once — or sign in with `gh auth login`.', steps: [
+          { text: 'Open the Start menu, type PowerShell and press Enter.' },
+          { text: 'Paste this line and press Enter:', command: 'winget install GitHub.Copilot' },
+          { text: 'When it has finished, type this line and press Enter:', command: 'copilot' },
+          { text: 'Type this and press Enter, then follow the sign-in page that opens:', command: '/login' },
+          { text: 'Come back to Lumen, open Settings and choose Check again.' }] });
         const version = String(stdout).trim().split('\n')[0];
         const major = Number((/(\d+)\.\d+/.exec(version) || [])[1]);
-        if (major < 1) return resolve({ available: false, version, message: `${version} is too old for Lumen. Update it with \`copilot update\` (1.0 or later is needed).` });
+        if (major < 1) return resolve({ available: false, version, problem: 'old', steps: [
+          { text: 'Open the Start menu, type PowerShell and press Enter.' },
+          { text: 'Paste this line and press Enter:', command: 'copilot update' },
+          { text: 'Come back to Lumen, open Settings and choose Check again.' }], message: `${version} is too old for Lumen. Update it with \`copilot update\` (1.0 or later is needed).` });
         resolve({ available: true, version });
       });
     });
   },
 
-  run({ prompt, sessionId, systemPrompt, cwd, folders = [], model, access = 'read', signal, tools: extra }, emit) {
+  run({ prompt, sessionId, systemPrompt, cwd, folders = [], model, access = 'read', web = true, signal, tools: extra }, emit) {
     return runHelp().then((help) => new Promise((resolve) => {
       if (signal?.aborted) return resolve(); // Stop was pressed while Lumen checked the engine's options
       // A new chat's id is only kept once Copilot has answered with it (see 'close'): if this turn fails, the next one
@@ -188,7 +214,7 @@ module.exports = {
         full = `Follow these instructions for the whole conversation:\n<instructions>\n${instructions}\n</instructions>\n\n${prompt}`;
       }
 
-      const args = [...COMMON, ...sessionArgs(help, session), ...(ACCESS_FLAGS[access] || ACCESS_FLAGS.read)];
+      const args = [...COMMON, ...sessionArgs(help, session), ...accessFlags(access, web)];
       if (access !== 'chat') args.push(...folderArgs(folders)); // the chat's other folders; "Just chat" reaches no files
       if (model && model !== 'default' && module.exports.models.some((m) => m.id === model)) args.push('--model', model);
       if (managedWorkiq) {
@@ -333,8 +359,8 @@ module.exports = {
     }));
   },
 
-  /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants). */
-  complete({ prompt, cwd }) {
+  /** One-shot, tool-less completion used for small helper tasks (titles, drafting assistants, long-chat summaries). */
+  complete({ prompt, cwd, signal }) {
     return new Promise((resolve) => {
       const child = launch([...COMMON, `--disable-mcp-server=${workiq.CONNECTOR_NAME}`, '--available-tools=', '--deny-tool=shell', '--deny-tool=write'], { cwd: cwd || os.tmpdir(), env: { ...process.env, NO_COLOR: '1' } });
       let out = '';
@@ -345,6 +371,7 @@ module.exports = {
       child.stdout.on('data', reader);
       child.stdin.on('error', () => {});
       const timer = setTimeout(() => cli.stop(child), 90000);
+      signal?.addEventListener('abort', () => cli.stop(child), { once: true }); // Lumen stopped waiting (a summary that took too long)
       child.on('error', () => { clearTimeout(timer); resolve(''); });
       child.on('close', () => { clearTimeout(timer); reader.flush(); resolve(String(out).trim()); });
       child.stdin.end(prompt);

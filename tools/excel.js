@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const project = require('./project');
-const { otherFolders } = require('./confine');
+const snapshot = require('./snapshot');
 
 const { execFileSync } = require('child_process');
 const { windowsPowerShellEnv } = require('../lib/windows-powershell');
@@ -163,32 +163,9 @@ function styleSheet(ws, columns, rowCount) {
   });
 }
 
-/**
- * Before a tool replaces an existing file in an editing chat, keep the original once under the reply's snapshot folder
- * (LUMEN_SNAPSHOT_DIR), so "See changes" can show and recover it. A file in another of the chat's folders
- * (OFFICE_MCP_FOLDERS) keeps its copy in that folder's own .lumen/snapshots/<reply>/ folder.
- */
-function snapshotBeforeOverwrite(target) {
-  if (!process.env.LUMEN_SNAPSHOT_DIR || !process.env.OFFICE_MCP_ROOT || !fs.existsSync(target) || !fs.statSync(target).isFile()) return;
-  const project = path.resolve(process.env.OFFICE_MCP_ROOT);
-  const others = otherFolders();
-  const holds = (dir) => { const r = path.relative(dir, path.resolve(target)); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
-  const root = [project, ...others].find(holds) || project;
-  const dir = root === project ? process.env.LUMEN_SNAPSHOT_DIR : path.join(root, '.lumen', 'snapshots', path.basename(process.env.LUMEN_SNAPSHOT_DIR));
-  const rel = path.relative(root, path.resolve(target));
-  const snapshot = path.resolve(dir, rel);
-  const snapshotRel = path.relative(root, snapshot);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !snapshotRel || snapshotRel.startsWith('..') || path.isAbsolute(snapshotRel)) throw new Error('Cannot snapshot a file outside the project folder.');
-  const realRoot = fs.realpathSync(root);
-  let made = root;
-  for (const part of path.dirname(snapshotRel).split(path.sep)) {
-    made = path.join(made, part);
-    fs.mkdirSync(made, { recursive: true });
-    const actual = path.relative(realRoot, fs.realpathSync(made));
-    if (!actual || actual.startsWith('..') || path.isAbsolute(actual)) throw new Error('Snapshot folder must stay inside the project folder.');
-  }
-  if (!fs.existsSync(snapshot)) fs.copyFileSync(target, snapshot, fs.constants.COPYFILE_EXCL);
-}
+// Before a tool replaces or creates a file in an editing chat, its earlier version is kept for "See changes" and Undo
+// (tools/snapshot.js, intent 85).
+const snapshotBeforeOverwrite = (target) => snapshot.beforeWrite(target);
 
 /**
  * Create (or replace) a workbook. sheets: [{ name, columns: [{header, format?, width?}] | ["A","B"], rows: [[...]], totals?: ["sum"|"average"|null,...] }]

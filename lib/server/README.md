@@ -9,13 +9,14 @@ Each file in `routes/` exports `async route(req, res, url, { resource, rid, acti
 | Route file | Resources |
 | --- | --- |
 | `core.js` | `status`, `skills`, `demo`, `reset`, `settings`, `insights` |
-| `pipelines.js` | `pipelines` |
+| `pipelines.js` | `pipelines` (and `draft`: "Draft it" in the workflow editor; intent 77) |
 | `runs.js` | `runs` |
-| `files.js` | `diff`, `file-pair`, `file-status`, `export`, `upload`, `folder` |
+| `files.js` | `diff`, `file-pair`, `changes` (a reply's file changes, `undo`, `redo`; intent 85), `file-status`, `export`, `upload`, `folder` |
 | `connections.js` | `connections/workiq`, `connections/ado` |
 | `chat.js` | `chat` (send, stop, approvals), `conversations` |
 | `schedules.js` | `schedules` |
-| `library.js` | `assistants`, `recipes` |
+| `library.js` | `assistants`, `recipes`, `prompts` (and `/:id/builtin` for a changed built-in; shared items from the team library added to the lists), `team-library` (status, `refresh`, `share`; intent 80) |
+| `backup.js` | `backup` (download a backup, `check` and `restore` one, open the automatic backups `folder`; intent 79) |
 
 To add an API route, put it in the matching file (or add a new file and list it in `ROUTES`). Keep `allowedRequest()` in front of it.
 
@@ -23,8 +24,9 @@ To add an API route, put it in the matching file (or add a new file and list it 
 
 | Module | What it holds |
 | --- | --- |
-| `chat.js` | `runTurn`, `running` (replies in progress), `buildSystemPrompt`, `historyPrompt`, `autoTitle` |
-| `lifecycle.js` | Pipeline validation, `createRun`, `startStage`, `approveStage`, autopilot's `advance` / `advanceLater` / `nudgeAutopilot` / `autopilotBusy` / `pauseAutopilot` / `setAutopilot`, `sendBack`, `resetAttempt` (what every new attempt at a stage forgets), `reconcileRun`, `startRunTurn`, `diffFiles` |
+| `chat.js` | `runTurn`, `running` (replies in progress: each a `Reply` with its stop handle, the reply so far and its listeners), `markInterrupted`, `buildSystemPrompt`, `replayPlan` / `replayText` / `ensureSummary` (replaying a chat the engine can't continue, intent 82), `autoTitle` |
+| `changes.js` | What a reply changed in the chat's files and taking it back (intent 85): `startTurn` / `finishTurn` (start-of-turn copies, the reply's record), `loadManifest`, `status`, `undo`, `redo`, `record`, `serial` (one Undo or Redo at a time per chat), `cleanUp` / `cleanUpAll` (copies older than 30 days, at start), `options` (start-of-turn budgets) |
+| `lifecycle.js` | Pipeline validation, `createRun`, `startStage`, `approveStage`, autopilot's `advance` / `advanceLater` / `nudgeAutopilot` / `autopilotBusy` / `pauseAutopilot` / `setAutopilot`, `sendBack`, `resetAttempt` (what every new attempt at a stage forgets), `reconcileRun`, `startRunTurn`, `diffFiles` (with `diffKind` and `sequenceDiff`: line and paragraph comparison) |
 | `notes.js` | `addNote`: tell the AI on a chat's next turn what happened to an Approve card (stored as `adoNotes`) |
 | `workflow-decisions.js` | Apply / Discard of a chat's proposal to start a lifecycle run or stage (`decideWorkflowProposal`, `describeProposal`; staged by `lib/workflow-proposals.js`) |
 | `autopilot.js` | Autopilot's rules, free of the store: `autoApproveBlocker`, `waitingForYou`, `waitingView`, `restartable` (which stages autopilot may start), `isGate`, `MAX_RUNNING` |
@@ -35,6 +37,7 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `stage-chats.js` | Which lifecycle stage a chat belongs to: `stageOfChat` reads the chat's `lifecycle` link (stamped when the stage's chat is made; older chats once) |
 | `stage-facts.js` | Facts counted in a stage's output and inputs (`stageFacts`, `countFacts`, `findIds`, ID pattern checks), with `file:line` refs |
 | `conditions.js` | "Runs only when" conditions (decision, otherwise, fact, run setting, all/any) and gate checks: `validateWhen`, `evaluateWhen`, `conditionRulesOut`, `gateBlockers` (gate checks and failed output checks), `hasApprovalChecks`; `stageDeps` (which stages a stage starts after) |
+| `pipeline-draft.js` | "Draft it" in the workflow editor (intent 77): `draftPipeline` asks the engine for a workflow, `checkDraft` checks its answer with `validatePipeline` (unknown agents become Lumen, 2 to 8 stages) |
 | `output-checks.js` | What a stage's output must have (`requires`: headings, IDs, minimum words), free of the store: `validateRequires`, `outputChecks` (pure, run with the facts), `requiresPrompt`, `describeRequires` |
 | `run-inputs.js` | Run settings a workflow asks for at run start, free of the store: `validateInputDefs`, `cleanRunInputs`, `fillInputs` (`{{input.<id>}}`), `unknownPlaceholders`, `inputMatches`, `describeInputs` |
 | `gate-override.js` | "Blocked: approve anyway with a reason" (`passGate`, `recordGate`, `clearGateOverride`) |
@@ -48,6 +51,6 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `insights.js` | Usage numbers for the Insights page |
 | `workflow-insights.js` | The Insights page's Workflows section, free of the store: `workflowInsights` (stage times, send-back rates and causes, overrides, decisions, rounds; finished runs only, from the run records) |
 | `http-util.js` | `send`, `readBody`, `json` |
-| `state.js` | Handles set at startup (`scheduleRunner`) |
+| `state.js` | Handles set at startup (`scheduleRunner`, `builtinsUpdated`) |
 
 Dependencies go one way: routes → shared logic → `workspace.js` / `http-util.js`. `lifecycle.js` uses `chat.js`, but `chat.js` must not require `lifecycle.js`. That is why the stage labels are in their own module.

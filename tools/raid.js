@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const docx = require('./docx');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 // ------------------------------------------------------------------ transcripts
 const toSeconds = (t) => { const p = String(t).split(':').map(Number); return p.reduce((s, x) => s * 60 + x, 0); };
@@ -270,6 +271,7 @@ async function propose(raidFile, transcriptFile, proposals = [], { meetingDate }
   }
   wb.views = [{ activeTab: wb.worksheets.indexOf(rs) }];
   const out = outPath(raidFile, 'proposed');
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
 
   const meetingChecks = huddleChecks(accepted.map((a) => a.p));
@@ -328,6 +330,7 @@ async function applyApproved(proposedFile, { original } = {}) {
     catch (e) { failed.push(x.n); applied.push({ n: x.n, error: e.message }); }
   }
   const out = outPath(src, 'updated');
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
   return {
     saved: out, appliedTo: path.basename(src), applied: applied.filter((a) => !a.error).length, rejectedByReviewer: skipped,

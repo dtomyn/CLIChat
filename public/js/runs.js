@@ -2,9 +2,9 @@
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, extOf, toast, truncatedNote } from './utils.js';
 import { highlight, md } from './markdown.js';
-import { S } from './state.js';
+import { S, agentOptionsHTML } from './state.js';
 import { go, setNav } from './router.js';
-import { refreshConvs } from './sidebar.js';
+import { pinnedAgentIds, refreshConvs } from './sidebar.js';
 import { modal } from './modal.js';
 import { chooseWorkspaceFiles } from './composer.js';
 import { lumenOnlyBadge } from './home.js';
@@ -330,12 +330,35 @@ function describeRequires(r) {
     r.ids && `IDs matching ${r.ids}`, r.minWords && `at least ${r.minWords} words`].filter(Boolean).join('; ');
 }
 
+// Ready choices for an ID pattern (intent 77), so nobody has to write a regular expression for the usual cases. The
+// usual IDs are lib/server/stage-facts.js's DEFAULT_ID_PATTERN.
+const USUAL_IDS = '\\b(BR|RR|REQ|FD|TD|US)-\\d+\\b', REQ_IDS = '\\bREQ-\\d+\\b';
+const ID_CHOICES = { usual: 'BR-1, REQ-12, FD-3 … (the usual IDs)', req: 'Only requirement IDs (REQ-…)', other: 'Something else' };
+
+// An ID pattern as a list of ready choices plus a pattern box shown only for "Something else". `none` adds a "no IDs"
+// choice (a stage's "Output must have"); without it an empty pattern means the usual IDs (the workflow's ID pattern).
+// A saved pattern that is not exactly one of the ready ones opens as "Something else", so it is saved back unchanged.
+function idPatternHTML(value, { choiceAttr, boxAttr, label, none = '' }) {
+  const v = value || '';
+  const pick = !v ? (none ? 'none' : 'usual') : v === REQ_IDS ? 'req' : none && v === USUAL_IDS ? 'usual' : 'other';
+  const options = { ...(none ? { none } : {}), ...ID_CHOICES };
+  return `<label>${label}<select class="select" ${choiceAttr}>${Object.entries(options).map(([k, text]) => `<option value="${k}" ${pick === k ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></label>
+    <input class="input pipeline-id-box" ${boxAttr} maxlength="200" aria-label="ID pattern, written as a regular expression" value="${esc(pick === 'other' ? v : '')}" placeholder="FD-\\d+" ${pick === 'other' ? '' : 'hidden'}>`;
+}
+
+// Read an ID pattern back from its choice and box.
+function readIdPattern(el, choiceSel, boxSel, none) {
+  const pick = $(choiceSel, el)?.value;
+  if (pick === 'other') return ($(boxSel, el)?.value || '').trim();
+  return pick === 'req' ? REQ_IDS : pick === 'usual' && none ? USUAL_IDS : '';
+}
+
 // "Output must have" on a stage: headings, IDs and a length Lumen checks in the output before it can be approved.
 function requiresEditorHTML(s) {
   const r = s.requires || {};
   return `<fieldset class="pipeline-after pipeline-requires"><legend>Output must have</legend>
     <label>Headings <span class="muted">(one per line, up to 20)</span><textarea class="input" data-req-headings rows="2" placeholder="Scope&#10;Open questions">${esc((r.headings || []).join('\n'))}</textarea></label>
-    <label>IDs matching <span class="muted">(optional regular expression)</span><input class="input" data-req-ids maxlength="200" value="${esc(r.ids || '')}" placeholder="FD-\\d+"></label>
+    <div class="pipeline-id-pick">${idPatternHTML(r.ids, { choiceAttr: 'data-req-ids-choice', boxAttr: 'data-req-ids', label: 'IDs', none: 'No IDs needed' })}</div>
     <label>Minimum words <span class="muted">(optional)</span><input class="input" type="number" min="0" max="100000" step="1" data-req-words value="${esc(r.minWords || '')}" placeholder="0"></label>
     <p class="pipeline-help">Lumen checks the output when it is ready for review, and tells the agent about the headings. While something is missing, approving needs a reason, which is recorded with your name.</p></fieldset>`;
 }
@@ -343,7 +366,7 @@ function requiresEditorHTML(s) {
 // Read "Output must have" back: only the parts that are filled in, or nothing.
 function readRequires(el) {
   const headings = ($('[data-req-headings]', el)?.value || '').split('\n').map((x) => x.trim()).filter(Boolean);
-  const ids = ($('[data-req-ids]', el)?.value || '').trim();
+  const ids = readIdPattern(el, '[data-req-ids-choice]', '[data-req-ids]', true);
   const raw = ($('[data-req-words]', el)?.value || '').trim(), words = Number(raw);
   const minWords = raw === '' ? 0 : Number.isFinite(words) ? Math.max(0, Math.round(words)) : 0;
   const r = { ...(headings.length ? { headings } : {}), ...(ids ? { ids } : {}), ...(minWords ? { minWords } : {}) };
@@ -447,10 +470,10 @@ function runSettingsHTML(pipeline) {
       <label class="pipeline-check"><input type="checkbox" data-input-required ${d.required ? 'checked' : ''}> Required</label>
       <button class="btn ghost sm" type="button" data-remove-input title="Remove this run setting">${icon('trash')}</button>
       <label class="pipeline-input-choices">Choices <span class="muted">(optional, one per line; leave empty for free text)</span><textarea class="input" data-input-choices rows="2" placeholder="EU&#10;UK">${esc((d.choices || []).join('\n'))}</textarea></label>
-      <span class="muted pipeline-input-hint">Use <code>{{input.${esc(d.id || 'name')}}}</code> in a stage's instructions.</span>
+      <span class="muted pipeline-input-hint">Insert it with its chip above a stage's instructions (it is stored as <code>{{input.${esc(d.id || 'name')}}}</code>).</span>
     </div>`).join('') || '<span class="muted">None: runs ask only for a name and source files.</span>'}
     ${list.length < INPUTS_MAX ? `<button class="btn ghost sm" type="button" data-add-input>${icon('plus')}Add a run setting</button>` : ''}
-    <p class="pipeline-help">Asked for when a run starts, such as a release name, an audience or a region. A stage's instructions get the value where they say {{input.&lt;name&gt;}}, and "Runs only when" can test it.</p>
+    <p class="pipeline-help">Asked for when a run starts, such as a release name, an audience or a region. Each one gets a chip above every stage's instructions, and "Runs only when" can test it.</p>
   </fieldset>`;
 }
 
@@ -464,39 +487,85 @@ function readInputs(wrap) {
   }).filter((d) => d.id || d.label);
 }
 
-function pipelineEditorHTML(pipeline, collapsed = new Set()) {
+// What is set under a stage's "More options", counted for its label ("More options · 2 in use"), so a setting that is
+// in use is never hidden without a sign. The output filename always has a value, so it is not counted.
+const moreInUse = (s) => [s.wordTemplate, Array.isArray(s.after), s.when, s.optional, s.requires, s.choices?.length, s.loops].filter(Boolean).length;
+const moreLabel = (s) => { const n = moreInUse(s); return `More options${n ? ` · ${n} in use` : ''}`; };
+
+// The short line under a stage's name when it has a condition, sends work back or checks its output.
+function stageNote(s, stages) {
+  const nameOf = (id) => stages.find((x) => x.id === id)?.name || 'an earlier stage';
+  return [s.when && `Runs only ${whenShort(s.when) || 'on a decision'}`, s.loops && `Sends work back to ${nameOf(s.loops.to)}`, s.requires && `Checks its output: ${describeRequires(s.requires)}`].filter(Boolean).join(' · ');
+}
+
+// Chips above a stage's instructions: each inserts a placeholder at the cursor, so nobody types {{…}} by hand.
+const chipsHTML = (i, inputs = []) => [['{{sources}}', 'Source files'], ...(i ? [['{{prev}}', "Earlier stages' outputs"]] : []), ...inputs.map((d) => [`{{input.${d.id}}}`, d.label || d.id])]
+  .map(([tok, label]) => `<button class="chip" type="button" data-insert="${esc(tok)}" title="Insert where the cursor is">+ ${esc(label)}</button>`).join('');
+
+// A new stage's output filename follows its name ("Security review" as stage 3 → "03-security-review.md") until the
+// filename is edited.
+const outputFor = (i, name) => `${String(i + 1).padStart(2, '0')}-${String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'stage'}.md`;
+// A new stage's instructions start with what it works from: the source files for the first stage, the outputs of the
+// stages it starts after for the others.
+const newPrompt = (i) => `From ${i ? '{{prev}}' : '{{sources}}'}: `;
+
+// The one-line summary of "Checks and run settings".
+function checksSummary(p) {
+  const n = p.inputs?.length || 0, b = p.gateCheck?.blockOn?.length || 0;
+  return [n && `${n} run ${n === 1 ? 'setting' : 'settings'}`, p.gateCheck?.assistantId && 'traceability check', b && `${b} ${b === 1 ? 'check blocks' : 'checks block'} approval`, p.idPattern && 'own ID pattern'].filter(Boolean).join(' · ') || 'none set';
+}
+
+// The workflow editor (intent 77): each stage shows its basics, and everything else is under its "More options"; the
+// workflow's run settings and checks are under "Checks and run settings". Closed <details> stay in the page, so the form
+// is read back whole whether or not they are open. `view` holds what the dialog remembers between redraws: whether this
+// is a new workflow (the "Describe your process" box), the text in that box, and which sections are open.
+function pipelineEditorHTML(pipeline, collapsed = new Set(), view = {}) {
+  const more = view.more || new Set();
   return `<div class="pipeline-editor">
+    ${view.isNew ? `<div class="magic-box pipeline-draft"><label for="pipelineDescribe">${icon('spark')}Describe your process</label>
+      <div class="magic-row"><textarea class="input" id="pipelineDescribe" rows="2" maxlength="2000" placeholder="e.g. Turn a vendor's proposal into requirements, have security review them, then write user stories">${esc(view.describe || '')}</textarea><button class="btn grad" type="button" data-draft-pipeline>${icon('spark')}Draft it</button></div>
+      <p class="pipeline-help">Lumen suggests the stages and fills in the form below. Nothing is saved until you create the workflow.</p></div>` : ''}
     <div class="pipeline-editor-top"><label>Workflow name<input class="input" id="pipelineName" maxlength="80" value="${esc(pipeline.name)}"></label><label>Icon<input class="input" id="pipelineEmoji" maxlength="8" value="${esc(pipeline.emoji || '🔄')}"></label></div>
-    ${runSettingsHTML(pipeline)}
     <div class="section-label"><span>Flow</span></div>
-    <p class="pipeline-help">Drag a stage onto another one: drop on its left or right edge to put it before or after, or in the middle to run alongside it. To connect two stages, drag from the dot on a stage's right edge to another stage. Click a link to remove it.</p>
+    <p class="pipeline-help">Optional: drag a stage onto another one to put it before, after (the edges) or alongside it (the middle); drag from the dot on a stage's right edge to connect two stages; click a link to remove it. "Starts after" under a stage's More options does the same.</p>
     <div id="pipelineFlow">${flowHTML(pipeline.stages)}</div>
     <div class="section-label"><span>Stages, in order</span><div class="pipeline-stage-tools"><button class="btn ghost sm" type="button" data-collapse-all="${pipeline.stages.every((s) => collapsed.has(s.id)) ? '0' : '1'}">${pipeline.stages.every((s) => collapsed.has(s.id)) ? 'Expand all' : 'Collapse all'}</button><button class="btn soft sm" type="button" data-add-stage>${icon('plus')}Add stage</button></div></div>
-    <p class="pipeline-help">Use {{sources}} for the selected project files, {{prev}} for the approved outputs of the stages it starts after, and {{input.&lt;name&gt;}} for a run setting. By default a stage starts after the one above it; tick other stages under "Starts after" to run stages side by side, or untick all to work from the source files only. After a skipped stage, the stages that follow it use what it would have used. Optional stages can be skipped during a run. To let an agent choose the route, list "Decision choices" on a stage: its agent ends by picking one, you confirm or change it when you approve, and later stages can be set to run only on certain choices (or on anything else). "Runs only when" can also read what Lumen counts in an earlier stage's output, such as IDs from its inputs that it never mentions or open questions, and can combine several conditions. A reviewer can also send work back: when you approve it with the choice you pick under "Sends work back", the stage it builds on goes back for another round with the reviewer's findings, up to the number of rounds you set. Untick "Needs a person's approval" on a stage to let a run that runs automatically approve it by itself; stages that keep it ticked are the gates where the run waits for you.</p>
-    <div class="pipeline-stage-list">${pipeline.stages.map((s, i) => `<section class="pipeline-stage${collapsed.has(s.id) ? ' collapsed' : ''}" data-stage-index="${i}" data-stage-id="${esc(s.id)}">
+    <div class="pipeline-stage-list">${pipeline.stages.map((s, i) => {
+      const note = stageNote(s, pipeline.stages);
+      return `<section class="pipeline-stage${collapsed.has(s.id) ? ' collapsed' : ''}" data-stage-index="${i}" data-stage-id="${esc(s.id)}">
       <div class="pipeline-stage-head"><button class="pipeline-stage-toggle" type="button" data-toggle-stage aria-expanded="${collapsed.has(s.id) ? 'false' : 'true'}" title="Show or hide this stage's settings"><span class="pipeline-chevron" aria-hidden="true">▾</span><b>Stage ${i + 1}</b><span class="pipeline-stage-summary">${esc(stageSummary(s))}</span></button><div><button class="btn ghost sm" type="button" data-move-stage="-1" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button><button class="btn ghost sm" type="button" data-move-stage="1" ${i === pipeline.stages.length - 1 ? 'disabled' : ''} title="Move down">↓</button><button class="btn ghost sm" type="button" data-remove-stage title="Remove stage">${icon('trash')}</button></div></div>
       <div class="pipeline-stage-body">
       <label>Stage name<input class="input" data-stage-field="name" maxlength="80" value="${esc(s.name)}"></label>
+      <p class="pipeline-stage-note" data-stage-note ${note ? '' : 'hidden'}>${esc(note)}</p>
       <label>Done by<select class="select" data-stage-field="kind"><option value="agent" ${kindOf(s) === 'agent' ? 'selected' : ''}>An agent</option><option value="person" ${kindOf(s) === 'person' ? 'selected' : ''}>A person (they provide a file or mark it as done)</option><option value="workflow" ${kindOf(s) === 'workflow' ? 'selected' : ''}>Another workflow (it runs as a run of its own)</option></select></label>
       ${kindOf(s) === 'workflow' ? (() => {
         // Workflows nest one level: this one can't run itself, nor a workflow that runs another workflow.
         const usable = S.pipelines.filter((p) => p.id !== pipeline.id && !(p.stages || []).some((x) => kindOf(x) === 'workflow'));
         return `<label>Workflow<select class="select" data-stage-field="pipelineId">${s.pipelineId && usable.some((p) => p.id === s.pipelineId) ? '' : '<option value="">Choose a workflow</option>'}${usable.map((p) => `<option value="${esc(p.id)}" ${p.id === s.pipelineId ? 'selected' : ''}>${esc(p.emoji || '')} ${esc(p.name)}</option>`).join('')}</select></label>
-      <p class="pipeline-help">Starting this stage starts a run of that workflow in a folder of its own, with this run's source files, the outputs of the stages it starts after, and the run settings it shares by name. When every stage of that run is approved or skipped, its last approved output comes back here as this stage's output for you to review. Sending this stage back sends that run's last stage back.</p>`;
+      <p class="pipeline-help">That workflow runs as a run of its own, with this run's source files, the outputs of the stages this one starts after, and the run settings it shares by name. Its last approved output comes back here for you to review.</p>`;
       })() : ''}
-      ${kindOf(s) === 'agent' ? `<label>Agent<select class="select" data-stage-field="assistantId">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === s.assistantId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></label>` : ''}
+      ${kindOf(s) === 'agent' ? `<label>Agent<select class="select" data-stage-field="assistantId">${agentOptionsHTML(s.assistantId, pinnedAgentIds())}</select></label>` : ''}
+      ${kindOf(s) === 'person' ? '<p class="pipeline-help">There is no agent and no chat: the run page shows these instructions and waits for a person to choose a file in the project folder, or to mark the stage as done with a note.</p>' : ''}
+      <div class="pipeline-field"><label for="stagePrompt-${esc(s.id)}">${kindOf(s) === 'person' ? 'Instructions for the person' : kindOf(s) === 'workflow' ? 'Notes <span class="muted">(optional: the other workflow has its own instructions)</span>' : 'Instructions'}</label>
+        <div class="pipeline-chips" data-chips="${i}" role="group" aria-label="Insert into the instructions">${chipsHTML(i, pipeline.inputs || [])}</div>
+        <textarea class="input" id="stagePrompt-${esc(s.id)}" data-stage-field="prompt" rows="3" maxlength="8000">${esc(s.prompt)}</textarea></div>
+      <label class="pipeline-check" title="When a run is set to run automatically until a gate, a stage that doesn't need a person's approval is approved by Lumen once its output is ready, unless a check, a missing decision or unapproved inputs need a person."><input type="checkbox" data-stage-field="gate" ${s.gate === false ? '' : 'checked'}> Needs a person's approval <span class="muted">(untick to let autopilot approve it)</span></label>
+      <details class="pipeline-more" data-more ${more.has(s.id) ? 'open' : ''}><summary data-more-label>${esc(moreLabel(s))}</summary>
+      <div class="pipeline-more-body">
       <label>Output filename<input class="input" data-stage-field="output" maxlength="120" value="${esc(s.output)}" placeholder="01-deliverable.md"></label>
-      <label>${kindOf(s) === 'person' ? 'Instructions for the person' : kindOf(s) === 'workflow' ? 'Notes <span class="muted">(optional: the other workflow has its own instructions)</span>' : 'Instructions'}<textarea class="input" data-stage-field="prompt" rows="3" maxlength="8000">${esc(s.prompt)}</textarea></label>
-      ${kindOf(s) === 'person' ? '<p class="pipeline-help">There is no agent and no chat. When the stages it starts after are approved, the run page shows these instructions and waits for a person to choose a file in the project folder or mark the stage as done with a note. Lumen saves it as this stage\'s output, and it is approved like any other stage.</p>' : ''}
+      <p class="pipeline-help">The Markdown file this stage saves in the run's folder.</p>
       <label>Word template path <span class="muted">(optional, relative to the project folder)</span><input class="input" data-stage-field="wordTemplate" maxlength="240" value="${esc(s.wordTemplate || '')}" placeholder="Templates/Design Template.dotx"></label>
-      ${i ? `<fieldset class="pipeline-after"><legend>Starts after</legend>${pipeline.stages.slice(0, i).map((p) => whenStages(s.when).includes(p.id)
+      <p class="pipeline-help">Used by "Save as Word" once the stage is approved. Leave empty for Lumen's built-in Word styles.</p>
+      ${i ? `<fieldset class="pipeline-after pipeline-starts"><legend>Starts after</legend>${pipeline.stages.slice(0, i).map((p) => whenStages(s.when).includes(p.id)
         ? `<label class="pipeline-check" title="Always starts after this stage because its condition reads this stage's result"><input type="checkbox" data-after="${esc(p.id)}" ${ownDeps(pipeline.stages, s.id).includes(p.id) ? 'data-own="1"' : ''} checked disabled> ${esc(p.name)} <span class="muted">(its condition)</span></label>`
-        : `<label class="pipeline-check"><input type="checkbox" data-after="${esc(p.id)}" ${stageDeps(pipeline.stages, s.id).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}<span class="muted">${stageDeps(pipeline.stages, s.id).length ? '' : 'None: starts from the source files'}</span></fieldset>` : ''}
+        : `<label class="pipeline-check"><input type="checkbox" data-after="${esc(p.id)}" ${stageDeps(pipeline.stages, s.id).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}<span class="muted" data-after-hint>${stageDeps(pipeline.stages, s.id).length ? '' : 'None: starts from the source files'}</span>
+        <p class="pipeline-help">By default a stage starts after the one above it. Tick other stages to run stages side by side, or untick them all to work from the source files only.</p></fieldset>` : ''}
       ${whenEditorHTML(pipeline.stages, i, pipeline.inputs || [])}
       <label class="pipeline-check"><input type="checkbox" data-stage-field="optional" ${s.optional ? 'checked' : ''}> Optional stage (can be skipped)</label>
-      <label class="pipeline-check" title="When a run is set to run automatically until a gate, a stage that doesn't need a person's approval is approved by Lumen once its output is ready, unless a check, a missing decision or unapproved inputs need a person."><input type="checkbox" data-stage-field="gate" ${s.gate === false ? '' : 'checked'}> Needs a person's approval <span class="muted">(untick to let autopilot approve it)</span></label>
+      <p class="pipeline-help">An optional stage can be skipped during a run. The stages after it then use what it would have used.</p>
       ${requiresEditorHTML(s)}
-      ${kindOf(s) === 'workflow' ? '' : `<label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>`}
+      ${kindOf(s) === 'workflow' ? '' : `<label>Decision choices <span class="muted">(optional, one per line)</span><textarea class="input" data-stage-field="choices" rows="2" placeholder="Needs security review&#10;No security review">${esc((s.choices || []).join('\n'))}</textarea></label>
+      <p class="pipeline-help">Lets the agent choose the route: it ends by picking one, you confirm or change it when you approve, and later stages can run only on certain choices (or on anything else).</p>`}
       ${(() => {
         // Work can't be sent back to a stage that runs another workflow (send that stage back by hand).
         const back = builtOn(pipeline.stages, s.id).filter((p) => kindOf(p) !== 'workflow');
@@ -504,14 +573,21 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
         const loop = s.loops;
         return `<fieldset class="pipeline-after pipeline-loop"><legend>Sends work back</legend>${s.choices?.length ? `<select class="select" data-loop-choice aria-label="Decision that sends work back"><option value="">Doesn't send work back</option>${s.choices.map((c) => `<option value="${esc(c)}" ${loop?.choice === c ? 'selected' : ''}>When approved as "${esc(c)}"</option>`).join('')}</select>
           <select class="select" data-loop-to aria-label="Stage to send work back to">${back.map((p) => `<option value="${esc(p.id)}" ${loop?.to === p.id ? 'selected' : ''}>Back to ${esc(p.name)}</option>`).join('')}</select>
-          <label class="pipeline-check">up to <input class="input" type="number" min="1" max="5" data-loop-max value="${esc(loop?.max || 3)}"> rounds</label>` : `<span class="muted">Add decision choices again, or this stage will not send work back.</span>`}</fieldset>`;
+          <label class="pipeline-check">up to <input class="input" type="number" min="1" max="5" data-loop-max value="${esc(loop?.max || 3)}"> rounds</label>` : `<span class="muted">Add decision choices again, or this stage will not send work back.</span>`}
+          <p class="pipeline-help">Approving with that choice sends the stage it builds on back for another round, with the reviewer's findings, up to the number of rounds you set.</p></fieldset>`;
       })()}
+      </div></details>
       </div>
-    </section>`).join('')}</div>
+    </section>`;
+    }).join('')}</div>
+    <details class="pipeline-checks" data-checks ${view.checks ? 'open' : ''}><summary>Checks and run settings <span class="muted" data-checks-summary>· ${esc(checksSummary(pipeline))}</span></summary>
+    <div class="pipeline-checks-body">
+    ${runSettingsHTML(pipeline)}
     <section class="pipeline-gate">
       <label class="pipeline-check"><input type="checkbox" id="pipelineGateEnabled" ${pipeline.gateCheck?.assistantId ? 'checked' : ''}> Include a traceability check at review</label>
+      <p class="pipeline-help">An agent checks each stage's output against the approved output before it, and reports gaps for the reviewer. It is advice only.</p>
       <div id="pipelineGateFields" ${pipeline.gateCheck?.assistantId ? '' : 'hidden'}>
-        <label>Check agent<select class="select" id="pipelineGateAgent">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === pipeline.gateCheck?.assistantId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></label>
+        <label>Check agent<select class="select" id="pipelineGateAgent">${agentOptionsHTML(pipeline.gateCheck?.assistantId, pinnedAgentIds())}</select></label>
         <label>Check instructions<textarea class="input" id="pipelineGatePrompt" rows="3" maxlength="8000">${esc(pipeline.gateCheck?.prompt || 'Check the previous approved output against the current stage. Report gaps and findings only; do not change any files.')}</textarea></label>
       </div>
       <fieldset class="pipeline-after pipeline-block"><legend>Block approval while</legend>
@@ -519,21 +595,34 @@ function pipelineEditorHTML(pipeline, collapsed = new Set()) {
         ${(pipeline.gateCheck?.blockOn || []).length < 10 ? `<button class="btn ghost sm" type="button" data-add-block>${icon('plus')}Add a check</button>` : ''}
         <p class="pipeline-help">Lumen counts these in each stage's output when it is ready for review. While a check holds, approving needs a reason, which is recorded with your name. The traceability check above stays advisory.</p>
       </fieldset>
-      <label>ID pattern <span class="muted">(optional: the IDs Lumen counts, written as a regular expression. Leave empty for IDs like BR-1, REQ-12, FD-3, TD-4, US-5)</span><input class="input" id="pipelineIdPattern" maxlength="200" value="${esc(pipeline.idPattern || '')}" placeholder="\\b(BR|RR|REQ|FD|TD|US)-\\d+\\b"></label>
+      <div class="pipeline-id-pick">${idPatternHTML(pipeline.idPattern, { choiceAttr: 'id="pipelineIdChoice"', boxAttr: 'id="pipelineIdPattern"', label: 'IDs Lumen counts' })}</div>
+      <p class="pipeline-help">The IDs Lumen looks for when it counts IDs in this workflow's documents, for "Runs only when" and for the checks above.</p>
     </section>
+    </div></details>
   </div>`;
 }
 
 function openPipelineEditor(existing = null, duplicate = false) {
   const firstAgent = S.assistants.find((a) => a.id === 'requirements-refiner') || S.assistants[0];
   const pipeline = existing ? JSON.parse(JSON.stringify(existing)) : {
-    name: 'New workflow', emoji: '🔄', stages: [{ id: `stage-${Date.now().toString(36)}`, name: 'First stage', assistantId: firstAgent?.id || '', output: '01-first-stage.md', prompt: 'Create the first deliverable from {{sources}}. Preserve important details and identify gaps.' }],
+    name: 'New workflow', emoji: '🔄', stages: [{ id: `stage-${Date.now().toString(36)}`, name: 'First stage', assistantId: firstAgent?.id || '', output: outputFor(0, 'First stage'), prompt: newPrompt(0) }],
     gateCheck: null,
   };
   if (duplicate) { delete pipeline.id; delete pipeline.defaultStagesSeen; pipeline.name = `${pipeline.name} (copy)`.slice(0, 80); }
   const isEdit = !!pipeline.id;
   // Existing workflows open with stages collapsed so the diagram and the list fit on screen; new ones open expanded.
   const collapsed = new Set(existing && pipeline.stages.length > 1 ? pipeline.stages.map((s) => s.id) : []);
+  // What the dialog remembers between redraws (see pipelineEditorHTML), and the stages whose output filename still
+  // follows their name: stages added in this dialog, until their filename is edited.
+  const view = { isNew: !existing, describe: '', more: new Set(), checks: false };
+  let autoOutput = new Set(existing ? [] : pipeline.stages.map((s) => s.id));
+  const remember = (wrap) => {
+    const details = $$('[data-more]', wrap);
+    if (!details.length && !$('[data-checks]', wrap)) return;
+    view.more = new Set(details.filter((d) => d.open).map((d) => d.closest('.pipeline-stage').dataset.stageId));
+    view.checks = !!$('[data-checks]', wrap)?.open;
+    view.describe = $('#pipelineDescribe', wrap)?.value ?? view.describe;
+  };
   const readForm = (wrap) => {
     pipeline.name = $('#pipelineName', wrap).value.trim();
     pipeline.emoji = $('#pipelineEmoji', wrap).value.trim();
@@ -583,7 +672,7 @@ function openPipelineEditor(existing = null, duplicate = false) {
       ...(check ? { assistantId: $('#pipelineGateAgent', wrap).value, prompt: $('#pipelineGatePrompt', wrap).value.trim() } : {}),
       ...(blockOn.length ? { blockOn } : {}),
     } : null;
-    const idPattern = $('#pipelineIdPattern', wrap).value.trim();
+    const idPattern = readIdPattern(wrap, '#pipelineIdChoice', '#pipelineIdPattern', false);
     if (idPattern) pipeline.idPattern = idPattern; else delete pipeline.idPattern;
   };
   let flowDragged = false;
@@ -655,14 +744,61 @@ function openPipelineEditor(existing = null, duplicate = false) {
       redraw(wrap);
     }
   };
+  // "Draft it": the engine's suggestion replaces the name, the icon and the stages; nothing is saved yet.
+  const draft = async (wrap, button) => {
+    const box = $('#pipelineDescribe', wrap), text = box.value.trim();
+    if (!text) { box.focus(); return; }
+    button.disabled = true; button.innerHTML = '<span class="spinner"></span>Drafting…';
+    try {
+      const d = await api('/api/pipelines/draft', { method: 'POST', body: { description: text } });
+      if (!wrap.isConnected) return;
+      readForm(wrap);
+      Object.assign(pipeline, { name: d.name, emoji: d.emoji, stages: d.stages });
+      autoOutput = new Set(pipeline.stages.map((s) => s.id));
+      collapsed.clear();
+      $$('[data-more]', wrap).forEach((x) => { x.open = false; });
+      redraw(wrap);
+      toast('Drafted. Check each stage before you save.', 'spark');
+    } catch (err) {
+      toast(err.message, 'alert');
+      button.disabled = false; button.innerHTML = `${icon('spark')}Draft it`;
+    }
+  };
+  // Put a placeholder where the cursor is in that stage's instructions (at the end if they were never clicked into).
+  const insertAtCursor = (ta, text) => {
+    const used = ta.dataset.touched === '1';
+    const at = used ? ta.selectionStart ?? ta.value.length : ta.value.length, end = used ? ta.selectionEnd ?? at : at;
+    const put = !used && at && !/\s/.test(ta.value[at - 1]) ? ` ${text}` : text;
+    ta.value = ta.value.slice(0, at) + put + ta.value.slice(end);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = at + put.length;
+  };
+  // The parts of a stage and of "Checks and run settings" that show what is in use, after a change.
+  const refreshSigns = (wrap) => {
+    for (const el of $$('.pipeline-stage', wrap)) {
+      const st = pipeline.stages.find((x) => x.id === el.dataset.stageId);
+      if (!st) continue;
+      $('.pipeline-stage-summary', el).textContent = stageSummary(st);
+      $('[data-more-label]', el).textContent = moreLabel(st);
+      const note = stageNote(st, pipeline.stages), line = $('[data-stage-note]', el);
+      line.textContent = note; line.hidden = !note;
+    }
+    $('[data-checks-summary]', wrap).textContent = `· ${checksSummary(pipeline)}`;
+  };
   const redraw = (wrap) => {
+    remember(wrap);
     tidyConditions(pipeline.stages, pipeline.inputs || []);
     tidyLoops(pipeline.stages);
     tidyGate(pipeline);
-    $('.modal-body', wrap).innerHTML = pipelineEditorHTML(pipeline, collapsed);
+    pipeline.stages.forEach((st, i) => { if (autoOutput.has(st.id)) st.output = outputFor(i, st.name); });
+    $('.modal-body', wrap).innerHTML = pipelineEditorHTML(pipeline, collapsed, view);
     bindFlowDrag(wrap);
     $('#pipelineGateEnabled', wrap).addEventListener('change', (e) => { $('#pipelineGateFields', wrap).hidden = !e.target.checked; });
     $('.pipeline-editor', wrap).addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-insert]');
+      if (chip) return insertAtCursor($('[data-stage-field="prompt"]', chip.closest('.pipeline-stage')), chip.dataset.insert);
+      const drafting = e.target.closest('[data-draft-pipeline]');
+      if (drafting) return draft(wrap, drafting);
       const toggle = e.target.closest('[data-toggle-stage]');
       if (toggle) {
         const el = toggle.closest('.pipeline-stage'), open = el.classList.toggle('collapsed') === false;
@@ -720,8 +856,9 @@ function openPipelineEditor(existing = null, duplicate = false) {
       } else if (button.dataset.collapseAll) {
         if (button.dataset.collapseAll === '1') pipeline.stages.forEach((st) => collapsed.add(st.id)); else collapsed.clear();
       } else if ('addStage' in button.dataset) {
-        const n = pipeline.stages.length + 1;
-        pipeline.stages.push({ id: `stage-${Date.now().toString(36)}`, name: `Stage ${n}`, assistantId: firstAgent?.id || '', output: `${String(n).padStart(2, '0')}-stage-${n}.md`, prompt: 'Create the next deliverable using {{prev}} as the approved input. Preserve traceability.' });
+        const n = pipeline.stages.length + 1, id = `stage-${Date.now().toString(36)}`;
+        pipeline.stages.push({ id, name: `Stage ${n}`, assistantId: firstAgent?.id || '', output: outputFor(n - 1, `Stage ${n}`), prompt: newPrompt(n - 1) });
+        autoOutput.add(id);
       } else {
         const index = Number(button.closest('.pipeline-stage').dataset.stageIndex);
         if ('removeStage' in button.dataset) pipeline.stages.splice(index, 1);
@@ -734,29 +871,43 @@ function openPipelineEditor(existing = null, duplicate = false) {
       pipeline.stages.forEach((st, i) => { if (st.after) st.after = st.after.filter((x) => pipeline.stages.slice(0, i).some((p) => p.id === x)); });
       redraw(wrap);
     });
+    $('.pipeline-editor', wrap).addEventListener('focusin', (e) => { if (e.target.matches('[data-stage-field="prompt"]')) e.target.dataset.touched = '1'; });
+    // A new stage's output filename follows its name until the filename is edited.
+    $('.pipeline-editor', wrap).addEventListener('input', (e) => {
+      const stageEl = e.target.closest('.pipeline-stage');
+      if (!stageEl) return;
+      if (e.target.matches('[data-stage-field="output"]')) autoOutput.delete(stageEl.dataset.stageId);
+      else if (e.target.matches('[data-stage-field="name"]') && autoOutput.has(stageEl.dataset.stageId)) $('[data-stage-field="output"]', stageEl).value = outputFor(Number(stageEl.dataset.stageIndex), e.target.value.trim());
+    });
     // Refresh the diagram as dependencies and names change.
     $('.pipeline-editor', wrap).addEventListener('change', (e) => {
-      if (!e.target.matches('[data-after],[data-stage-field],[data-cond-source],[data-cond-is],[data-cond-otherwise],[data-cond-fact],[data-cond-op],[data-cond-value],[data-cond-in],[data-cond-values],[data-when-combine],[data-loop-choice],[data-loop-to],[data-loop-max],[data-input-label],[data-input-id],[data-input-required],[data-input-choices],[data-req-headings],[data-req-ids],[data-req-words]')) return;
+      // An ID pattern's box is shown only for "Something else".
+      if (e.target.matches('[data-req-ids-choice],#pipelineIdChoice')) {
+        const box = e.target.closest('.pipeline-id-pick').querySelector('.pipeline-id-box');
+        box.hidden = e.target.value !== 'other';
+        if (!box.hidden) box.focus();
+      }
+      if (!e.target.matches('[data-after],[data-stage-field],[data-cond-source],[data-cond-is],[data-cond-otherwise],[data-cond-fact],[data-cond-op],[data-cond-value],[data-cond-in],[data-cond-values],[data-when-combine],[data-loop-choice],[data-loop-to],[data-loop-max],[data-input-label],[data-input-id],[data-input-required],[data-input-choices],[data-req-headings],[data-req-ids],[data-req-ids-choice],[data-req-words],[data-block-of],#pipelineGateEnabled,#pipelineIdChoice,#pipelineIdPattern')) return;
       readForm(wrap);
       // Choices and conditions change which controls other stages show, so draw the whole editor again.
       if (e.target.matches('[data-cond-source],[data-cond-otherwise],[data-stage-field="choices"],[data-stage-field="kind"],[data-input-choices]')) return redraw(wrap);
+      refreshSigns(wrap);
       // A run setting's label or name: show the placeholder its instructions use (the rest is drawn again on the next change).
       const inputRow = e.target.closest('[data-input-row]');
       if (inputRow) {
         const id = $('[data-input-id]', inputRow).value.trim() || inputIdFrom($('[data-input-label]', inputRow).value);
         $('.pipeline-input-hint code', inputRow).textContent = `{{input.${id || 'name'}}}`;
+        // Each run setting has a chip above every stage's instructions.
+        $$('[data-chips]', wrap).forEach((c) => { c.innerHTML = chipsHTML(Number(c.dataset.chips), pipeline.inputs || []); });
         return;
       }
       $('#pipelineFlow', wrap).innerHTML = flowHTML(pipeline.stages);
-      const stageEl = e.target.closest('.pipeline-stage');
-      if (stageEl) { const st = pipeline.stages.find((x) => x.id === stageEl.dataset.stageId); if (st) $('.pipeline-stage-summary', stageEl).textContent = stageSummary(st); }
-      // "Runs only when" shares the fieldset style but has no "starts from the source files" hint.
-      const box = e.target.closest('.pipeline-after:not(.pipeline-when):not(.pipeline-loop):not(.pipeline-block):not(.pipeline-inputs):not(.pipeline-requires)');
-      if (box) $('.muted', box).textContent = $$('[data-after]', box).some((x) => x.checked) ? '' : 'None: starts from the source files';
+      const box = e.target.closest('.pipeline-starts');
+      if (box) $('[data-after-hint]', box).textContent = $$('[data-after]', box).some((x) => x.checked) ? '' : 'None: starts from the source files';
     });
   };
-  modal({ title: isEdit ? 'Customize workflow' : 'Create workflow', sub: 'Configure the stages and review checks for your delivery process.', wide: true, className: 'modal-workflow',
-    body: pipelineEditorHTML(pipeline, collapsed),
+  modal({ title: isEdit ? 'Customize workflow' : 'Create workflow', sub: view.isNew ? 'Describe your process and let Lumen draft the stages, or add them yourself.' : 'Configure the stages and review checks for your delivery process.', wide: true, className: 'modal-workflow',
+    body: pipelineEditorHTML(pipeline, collapsed, view),
     actions: [{ label: 'Cancel' }, { label: isEdit ? 'Save workflow' : 'Create workflow', primary: true, run: async (wrap) => {
       readForm(wrap);
       const method = isEdit ? 'PUT' : 'POST';
@@ -1287,11 +1438,13 @@ async function renderRun(id, selected = null) {
     };
     $('#view').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.flow-node[data-stage]')) { e.preventDefault(); runTabs.set(id, 'stages'); renderRun(id, e.target.dataset.stage); } };
     // Refresh while something is running, but not under an open Decision list: redrawing would close it.
+    // A stage the person picked stays picked; otherwise the page follows the run to the stage that needs attention now
+    // (autopilot may have approved the one shown and stopped at a gate).
     const refresh = () => {
       if (S.view !== 'run') return;
       // A note being written for a person stage would be lost too.
       if (document.activeElement?.matches?.('[data-decision],#personNote') || $('#personNote')?.value) runTimer = setTimeout(refresh, 2000);
-      else renderRun(id, stage.id);
+      else renderRun(id, selected);
     };
     // Autopilot takes its next step after the page has its answer, so keep refreshing while it is about to act.
     // A stage that runs another workflow waits on that run, which takes longer: check it less often.
@@ -1300,20 +1453,30 @@ async function renderRun(id, selected = null) {
   } catch (e) { toast(e.message, 'alert'); }
 }
 
-async function showDiff(file, mid, workspace) {
+// The before/after comparison of a reply's file: Excel cell by cell, Project XML task fields, and (intent 85) text,
+// Markdown and CSV line by line, Word paragraph by paragraph. `conversation`: the chat, so the reply's own "before" copy
+// is found.
+async function showDiff(file, mid, workspace, conversation) {
   try {
-    const r = await api(`/api/file-pair?workspace=${encodeURIComponent(workspace)}&file=${encodeURIComponent(file)}&message=${encodeURIComponent(mid || '')}`);
+    const r = await api(`/api/file-pair?workspace=${encodeURIComponent(workspace)}&file=${encodeURIComponent(file)}&message=${encodeURIComponent(mid || '')}&conversation=${encodeURIComponent(conversation || '')}`);
     const compare = async (other) => {
       const currentIsOriginal = !/ \(updated\)\.[^.]+$/i.test(file) && / \(updated\)\.[^.]+$/i.test(other);
       const a = currentIsOriginal ? file : other, b = currentIsOriginal ? other : file;
       const result = await api(`/api/diff?workspace=${encodeURIComponent(workspace)}&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
-      modal({ title: 'File changes', sub: `${baseName(a)} → ${baseName(b)} · Up to 500 changes`, wide: true,
-        body: result.changes.length ? `<div class="diff-table"><table><thead><tr><th>Sheet / section</th><th>Cell / field</th><th>Before</th><th>After</th></tr></thead><tbody>${result.changes.map((c) => `<tr><td>${esc(c.sheet)}</td><td>${esc(c.cell)}</td><td>${esc(c.before)}</td><td>${esc(c.after)}</td></tr>`).join('')}</tbody></table></div>` : '<p>No cell or task changes found.</p>', actions: [{ label: 'Done', primary: true }] });
+      const text = result.kind === 'lines' || result.kind === 'paragraphs';
+      const what = result.kind === 'lines' ? 'line' : 'paragraph';
+      const row = (c) => text
+        ? `<tr class="diff-${esc(c.change || 'changed')}"><td>${esc(c.cell)}</td><td>${esc(c.change === 'added' ? 'Added' : c.change === 'removed' ? 'Removed' : 'Changed')}</td><td class="diff-text">${esc(c.before)}</td><td class="diff-text">${esc(c.after)}</td></tr>`
+        : `<tr><td>${esc(c.sheet)}</td><td>${esc(c.cell)}</td><td>${esc(c.before)}</td><td>${esc(c.after)}</td></tr>`;
+      const head = text ? `<th>${result.kind === 'lines' ? 'Line' : 'Paragraph'}</th><th>Change</th><th>Before</th><th>After</th>` : '<th>Sheet / section</th><th>Cell / field</th><th>Before</th><th>After</th>';
+      const none = text ? `<p>No ${what}s were added, removed or changed.</p>` : '<p>No cell or task changes found.</p>';
+      modal({ title: 'File changes', sub: `${baseName(a)} → ${baseName(b)} · Up to 500 changes${result.kind === 'paragraphs' ? ' · Text only, not formatting' : ''}`, wide: true,
+        body: result.changes.length ? `<div class="diff-table"><table><thead><tr>${head}</tr></thead><tbody>${result.changes.map(row).join('')}</tbody></table></div>` : none, actions: [{ label: 'Done', primary: true }] });
     };
     if (r.pair) await compare(r.pair);
-    else await chooseWorkspaceFiles(workspace, 'Compare with…', (files) => compare(files[0].path), false);
+    else await chooseWorkspaceFiles(workspace, r.created ? 'This reply created this file. Compare it with…' : 'Compare with…', (files) => compare(files[0].path), false);
   } catch (e) { toast(e.message, 'alert'); }
 }
 // ---------------------------------------------------------------- assistants page
 
-export { pollRuns, renderRun, renderRuns, showDiff, updateRunsBadge };
+export { pollRuns, renderRun, renderRuns, showDiff, startNewRun, updateRunsBadge };

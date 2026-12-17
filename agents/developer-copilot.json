@@ -5,6 +5,7 @@
   "emoji": "👩‍💻",
   "color": "violet",
   "tagline": "Test-first coding to the program standards, with pull requests that trace to the story and design",
+  "category": "Engineering",
   "builtin": true,
   "access": "read",
   "skills": [

@@ -1,9 +1,9 @@
 // Lumen front-end: Agents page and agent editor.
 import { icon } from './icons.js';
-import { $, $$, api, esc, toast } from './utils.js';
-import { ACCESS, COLORS, EMOJIS, S, assistantById, setAssistants } from './state.js';
+import { $, $$, api, esc, fieldHasFocus, toast } from './utils.js';
+import { ACCESS, AGENT_CATEGORIES, COLORS, EMOJIS, MY_AGENTS, S, assistantById, foundryReady, isFoundryAgent, setAssistants } from './state.js';
 import { saveSettings } from './main.js';
-import { go, setNav } from './router.js';
+import { go, pageMayFocus, setNav } from './router.js';
 import { pinnedAgentIds, renderConvList, togglePinAgent } from './sidebar.js';
 import { openMenu } from './menu.js';
 import { modal } from './modal.js';
@@ -11,9 +11,35 @@ import { currentWorkspace } from './composer.js';
 import { lumenOnlyBadge } from './home.js';
 import { rerenderCurrent } from './chat-actions.js';
 import { pickFolder } from './folder.js';
+import { openSettings } from './settings.js';
+import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
+import { makeOwnCopy, newSharedNote, shareWithTeam, sharedBadge, teamReady } from './team-library.js';
+
+// Agents page tabs: All, one per category in use, My agents, Shared (the team library's, intent 80), and Microsoft Foundry
+// (always there, so the Contoso agents can be found).
+const FOUNDRY_TAB = 'Microsoft Foundry';
+const SHARED_TAB = 'Shared';
+const agentCategory = (a) => a.category || (a.shared ? SHARED_TAB : a.builtin ? 'Other' : MY_AGENTS);
+const isMine = (a) => !a.builtin && !a.shared;
+const visibleAgents = () => S.assistants.filter((a) => foundryReady() || !isFoundryAgent(a)); // Foundry agents wait for their own tab until Foundry is set up
+function agentTabs() {
+  const shown = visibleAgents();
+  const cats = [...new Set(shown.map(agentCategory).filter((c) => c !== MY_AGENTS && c !== 'Other' && c !== SHARED_TAB))].sort((a, b) => a.localeCompare(b));
+  return ['All', ...cats, ...(shown.some((a) => agentCategory(a) === 'Other') ? ['Other'] : []), ...(shown.some(isMine) ? [MY_AGENTS] : []), ...(shown.some((a) => a.shared) ? [SHARED_TAB] : []), FOUNDRY_TAB];
+}
+function agentsInTab(tab) {
+  if (tab === FOUNDRY_TAB) return S.assistants.filter(isFoundryAgent);
+  if (tab === 'All') return visibleAgents();
+  if (tab === MY_AGENTS) return visibleAgents().filter(isMine);
+  if (tab === SHARED_TAB) return visibleAgents().filter((a) => a.shared);
+  return visibleAgents().filter((a) => agentCategory(a) === tab);
+}
 
 function renderAssistantsPage() {
   S.view = 'assistants'; setNav('assistants');
+  const tabs = agentTabs();
+  if (!tabs.includes(S.agentTab)) S.agentTab = 'All';
+  const inTab = new Set(agentsInTab(S.agentTab).map((a) => a.id));
   $('#view').innerHTML = `
     <div class="page"><div class="page-inner">
       <div class="page-head">
@@ -24,19 +50,23 @@ function renderAssistantsPage() {
         <div class="search-wrap agent-search">${icon('search')}<input id="agentSearch" type="search" placeholder="Search agents by name, what they do or skill" autocomplete="off" aria-label="Search agents" value="${esc(S.agentSearch || '')}"></div>
         <label class="agent-sort"><span>Sort by</span><select class="select" id="agentSort">${Object.entries(AGENT_SORTS).map(([k, v]) => `<option value="${k}" ${k === agentSortKey() ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
       </div>
+      ${newSharedNote('assistants', S.assistants)}
+      <div class="tabs agent-tabs" role="tablist">${tabs.map((c) => `<button class="tab ${c === S.agentTab ? 'active' : ''}" role="tab" aria-selected="${c === S.agentTab}" data-agent-tab="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      ${S.agentTab === FOUNDRY_TAB && !foundryReady() ? '<p class="help foundry-note">These agents run in your organisation\'s Microsoft Foundry project. Add its address in Settings to use them. <button class="link" data-open-settings>Open Settings</button></p>' : ''}
       <p class="agent-search-empty" hidden>No agents match your search.</p>
       <div class="card-grid">
-        ${sortedAgents().map((a, i) => `
+        ${sortedAgents().filter((a) => inTab.has(a.id)).map((a, i) => `
           <div class="a-card" data-color="${esc(a.color)}" data-agent-text="${esc(agentSearchText(a))}" style="animation-delay:${i * 40}ms">
             <div class="a-card-top"><span class="a-badge lg">${esc(a.emoji)}</span>
               <button class="icon-btn" data-assistant-menu="${esc(a.id)}" title="More">${icon('dots')}</button></div>
             <div><h3>${esc(a.name)}</h3></div>
+            ${updateMarkHTML(a)}${sharedBadge(a)}
             <p class="tagline">${esc(a.tagline || '')}</p>
             ${a.foundry?.agent ? '<span class="status-tag ok" title="Runs in your Microsoft Foundry project">Microsoft Foundry</span>' : ''}
             ${skillChips(a)}
             <div class="a-card-actions">
               <button class="btn primary sm" data-chat-with="${esc(a.id)}">${icon('spark')}Start chat</button>
-              <button class="btn soft sm" data-edit-assistant="${esc(a.id)}">${icon('edit')}Customize</button>
+              ${a.shared ? `<button class="btn soft sm" data-copy-assistant="${esc(a.id)}">${icon('copy')}Make my own copy</button>` : `<button class="btn soft sm" data-edit-assistant="${esc(a.id)}">${icon('edit')}Customize</button>`}
             </div>
           </div>`).join('')}
         <button class="a-card new-card" data-new-assistant>
@@ -46,23 +76,44 @@ function renderAssistantsPage() {
     </div></div>`;
   $('#agentSort').addEventListener('change', (e) => { saveSettings({ agentSort: e.target.value }).then(() => { if (S.view === 'assistants') renderAssistantsPage(); }, (err) => toast(err.message, 'alert')); });
   const search = $('#agentSearch');
-  search.addEventListener('input', () => { S.agentSearch = search.value; filterAgentCards(); });
+  search.addEventListener('input', () => {
+    S.agentSearch = search.value;
+    // A search looks at every agent, so it leaves the tab. The exception is the Microsoft Foundry tab while Foundry is not set up:
+    // All would hide those agents, so the search stays on that tab and filters its cards.
+    if (S.agentTab !== 'All' && !(S.agentTab === FOUNDRY_TAB && !foundryReady()) && search.value.trim()) {
+      S.agentTab = 'All'; renderAssistantsPage();
+      const again = $('#agentSearch'); again.focus(); again.setSelectionRange(again.value.length, again.value.length);
+      return;
+    }
+    filterAgentCards();
+  });
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); search.value = ''; S.agentSearch = ''; filterAgentCards(); } });
   filterAgentCards();
-  setTimeout(() => { if (!$('#modalRoot').children.length) search.focus(); }, 50);
+  setTimeout(() => { if (pageMayFocus()) search.focus(); }, 50);
   $('#view').firstElementChild.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering]'); if (!t) return;
-    if ('exportAll' in t.dataset) exportToCopilot(null, t);
+    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant]'); if (!t) return;
+    if (t.dataset.builtinUpdate) openBuiltinUpdate('assistants', assistantById(t.dataset.builtinUpdate), reloadAssistants);
+    else if (t.dataset.agentTab) { S.agentTab = t.dataset.agentTab; renderAssistantsPage(); }
+    else if ('openSettings' in t.dataset) openSettings('foundry');
+    else if ('exportAll' in t.dataset) exportToCopilot(null, t);
     else if ('exportEngineering' in t.dataset) exportEngineeringPacks();
     else if ('newAssistant' in t.dataset) openAssistantBuilder();
     else if (t.dataset.chatWith) { S.draft.assistantId = t.dataset.chatWith; S.draft.access = assistantById(t.dataset.chatWith).access || null; go(''); }
     else if (t.dataset.editAssistant) openAssistantBuilder(assistantById(t.dataset.editAssistant));
+    else if (t.dataset.copyAssistant) makeOwnCopy('assistants', assistantById(t.dataset.copyAssistant));
     else if (t.dataset.assistantMenu) {
       const a = assistantById(t.dataset.assistantMenu);
+      // A shared agent is read-only here: it can be used, pinned and copied (intent 80).
+      if (a.shared) return openMenu(t, [
+        { icon: 'pin', label: pinnedAgentIds().includes(a.id) ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePinAgent(a.id) },
+        { icon: 'copy', label: 'Make my own copy', hint: 'Copy it into your agents, where you can change it', run: () => makeOwnCopy('assistants', a) },
+      ], { align: 'right' });
       openMenu(t, [
         { icon: 'edit', label: 'Customize', run: () => openAssistantBuilder(a) },
         { icon: 'pin', label: pinnedAgentIds().includes(a.id) ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePinAgent(a.id) },
-        { icon: 'copy', label: 'Duplicate', run: async () => { const { id, builtin, order, createdAt, updatedAt, ...rest } = a; try { await api('/api/assistants', { method: 'POST', body: { ...rest, name: `${a.name} (copy)` } }); await reloadAssistants(); toast('Agent duplicated'); } catch (e) { toast(e.message, 'alert'); } } },
+        ...(a.builtin && a.customized ? [{ icon: 'refresh', label: 'Restore original', hint: 'Undo your changes to this built-in agent', run: () => restoreOriginal('assistants', a, reloadAssistants) }] : []),
+        ...(isMine(a) && teamReady() ? [{ icon: 'users', label: 'Share with my team', hint: 'Save a copy in your team library', run: () => shareWithTeam('assistants', a) }] : []),
+        { icon: 'copy', label: 'Duplicate', run: async () => { const { id, builtin, order, createdAt, updatedAt, customized, updateAvailable, ...rest } = a; try { await api('/api/assistants', { method: 'POST', body: { ...rest, name: `${a.name} (copy)` } }); await reloadAssistants(); toast('Agent duplicated'); } catch (e) { toast(e.message, 'alert'); } } },
         { sep: true },
         ...(a.id === 'lumen' ? [] : [{ icon: 'external', label: 'Export to Microsoft 365 Copilot', hint: 'For Agent Builder, or as an app package for IT', run: () => exportToCopilot(a) }]),
         { icon: 'code', label: 'Use in VS Code', hint: 'Save for Claude Code & GitHub Copilot', run: () => exportAssistant(a) },
@@ -98,7 +149,7 @@ function sortedAgents() {
     recent: (a) => -(last[a.id] || 0),
     most: (a) => -(count[a.id] || 0),
     pinned: (a) => (pins.includes(a.id) ? pins.indexOf(a.id) - pins.length : 0),
-    mine: (a) => (a.builtin ? 1 : 0),
+    mine: (a) => (isMine(a) ? 0 : 1),
   }[key];
   return [...S.assistants].sort((a, b) => rank(a) - rank(b) || byName(a, b));
 }
@@ -192,7 +243,7 @@ function skillChips(a) {
 }
 
 function openAssistantBuilder(existing) {
-  const a = existing ? { ...existing, starters: [...(existing.starters || [])], skills: [...(existing.skills || [])] } : { name: '', emoji: '🧠', color: COLORS[Math.floor(Math.random() * COLORS.length)], tagline: '', instructions: '', starters: ['', '', ''], access: '', skills: [] };
+  const a = existing ? { ...existing, starters: [...(existing.starters || [])], skills: [...(existing.skills || [])] } : { name: '', emoji: '🧠', color: COLORS[Math.floor(Math.random() * COLORS.length)], tagline: '', instructions: '', starters: ['', '', ''], access: '', skills: [], category: MY_AGENTS };
   while (a.starters.length < 3) a.starters.push('');
   const preview = () => `
     <div class="preview-label">Preview</div>
@@ -217,6 +268,7 @@ function openAssistantBuilder(existing) {
         </div>
         <div class="field"><label>Icon</label><div class="emoji-grid" id="fEmojis">${EMOJIS.map((e) => `<button class="emoji-opt ${e === a.emoji ? 'active' : ''}" data-set-emoji="${e}">${e}</button>`).join('')}</div></div>
         <div class="field"><label for="fTagline">Description</label><input class="input" id="fTagline" value="${esc(a.tagline)}" placeholder="What does it help with? One short line" maxlength="80"></div>
+        <div class="field"><label for="fCategory">Category</label><select class="select" id="fCategory">${[MY_AGENTS, ...AGENT_CATEGORIES, ...(a.category && a.category !== MY_AGENTS && !AGENT_CATEGORIES.includes(a.category) ? [a.category] : [])].map((c) => `<option value="${esc(c)}" ${c === (a.category || MY_AGENTS) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><div class="help">Where it appears on the Agents page.</div></div>
         <div class="field"><label for="fInstr">Instructions</label><textarea class="textarea" id="fInstr" rows="6" placeholder="Describe its expertise, tone and the format you like. e.g. You are a QA lead. Write test cases as tables with steps, expected result and priority. Keep language simple.">${esc(a.instructions)}</textarea><div class="help">Write it like you'd brief a new colleague. Plain English is perfect.</div></div>
         <div class="field"><label>Starter prompts <span style="color:var(--muted);font-weight:400">(shown as suggestions)</span></label>${a.starters.slice(0, 3).map((s, i) => `<input class="input" data-starter-i="${i}" value="${esc(s)}" placeholder="Example ${i + 1}" aria-label="Starter prompt ${i + 1}" style="margin-bottom:8px">`).join('')}</div>
         ${S.skills.length ? `<div class="field"><label>Capabilities ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
@@ -238,7 +290,7 @@ function openAssistantBuilder(existing) {
       if (!a.name.trim()) { toast('Give your agent a name', 'alert'); $('#fName').focus(); return false; }
       if (!a.instructions.trim()) a.instructions = `You are ${a.name}, a helpful assistant. ${a.tagline}`;
       a.starters = a.starters.filter((s) => s.trim());
-      const { builtin, ...body } = a;
+      const { builtin, customized, updateAvailable, ...body } = a;
       const saved = existing ? await api(`/api/assistants/${existing.id}`, { method: 'PUT', body }) : await api('/api/assistants', { method: 'POST', body });
       await reloadAssistants();
       toast(existing ? 'Changes saved' : `${saved.name} is ready!`, 'spark');
@@ -247,7 +299,7 @@ function openAssistantBuilder(existing) {
   });
   const el = m.el;
   const collect = () => {
-    a.name = $('#fName', el).value; a.tagline = $('#fTagline', el).value; a.instructions = $('#fInstr', el).value;
+    a.category = $('#fCategory', el).value; a.name = $('#fName', el).value; a.tagline = $('#fTagline', el).value; a.instructions = $('#fInstr', el).value;
     $$('[data-starter-i]', el).forEach((i) => { a.starters[+i.dataset.starterI] = i.value; });
   };
   const refresh = () => { collect(); $('#previewPane', el).innerHTML = preview(); };
@@ -278,7 +330,9 @@ function openAssistantBuilder(existing) {
       t.disabled = false; t.innerHTML = `${icon('spark')}Draft it`;
     }
   });
-  setTimeout(() => ($('#magicInput', el) || $('#fName', el)).focus(), 60);
+  // The Describe box (or Name) takes the focus once the dialog is up, unless a field in it has been chosen already:
+  // typing that has started there is not moved to another box.
+  setTimeout(() => { if (!fieldHasFocus(el)) ($('#magicInput', el) || $('#fName', el)).focus(); }, 60);
 }
 
-export { openAssistantBuilder, renderAssistantsPage };
+export { agentSearchText, openAssistantBuilder, renderAssistantsPage };

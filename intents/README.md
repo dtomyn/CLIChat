@@ -22,6 +22,9 @@ extracted from what the application *currently implements* (not from a wish list
 | 03 | Choose and check the AI engine | [03-choose-ai-engine.md](03-choose-ai-engine.md) |
 | 04 | Install the PM demo and the sample packs | [04-install-demo-and-samples.md](04-install-demo-and-samples.md) |
 | 74 | Try Lumen in a browser tour, with nothing to install | [74-interactive-tour.md](74-interactive-tour.md) |
+| 91 | Show the page before the engine check finishes | [91-faster-start.md](91-faster-start.md) |
+| 93 | Run the welcome again | [93-rerun-welcome.md](93-rerun-welcome.md) |
+| 95 | Settings in plain language | [95-plain-language-settings.md](95-plain-language-settings.md) |
 
 ### Chat
 | # | Intent | File |
@@ -29,12 +32,20 @@ extracted from what the application *currently implements* (not from a wish list
 | 05 | Chat and watch the reply stream | [05-chat-with-lumen.md](05-chat-with-lumen.md) |
 | 06 | Choose what Lumen may do and the response mode | [06-control-access-and-response-mode.md](06-control-access-and-response-mode.md) |
 | 07 | Find and organize chats | [07-organize-chats.md](07-organize-chats.md) |
+| 75 | Find anything from one search box (Ctrl+K) | [75-find-anything.md](75-find-anything.md) |
+| 84 | Search inside chats | [84-search-inside-chats.md](84-search-inside-chats.md) |
+| 83 | See a running reply after a refresh, and know when it is ready | [83-background-replies-and-notify.md](83-background-replies-and-notify.md) |
+| 78 | Trash and undo for chats | [78-chat-trash.md](78-chat-trash.md) |
 | 08 | Attach and reference files | [08-attach-and-reference-files.md](08-attach-and-reference-files.md) |
 | 09 | Pin files to a chat | [09-pin-files-to-chat.md](09-pin-files-to-chat.md) |
 | 10 | Act on a reply (copy, next steps, feedback, shortcuts) | [10-act-on-a-reply.md](10-act-on-a-reply.md) |
 | 11 | Edit and resend, rewind, and branch a chat | [11-edit-resend-and-branch.md](11-edit-resend-and-branch.md) |
+| 82 | Keep the thread in long chats (summary of the earlier conversation) | [82-long-chat-memory.md](82-long-chat-memory.md) |
 | 12 | Save a reply as Word, Excel, PowerPoint or Markdown | [12-export-a-reply.md](12-export-a-reply.md) |
 | 13 | See what files changed and compare before/after | [13-see-file-changes.md](13-see-file-changes.md) |
+| 85 | Undo a reply's file changes | [85-undo-file-changes.md](85-undo-file-changes.md) |
+| 94 | Say why a file could not be attached | [94-clearer-attach-errors.md](94-clearer-attach-errors.md) |
+| 96 | Tests for the main chat paths (browser tests for 05–12) | [96-chat-path-tests.md](96-chat-path-tests.md) |
 
 ### Agents and prompts
 | # | Intent | File |
@@ -45,8 +56,12 @@ extracted from what the application *currently implements* (not from a wish list
 | 16 | Run a guided task | [16-run-a-prompt.md](16-run-a-prompt.md) |
 | 72 | Quick prompts and the Prompt Lab | [72-quick-prompts-and-prompt-lab.md](72-quick-prompts-and-prompt-lab.md) |
 | 73 | Use the Contoso agents hosted in Microsoft Foundry | [73-contoso-foundry-agents.md](73-contoso-foundry-agents.md) |
+| 76 | A tidier agent catalogue: categories, tabs and a sensible default | [76-agent-catalogue.md](76-agent-catalogue.md) |
+| 81 | Update built-in agents, guided tasks and prompts without losing mine | [81-update-built-ins.md](81-update-built-ins.md) |
+| 80 | A shared team library | [80-shared-team-library.md](80-shared-team-library.md) |
 | 17 | Save a chat as a prompt and build prompts | [17-save-and-build-prompts.md](17-save-and-build-prompts.md) |
 | 18 | Run prompts on a schedule | [18-schedule-prompts.md](18-schedule-prompts.md) |
+| 92 | Change a schedule without recreating it | [92-edit-schedules.md](92-edit-schedules.md) |
 | 19 | See usage and feedback insights | [19-see-usage-insights.md](19-see-usage-insights.md) |
 | 20 | Take agents and prompts to Microsoft 365 Copilot | [20-export-to-m365-copilot.md](20-export-to-m365-copilot.md) |
 | 21 | Use agents in VS Code and export engineering packs | [21-use-in-vscode.md](21-use-in-vscode.md) |
@@ -71,6 +86,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 32 | Ground answers in program knowledge documents | [32-program-knowledge.md](32-program-knowledge.md) |
 | 33 | Refine requirements into design and stories | [33-requirements-to-stories.md](33-requirements-to-stories.md) |
 | 34 | Run the lifecycle as stages with approval gates | [34-guided-lifecycle-runs.md](34-guided-lifecycle-runs.md) |
+| 77 | A simpler workflow builder | [77-simple-workflow-builder.md](77-simple-workflow-builder.md) |
 | 35 | Check requirements traceability and change impact | [35-requirements-traceability.md](35-requirements-traceability.md) |
 | 36 | Save drafts in the program's Word and PowerPoint templates | [36-save-in-program-templates.md](36-save-in-program-templates.md) |
 
@@ -126,6 +142,9 @@ extracted from what the application *currently implements* (not from a wish list
 | # | Intent | File |
 |---|--------|------|
 | 61 | Keep everything local and safe | [61-local-and-private.md](61-local-and-private.md) |
+| 86 | Load nothing from the internet to show the page | [86-local-fonts.md](86-local-fonts.md) |
+| 87 | Turn the web off | [87-no-web-switch.md](87-no-web-switch.md) |
+| 79 | Back up and restore Lumen | [79-backup-and-restore.md](79-backup-and-restore.md) |
 
 ### Proposed (not implemented)
 New drafts go in `proposed/` with the same shape, using **Behaviour (proposed)**, **Open questions** and

@@ -161,6 +161,8 @@ test('approving the loop choice sends the author back with the findings, and not
   // Running the author again tells it about the findings, and the note is used up.
   const before = calls.length;
   assert.equal((await go('design', 'start')).status, 200);
+  // The stage's turn starts in the background (an editing chat first keeps copies for Undo, intent 85).
+  for (let i = 0; i < 300 && calls.length <= before; i++) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.match(calls[before].prompt, /Address the findings in "Lifecycle\/Loop run \d+\/review\.md"/);
   assert.ok(store.conversations.get(design.conversationId).pinned_files.includes(review.outputPath));
   const rerun = await runState(run.id, (r) => stageOf(r, 'design').status === 'review');

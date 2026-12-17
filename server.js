@@ -13,12 +13,16 @@ const fs = require('fs');
 const path = require('path');
 const { pipeline } = require('stream');
 const store = require('./lib/store');
+const registry = require('./providers');
 const scheduler = require('./lib/scheduler');
 const state = require('./lib/server/state');
 const { send } = require('./lib/server/http-util');
 const { workspaceFile } = require('./lib/server/workspace');
-const { runTurn, running } = require('./lib/server/chat');
+const { runTurn, running, markInterrupted } = require('./lib/server/chat');
 const { openPath } = require('./lib/server/folders');
+const changes = require('./lib/server/changes');
+const builtinUpdates = require('./lib/builtin-updates');
+const teamLibrary = require('./lib/team-library');
 
 const PORT = process.env.PORT === undefined ? 4317 : Number(process.env.PORT);
 const HOST = '127.0.0.1'; // local only
@@ -32,7 +36,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 // ---------- router ----------
 // Checked in this order; each returns without responding when the request isn't one of its routes.
-const ROUTES = ['core', 'pipelines', 'runs', 'files', 'connections', 'chat', 'schedules', 'library'].map((name) => require(`./lib/server/routes/${name}`));
+const ROUTES = ['core', 'pipelines', 'runs', 'files', 'connections', 'chat', 'schedules', 'library', 'backup'].map((name) => require(`./lib/server/routes/${name}`));
 
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
@@ -56,8 +60,8 @@ const INLINE_HASHES = (() => {
 })();
 // External images are blocked: a reply could otherwise leak data by rendering an image from someone else's server.
 const CSP = [
-  "default-src 'self'", `script-src 'self' ${INLINE_HASHES}`.trim(), "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:", "img-src 'self' data: blob:", "connect-src 'self'",
+  "default-src 'self'", `script-src 'self' ${INLINE_HASHES}`.trim(), "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:", "img-src 'self' data: blob:", "connect-src 'self'",
   // The UI never submits forms; 'none' stops a form smuggled into a reply from POSTing to the API (e.g. /api/reset).
   "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
@@ -114,12 +118,32 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Built-ins a newer Lumen improved arrive by themselves when the user never changed them (intent 81). Runs once, after the
+// store has loaded and added new built-ins; the page shows the count once as a note (GET /api/status).
+try {
+  const { updated } = builtinUpdates.sync(store);
+  if (updated) state.builtinsUpdated = { count: updated, at: Date.now() };
+} catch (e) { console.error(`Lumen couldn't check its built-in agents and prompts for updates: ${e.message}`); }
+
+// A reply cut off when Lumen last closed without finishing it (it was saved along the way, marked partial) is marked
+// interrupted, before any new reply can start (intent 83).
+try { markInterrupted(); } catch (e) { console.error(`Lumen couldn't check for interrupted replies: ${e.message}`); }
+
+// Chats deleted more than 30 days ago are removed for good: at start and once a day (intent 78).
+let trashTimer = null;
+const purgeTrash = () => { try { store.conversations.purgeOlderThan(); } catch (e) { console.error(`Lumen couldn't clear old deleted chats: ${e.message}`); } };
+server.on('close', () => { clearInterval(trashTimer); teamLibrary.stop(); });
 server.on('error', (e) => {
   if (e.code !== 'EADDRINUSE') throw e;
   console.error(`\n  Lumen is already running, or another program uses port ${PORT}. Open http://localhost:${PORT}, or set PORT to another number.\n`);
   process.exit(1);
 });
 server.listen(PORT, HOST, () => {
+  registry.status().catch(() => {}); // look for the AI engines now, so the list is usually ready when a page opens
+  purgeTrash(); trashTimer = setInterval(purgeTrash, 86400000); trashTimer.unref();
+  // Copies kept for Undo (intent 85) and undone files older than 30 days are removed, in the background.
+  changes.cleanUpAll().catch((e) => console.error(`Lumen couldn't clear old file copies: ${e.message}`));
+  teamLibrary.start(); // the shared team library (intent 80): read in the background now and every few minutes, never waited for
   state.scheduleRunner = scheduler.start({ runTurn, store, workspaceFile });
   const link = `http://localhost:${server.address().port}`;
   console.log(`\n  ✨ Lumen is running at ${link}\n`);
@@ -134,7 +158,7 @@ function shutdown() {
   if (closing) process.exit(1);
   closing = true;
   console.log('\n  Lumen is closing…');
-  state.scheduleRunner?.stop();
+  state.scheduleRunner?.stop(); clearInterval(trashTimer); teamLibrary.stop();
   for (const ac of running.values()) ac.abort();
   server.close();
   const since = Date.now();

@@ -5,6 +5,7 @@
   "emoji": "🧭",
   "color": "teal",
   "tagline": "Draft ADRs from a decision discussion; reuse before you build",
+  "category": "Architecture",
   "builtin": true,
   "access": "read",
   "skills": [

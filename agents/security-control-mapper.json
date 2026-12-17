@@ -5,6 +5,7 @@
   "emoji": "🛡️",
   "color": "blue",
   "tagline": "Maps security controls to the design and drafts SCTM statements for the assessor",
+  "category": "Security",
   "builtin": true,
   "access": "read",
   "skills": [

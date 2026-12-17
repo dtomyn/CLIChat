@@ -71,3 +71,40 @@ test('schedule API enforces permissions and runs paused checks without elevating
   assert.equal((await request(`/api/schedules/${id}`, 'PUT', { enabled: true })).status, 200);
   assert.equal((await request(`/api/schedules/${id}`, 'DELETE')).status, 200);
 });
+
+test('changing a schedule keeps its id and history, keeps it paused, and takes new answers', async () => {
+  const recipe = store.recipes.upsert({ name: 'Weekly note', assistantId: 'lumen', access: 'chat', fields: [{ key: 'topic', label: 'Topic', type: 'text' }], template: 'Write about {{topic}}' });
+  const created = (await request('/api/schedules', 'POST', { recipeId: recipe.id, values: { topic: 'risks' }, workspace, when: { kind: 'daily', time: '09:00' }, enabled: false })).data;
+  store.schedules.upsert({ id: created.id, lastRunAt: 12345, lastStatus: 'ok', lastConversationId: 'c-old' });
+  const changed = await request(`/api/schedules/${created.id}`, 'PUT', { when: { kind: 'weekly', time: '14:30', days: [1, 4] }, values: { topic: 'budget' }, workspace });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.data.id, created.id);
+  assert.equal(changed.data.enabled, false, 'paused stays paused');
+  assert.equal(changed.data.lastRunAt, 12345); assert.equal(changed.data.lastConversationId, 'c-old');
+  assert.deepEqual(changed.data.when, { kind: 'weekly', time: '14:30', days: [1, 4] });
+  assert.ok(changed.data.resumedAt, 'timing restarts from the change');
+  const bad = await request(`/api/schedules/${created.id}`, 'PUT', { when: { kind: 'weekly', time: '14:30', days: [] } });
+  assert.equal(bad.status, 400); assert.match(bad.data.error, /day/i);
+  assert.deepEqual(store.schedules.get(created.id).when, { kind: 'weekly', time: '14:30', days: [1, 4] });
+  for (const minutes of [5, 240]) {
+    const r = await request(`/api/schedules/${created.id}`, 'PUT', { when: { kind: 'interval', minutes, start: '2030-01-01T08:00', end: '2030-01-01T20:00' } });
+    assert.equal(r.status, 200, `every ${minutes} minutes`);
+  }
+  await request(`/api/schedules/${created.id}`, 'PUT', { enabled: true });
+  await request(`/api/schedules/${created.id}`, 'PUT', { when: { kind: 'daily', time: '10:00' }, values: { topic: 'budget' } });
+  await request(`/api/schedules/${created.id}/run-now`, 'POST'); await finished(created.id);
+  assert.match(calls.at(-1).prompt, /Write about budget/);
+});
+
+test('timing restarts only when When actually changes', async () => {
+  const recipe = store.recipes.upsert({ name: 'Restart note', assistantId: 'lumen', access: 'chat', fields: [{ key: 'topic', label: 'Topic', type: 'text' }], template: 'About {{topic}}' });
+  const when = { kind: 'weekly', time: '09:00', days: [1] };
+  const made = (await request('/api/schedules', 'POST', { recipeId: recipe.id, values: { topic: 'a' }, workspace, when })).data;
+  store.schedules.upsert({ id: made.id, resumedAt: 111 });
+  await request(`/api/schedules/${made.id}`, 'PUT', { values: { topic: 'b' }, workspace });
+  assert.equal(store.schedules.get(made.id).resumedAt, 111);
+  await request(`/api/schedules/${made.id}`, 'PUT', { when: { days: [1], time: '09:00', kind: 'weekly' }, values: { topic: 'c' } });
+  assert.equal(store.schedules.get(made.id).resumedAt, 111);
+  await request(`/api/schedules/${made.id}`, 'PUT', { when: { ...when, time: '10:00' } });
+  assert.notEqual(store.schedules.get(made.id).resumedAt, 111);
+});

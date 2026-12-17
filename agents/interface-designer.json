@@ -5,6 +5,7 @@
   "emoji": "🔌",
   "color": "teal",
   "tagline": "Drafts interface control documents (ICDs) and lists what is still missing",
+  "category": "Integration",
   "builtin": true,
   "access": "read",
   "skills": [

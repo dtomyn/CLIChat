@@ -37,7 +37,10 @@ so that I (and later Microsoft 365 Copilot) can repeat it without retyping it.
 - The server applies the same id/colour/access cleaning as agents (`cleanItem`); new prompts are never `builtin`.
   Editing a built-in prompt saves in place.
 - Deleting a built-in prompt (via the API) records it in `data/recipes.removed.json`; **Restore defaults** brings
-  built-ins back and removes user prompts.
+  built-ins back and keeps the user's prompts unless **Also remove the ones I created** is ticked; it saves a backup
+  first ([79](79-backup-and-restore.md)). A built-in guided
+  task the user edited has **Restore original** in its editor, and an **Update available** mark on its card when a
+  newer Lumen ships a changed version ([81](81-update-built-ins.md)).
 
 ## Outputs
 - The prompt card in its category tab; toast "Prompt saved to your gallery" (new) or "Prompt saved" (edit).
@@ -58,4 +61,5 @@ so that I (and later Microsoft 365 Copilot) can repeat it without retyping it.
 
 ## Source
 `public/js/chat-actions.js`, `public/js/prompts.js`, `public/js/chat.js` (`saveAsRecipe`, `openRecipeBuilder`, `msgHTML` **Save prompt** action, `rerenderPage`),
-`lib/server/routes/library.js` (`/api/recipes` POST/PUT/DELETE, `cleanItem`), `lib/store.js` (`collection('recipes')`).
+`lib/server/routes/library.js` (`/api/recipes` POST/PUT/DELETE), `lib/clean-item.js` (`cleanItem`), `lib/store.js` (`collection('recipes')`),
+`lib/builtin-updates.js`, `public/js/builtin-updates.js`.

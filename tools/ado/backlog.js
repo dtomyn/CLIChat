@@ -10,6 +10,7 @@ const read = require('./read');
 const excel = require('../excel');
 const { LAYERS } = require('../traceability');
 const { outsideRoot } = require('../confine');
+const snapshot = require('../snapshot'); // "before" copies for Undo (intent 85)
 
 const TRACE_TAG = /^(BR|RR|FD|TD|NFR|REQ)[-_.]?\d+(?:[.-]\d+)*$/i;
 const COLUMNS = [{ header: 'ID', width: 12 }, { header: 'Type', width: 16 }, { header: 'Title', width: 60 }, { header: 'Status', width: 14 }, { header: 'Parent', width: 12 }, { header: 'Traces To', width: 28 }, { header: 'Last Changed', format: 'date', width: 14 }, { header: 'Azure DevOps link', width: 50 }];
@@ -67,6 +68,7 @@ async function exportBacklog(c, root, args = {}) {
   ws.getRow(1).font = { bold: true };
   ws.views = [{ state: 'frozen', ySplit: 1 }];
   COLUMNS.forEach((col, i) => { ws.getColumn(i + 1).width = col.width; if (col.format === 'date') ws.getColumn(i + 1).numFmt = 'yyyy-mm-dd'; });
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
   return { saved: out, rows: rows.length, replacedSheets: removed, note: 'The original workbook is unchanged. Run analyze_traceability on the saved copy.' };
 }

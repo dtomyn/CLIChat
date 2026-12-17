@@ -5,6 +5,7 @@
   "emoji": "🔬",
   "color": "teal",
   "tagline": "Turns BRDs into clear, testable, traceable requirements",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [

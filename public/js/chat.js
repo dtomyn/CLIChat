@@ -2,8 +2,9 @@
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, extOf, toast } from './utils.js';
 import { highlight, md } from './markdown.js';
-import { assistantById, isLive, pillFolders, savedTo, S } from './state.js';
-import { go, setNav } from './router.js';
+import { assistantById, isLive, pillFolders, provider, savedTo, S } from './state.js';
+import { classifyError } from './engine-text.js';
+import { go, pageMayFocus, setNav } from './router.js';
 import { deleteConv, refreshConvs, renameConv, renderConvList } from './sidebar.js';
 import { openMenu } from './menu.js';
 import { bindComposer, composerHTML, suggestedNextSteps } from './composer.js';
@@ -12,6 +13,8 @@ import { chatClicks } from './chat-clicks.js';
 import { approvalCard } from './ado-approvals.js';
 import { saveEdit, setEditing } from './chat-actions.js';
 import { folderMenu, openDrawer } from './folder.js';
+import { joinReply } from './streaming.js';
+import { changesLineHTML, fileUndoHTML } from './file-changes.js';
 
 async function openConversation(id) {
   // The person may have moved on (another chat or page) while this one loaded: then draw nothing.
@@ -35,26 +38,26 @@ async function openConversation(id) {
     if (stale() || S.current !== c) return;
   }
   renderChat();
+  jumpToFound(id);
   if (S.current.running && !S.live.has(id)) waitForBackground(id);
 }
 
-// A reply that kept running on the server after a refresh: show a placeholder and poll until it lands.
-async function waitForBackground(id) {
-  const c = S.current;
-  const placeholder = { id: `bg${Date.now()}`, role: 'assistant', content: '', tools: [] };
-  const fake = { ac: { abort: () => api(`/api/chat/${id}/stop`, { method: 'POST' }) }, msg: placeholder, conv: c };
-  c.messages.push(placeholder); S.live.set(id, fake); renderChat(); renderConvList();
-  while (S.current === c) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const fresh = await api(`/api/conversations/${id}`).catch(() => null);
-    if (!fresh || !fresh.running) {
-      S.live.delete(id);
-      if (fresh && S.current === c) { S.current = fresh; renderChat(); }
-      renderConvList();
-      return;
-    }
-  }
-  S.live.delete(id);
+// A search result (sidebar or Find) asked for one message: scroll to it and mark it for a moment. If it is gone, the chat
+// just stays as it opened.
+function jumpToFound(id) {
+  const jump = S.jumpTo; S.jumpTo = null;
+  if (!jump || jump.id !== id) return;
+  const el = $$('#view [data-mid]').find((x) => x.dataset.mid === jump.messageId);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center' });
+  el.classList.add('msg-found');
+  setTimeout(() => el.classList.remove('msg-found'), 2500);
+}
+
+// A reply that kept running on the server after a refresh (or started in another tab): join it, so the reply so far
+// appears at once and carries on live (intent 83).
+function waitForBackground(id) {
+  if (S.current?.id === id) joinReply(S.current);
 }
 
 function renderChat() {
@@ -97,7 +100,7 @@ function renderChat() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveEdit(S.editing); }
     else if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); }
   });
-  if (!$('#modalRoot').children.length) $('#input')?.focus();
+  if (pageMayFocus()) $('#input')?.focus();
 }
 
 function forkedFromHTML(c) {
@@ -147,17 +150,31 @@ function assistantInner(m, a, live, conv = S.current) {
   const isLast = !live && S.current?.messages?.[S.current.messages.length - 1] === m;
   const steps = isLast ? suggestedNextSteps(S.current) : [];
   return `
+    ${contextNoteHTML(m)}
     ${tools.length ? `<div class="steps ${open ? 'open' : ''}" data-steps="${m.id}">
       <button class="steps-head" data-toggle-steps="${m.id}">${stepsHead}${icon('chevron', 'caret')}</button>
       <div class="steps-list">${tools.map((t) => `<div class="step ${t.ok === false ? 'fail' : ''}"><span class="step-state">${t.ok === undefined && live ? '<span class="spinner"></span>' : icon(t.ok === false ? 'x' : 'check')}</span>${icon(t.icon)}<span>${esc(t.label)}</span></div>`).join('')}</div>
     </div>` : ''}
     ${m.content ? `<div class="md">${md(m.content, live)}</div>` : live && !running ? `<div class="thinking"><span class="orb"></span><span class="shimmer">${esc(a.name)} is thinking…</span></div>` : ''}
-    ${files.length ? `<div class="file-cards">${files.map((f) => `<div><button class="file-card" data-open-file="${esc(f)}" title="Open ${esc(f)}"><span class="file-icon">${esc(extOf(f))}</span><span class="file-info"><b>${esc(baseName(f))}</b><small>Saved to ${esc(savedTo(f, conv))} · Click to open</small></span></button>${/\.(xlsx|xml)$/i.test(f) ? `<button class="btn ghost sm" data-diff-file="${esc(f)}" title="${esc(LUMEN_ONLY_TIP)}">See changes / Compare with…</button>` : ''}</div>`).join('')}</div>` : ''}
+    ${files.length ? `<div class="file-cards">${files.map((f) => `<div><button class="file-card" data-open-file="${esc(f)}" title="Open ${esc(f)}"><span class="file-icon">${esc(extOf(f))}</span><span class="file-info"><b>${esc(baseName(f))}</b><small>Saved to ${esc(savedTo(f, conv))} · Click to open</small></span></button>${/\.(xlsx|xml|docx|md|markdown|txt|csv)$/i.test(f) ? `<button class="btn ghost sm" data-diff-file="${esc(f)}" title="${esc(LUMEN_ONLY_TIP)}">See changes / Compare with…</button>` : ''}${fileUndoHTML(m, f, live)}</div>`).join('')}</div>` : ''}
+    ${changesLineHTML(m, live)}
     ${(m.approvals || []).length ? `<div class="approval-cards">${m.approvals.map((id) => approvalCard(id, m)).join('')}</div>` : ''}
-    ${m.error ? `<div class="error-card">${icon('alert')}<div><b>Something went wrong.</b><div style="color:var(--text-2);font-size:13.5px">${esc(friendlyError(m.error))}</div><button class="btn soft sm" data-retry="${m.id}">${icon('retry')}Try again</button></div></div>` : ''}
+    ${m.error ? errorCard(m, conv) : ''}
     ${m.stopped ? `<div class="msg-meta" style="margin:6px 0 0">Stopped</div>` : ''}
-    ${!live && (m.content || m.error) ? `<div class="msg-actions"><button data-copy-msg="${m.id}">${icon('copy')}Copy</button>${m.error ? '' : `<button data-retry="${m.id}" title="Replace this reply with a new one">${icon('retry')}Retry</button>`}<button data-branch="${m.id}" title="Continue from here in a new chat">${icon('branch')}Branch</button>${m.content ? `<button data-save-as title="Export this reply to Word, Excel, PowerPoint or Markdown">${icon('save')}Export</button>${feedbackButtons(m)}` : ''}${usageMeta(m)}${m.content ? '<span class="ai-note">AI-generated content may be incorrect</span>' : ''}</div>` : ''}
+    ${m.interrupted && !live && !m.error ? `<div class="msg-meta interrupted">${icon('alert')}<span>This reply was interrupted.</span><button class="btn soft sm" data-retry="${m.id}">${icon('retry')}Try again</button></div>` : ''}
+    ${!live && (m.content || m.error) ? `<div class="msg-actions"><button data-copy-msg="${m.id}">${icon('copy')}Copy</button>${m.error || m.interrupted ? '' : `<button data-retry="${m.id}" title="Replace this reply with a new one">${icon('retry')}Retry</button>`}<button data-branch="${m.id}" title="Continue from here in a new chat">${icon('branch')}Branch</button>${m.content ? `<button data-save-as title="Export this reply to Word, Excel, PowerPoint or Markdown">${icon('save')}Export</button>${feedbackButtons(m)}` : ''}${usageMeta(m)}${m.content ? '<span class="ai-note">AI-generated content may be incorrect</span>' : ''}</div>` : ''}
     ${steps.length ? `<div class="suggest-chips">${steps.map((s) => `<button class="suggest-chip" data-suggest="${esc(s)}" title="${esc(s)}&#10;&#10;Click to send · Shift-click to edit first">${esc(s.length > 140 ? `${s.slice(0, 139)}…` : s)}</button>`).join('')}</div>` : ''}`;
+}
+
+// A reply written when Lumen had to replay a long chat (intent 82): from a summary of its earlier part, or from only the
+// last 12 messages when no summary could be made.
+const CONTEXT_NOTES = {
+  summary: 'Lumen is working from a summary of the earlier part of this chat.',
+  last12: 'Lumen could only see the last 12 messages for this reply.',
+};
+function contextNoteHTML(m) {
+  const text = CONTEXT_NOTES[m.contextNote]; if (!text) return '';
+  return `<div class="context-note" data-context-note="${esc(m.contextNote)}">${icon('book')}<span>${esc(text)}</span>${m.contextNote === 'summary' ? '<button class="link-btn" data-see-summary>See the summary</button>' : ''}</div>`;
 }
 
 const feedbackButtons = (m) => {
@@ -178,11 +195,15 @@ const hasMdTable = (text) => /^\s*\|.*\|\s*$\n^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,
 // A deck outline: at least one "## Slide title" heading.
 const hasMdSlides = (text) => /^##\s+\S/m.test(text || '');
 
-function friendlyError(e) {
-  if (/not found|ENOENT|spawn/i.test(e)) return 'The AI engine could not be started. Open Settings to check your connection.';
-  if (/rate|limit|overloaded|529/i.test(e)) return 'The AI service is busy right now. Wait a moment and try again.';
-  if (/auth|login|credential|401|403/i.test(e)) return 'You may need to sign in to the AI engine again. ' + e;
-  return e;
+// A failed reply: one plain sentence and a next step; the engine's own words stay under "Show details".
+function errorCard(m, conv) {
+  const used = (S.providers || []).find((p) => p.id === (m.providerId || conv?.providerId));
+  const eng = used?.name || provider()?.name || 'the AI engine';
+  const cause = classifyError(m.error, eng);
+  const body = cause
+    ? `<div style="color:var(--text-2);font-size:13.5px">${esc(cause.title)} ${esc(cause.next)}</div><details class="error-details"><summary>Show details</summary><div>${esc(m.error)}</div></details>`
+    : `<div style="color:var(--text-2);font-size:13.5px">${esc(m.error)}</div>`;
+  return `<div class="error-card">${icon('alert')}<div><b>Something went wrong.</b>${body}<button class="btn soft sm" data-retry="${m.id}">${icon('retry')}Try again</button></div></div>`;
 }
 
 function rerenderMsg(c, m) {

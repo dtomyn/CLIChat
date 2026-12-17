@@ -5,6 +5,7 @@
   "emoji": "🧱",
   "color": "amber",
   "tagline": "Generates PySpark, SQL and pipeline code for approved STTM rows, with tests and reconciliation",
+  "category": "Data",
   "builtin": true,
   "access": "read",
   "skills": [

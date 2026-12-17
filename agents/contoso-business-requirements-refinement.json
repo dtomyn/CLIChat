@@ -5,6 +5,7 @@
   "emoji": "📝",
   "color": "blue",
   "tagline": "Turns a BRD into structured, cited requirements · runs in Microsoft Foundry",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [],

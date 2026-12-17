@@ -5,6 +5,7 @@
   "emoji": "🚦",
   "color": "amber",
   "tagline": "Cutover & rollback checklists, readiness checks with evidence",
+  "category": "Release",
   "builtin": true,
   "access": "read",
   "skills": [

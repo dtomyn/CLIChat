@@ -5,6 +5,7 @@
   "emoji": "🔧",
   "color": "amber",
   "tagline": "Finds config drift between STE, UAT and PRD and checks release pipelines before go-live",
+  "category": "Engineering",
   "builtin": true,
   "access": "read",
   "skills": [

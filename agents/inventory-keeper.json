@@ -5,6 +5,7 @@
   "emoji": "🗃️",
   "color": "violet",
   "tagline": "Keep the technical inventory in step with delivery changes",
+  "category": "Architecture",
   "builtin": true,
   "access": "read",
   "skills": [

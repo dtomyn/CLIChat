@@ -23,7 +23,11 @@ module.exports = {
   models: [{ id: 'default', label: 'Balanced', hint: 'Shown in the Response style menu' }],
   supportsResume: false,           // true if run() emits {type:'session'} and accepts sessionId
 
-  async detect() { return { available: true, version: '1.0' }; },  // or { available:false, message }
+  async detect() { return { available: true, version: '1.0' }; },
+  // Not ready: { available:false, message,                       // message: shown as is if nothing else is given
+  //   problem: 'missing' | 'old' | 'signedOut' | 'other',         // Settings writes one plain sentence from this
+  //   steps: [{ text: 'Open PowerShell…', command: 'optional line to type' }] }  // shown under "How to set this up"
+  // Both are optional; an engine that returns only `message` is shown as before.
 
   // One turn. Call emit() as things happen; resolve when finished.
   async run({ prompt, sessionId, systemPrompt, cwd, folders, model, access, signal }, emit) {
@@ -36,13 +40,17 @@ module.exports = {
                                      // from the stored history if nothing was shown yet). Emit no error with it.
   },
 
-  async complete({ prompt }) { return 'short text'; },  // small helper calls (chat titles, drafting assistants)
+  usesReplay: false,  // optional: the engine never reads `prompt` (it builds its own request), so Lumen skips the
+                      // replayed chat and long-chat summary for it (intent 82). Omit it for engines that read `prompt`.
+
+  async complete({ prompt, signal }) { return 'short text'; },  // small helper calls (chat titles, drafting assistants,
+                                     // summaries of long chats); stop when `signal` aborts. Return '' on failure.
 };
 ```
 
 `access` is one of the plain-language permission levels the user picks in the UI. Map each one to your tool's own permission flags:
 
-- `chat`: no file access (web search is fine)
+- `chat`: no file access (web search is fine unless `web` is false: engines must then start without web tools)
 - `read`: read files in `cwd`
 - `edit`: read, create and edit files in `cwd`
 - `full`: no restrictions (not shown in the UI, kept for power users)

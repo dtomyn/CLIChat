@@ -8,7 +8,8 @@ import { rerenderCurrent } from './chat-actions.js';
 import { pickFolder } from './folder.js';
 import { providerCards } from './settings.js';
 
-function openOnboarding() {
+function openOnboarding({ again = false } = {}) {
+  if (again) document.querySelectorAll('#modalRoot [data-x]').forEach((b) => b.click()); // no Settings dialog may stay open underneath: its Save would undo the welcome's changes
   let step = 0;
   const draft = { userName: S.settings.userName || '', providerId: S.settings.providerId, workspace: S.settings.workspace };
   const steps = [
@@ -23,30 +24,36 @@ function openOnboarding() {
       <div class="feature-list" style="margin-top:22px">
         <div class="feature"><span class="fi">🤝</span><div><b>Agents</b><span>Specialists for requirements, status reports, writing and data.</span></div></div>
         <div class="feature"><span class="fi">⚡</span><div><b>Prompts &amp; guided tasks</b><span>Start from a ready-made prompt, or answer a few questions for a finished deliverable.</span></div></div>
-        <div class="feature"><span class="fi">🛡️</span><div><b>Not Microsoft 365 Copilot</b><span>Lumen runs on ${esc(S.providers.find((p) => p.id === draft.providerId)?.name || 'your AI engine')}, so Copilot's data protections don't apply. Follow your organisation's rules on what you share.</span></div></div>
+        <div class="feature"><span class="fi">🛡️</span><div><b>Not Microsoft 365 Copilot</b><span>Lumen runs on ${esc((S.providers || []).find((p) => p.id === draft.providerId)?.name || 'your AI engine')}, so Copilot's data protections don't apply. Follow your organisation's rules on what you share.</span></div></div>
       </div></div>`,
   ];
-  const m = modal({ head: '', body: '<div id="obBody"></div>', dismissable: false, actions: [] });
+  const m = modal({ head: '', body: '<div id="obBody"></div>', dismissable: again, actions: [] });
   const modalEl = m.el.querySelector('.modal');
   const foot = document.createElement('div'); foot.className = 'modal-foot'; modalEl.appendChild(foot);
   const draw = () => {
     $('#obBody', m.el).innerHTML = steps[step]() + `<div class="welcome-steps" style="margin-top:0">${steps.map((_, i) => `<i class="${i === step ? 'on' : ''}"></i>`).join('')}</div>`;
-    foot.innerHTML = `${step ? `<button class="btn ghost left" data-back>Back</button>` : ''}<button class="btn grad" data-next>${step === steps.length - 1 ? `${icon('spark')}Start using Lumen` : 'Continue'}</button>`;
+    foot.innerHTML = `${step ? `<button class="btn ghost left" data-back>Back</button>` : ''}${again ? '<button class="btn ghost" data-close>Close</button>' : ''}<button class="btn grad" data-next>${step === steps.length - 1 ? `${icon('spark')}Start using Lumen` : 'Continue'}</button>`;
     const nameInput = $('#obName', m.el);
     if (nameInput) { nameInput.focus(); nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') foot.querySelector('[data-next]').click(); }); }
     $('#obProviders', m.el)?.addEventListener('click', (e) => { const b = e.target.closest('[data-provider]'); if (b) { draft.providerId = b.dataset.provider; $('#obProviders', m.el).innerHTML = providerCards(draft.providerId); } });
     $('#obFolderBtn', m.el)?.addEventListener('click', async () => { const p = await pickFolder(draft.workspace); if (p) { draft.workspace = p; $('#obFolder', m.el).textContent = p; $('#obFolderName', m.el).textContent = baseName(p); } });
   };
   foot.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-close]')) { m.close(); return; }
     if (e.target.closest('[data-back]')) { step--; draw(); return; }
     if (!e.target.closest('[data-next]')) return;
     if (step === 0) draft.userName = $('#obName', m.el).value.trim();
     if (step < steps.length - 1) { step++; draw(); return; }
-    try { await saveSettings({ ...draft, onboarded: true }); } catch (err) { toast(err.message, 'alert'); return; } // such as a whole drive
+    const { providerId, ...rest } = draft; // the engine is saved only once the list of engines has shown it is usable
+    try { await saveSettings({ ...(S.providers ? draft : rest), onboarded: true }); } catch (err) { toast(err.message, 'alert'); return; } // such as a whole drive
     m.close(); celebrate(); rerenderCurrent();
   });
-  if (!S.providers.find((p) => p.id === draft.providerId)?.available) { const ready = S.providers.find((p) => p.available && !p.agentOnly); if (ready) draft.providerId = ready.id; }
+  const pickReady = () => { const list = S.providers || []; if (!list.find((p) => p.id === draft.providerId)?.available) { const ready = list.find((p) => p.available && !p.agentOnly); if (ready) draft.providerId = ready.id; } };
+  pickReady();
   draw();
+  // The engine check may still be running when the welcome opens; fill in its step when the list arrives.
+  const onEngines = () => { if (!m.el.isConnected) { document.removeEventListener('lumen:engines', onEngines); return; } pickReady(); if (step > 0) draw(); };
+  document.addEventListener('lumen:engines', onEngines);
 }
 
 function celebrate() {

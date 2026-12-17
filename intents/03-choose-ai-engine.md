@@ -18,7 +18,8 @@ keys or new accounts.
 | Environment `CLAUDE_CLI_PATH` / `COPILOT_CLI_PATH` | Point at a specific CLI binary. |
 
 ## Behaviour (as implemented)
-- **Pluggable**: `providers/index.js` loads every `providers/*.js` (except `index.js`) that exports an `id` and `run`;
+- **Pluggable** (a developer fact, kept in `providers/README.md`, not shown in Settings, which says "Lumen uses an AI
+  tool installed on this computer. Choose the one to use by default."): `providers/index.js` loads every `providers/*.js` (except `index.js`) that exports an `id` and `run`;
   dropping in a file adds an engine to the cards. Shipped: `claude-cli` (**Claude**, "Anthropic · Claude Code")
   and `copilot-cli` (**GitHub Copilot**, "GitHub · Copilot"). The default setting is `claude-cli`. Text the cards and
   replies show never says "CLI", "session" or "token".
@@ -28,19 +29,27 @@ keys or new accounts.
   preferring an `.exe` over a `.cmd` shim. npm shims are unwrapped to `node <entry.js>`; see
   [61](61-local-and-private.md) for the no-shell rule.
 - **Detection** (`detect`): runs `--version` (15 s timeout). A card shows **Installed** with vendor and version, or
-  **Not set up** with the engine's message, e.g. "Claude Code isn't installed on this computer. Install it from …,
-  then run `claude` once to sign in." or "GitHub Copilot isn't installed on this computer. Install it (…), then run
-  `copilot` and `/login` once …". Copilot below 1.0 is **Not set up** ("… is too old for Lumen. Update it with
-  `copilot update`").
-  Results are cached on the server for 60 s.
+  **Not set up** with one plain sentence ([95](95-plain-language-settings.md)): "GitHub Copilot isn't set up on this
+  computer yet. You, or your IT team, can set it up in a few minutes." The engine's `detect()` returns `problem`
+  (`missing` | `old` | `signedOut` | `other`), `steps` (`[{ text, command? }]`) and still its own `message`; the page
+  writes the sentence from `problem` (an engine that gives only `message` shows it as before) and, under **How to set
+  this up**, draws the steps as a numbered list with a **Copy** button beside each command and **Copy these steps for
+  my IT team** (the steps as plain numbered text). Commands are not visible until the steps are opened. Copilot below
+  1.0 is `old` with the step `copilot update`. The welcome's engine step uses the same cards (`engineCards`).
+  The server checks once at start; the list is kept, and one older than 60 s is still returned at once and refreshed
+  behind. Callers share one check. The page asks for the list separately from the first paint and shows "Checking…"
+  until it arrives ([91](91-faster-start.md)).
 - **Welcome** pre-selects the first available engine when the saved one is not available.
 - **Sending without a ready engine** (`submit`): Settings opens scrolled to **AI engine** and a toast says
   **Connect an AI engine first**; nothing is sent.
 - **Switching**: `PUT /api/settings` refuses an unknown `providerId` ("Unknown provider …"); switching engine resets the
   response mode to `default` ([06](06-control-access-and-response-mode.md)). Each message is sent with the current
   engine, so an open chat can continue on another engine. Only the engine that answered last keeps its session id
-  (`conv.sessions` holds one entry): the others missed that turn, so switching back to one replays the last 12 stored
-  messages as text (`historyPrompt`), as for an engine with no session yet. Replayed user messages name the files that
+  (`conv.sessions` holds one entry): the others missed that turn, so switching back to one replays the stored chat as
+  text (`replayPlan`, `replayText`), as for an engine with no session yet: the last 12 messages in full (fewer, never
+  under 4, when they pass about 24,000 characters), and for a longer chat a list of the files used earlier and an
+  AI-written summary of the rest, written with the engine's `complete` and kept on the chat
+  ([82](82-long-chat-memory.md)). Replayed user messages name the files that
   were attached to them (`[Attached files: "…"]`), relative to the project folder or in full for a file in another of
   the chat's folders, as the engine saw them. Each reply records its `providerId`.
 - **Conversation memory**: Claude resumes its session (`--resume`). Copilot gets a Lumen-chosen session UUID with
@@ -69,11 +78,12 @@ keys or new accounts.
 - **Helper calls** (chat titles, **Draft it**) use the engine's `complete`: Claude `-p --model haiku --tools ""
   --mcp-config '{"mcpServers":{}}' --strict-mcp-config --no-session-persistence` (60 s cap), so none of the person's
   own MCP servers load; Copilot with no tools (90 s cap).
-- **Errors** are turned into plain words. The reply's error card (`friendlyError` in the UI) shows "The AI engine
-  could not be started. Open Settings to check your connection." (not found / spawn), "The AI service is busy right
-  now…" (rate limit / overloaded) or "You may need to sign in to the AI engine again." (auth, 401/403). The Copilot
-  provider adds "GitHub Copilot isn't signed in on this computer. Open a terminal, run `copilot` and type `/login` …"
-  and subscription/policy and usage-limit messages.
+- **Errors** are sorted into plain causes by `classifyError` (`public/js/engine-text.js`), shown on the reply's error
+  card as one sentence and one next step: "You're signed out of <engine>." (Open Settings and choose Check again),
+  "Your account can't use <engine> on this computer." (ask IT), "The usage limit … was reached, or it is busy." (try in a
+  few minutes), "Lumen couldn't reach the internet.", "<engine> could not be started." and "<engine> stopped
+  unexpectedly.". The engine's own words stay under **Show details**; text that fits none of these is shown as it is.
+  The Copilot provider still prefixes sign-in, subscription/policy and usage-limit messages with a plain first sentence.
 
 ## Outputs
 - `settings.providerId`; engine status on the cards and the sidebar card.
@@ -104,8 +114,8 @@ keys or new accounts.
   `LUMEN_REPLAY`; in replay every engine reports ready.
 
 ## Source
-`providers/index.js` (`status`, `get`); `providers/claude-cli.js` (`detect`, `run`, `complete`, `ACCESS_TOOLS`,
+`providers/index.js` (`status`, `cached`, `get`); `providers/claude-cli.js` (`detect`, `run`, `complete`, `ACCESS_TOOLS`,
 `buildArgs`, `claudeHelp`); `providers/copilot-cli.js` (`detect`, `run`, `complete`, `sessionArgs`, `runHelp`,
 `lineReader`, `friendlyError`); `providers/README.md`; `lib/cli-bin.js` (`resolve`, `command`, `tooLong`, `stop`); `lib/server/routes/core.js`, `lib/server/chat.js`, `lib/server/exports.js` (`GET /api/status`, `PUT /api/settings`, `runTurn`,
-`historyPrompt`, `autoTitle`, `draftAssistant`); `public/js/settings.js`, `public/js/onboarding.js`, `public/js/main.js`, `public/js/composer.js`, `public/js/chat.js` (`providerCards`, `openSettings`, `openOnboarding`,
-`renderUser`, `submit`, `friendlyError`).
+`replayPlan`, `replayText`, `ensureSummary`, `autoTitle`, `draftAssistant`); `public/js/settings.js`, `public/js/onboarding.js`, `public/js/main.js`, `public/js/composer.js`, `public/js/chat.js` (`errorCard`), `public/js/engine-card.js` (`engineCards`), `public/js/engine-text.js`
+(`problemSentence`, `stepsText`, `classifyError`) (`providerCards`, `openSettings`, `openOnboarding`, `renderUser`, `submit`).

@@ -30,9 +30,9 @@
   --shadow-lg: 0 14px 28px rgba(0, 0, 0, .20), 0 0 8px rgba(0, 0, 0, .12);
   --radius: 8px;
   --rail-w: 68px;
-  --font: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
-  --serif: 'Segoe UI Variable Display', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
-  --mono: 'Cascadia Code', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --serif: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', ui-monospace, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -130,6 +130,7 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .schedule-list { display: grid; gap: 12px; }
 .schedule-card { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .schedule-actions, .schedule-days { display: flex; flex-wrap: wrap; gap: 8px; }
+.schedule-answers-head { margin: 14px 0 8px; font-size: 14px; }
 .schedule-days label, .schedule-permission { display: inline-flex; align-items: center; gap: 5px; }
 .schedule-link { color: var(--accent-text); font-size: 13px; text-decoration: underline; }
 @media (max-width: 600px) { .schedule-card { align-items: flex-start; flex-direction: column; } }
@@ -183,6 +184,29 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .recipe-meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: auto; padding-top: 6px; }
 .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); color: var(--text-2); border: 1px solid var(--border); }
 .badge.accent { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+/* Intent 81: "Update available" on a built-in the user changed, and the dialog comparing the two versions. */
+.update-mark { align-self: flex-start; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); border: 1px solid transparent; cursor: pointer; position: relative; white-space: nowrap; }
+.update-mark:hover, .update-mark:focus-visible { border-color: var(--accent); }
+.card-with-mark { position: relative; display: grid; }
+.card-with-mark > .update-mark { position: absolute; top: 14px; right: 14px; z-index: 1; }
+.builtin-diff td.builtin-text { white-space: pre-wrap; width: 42%; }
+/* Intent 80: the shared team library: the Shared badge, the "new shared" note and the Settings block. */
+.status-tag.shared-tag { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); align-self: flex-start; }
+.status-tag.shared-tag svg { width: 12px; height: 12px; }
+.badge.shared-badge { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); border-color: transparent; }
+.lab-meta .status-tag.shared-tag { font-size: 10.5px; padding: 1px 6px; vertical-align: middle; }
+.help.team-new { display: flex; align-items: center; gap: 6px; margin: -6px 0 12px; }
+.help.team-new svg { width: 14px; height: 14px; }
+.team-status .help { margin: 6px 0 0; }
+.team-status .team-unreachable { color: var(--warn); }
+.team-skipped ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-2); max-height: 140px; overflow: auto; }
+/* Intent 79: Back up and restore in Settings › Advanced, and the restore dialog's summary of a backup. */
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.backup-summary { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 10px; }
+.backup-summary th, .backup-summary td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+.backup-summary th:first-child { text-align: left; font-weight: 500; }
+.backup-summary thead th { font-weight: 600; color: var(--text-2); font-size: 12px; }
+.backup-summary tr.not-included td { color: var(--text-2); font-style: italic; text-align: left; }
 
 /* Composer */
 .composer-wrap { width: 100%; }
@@ -216,6 +240,7 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 
 /* Menus */
 .menu { position: fixed; z-index: 60; min-width: 240px; max-width: 320px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 6px; animation: pop .16s cubic-bezier(.2,.8,.2,1); }
+.menu-note { font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-top: 1px solid var(--border); cursor: default; }
 .menu-title { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px 4px; }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: left; font-size: 14px; }
 .menu-item:hover, .menu-item.focus, .menu-item:focus-visible { background: var(--hover); }
@@ -253,6 +278,15 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .msg-actions button:hover { background: var(--hover); color: var(--text); }
 .msg-actions .ico { width: 15px; height: 15px; }
 .msg-meta { font-size: 12px; color: var(--muted); align-self: center; margin-left: 6px; }
+.msg-meta.interrupted { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--text-2); }
+.msg-meta.interrupted svg { width: 14px; height: 14px; }
+/* Intent 82: a reply written from a summary of a long chat's earlier part (or from its last 12 messages only). */
+.context-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; font-size: 12.5px; color: var(--text-2); }
+.context-note svg { width: 14px; height: 14px; color: var(--muted); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); font-weight: 500; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.summary-modal .summary-text { max-height: 55vh; overflow: auto; font-size: 13.5px; }
+.summary-modal .summary-foot { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
 .msg.user .msg-actions { margin-top: 4px; }
 .messages.is-live [data-edit-msg], .messages.is-live [data-retry], .messages.is-live [data-branch], .messages.is-live .suggest-chips { display: none; }
 
@@ -299,6 +333,11 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .file-info { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 .file-info b { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-info small { color: var(--muted); font-size: 12px; }
+/* What a reply changed in the files, with Undo / Redo (intent 85). */
+.changes-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text-2); }
+.changes-line svg { width: 14px; height: 14px; color: var(--muted); }
+.file-cards .no-copy { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.changes-list { margin: 4px 0 12px; padding-left: 20px; overflow-wrap: anywhere; }
 
 .error-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--danger) 25%, var(--border)); color: var(--text); font-size: 14px; margin-top: 6px; }
 .error-card .ico { color: var(--danger); margin-top: 2px; }
@@ -504,7 +543,17 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .toasts { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 8px; animation: toast-in .3s cubic-bezier(.2,.8,.2,1) both; pointer-events: auto; }
 .toast.out { animation: toast-out .25s both; }
-.toast .ico { width: 16px; height: 16px; }
+.toast .ico { width: 16px; height: 16px; flex: none; }
+.toast span { white-space: pre-line; }
+.toast-action { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0 0 0 6px; }
+.conv-trash { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 10px; background: none; border: 0; border-top: 1px solid var(--border); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.conv-trash:hover { color: var(--text); }
+.conv-trash .ico { width: 14px; height: 14px; }
+.trash-list { display: flex; flex-direction: column; gap: 8px; }
+.trash-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.trash-row .trash-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.trash-row .trash-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-row .trash-meta { color: var(--muted); font-size: 12.5px; }
 .drop-overlay { position: fixed; inset: 0; z-index: 90; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; }
 .drop-overlay.show { display: flex; animation: fade .15s; }
 .drop-card { border: 2px dashed var(--accent); border-radius: 24px; padding: 40px 60px; text-align: center; background: var(--panel); box-shadow: var(--shadow-lg); font-weight: 600; font-size: 17px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -616,6 +665,9 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .diff-table { max-height:60vh; overflow:auto; }
 .diff-table table { width:100%; border-collapse:collapse; }
 .diff-table th, .diff-table td { text-align:left; vertical-align:top; border-bottom:1px solid var(--border); padding:8px; overflow-wrap:anywhere; }
+.diff-table .diff-text { white-space:pre-wrap; }
+.diff-table .diff-added td:last-child { background:color-mix(in srgb, var(--success) 10%, transparent); }
+.diff-table .diff-removed td:nth-child(3) { background:color-mix(in srgb, var(--danger) 10%, transparent); }
 .lifecycle-list { display:grid; gap:8px; margin-top:24px; }
 .workflow-list { display:grid; gap:10px; margin:16px 0 32px; }
 .workflow-card { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px; border:1px solid var(--border); border-radius:10px; background:var(--panel); }
@@ -746,6 +798,28 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .pipeline-requires > label { flex:1 1 180px; }
 .pipeline-requires > label:first-of-type { flex-basis:100%; }
 .pipeline-requires .pipeline-help { margin:0; width:100%; }
+/* The workflow editor's two levels (intent 77): a stage's basics, then "More options"; the workflow's checks and run
+   settings in one closed section. */
+.pipeline-after .pipeline-help { margin:0; width:100%; }
+.pipeline-more { border-top:1px dashed var(--border); padding-top:8px; }
+.pipeline-more > summary, .pipeline-checks > summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--text-2); }
+.pipeline-more > summary:hover, .pipeline-checks > summary:hover { color:var(--text); }
+.pipeline-more-body, .pipeline-checks-body { display:grid; gap:10px; margin-top:10px; }
+.pipeline-more-body > .pipeline-help { margin:-6px 0 0; }
+.pipeline-checks { padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--panel); }
+.pipeline-checks > summary .muted { font-weight:400; }
+.pipeline-checks .pipeline-gate { padding:0; border:0; background:none; }
+.pipeline-gate > .pipeline-help { margin:-6px 0 0; }
+.pipeline-stage-note { margin:-4px 0 0; font-size:13px; color:var(--accent-text); }
+.pipeline-field { display:grid; gap:5px; font-size:13px; }
+.pipeline-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.pipeline-chips .chip { border:0; cursor:pointer; font-family:inherit; }
+.pipeline-id-pick { display:grid; gap:6px; flex:1 1 180px; }
+.pipeline-stage-note[hidden], .pipeline-id-box[hidden] { display:none; }
+.pipeline-draft { margin-bottom:0; }
+.pipeline-draft > label { display:flex!important; align-items:center; gap:8px; font-weight:600; }
+.pipeline-draft textarea { flex:1; resize:vertical; }
+.pipeline-draft .pipeline-help { margin:8px 0 0; }
 .run-checks-failed { color:var(--warn); }
 .run-checks-failed ul { color:var(--text); }
 .run-error { color:var(--danger); }
@@ -999,3 +1073,55 @@ body { font-size: 14.5px; }
 .of-row .of-text small { color:var(--muted); overflow-wrap:anywhere; }
 .of-row.missing .of-text { opacity:.6; }
 .file-picker-group { font-weight:600; font-size:12px; color:var(--muted); padding-top:6px; }
+
+/* Notice for lists that could not be loaded at start (public/js/main.js loadLists) */
+.list-notice { position: fixed; bottom: 22px; right: 22px; z-index: 70; display: flex; align-items: center; gap: 10px; background: var(--surface, var(--bg)); color: var(--text); border: 1px solid var(--border, #ccc); border-radius: 10px; padding: 8px 12px; font-size: 14px; box-shadow: var(--shadow-lg); }
+
+/* Engine cards: the set-up steps and the error details stay closed until asked for */
+.engine-card { display: flex; flex-direction: column; gap: 6px; }
+.engine-how { margin: 0 4px 6px; font-size: 13px; }
+.engine-how summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 2px 0; }
+.engine-steps { margin: 8px 0 10px; padding-left: 20px; color: var(--text-2); }
+.engine-steps li { margin-bottom: 8px; }
+.engine-cmd { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.engine-cmd code { background: var(--panel-2); padding: 3px 8px; border-radius: 6px; word-break: break-all; }
+.error-details { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.error-details summary { cursor: pointer; }
+.error-details div { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+
+/* The web is off for a chat: a small mark on the access pill and a line under the message box. */
+.pill .no-web { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--amber, #b7791f) 18%, transparent); color: inherit; margin-left: 2px; }
+.composer-hint .web-note { margin-left: 8px; font-weight: 600; }
+.foundry-note { margin: -8px 0 16px; }
+
+/* Find (public/js/find.js): the sidebar button beside New chat, and the dialog that Ctrl+K opens */
+.sidebar-actions { display: flex; gap: 6px; }
+.sidebar-actions .new-chat { white-space: nowrap; gap: 8px; padding-inline: 10px; }
+.sidebar-actions #newChatBtn { flex: 1; min-width: 0; }
+.new-chat.find-btn { flex: none; gap: 5px; padding-inline: 8px; font-weight: 500; color: var(--text-2); }
+.new-chat.find-btn > [data-icon] { background: transparent; color: var(--muted); width: 16px; }
+.new-chat.find-btn kbd { margin-left: 1px; }
+.modal.find-modal { max-width: 620px; height: min(560px, calc(100vh - 48px)); overflow: hidden; }
+.find-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.find-head .ico { width: 18px; height: 18px; flex: none; }
+.find-input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; padding: 4px 0; }
+.find-modal .modal-body { padding: 6px 8px 10px; flex: 1; min-height: 0; }
+.find-group + .find-group { margin-top: 4px; }
+.find-group-label { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 10px 10px 4px; }
+.find-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
+.find-row.focus { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+.find-emoji { width: 22px; flex: none; text-align: center; font-size: 17px; color: var(--muted); }
+.find-emoji .ico { width: 15px; height: 15px; }
+.find-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.find-name { font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.find-sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.find-empty { color: var(--muted); font-size: 14px; padding: 12px 10px 4px; margin: 0; }
+
+/* Search inside chats (intent 84): results under "In messages" in the sidebar, and the message a result opens. */
+.conv.msg-hit { align-items: flex-start; }
+.conv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hit-excerpt { font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.hit-excerpt b { color: var(--text); font-weight: 650; }
+.hit-meta { font-size: 11px; color: var(--muted); }
+.msg-found { animation: msg-found 2.5s ease-out; border-radius: 10px; }
+@keyframes msg-found { 0%, 60% { background: var(--accent-soft); } 100% { background: transparent; } }

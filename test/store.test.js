@@ -67,3 +67,75 @@ test("a built-in agent's file locked at start-up is not replaced by the shipped 
   assert.equal(fs.readFileSync(file, 'utf8'), before);
   assert.equal(ok(run(d, "console.log(require('./lib/store').assistants.get('lumen').name)")), 'My Lumen');
 });
+
+test('trash moves a chat out of the chats folder, restore brings it back unchanged, and purge removes by age (intent 78)', () => {
+  const d = tmp();
+  const out = ok(run(d, `const s=require('./lib/store'),fs=require('fs'),path=require('path');
+    const a=s.conversations.create({title:'Keep me',assistantId:'lumen',pinned:true,messages:[{id:'m1',role:'user',content:'hi'}]});
+    const before=s.conversations.get(a.id);
+    const r={};
+    r.trashed=s.conversations.trash(a.id);
+    r.inList=s.conversations.list().length; r.exists=s.conversations.exists(a.id);
+    r.inTrash=fs.existsSync(path.join(process.env.LUMEN_DATA,'trash','conversations',a.id+'.json'));
+    const t=s.conversations.trashed(); r.t=t.length; r.removes=t[0].removesAt-t[0].deletedAt;
+    r.restored=s.conversations.restore(a.id);
+    const after=s.conversations.get(a.id);
+    r.same=JSON.stringify(before)===JSON.stringify(after); r.stamp='deletedAt' in after; r.left=s.conversations.trashed().length;
+    // age: 31 days old goes, 29 days old stays
+    const old=s.conversations.create({title:'Old'}), recent=s.conversations.create({title:'Recent'});
+    s.conversations.trash(old.id); s.conversations.trash(recent.id);
+    for(const [c,days] of [[old,31],[recent,29]]){const f=path.join(process.env.LUMEN_DATA,'trash','conversations',c.id+'.json');const j=JSON.parse(fs.readFileSync(f,'utf8'));j.deletedAt=Date.now()-days*86400000;fs.writeFileSync(f,JSON.stringify(j));}
+    r.purged=s.conversations.purgeOlderThan(); r.kept=s.conversations.trashed().map((x)=>x.title);
+    r.emptied=s.conversations.purge(); r.none=s.conversations.trashed().length;
+    console.log(JSON.stringify(r));`));
+  assert.deepEqual(JSON.parse(out), { trashed: true, inList: 0, exists: false, inTrash: true, t: 1, removes: 30 * 86400000, restored: true, same: true, stamp: false, left: 0, purged: 1, kept: ['Recent'], emptied: 1, none: 0 });
+});
+
+test('an install with no trash folder lists nothing and purges nothing (intent 78)', () => {
+  const d = tmp();
+  assert.equal(ok(run(d, "const s=require('./lib/store');console.log(JSON.stringify([s.conversations.trashed(),s.conversations.purgeOlderThan(),s.conversations.purge(),s.conversations.restore('x')]))")), '[[],0,0,false]');
+});
+
+test('a trash file without deletedAt is stamped, not purged by its age; a second trash of the same id keeps the older copy (intent 78)', () => {
+  const d = tmp();
+  const out = ok(run(d, `const s=require('./lib/store'),fs=require('fs'),path=require('path');
+    const dir=path.join(process.env.LUMEN_DATA,'trash','conversations'); fs.mkdirSync(dir,{recursive:true});
+    const f=path.join(dir,'old-1.json'); fs.writeFileSync(f,JSON.stringify({id:'old-1',title:'Unstamped',messages:[]}));
+    const past=new Date(Date.now()-90*86400000); fs.utimesSync(f,past,past);
+    const r={}; r.purged=s.conversations.purgeOlderThan(); r.still=s.conversations.trashed().map((x)=>x.title);
+    r.stamped=Number.isFinite(JSON.parse(fs.readFileSync(f,'utf8')).deletedAt);
+    const a=s.conversations.create({title:'First'}); s.conversations.trash(a.id);
+    s.conversations.save({id:a.id,title:'Second',messages:[],createdAt:1}); const origErr=console.error; console.error=()=>{}; s.conversations.trash(a.id); console.error=origErr;
+    r.title=s.conversations.trashed().find((x)=>x.id===a.id).title; r.aside=fs.readdirSync(dir).filter((x)=>x.endsWith('.old')).length;
+    console.log(JSON.stringify(r));`));
+  assert.deepEqual(JSON.parse(out), { purged: 0, still: ['Unstamped'], stamped: true, title: 'Second', aside: 1 });
+});
+
+test('reset puts built-ins back and keeps what the user created, unless removeMine (intent 81)', () => {
+  const d = tmp();
+  const out = JSON.parse(ok(run(d, `const s=require('./lib/store');
+    const r={};
+    for (const name of ['assistants','recipes','prompts']) {
+      const col=s[name], first=col.shipped()[0].id;
+      const mine=col.upsert({name:'Mine',title:'Mine',text:'x'});
+      col.upsert({id:first,name:'Changed',title:'Changed'});
+      col.remove(col.shipped()[1].id);
+      col.reset();
+      const kept={mine:!!col.get(mine.id),builtin:JSON.stringify(col.get(first))===JSON.stringify(col.shipped()[0]),deletedBack:!!col.get(col.shipped()[1].id),count:col.all().length-col.shipped().length};
+      col.reset({removeMine:true});
+      r[name]={kept,removed:!col.get(mine.id),count:col.all().length-col.shipped().length};
+    }
+    console.log(JSON.stringify(r));`)));
+  for (const name of ['assistants', 'recipes', 'prompts']) {
+    assert.deepEqual(out[name], { kept: { mine: true, builtin: true, deletedBack: true, count: 1 }, removed: true, count: 0 }, name);
+  }
+});
+
+test('reset refuses to replace a list it cannot read when keeping the user\'s items', () => {
+  const d = tmp();
+  ok(run(d, "require('./lib/store').recipes.upsert({id:'mine',name:'Mine'})"));
+  const file = path.join(d, 'recipes.json');
+  const r = run(d, `const s=require('./lib/store'),fs=require('fs');fs.writeFileSync(${JSON.stringify(file)},'[{"id":"mi');try{s.recipes.reset();console.log('wrote')}catch(e){console.log(e.code)}`);
+  assert.equal(ok(r), 'EUNREADABLE');
+  assert.equal(fs.readFileSync(file, 'utf8'), '[{"id":"mi');
+});

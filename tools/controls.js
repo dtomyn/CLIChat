@@ -21,6 +21,7 @@ const excel = require('./excel');
 const { readSheet, wall } = require('./release');
 const { scan, readText } = require('./governance');
 const { outsideRoot, citePath } = require('./confine');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const DAY = 86400000;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -154,6 +155,7 @@ async function writeSctm(file, rows, { created } = {}) {
   }
   ws.getColumn(3).eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: true, formulae: ['"Applicable,Not applicable,Inherited,Shared"'] }; });
   ws.getColumn(8).eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: true, formulae: ['"Planned,Implemented,Partially implemented,Gap,Needs input"'] }; });
+  snapshot.beforeWrite(file);
   await wb.xlsx.writeFile(file);
   return { saved: file, rows: (rows || []).length };
 }
@@ -466,6 +468,7 @@ async function proposeSctm(sctmFile, rows = [], { catalogue, documents = [], rem
     });
     wb.views = [{ activeTab: wb.worksheets.indexOf(rs) }];
     out = freeName(path.join(dir, `${stem} (proposed).xlsx`)); // never replace a review copy that may already be marked up
+    snapshot.beforeWrite(out);
     await wb.xlsx.writeFile(out);
   }
 
@@ -483,6 +486,7 @@ async function proposeSctm(sctmFile, rows = [], { catalogue, documents = [], rem
       sh.addRow([`REM-${String(n + 1).padStart(3, '0')}`, 'Task', title, [i.control && `Control ${i.control}${catOf(i.control) ? ` (${catOf(i.control).title})` : ''}.`, i.description].filter(Boolean).join(' '), i.priority, i.owner, ['Security', 'SA&A', i.control].filter(Boolean).join('; ')]).alignment = { vertical: 'top', wrapText: true };
     });
     remFile = freeName(path.join(dir, `${stem} - remediation (ADO import).xlsx`));
+    snapshot.beforeWrite(remFile);
     await rb.xlsx.writeFile(remFile);
   }
   return {

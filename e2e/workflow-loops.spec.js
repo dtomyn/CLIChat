@@ -90,7 +90,9 @@ test('the workflow editor shows the loop and keeps it when saved', async ({ page
   await card.getByRole('button', { name: 'Customize' }).click();
   const editor = page.locator('.pipeline-editor');
   await expect(editor.locator('#pipelineFlow .flow-loop path')).toHaveCount(1);
-  await page.locator('.pipeline-stage', { hasText: 'Design review' }).locator('[data-toggle-stage]').click();
+  const review = page.locator('.pipeline-stage', { hasText: 'Design review' });
+  await review.locator('[data-toggle-stage]').click();
+  await review.locator('[data-more] > summary').click();
   const row = editor.locator('.pipeline-loop');
   await expect(row.locator('[data-loop-choice]')).toHaveValue('Needs changes');
   await expect(row.locator('[data-loop-to]')).toHaveValue('design');

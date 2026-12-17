@@ -5,6 +5,7 @@
   "emoji": "🧩",
   "color": "violet",
   "tagline": "Drafts a functional design from approved requirements · runs in Microsoft Foundry",
+  "category": "Delivery lifecycle",
   "builtin": true,
   "access": "read",
   "skills": [],

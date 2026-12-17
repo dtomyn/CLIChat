@@ -5,6 +5,7 @@
   "emoji": "⚠️",
   "color": "rose",
   "tagline": "Pulls risks, issues and actions from huddle transcripts · runs in Microsoft Foundry",
+  "category": "Projects",
   "builtin": true,
   "access": "read",
   "skills": [],

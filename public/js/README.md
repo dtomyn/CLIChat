@@ -21,19 +21,25 @@ The browser UI is made of native ES modules. There is no bundler and no build st
 | `markdown.js` | `md()`, the `marked` renderer, DOMPurify hook, `highlight` |
 | `menu.js`, `modal.js` | Pop-up menus and dialogs |
 | `sidebar.js` | Pinned agents and the chats list |
+| `find.js`, `find-match.js` | **Find** (Ctrl+K): the dialog and what picking a row opens; the matching and ranking, kept import-free so `test/find-match.test.js` can load it |
 | `composer.js` | Message box: attachments, access level, `/` file picker, suggested next steps |
 | `home.js` | Home page, sample packs, Lumen-only badges |
 | `chat.js` | Chat page and message rendering (`renderChat`, `msgHTML`, `assistantInner`, `rerenderMsg`) |
 | `chat-clicks.js` | `chatClicks`, the chat page's click handler (message actions, file cards, Approve buttons, copy code/table) |
+| `file-changes.js` | A reply's file changes (intent 85): the "This reply changed …" line, **Undo** / **Redo** on it and on file cards, the questions before undoing |
 | `ado-approvals.js` | Azure DevOps Approve cards (`approvalCard`, `decideApproval`) |
 | `chat-actions.js` | Save a reply as a file, feedback, quick starts, edit, retry and branch |
-| `streaming.js` | `sendMessage` and folding the streamed NDJSON reply |
+| `streaming.js` | `sendMessage`, `joinReply` (a reply running on the server after a refresh or in another tab) and folding the streamed NDJSON reply (`foldEvent`) |
+| `notify.js` | Knowing when a reply is ready: the unread count in the tab's title, desktop notifications, watching replies the page isn't following |
 | `folder.js` | Project folder picker and files drawer |
 | `runs.js` | Guided lifecycle runs, workflow editor, `showDiff` |
 | `agents.js` | Agents page and agent builder |
+| `builtin-updates.js` | Built-ins the user changed: the **Update available** mark, the compare dialog, **Restore original** |
 | `prompts.js` | Guided tasks (recipes): gallery page, question form (runner), builder and schedules |
 | `prompt-lab.js` | Quick prompts: topic tabs under the home message box, Prompt Lab (dialog and page), [blanks] in the message box, saving your own |
 | `insights.js` | Insights page |
 | `settings.js` | Settings dialog |
+| `backup.js` | **Back up and restore** in Settings › Advanced: download a backup, check and restore one, the note shown after the page reloads |
+| `team-library.js` | **Team library** in Settings, the **Shared** badge, **Share with my team**, **Make my own copy** and the "new shared items" note (intent 80) |
 | `connections.js` | SharePoint & Microsoft 365 (WorkIQ) and Azure DevOps connection dialogs |
 | `onboarding.js` | First-run onboarding |

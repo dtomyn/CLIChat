@@ -5,6 +5,7 @@
   "emoji": "📘",
   "color": "violet",
   "tagline": "Drafts the Security Design Document from the design, the SCTM and the template",
+  "category": "Security",
   "builtin": true,
   "access": "read",
   "skills": [

@@ -69,3 +69,123 @@ test('agent picker in the message box can be searched and picked with the keyboa
   await expect(page.locator('.menu')).toHaveCount(0);
   await expect(page.locator('#assistantPill')).toContainText('Budget Controller');
 });
+
+// Intent 76: tabs by category, Microsoft Foundry agents kept out of the way until Foundry is set up, a tidier sidebar default.
+// The throw-away server has a Foundry address, so these tests make the browser see "not set up" by editing the engine check.
+async function foundryOff(page) {
+  await page.route('**/api/status*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.providers = (body.providers || []).map((p) => (p.id === 'foundry' ? { ...p, available: false } : p));
+    await route.fulfill({ response: res, json: body });
+  });
+}
+const cardNames = (page) => page.locator('.a-card[data-agent-text] h3');
+const openAgents = async (page) => {
+  await page.goto('/#/agents');
+  await expect(page.locator('.page-head h1')).toHaveText('Agents', { timeout: 15_000 });
+};
+
+test('agents come with a category, also when asked through the API', async ({ request }) => {
+  const agents = await (await request.get('/api/assistants')).json();
+  expect(agents.length).toBeGreaterThanOrEqual(62);
+  for (const a of agents) expect(typeof a.category).toBe('string');
+  expect(agents.find((a) => a.id === 'schedule-analyst').category).toBe('Project plans');
+});
+
+test('without Foundry: All has no Contoso agents, the Microsoft Foundry tab has them with a set-up line', async ({ page }) => {
+  await foundryOff(page);
+  await openAgents(page);
+  await expect(page.locator('.agent-tabs .tab.active')).toHaveText('All');
+  await expect(cardNames(page).filter({ hasText: '(Contoso)' })).toHaveCount(0);
+  expect(await cardNames(page).count()).toBeGreaterThanOrEqual(39);
+  await expect(page.locator('.agent-tabs .tab', { hasText: 'Security' })).toHaveCount(1);
+  await page.locator('.agent-tabs .tab', { hasText: 'Microsoft Foundry' }).click();
+  await expect(cardNames(page)).toHaveCount(23);
+  await expect(page.locator('.foundry-note')).toContainText('Add its address in Settings');
+  await page.locator('.foundry-note [data-open-settings]').click();
+  await expect(page.locator('#sFoundry')).toBeVisible();
+});
+
+test('typing in the search box on a category tab switches to All and finds agents from other tabs', async ({ page }) => {
+  await foundryOff(page);
+  await openAgents(page);
+  await page.locator('.agent-tabs .tab', { hasText: 'Security' }).click();
+  await expect(page.locator('.agent-tabs .tab.active')).toHaveText('Security');
+  await expect(cardNames(page).filter({ hasText: 'Schedule Analyst' })).toHaveCount(0);
+  await page.locator('#agentSearch').click();
+  await page.keyboard.type('schedule');
+  await expect(page.locator('.agent-tabs .tab.active')).toHaveText('All');
+  await expect(page.locator('#agentSearch')).toHaveValue('schedule');
+  await expect(page.locator('#agentSearch')).toBeFocused();
+  await expect(cardNames(page).filter({ hasText: 'Schedule Analyst' })).toHaveCount(1);
+});
+
+test('with Foundry set up, All shows every agent', async ({ page, request }) => {
+  const total = (await (await request.get('/api/assistants')).json()).length;
+  await openAgents(page);
+  await expect(cardNames(page)).toHaveCount(total);
+  await expect(cardNames(page).filter({ hasText: '(Contoso)' })).toHaveCount(23);
+});
+
+test('sidebar default on a fresh install is four agents that can answer straight away', async ({ page }) => {
+  await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/status*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (body.settings) delete body.settings.pinnedAgents;
+    body.providers = (body.providers || []).map((p) => (p.id === 'foundry' ? { ...p, available: false } : p));
+    await route.fulfill({ response: res, json: body });
+  });
+  // Wait for the full engine check too: the list must hold after it, and the test must not end while it is answered.
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
+  await page.goto('/');
+  await checked;
+  const items = page.locator('#agentList .agent-item .conv-title');
+  await expect(items).toHaveCount(4, { timeout: 15_000 });
+  expect(await items.allTextContents()).toEqual(['Requirements Coach', 'Project Partner', 'Schedule Analyst', 'Ask the Plan']);
+});
+
+test('the agent pill lists no Foundry agent when Foundry is not set up', async ({ page }) => {
+  await foundryOff(page);
+  // Foundry agents are also hidden until the engine check answers, so wait for that answer: the test must prove "not set up".
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
+  await page.goto('/');
+  await checked;
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+  await expect(async () => {
+    await page.locator('#assistantPill').click();
+    await expect(page.locator('.menu-filter')).toBeFocused({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+  await expect(page.locator('.menu-search .menu-item').filter({ hasText: 'Budget Controller' })).toHaveCount(1);
+  await expect(page.locator('.menu-search .menu-item').filter({ hasText: '(Contoso)' })).toHaveCount(0);
+});
+
+test('with Foundry set up, the agent pill lists Foundry agents last under their own heading', async ({ page }) => {
+  await page.goto('/');
+  // The menu is built when it opens; before the engine check answers there is no Foundry group, so reopen until it appears.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await page.locator('#assistantPill').click();
+    await expect(page.locator('.menu-filter')).toBeFocused({ timeout: 1500 });
+    const titles = await page.locator('.menu-search .menu-title').allTextContents();
+    expect(titles[titles.length - 1]).toBe('Microsoft Foundry');
+  }).toPass({ timeout: 15_000 });
+});
+
+test('a new agent can be given a category and then sits under that tab', async ({ page, request }) => {
+  await openAgents(page);
+  await page.locator('.page-head [data-new-assistant]').click();
+  await page.locator('#fName').fill('E2E Category Agent');
+  await expect(page.locator('#fCategory')).toHaveValue('My agents');
+  await page.locator('#fCategory').selectOption('Data');
+  await page.locator('#modalRoot').getByRole('button', { name: 'Create agent' }).click(); // the dialog's, not the page's
+  await expect(page.locator('#assistantPill')).toContainText('E2E Category Agent', { timeout: 15_000 });
+  await openAgents(page);
+  await page.locator('.agent-tabs .tab', { hasText: /^Data$/ }).click();
+  await expect(cardNames(page).filter({ hasText: 'E2E Category Agent' })).toHaveCount(1);
+  await page.locator('.agent-tabs .tab', { hasText: /^My agents$/ }).click();
+  await expect(cardNames(page).filter({ hasText: 'E2E Category Agent' })).toHaveCount(1);
+  const mine = (await (await request.get('/api/assistants')).json()).find((a) => a.name === 'E2E Category Agent');
+  await request.delete(`/api/assistants/${mine.id}`);
+});

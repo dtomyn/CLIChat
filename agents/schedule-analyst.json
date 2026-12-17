@@ -5,6 +5,7 @@
   "emoji": "📅",
   "color": "blue",
   "tagline": "Health checks, critical path & updates for MS Project plans",
+  "category": "Project plans",
   "builtin": true,
   "access": "read",
   "skills": [

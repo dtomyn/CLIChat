@@ -5,6 +5,7 @@
   "emoji": "📦",
   "color": "amber",
   "tagline": "Stage-gate packs from approved artefacts, with the open-item log",
+  "category": "Architecture",
   "builtin": true,
   "access": "read",
   "skills": [

@@ -16,6 +16,7 @@ from scratch.
 | **Name** | Required, up to 40 characters. |
 | **Color** / **Icon** | One of 7 colours and 24 emojis. |
 | **Description** | One line, up to 80 characters (the agent's tagline). |
+| **Category** | **My agents** (the default for a new agent) or one of the 16 categories; sets the tab the agent appears under on the Agents page ([76](76-agent-catalogue.md)). |
 | **Instructions** | The system prompt, in plain English. |
 | **Starter prompts** | Three inputs, shown as suggestions on home. |
 | **Capabilities** (**Lumen only**) | One toggle per skill in `skills/` (title, emoji, description). |
@@ -32,8 +33,11 @@ A live **Preview** card follows every edit.
 - Saving with an empty name is refused ("Give your agent a name"). Empty instructions become
   `You are <name>, a helpful assistant. <description>`. Blank starters are dropped.
 - The server keeps ids to `[A-Za-z0-9_-]{1,80}`, drops odd colour values and normalises `access` (`cleanItem`); a new
-  agent never gets `builtin`. Customizing a built-in edits it in place (it stays built-in; **Restore defaults** resets
-  it).
+  agent never gets `builtin`. Customizing a built-in edits it in place (it stays built-in). Its **⋯ › Restore
+  original**, or **Settings › Advanced › Restore defaults** for every built-in, puts it back; Restore defaults keeps
+  the agents the user created unless **Also remove the ones I created** is ticked, and saves a backup first
+  ([79](79-backup-and-restore.md)). When a newer Lumen ships a changed
+  version of an agent the user customized, the card shows **Update available** ([81](81-update-built-ins.md)).
 - **Skills** (18 shipped, one folder each under `skills/` with `SKILL.md`): Microsoft Project plans, Excel workbooks,
   Azure DevOps work items & wiki, Meeting → RAID log, AI-assisted delivery lifecycle, Program knowledge layer,
   Requirements traceability, Test design & defect triage, Test automation (Playwright), Change impacts & training,
@@ -67,6 +71,6 @@ A live **Preview** card follows every edit.
 - **Draft it** needs a working AI engine.
 
 ## Source
-`public/js/agents.js`, `public/js/home.js`, `public/js/state.js` (`openAssistantBuilder`, `skillChips`, `lumenOnlyBadge`, `COLORS`, `EMOJIS`, `ACCESS`), `lib/server/exports.js`, `lib/server/routes/library.js`, `lib/server/routes/core.js`, `lib/server/chat.js`
+`public/js/agents.js`, `public/js/home.js`, `public/js/state.js` (`openAssistantBuilder`, `skillChips`, `lumenOnlyBadge`, `COLORS`, `EMOJIS`, `ACCESS`), `lib/server/exports.js`, `lib/server/routes/library.js`, `lib/clean-item.js`, `lib/server/routes/core.js`, `lib/server/chat.js`
 (`draftAssistant`, `cleanItem`, `/api/assistants`, `/api/skills`, `buildSystemPrompt`, `runTurn`), `lib/skills.js`
 (`all`, `parse`, `referencesOf`, `resolve`, `toolConfig`, `promptFor`), `skills/*/SKILL.md`.

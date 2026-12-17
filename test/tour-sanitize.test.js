@@ -74,7 +74,11 @@ test('rewriteAppHtml works on the real public/index.html', () => {
   assert.ok(!out.includes('="/'), 'no root-absolute attribute remains');
   assert.ok(out.includes('tour/shim.js'));
   assert.ok(out.indexOf('tour/shim.js') < out.indexOf('js/main.js'));
-  assert.ok(out.includes('href="https://fonts.googleapis.com'), 'external links untouched');
+});
+
+test('rewriteAppHtml leaves outside links untouched', () => {
+  const out = rewriteAppHtml('<html><head></head><body><a href="https://example.com/x">x</a><script type="module" src="/js/main.js"></script></body></html>');
+  assert.ok(out.includes('href="https://example.com/x"'), 'external links untouched');
 });
 
 test('sanitize also cleans object keys', () => {

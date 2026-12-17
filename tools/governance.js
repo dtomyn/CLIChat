@@ -20,6 +20,7 @@ const excel = require('./excel');
 const docx = require('./docx');
 const { similarity } = require('./tests');
 const { approvalOf } = require('./publish');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const cellText = excel.cellText;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -409,7 +410,7 @@ async function assembleGatePack(manifest, { root, template, raid, now = new Date
   const dir = path.join(root, 'Gate packs', gate);
   fs.mkdirSync(path.join(dir, 'Artefacts'), { recursive: true });
   const day = require('./project').iso(now); // the local date: just after midnight UTC it is still yesterday in the Americas
-  for (const i of included) { const dest = freeName(path.join(dir, 'Artefacts', path.basename(i._abs))); fs.copyFileSync(i._abs, dest); i.copy = rel(root, dest); }
+  for (const i of included) { const dest = freeName(path.join(dir, 'Artefacts', path.basename(i._abs))); snapshot.beforeWrite(dest); fs.copyFileSync(i._abs, dest); i.copy = rel(root, dest); }
   const ready = !missing.some((m) => m.required) && approvals.every((a) => a.status === 'Approved');
   const cell = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
   const index = [
@@ -423,6 +424,7 @@ async function assembleGatePack(manifest, { root, template, raid, now = new Date
     '## Open items', '', ...(openItems.length ? ['| Type | Item | Detail |', '|---|---|---|', ...openItems.map((o) => `| ${cell(o.type)} | ${cell(o.item)} | ${cell(o.detail)} |`)] : ['None.']), '',
   ].join('\n');
   const indexFile = freeName(path.join(dir, `${gate} - index.md`));
+  snapshot.beforeWrite(indexFile);
   fs.writeFileSync(indexFile, index, 'utf8');
 
   const demote = (md) => String(md || '').replace(/^(#{1,5})\s/gm, '#$1 ');
@@ -434,6 +436,7 @@ async function assembleGatePack(manifest, { root, template, raid, now = new Date
   const pack = freeName(path.join(dir, `${gate} - gate pack.docx`));
   const r = await require('./md-export').toDocx(parts.join('\n\n'), { title: `${gate}: gate pack`, template, fields: { date: day }, properties: { Gate: gate, 'Assembled at': now.toISOString(), Status: ready ? 'Complete' : 'Open items' } });
   if (r.warning) warnings.push(r.warning);
+  snapshot.beforeWrite(pack);
   fs.writeFileSync(pack, r.buffer);
 
   const wb = new ExcelJS.Workbook();
@@ -442,6 +445,7 @@ async function assembleGatePack(manifest, { root, template, raid, now = new Date
   styleHeader(ws, [5, 18, 40, 70, 18, 12, 12]);
   openItems.forEach((o, n) => { ws.addRow([n + 1, o.type, o.item, o.detail, '', '', 'Open']).alignment = { vertical: 'top', wrapText: true }; });
   const log = freeName(path.join(dir, `${gate} - open items.xlsx`));
+  snapshot.beforeWrite(log);
   await wb.xlsx.writeFile(log);
 
   return {
@@ -631,6 +635,7 @@ async function diffInventory(inventory, sources = {}, { root } = {}) {
   });
   wb.views = [{ activeTab: wb.worksheets.indexOf(rs) }];
   const out = freeName(path.join(path.dirname(inventory), `${path.basename(inventory, path.extname(inventory)).replace(/\s*\((proposed|updated)\)(\s*\(\d+\))?\s*$/i, '')} (proposed).xlsx`)); // never replace a review copy that may already be marked up
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
   const count = (a) => live.filter((p) => p.action === a).length;
   return {

@@ -5,6 +5,7 @@
   "emoji": "🗺️",
   "color": "blue",
   "tagline": "Test strategy, master test plan & risk-based priorities",
+  "category": "Quality engineering",
   "builtin": true,
   "access": "read",
   "skills": [

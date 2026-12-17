@@ -82,3 +82,27 @@ test('a folder with spaces and accents keeps a rule that matches it', () => {
   assert.deepEqual(addDirs(args), ['D:\\Équipe Projets']);
   assert.ok(allowedOf(args).includes('Read(//d/Équipe?Projets/**)'));
 });
+
+// Intent 87: with the web off, no access level can search or read the web.
+test('with the web off, no level lists a web tool and every level refuses them by name', () => {
+  for (const access of ['chat', 'read', 'edit', 'full', 'nonsense']) {
+    const args = win({ access, web: false, tools: { servers: { lumen: { command: 'node', args: ['x.js'], env: {} } }, allow: [{ server: 'lumen', tool: 'lumen_overview' }] } });
+    const joined = [access === 'full' ? '' : after(args, '--tools'), access === 'full' ? '' : after(args, '--allowedTools')].join(',');
+    assert.doesNotMatch(joined, /Web(Search|Fetch)/, `${access}: no web tool in the tool list or allow rules`);
+    assert.equal(after(args, '--disallowedTools'), 'WebSearch,WebFetch', `${access}: refused by name`);
+  }
+  assert.equal(after(win({ access: 'chat', web: false }), '--tools'), '', '"Just chat" has no built-in tools at all');
+  assert.equal(win({ access: 'chat', web: false }).includes('--allowedTools'), false, 'no empty allow list');
+  assert.deepEqual(allowRules('chat', CWD, SKILLS, 'win32', [], false), []);
+  assert.equal(after(win({ access: 'read', web: false }), '--tools'), 'Read,Glob,Grep');
+  assert.equal(after(win({ access: 'edit', web: false }), '--tools'), 'Read,Glob,Grep,Write,Edit,NotebookEdit,TodoWrite');
+  // Lumen's own tools still work
+  assert.ok(allowed(win({ access: 'read', web: false, tools: { servers: {}, allow: [{ server: 'lumen', tool: 'a' }] } })).includes('mcp__lumen__a'));
+});
+
+test('with the web on (or not said), the arguments are the same as before and refuse nothing', () => {
+  for (const access of ['chat', 'read', 'edit']) {
+    assert.deepEqual(win({ access, web: true }), win({ access }));
+    assert.equal(win({ access }).includes('--disallowedTools'), false);
+  }
+});

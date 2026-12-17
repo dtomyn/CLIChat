@@ -5,6 +5,7 @@
   "emoji": "🔷",
   "color": "blue",
   "tagline": "Sprint status, triage & wiki answers from Azure DevOps",
+  "category": "Azure DevOps",
   "builtin": true,
   "access": "read",
   "skills": [

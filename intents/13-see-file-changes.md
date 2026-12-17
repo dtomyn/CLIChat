@@ -6,8 +6,9 @@ plan before and after, cell by cell or task by task, so that I can check what th
 
 ## Where
 - **File cards** under a reply ("Saved to your project folder · Click to open", or "Saved to <folder name>" for a file in
-  another of the chat's folders, [02](02-choose-notebook-folder.md)); on `.xlsx` and `.xml` cards the button
-  **See changes / Compare with…** (Lumen only).
+  another of the chat's folders, [02](02-choose-notebook-folder.md)); on `.xlsx`, `.xml`, `.docx`, `.md`, `.markdown`,
+  `.txt` and `.csv` cards the button **See changes / Compare with…** (Lumen only). Cards of a reply that changed files
+  also have **Undo** / **Redo** ([85](85-undo-file-changes.md)).
 - The notebook drawer (**Open notebook** in the chat's **⋯** menu, or the files button in the sidebar): the section
   **Files changed in this chat** above **Recently changed**.
 - The dialogs **File changes** and **Compare with…**.
@@ -26,25 +27,38 @@ plan before and after, cell by cell or task by task, so that I can check what th
   still exist.
 - The drawer lists each changed file once, linked to the last reply that changed it, with its age from
   `POST /api/file-status` or **Missing**.
-- **Finding the pair** (`GET /api/file-pair`), first match wins:
+- **Finding the pair** (`GET /api/file-pair`, with the chat's id as `conversation`), first match wins:
+  0. the "before" copy named in the reply's record of its changes ([85](85-undo-file-changes.md)); a file the reply
+     created has none, so **Compare with…** opens with the title "This reply created this file. Compare it with…";
   1. the snapshot taken for that reply: `<folder>/.lumen/snapshots/<reply id>/<same relative path>`, where `<folder>` is
      the chat folder that holds the file: the notebook, or one of the chat's other folders
      ([02](02-choose-notebook-folder.md)), whose name the app passes as `workspace` (`folderOf`);
   2. for `<name> (updated).<ext>`, the original `<name>.<ext>`;
   3. for an original, its `<name> (updated).<ext>` copy.
 - **Snapshots**: when a reply runs with **Create & edit** access, the office tools get a per-reply snapshot folder.
-  Before the reply first replaces an existing workbook (an in-place `excel.update`, a `saveAs` onto an existing file,
-  `create_spreadsheet` over an existing path, or `project_plan_to_spreadsheet` over an older tracker), the original is
-  copied there once, so later edits in the same reply still compare against the true original. A file in one of the
+  Before the reply first writes a file with any of Lumen's write tools (`snapshot.beforeWrite` in `tools/snapshot.js`:
+  workbooks, plans, Word, PowerPoint, Markdown, HTML and the other files the tools in `tools/*.js` save), an existing
+  file is copied there once, so later edits in the same reply still compare against the true original; a new file is
+  noted as created. At the start of the turn Lumen also copies the files the chat already points at (attached, pinned,
+  saved by the most recent replies; up to 20 MB each and 100 MB / 2 seconds in all), so a file the engine's own file
+  tools rewrite has a copy too
+  ([85](85-undo-file-changes.md)). A file in one of the
   chat's other folders keeps its copy in that folder's own `.lumen/snapshots/<reply id>/`, so each folder keeps its
   history (`test/extra-folders-tools.test.js` › an update in another folder keeps its "See changes" copy in that
   folder). The snapshot folder must stay inside the folder that holds the file, even through links. Project plan updates are always written to an
   "(updated)" copy, so they pair by name ([24](24-update-plan-and-track-changes.md)).
 - **Order**: the "(updated)" file is shown as "after"; otherwise the pair (snapshot or chosen file) is "before" and the
   clicked file "after".
-- **Compare** (`GET /api/diff`): both files must be existing files inside the notebook ("Choose two existing files in
-  your project folder."); two `.xlsx` or two `.xml` files, otherwise "Choose two Excel workbooks or two Project XML
-  files.".
+- **Compare** (`GET /api/diff`, which also returns `kind`: `cells`, `tasks`, `lines` or `paragraphs`): both files must
+  be existing files inside the notebook ("Choose two existing files in your project folder."); two files of one kind,
+  otherwise "Choose two files of the same kind: Excel workbooks, Project XML plans, Word documents, or text, Markdown or
+  CSV files.".
+  - Text, Markdown and CSV (`.txt`, `.md`, `.markdown`, `.csv`): line by line (`sequenceDiff`: the longest common
+    subsequence after the common start and end are set aside; a middle part over 4 million line pairs counts as all
+    removed and all added). A removed line next to an added one is shown as **Changed**. Rows are `Line <n>` (the
+    line's number in the "after" file; in the "before" file for a removed line).
+  - Word (`.docx`): the same, paragraph by paragraph, on the text `docxToText` reads (headings, lists and tables as
+    text; formatting is not compared). Rows are `Paragraph <n>`.
   - Excel: every sheet in either workbook, cell by cell; values as text (dates ISO, rich text joined, hyperlinks as
     `text (url)`, errors), formulas as `<result> ⟨=formula⟩`, so a formula change shows even when the result is the same.
   - Project XML: every task UID in either plan, fields `name`, `start`, `finish`, `durationDays`, `percent`, `notes`
@@ -52,8 +66,10 @@ plan before and after, cell by cell or task by task, so that I can check what th
   - At most 500 changes are returned.
 
 ## Outputs
-- **File changes** dialog: subtitle `<before> → <after> · Up to 500 changes`, table **Sheet / section**, **Cell /
-  field**, **Before**, **After**; or "No cell or task changes found.".
+- **File changes** dialog: subtitle `<before> → <after> · Up to 500 changes` (plus "· Text only, not formatting" for
+  Word), table **Sheet / section**, **Cell / field**, **Before**, **After**; or "No cell or task changes found.". For
+  text and Word: **Line** / **Paragraph**, **Change** (Added, Removed, Changed), **Before**, **After**; or "No lines
+  were added, removed or changed." / "No paragraphs …".
 
 ## Acceptance criteria
 - Comparing two 510-row workbooks that differ in every row returns exactly 500 changes, the first being `Data` `A2`
@@ -65,13 +81,17 @@ plan before and after, cell by cell or task by task, so that I can check what th
   (same test; also `test/security.test.js` › Office tools refuse to write through a link that points outside the
   project folder).
 - Clicking **See changes** on `Plan (updated).xml` compares `Plan.xml` → `Plan (updated).xml` without asking.
-- A workbook with no pair opens **Compare with…** (one choice); picking a `.docx` shows the "two Excel workbooks or
-  two Project XML files" error.
+- A workbook with no pair opens **Compare with…** (one choice); picking a `.docx` shows the "two files of the same
+  kind" error.
+- A Markdown file the engine rewrote compares against its start-of-turn copy, line by line; two Word documents that
+  differ in one paragraph show it as **Changed** (`test/changes.test.js` › See changes compares Markdown line by line
+  and Word paragraph by paragraph; See changes finds the reply's own "before" copy; `e2e/undo-file-changes.spec.js`).
 
 ## Limits
-- Only Excel workbooks and Project XML are compared; Word, PowerPoint and `.mpp` files have no diff.
-- Excel snapshots cover in-place edits through Lumen's office tools only; a workbook the engine rewrote with its own
-  file tools has no snapshot and needs a manual **Compare with…**.
+- PowerPoint and `.mpp` files have no diff; Word is compared as text only (no formatting, images or comments).
+- A file the engine rewrote with its own file tools has a copy only when the chat pointed at it before the turn
+  (attached, pinned or saved by an earlier reply) and it is at most 20 MB; otherwise it needs a manual **Compare
+  with…** ([85](85-undo-file-changes.md)).
 - The Project XML diff compares six task fields; resources, assignments and baselines are not compared.
 - Long comparisons stop at 500 changes with no "more" indicator beyond the subtitle.
 
@@ -80,5 +100,8 @@ plan before and after, cell by cell or task by task, so that I can check what th
   `openDrawer` (**Files changed in this chat**), `bindChrome` (`data-jump-message`), `LUMEN_ONLY_TIP`.
 - `lib/server/chat.js`, `lib/server/routes/files.js`, `lib/server/lifecycle.js`, `lib/server/workspace.js`: `runTurn` (`asstMsg.files`, `LUMEN_SNAPSHOT_DIR`), `/api/file-pair`, `/api/diff`, `diffFiles`,
   `/api/file-status`, `workspaceFile`.
-- `tools/excel.js`: `snapshotBeforeOverwrite` (used by `update`, `write` and `projectToWorkbook`), `open`. `tools/project.js`: `load`.
+- `tools/snapshot.js` (`beforeWrite`, called by every write tool in `tools/*.js`; `tools/excel.js` keeps
+  `snapshotBeforeOverwrite` as a wrapper), `lib/server/changes.js` (`startTurn`, `finishTurn`, `loadManifest`),
+  `lib/server/lifecycle.js` (`diffKind`, `sequenceDiff`). `tools/excel.js`: `open`. `tools/project.js`: `load`.
+  `tools/docx.js`: `docxToText`.
 - `providers/claude-cli.js`, `providers/copilot-cli.js`: tool events with `writes`.

@@ -5,10 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lumen</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Segoe UI comes with Windows; Inter is only the fallback on other systems. -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/app.css">
   <script>
     // Apply theme before paint to avoid a flash.
@@ -39,7 +35,10 @@
         <button class="brand" data-nav="home" title="Home"><span class="brand-name">Lumen</span></button>
       </div>
 
-      <button class="new-chat" id="newChatBtn"><span data-icon="edit"></span>New chat <kbd>Ctrl K</kbd></button>
+      <div class="sidebar-actions">
+        <button class="new-chat" id="newChatBtn"><span data-icon="edit"></span>New chat</button>
+        <button class="new-chat find-btn" id="findBtn" title="Find agents, guided tasks, prompts, workflows and chats" aria-label="Find" aria-keyshortcuts="Control+K"><span data-icon="search"></span>Find <kbd>Ctrl K</kbd></button>
+      </div>
 
       <div class="side-label"><span>Agents</span><a href="#/assistants" data-nav="assistants">All agents</a></div>
       <div class="agent-list" id="agentList"></div>

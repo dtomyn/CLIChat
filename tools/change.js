@@ -16,6 +16,7 @@ const ExcelJS = require('exceljs');
 const excel = require('./excel');
 const raid = require('./raid');
 const { similarity } = require('./tests');
+const snapshot = require('./snapshot'); // "before" copies for Undo (intent 85)
 
 const cellText = excel.cellText;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -167,6 +168,7 @@ async function proposeImpacts(transcripts, cia, impacts = [], { interviewDate } 
   wb.views = [{ activeTab: wb.worksheets.indexOf(rs) }];
   // A review copy someone may already be marking up is never replaced: a re-run gets a numbered copy.
   const out = freeName(cia ? outPath(cia, 'proposed') : path.join(path.dirname(files[0]), 'Change impacts (proposed).xlsx'));
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
   return {
     saved: out, proposed: accepted.length, notProposed: rejected, warnings,
@@ -209,6 +211,7 @@ async function applyImpacts(proposedFile, { original } = {}) {
   }
   const updated = outPath(src, 'updated');
   const out = path.resolve(updated) === path.resolve(src) ? updated : freeName(updated); // never replace an (updated) copy this run didn't start from
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
   return { saved: out, applied: applied.length, rejectedByReviewer: declined, details: applied, note: `Approved impacts were written to the "(updated)" copy with Status Approved.${fresh ? '' : ' The original CIA workbook is unchanged.'}` };
 }
@@ -361,6 +364,7 @@ async function consolidateCia(files, { roles, output, threshold = 0.5, trainingA
 
   const dir = path.dirname(files[0]);
   const out = freeName(output || path.join(dir, 'CIA - consolidated.xlsx'));
+  snapshot.beforeWrite(out);
   await wb.xlsx.writeFile(out);
 
   // Training actions in the Azure DevOps work-item import layout (one Task per role and training type).
@@ -378,6 +382,7 @@ async function consolidateCia(files, { roles, output, threshold = 0.5, trainingA
     styleHeader(as, [8, 16, 60, 80, 9, 24]);
     for (const a of actions) as.addRow(['', 'Task', `Training: ${a.type} for ${a.role} (${a.group})`, `Skill gaps: ${a.gaps.join('; ')}. From impacts ${[...new Set(a.impacts)].join(', ')} in ${path.basename(out)}.`, a.priority, 'Training; CIA']).alignment = { vertical: 'top', wrapText: true };
     actionsFile = freeName(trainingActions || path.join(path.dirname(out), 'Training actions - ADO import.xlsx'));
+    snapshot.beforeWrite(actionsFile);
     await aw.xlsx.writeFile(actionsFile);
   }
 
@@ -429,7 +434,7 @@ async function saveDraft(file, markdown, { label = 'Draft (AI) for review', sour
   const h1Text = h1m ? h1m[1].replace(/(^|[ \t])#+$/, '').trimEnd() : '';
   const h1 = h1Text ? [h1m[0], h1Text] : null;
   const out = {};
-  if (ext === '.md') { out.saved = freeName(file); fs.writeFileSync(out.saved, body, 'utf8'); }
+  if (ext === '.md') { out.saved = freeName(file); snapshot.beforeWrite(out.saved); fs.writeFileSync(out.saved, body, 'utf8'); }
   if (ext === '.docx' || word) {
     const target = freeName(ext === '.docx' ? file : file.replace(/\.(md|pptx)$/i, '.docx'));
     // Without a template Word puts the title at the top. A draft that starts with its own "# Heading" gives that title
@@ -440,6 +445,7 @@ async function saveDraft(file, markdown, { label = 'Draft (AI) for review', sour
     const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const fields = { version: String(version || '').trim() || 'Draft', date: day, approver: String(approver || '').trim() || 'Not yet approved' };
     const r = await require('./md-export').toDocx(wordBody, { title: wordTitle, template: wordTemplate, fields: wordTemplate ? fields : {}, properties: { Status: label } });
+    snapshot.beforeWrite(target);
     fs.writeFileSync(target, r.buffer);
     if (r.warning) warnings.push(r.warning);
     if (ext === '.docx') out.saved = target; else out.word = target;
@@ -451,6 +457,7 @@ async function saveDraft(file, markdown, { label = 'Draft (AI) for review', sour
     const deckMd = [h1 ? '' : `# ${deckTitle}`, String(markdown).trim(), ...sourcesMd].join('\n').trim() + '\n';
     const tpl = deckTemplate || (isDeck(template) ? template : undefined) || findDeckTemplate(root) || undefined;
     const r = await require('./pptx').toPptx(deckMd, { title: deckTitle, template: tpl, label, properties: { Status: label } });
+    snapshot.beforeWrite(target);
     fs.writeFileSync(target, r.buffer);
     if (r.warning) warnings.push(r.warning);
     out.deck = { slides: r.slides, speakerNotes: r.notes, template: r.template ? path.basename(String(tpl)) : null };
