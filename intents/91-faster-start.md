@@ -59,6 +59,6 @@ None stored. `GET /api/status` gains the `fast` option.
 ## Source
 `providers/index.js` (`status`, `cached`, `check`); `lib/server/routes/core.js` (`GET /api/status`); `server.js`
 (early check); `public/js/main.js` (`boot`, `loadLists`, `loadEngines`, `refreshView`, `renderUser`);
-`public/js/state.js` (`enginesKnown`, `provider`); `public/js/composer.js`, `public/js/settings.js`,
+`public/js/router.js` (`route({ redraw })`, `pageMayFocus`); `public/js/state.js` (`enginesKnown`, `provider`); `public/js/composer.js`, `public/js/settings.js`,
 `public/js/onboarding.js`, `public/js/connections.js` (reading `S.providers` while it may be unknown);
 `e2e/start-server.js`; `test/engine-check.test.js`; `e2e/fast-start.spec.js`.
