@@ -4,7 +4,7 @@ import { $, $$, api, baseName, esc, extOf, toast } from './utils.js';
 import { highlight, md } from './markdown.js';
 import { assistantById, isLive, pillFolders, provider, savedTo, S } from './state.js';
 import { classifyError } from './engine-text.js';
-import { go, setNav } from './router.js';
+import { go, pageMayFocus, setNav } from './router.js';
 import { deleteConv, refreshConvs, renameConv, renderConvList } from './sidebar.js';
 import { openMenu } from './menu.js';
 import { bindComposer, composerHTML, suggestedNextSteps } from './composer.js';
@@ -100,7 +100,7 @@ function renderChat() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveEdit(S.editing); }
     else if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); }
   });
-  if (!$('#modalRoot').children.length) $('#input')?.focus();
+  if (pageMayFocus()) $('#input')?.focus();
 }
 
 function forkedFromHTML(c) {

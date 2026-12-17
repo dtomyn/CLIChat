@@ -4,7 +4,7 @@ import { $, api, baseName, esc, firstName, toast } from './utils.js';
 import { md } from './markdown.js';
 import { S, assistantById } from './state.js';
 import { saveSettings } from './main.js';
-import { go, setNav } from './router.js';
+import { go, pageMayFocus, setNav } from './router.js';
 import { bindComposer, composerHTML } from './composer.js';
 import { rerenderCurrent } from './chat-actions.js';
 import { openDrawer, pickFolder } from './folder.js';
@@ -40,7 +40,7 @@ function renderHome() {
   bindComposer(root);
   bindPromptTabs(root, a.id);
   root.firstElementChild.addEventListener('click', homeClicks);
-  setTimeout(() => { if (!$('#modalRoot').children.length) $('#input')?.focus(); }, 50);
+  setTimeout(() => { if (pageMayFocus()) $('#input')?.focus(); }, 50);
 }
 
 // Sample packs: one list drives the Samples page (rail) and the "You're in the …" banner on the home screen.

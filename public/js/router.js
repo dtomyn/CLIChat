@@ -11,7 +11,18 @@ import { renderRecipesPage } from './prompts.js';
 import { renderPromptsPage } from './prompt-lab.js';
 import { renderInsightsPage } from './insights.js';
 
-function route() {
+// A page drawn again behind the scenes (`route({ redraw: true })`, refreshView in main.js) leaves the focus where it is
+// when that is outside the page, e.g. on a sidebar button; a page that is opened takes the focus as usual.
+let redrawn = false;
+const markRedrawn = () => { redrawn = true; };
+function pageMayFocus() {
+  if ($('#modalRoot').children.length) return false;
+  const a = document.activeElement;
+  return !(redrawn && a && a !== document.body && !$('#view').contains(a));
+}
+
+function route(opts) {
+  redrawn = opts?.redraw === true; // the hashchange event is passed in when the address changes
   const h = location.hash.replace(/^#\/?/, '');
   $('#view').onclick = null; $('#view').onchange = null; $('#view').onkeydown = null;
   closeMenu();
@@ -29,4 +40,4 @@ function route() {
 const go = (h) => { if (location.hash === `#/${h}`) route(); else location.hash = `/${h}`; };
 function setNav(name) { $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === name || (n.dataset.nav === 'home' && name === 'chat'))); renderConvList(); }
 
-export { go, route, setNav };
+export { go, markRedrawn, pageMayFocus, route, setNav };

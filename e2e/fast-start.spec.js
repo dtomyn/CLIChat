@@ -81,3 +81,18 @@ test('91 · typing in the message box is not interrupted when the engine check e
   await expect(page.locator('#input')).toBeFocused();
   await expect(page.locator('#input')).toHaveValue('half a message and more');
 });
+
+test('91 · a sidebar button keeps the focus when the engine check ends and the page is drawn again', async ({ page }) => {
+  let releaseFull;
+  const full = new Promise((r) => { releaseFull = r; });
+  await page.route(/\/api\/status$/, async (route) => { await full; await route.continue(); });
+  await page.goto('/');
+  await expect(page.locator('.home .starter').first()).toBeVisible({ timeout: 15_000 }); // the lists are in; only the engine check is left
+  await page.locator('#findBtn').focus();
+  releaseFull();
+  await expect(page.locator('#engineStatus')).toContainText('Test engine'); // the page has been drawn again by now
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 100))); // after the home page's own focus step (50 ms)
+  await expect(page.locator('#findBtn')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.find-input')).toBeFocused();
+});

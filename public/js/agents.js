@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 import { $, $$, api, esc, toast } from './utils.js';
 import { ACCESS, AGENT_CATEGORIES, COLORS, EMOJIS, MY_AGENTS, S, assistantById, foundryReady, isFoundryAgent, setAssistants } from './state.js';
 import { saveSettings } from './main.js';
-import { go, setNav } from './router.js';
+import { go, pageMayFocus, setNav } from './router.js';
 import { pinnedAgentIds, renderConvList, togglePinAgent } from './sidebar.js';
 import { openMenu } from './menu.js';
 import { modal } from './modal.js';
@@ -89,7 +89,7 @@ function renderAssistantsPage() {
   });
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); search.value = ''; S.agentSearch = ''; filterAgentCards(); } });
   filterAgentCards();
-  setTimeout(() => { if (!$('#modalRoot').children.length) search.focus(); }, 50);
+  setTimeout(() => { if (pageMayFocus()) search.focus(); }, 50);
   $('#view').firstElementChild.addEventListener('click', (e) => {
     const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant]'); if (!t) return;
     if (t.dataset.builtinUpdate) openBuiltinUpdate('assistants', assistantById(t.dataset.builtinUpdate), reloadAssistants);
