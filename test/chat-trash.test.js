@@ -70,3 +70,32 @@ test('a reply running when the chat is deleted stops and does not bring the chat
   assert.equal((await request('/api/conversations')).data.some((x) => x.id === live.id), false);
   assert.equal(fs.existsSync(path.join(store.DATA, 'trash', 'conversations', `${live.id}.json`)), true);
 });
+
+test('a new chat deleted while its first turn is still starting does not come back', async () => {
+  const changes = require('../lib/server/changes');
+  const { runTurn, running } = require('../lib/server/chat');
+  const realStart = changes.startTurn;
+  changes.startTurn = async (a) => { const t = await realStart(a); await new Promise((r) => setTimeout(r, 200)); return t; };
+  script = async (opts, emit) => { emit({ type: 'text', text: 'hi' }); };
+  try {
+    let id;
+    await runTurn({ message: 'Hello there', workspace: temp, access: 'edit' }, (ev) => {
+      if (ev.type === 'conversation') {
+        id = ev.conversation.id;
+        setImmediate(() => { running.get(id)?.abort(); store.conversations.trash(id); });
+      }
+    });
+    assert.equal(store.conversations.exists(id), false);
+    assert.ok(store.conversations.trashedIds().includes(id));
+    assert.ok(!store.conversations.list().some((c) => c.id === id));
+  } finally { changes.startTurn = realStart; }
+});
+
+test('delete forever also removes an older copy of that chat kept aside', () => {
+  const dir = path.join(store.DATA, 'trash', 'conversations');
+  const c = make('Twice', 'x');
+  store.conversations.trash(c.id);
+  fs.writeFileSync(path.join(dir, `${c.id}.json.123.old`), '{}');
+  assert.equal(store.conversations.purge(c.id), 1);
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.startsWith(c.id)), []);
+});

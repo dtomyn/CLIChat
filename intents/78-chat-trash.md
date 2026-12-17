@@ -32,7 +32,8 @@ doesn't cost me a conversation I still needed.
   place in the list, pinned if it was pinned, and is found by search again. It refuses (404) if the chat is not in the
   trash.
 - **Kept for 30 days** (fixed). Chats deleted more than 30 days ago are removed when Lumen starts and once a day after
-  that (the timer is cleared on shutdown). A trash file without `deletedAt` counts from its file time.
+  that (the timer is cleared on shutdown). A trash file without `deletedAt` is stamped at the next clean-up pass and counts from then; it is never judged by its file time.
+- **Delete forever** removes the chat's current file and any older copy of the same chat kept aside (`<id>.json.<time>.old`).
 - A workflow stage's chat can be deleted and restored like any other; while it is in Deleted chats the stage behaves as
   when its chat was deleted before.
 - The toast reads "Chat deleted" with **Undo**. Deleting the open chat goes to the home screen; **Undo** does not
