@@ -3,7 +3,7 @@
 // (e2e/start-server.js). The desktop notification is replaced by a stand-in that records what would be shown, and the
 // tab is made to look hidden by the test, because a browser under test never really hides its tab.
 const { test, expect } = require('@playwright/test');
-const { busy, idle, lastReply, send, startChat, stored } = require('./chat-helpers');
+const { busy, home, idle, lastReply, send, startChat, stored } = require('./chat-helpers');
 
 const list = async (request) => (await request.get('/api/conversations')).json();
 // No reply still running from an earlier test, and no chat unread: the title's count starts from nothing.
@@ -124,7 +124,7 @@ test('83 · with the switch on, a reply that finishes while the tab is hidden sh
   await fakeNotifications(page);
   await allRead(request);
   try {
-    await page.goto('/');
+    await home(page); // the Settings button does something only once the page has finished loading
     await page.locator('#settingsBtn').click();
     await page.locator('#sNotify').click();
     await expect(page.locator('#sNotify')).toHaveClass(/active/);
