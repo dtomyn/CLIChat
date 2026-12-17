@@ -1,7 +1,7 @@
 // Lumen front-end: Guided tasks (recipes): the gallery page, the question form (runner), the builder and schedules.
 // Quick text prompts and the Prompt Lab live in prompt-lab.js.
 import { icon } from './icons.js';
-import { $, $$, api, esc, toast, tooLargeMessage } from './utils.js';
+import { $, $$, api, esc, fieldHasFocus, toast, tooLargeMessage } from './utils.js';
 import { ACCESS, S, agentOptionsHTML, assistantById, isLive } from './state.js';
 import { pinnedAgentIds } from './sidebar.js';
 import { go, setNav } from './router.js';
@@ -209,7 +209,7 @@ function openRecipeRunner(id, { conv = null } = {}) {
     };
     input.click();
   });
-  setTimeout(() => $('[data-field]', m.el)?.focus(), 60);
+  setTimeout(() => { if (!fieldHasFocus(m.el)) $('[data-field]', m.el)?.focus(); }, 60); // unless a field was chosen already
 }
 
 function openScheduleForm(recipe, values, onSaved, schedule = null) {

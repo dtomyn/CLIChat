@@ -1,6 +1,6 @@
 // Lumen front-end: Agents page and agent editor.
 import { icon } from './icons.js';
-import { $, $$, api, esc, toast } from './utils.js';
+import { $, $$, api, esc, fieldHasFocus, toast } from './utils.js';
 import { ACCESS, AGENT_CATEGORIES, COLORS, EMOJIS, MY_AGENTS, S, assistantById, foundryReady, isFoundryAgent, setAssistants } from './state.js';
 import { saveSettings } from './main.js';
 import { go, pageMayFocus, setNav } from './router.js';
@@ -330,7 +330,9 @@ function openAssistantBuilder(existing) {
       t.disabled = false; t.innerHTML = `${icon('spark')}Draft it`;
     }
   });
-  setTimeout(() => ($('#magicInput', el) || $('#fName', el)).focus(), 60);
+  // The Describe box (or Name) takes the focus once the dialog is up, unless a field in it has been chosen already:
+  // typing that has started there is not moved to another box.
+  setTimeout(() => { if (!fieldHasFocus(el)) ($('#magicInput', el) || $('#fName', el)).focus(); }, 60);
 }
 
 export { agentSearchText, openAssistantBuilder, renderAssistantsPage };

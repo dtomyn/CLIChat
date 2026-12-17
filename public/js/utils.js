@@ -17,6 +17,8 @@ const fmtSize = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed
 const timeAgo = (t) => { const s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)}m ago`; if (s < 86400) return `${Math.floor(s / 3600)}h ago`; return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 // Shown above a file list when the server stopped listing a very large folder (GET /api/folder/files?all=1 → truncated).
 const truncatedNote = (list) => (list?.truncated ? '<p class="pipeline-help">This folder has a lot of files, so only the first 5,000 are listed.</p>' : '');
+// Whether a text box, list or choice inside `root` has the focus (a dialog's delayed first focus leaves it there).
+const fieldHasFocus = (root) => { const a = document.activeElement; return !!(a && root?.contains(a) && a.matches('input, textarea, select, [contenteditable="true"]')); };
 const firstName = () => (S.settings.userName || '').split(' ')[0];
 
 // The biggest file Lumen accepts as an upload, in whole MB (the server's limit, from GET /api/status; unknown until that answers).
@@ -37,4 +39,4 @@ function toast(text, ic = 'check', { ms, action } = {}) {
   setTimeout(close, ms ?? (action ? 8000 : 2800));
 }
 
-export { $, $$, api, baseName, esc, extOf, firstName, fmtSize, timeAgo, toast, tooLargeMessage, truncatedNote };
+export { $, $$, api, baseName, esc, extOf, fieldHasFocus, firstName, fmtSize, timeAgo, toast, tooLargeMessage, truncatedNote };
