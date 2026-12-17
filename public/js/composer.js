@@ -281,7 +281,9 @@ function fileMention(input, workspace) {
     if (!st.files) { try { ({ files: st.files, truncated: st.truncated } = await notebookFiles(workspace())); } catch (e) { toast(e.message, 'alert'); return close(); } }
     draw();
   };
-  input.addEventListener('blur', () => setTimeout(close, 120));
+  // Closes once the box has lost the focus, not if it has it again by then (the "+" menu's "Reference a file" gives it
+  // back and opens the list, which a close left over from clicking "+" would otherwise shut).
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 120));
   const ctl = {
     keepName: false,
     update,
