@@ -126,7 +126,8 @@ function untilTrue(until) {
 /**
  * Starts the guide for one chapter.
  * @param {object} chapter  the chapter definition (tour/chapters/NN-<slug>.json)
- * @param {object} opts     { position, total, nextHref, onNote(note) }
+ * @param {object} opts     { position, total, nextHref, onNote(note) }: total is the number of chapters in
+ *   tour/chapters/index.json (tour/shim.js passes it)
  * @returns {{ progress(): number, actionSeen(): boolean, changeAnswered(), showNote(note, step?), next(), back(), skip(),
  *            exit(), backToTour(), replyServed(), replyEnded(), repliesOpen(): number }}
  *   progress() is the number of the step the evaluator has reached (1 on load; steps + 1 once the chapter is done).
@@ -137,7 +138,7 @@ export function startGuide(chapter, opts = {}) {
   const steps = chapter.steps;
   const n = steps.length;
   const position = opts.position || Number(String(chapter.id).slice(0, 2)) || 1;
-  const total = opts.total || 9;
+  const total = opts.total || position; // without it, the bar names no chapters past this one
 
   let reached = 0; // the furthest step reached (0-based); steps before it are done
   let view = 0; // the step the bubble shows (Back moves only this)

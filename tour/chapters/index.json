@@ -8,6 +8,7 @@
     { "id": "06-agents", "file": "06-agents.json", "title": "Agents", "blurb": "Customize a specialist agent, export it to Microsoft 365 Copilot and pin one to the sidebar.", "minutes": 5 },
     { "id": "07-azure-devops", "file": "07-azure-devops.json", "title": "Azure DevOps with approval", "blurb": "Ask about the sprint, then approve a new story before anything changes.", "minutes": 5 },
     { "id": "08-lifecycle-run", "file": "08-lifecycle-run.json", "title": "Guided lifecycle runs", "blurb": "Triage a change request through stages, with a person approving at the gate, then draft a workflow of your own.", "minutes": 6 },
-    { "id": "09-insights-and-scheduling", "file": "09-insights-and-scheduling.json", "title": "Insights and scheduling", "blurb": "See which agents and prompts work, set a health check to repeat every Monday, then change its time.", "minutes": 4 }
+    { "id": "09-insights-and-scheduling", "file": "09-insights-and-scheduling.json", "title": "Insights and scheduling", "blurb": "See which agents and prompts work, set a health check to repeat every Monday, then change its time.", "minutes": 4 },
+    { "id": "10-safety-nets", "file": "10-safety-nets.json", "title": "Safety nets and your team library", "blurb": "Bring back a deleted chat, back up your Lumen, and share agents and prompts with your team.", "minutes": 3 }
   ]
 }
