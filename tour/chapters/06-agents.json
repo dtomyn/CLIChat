@@ -54,13 +54,13 @@
       "text": "Click the ⋯ button on the Requirements Coach.",
       "why": "More options for each agent live here.",
       "action": { "click": "[data-assistant-menu=\"requirements-coach\"]" },
-      "until": { "visible": ".menu .menu-item[data-i=\"4\"]" }
+      "until": { "visible": ".menu .menu-item[data-id=\"export-m365\"]" }
     },
     {
-      "target": ".menu .menu-item[data-i=\"4\"]",
+      "target": ".menu .menu-item[data-id=\"export-m365\"]",
       "text": "Choose Export to Microsoft 365 Copilot.",
       "why": "When your Copilot licence arrives, your agents come with you.",
-      "action": { "click": ".menu .menu-item[data-i=\"4\"]" },
+      "action": { "click": ".menu .menu-item[data-id=\"export-m365\"]" },
       "until": { "visible": ".modal .option-cards" }
     },
     {

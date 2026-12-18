@@ -47,13 +47,13 @@
       "text": "Click the access button below the message box.",
       "why": "To propose changes, the agent needs permission to do more than read.",
       "action": { "click": "#accessPill" },
-      "until": { "visible": ".menu .menu-item[data-i=\"3\"]" }
+      "until": { "visible": ".menu .menu-item[data-id=\"access-edit\"]" }
     },
     {
-      "target": ".menu .menu-item[data-i=\"3\"]",
+      "target": ".menu .menu-item[data-id=\"access-edit\"]",
       "text": "Choose Create & edit files.",
       "why": "Even then, the agent can only propose changes to Azure DevOps. You approve each one.",
-      "action": { "click": ".menu .menu-item[data-i=\"3\"]" },
+      "action": { "click": ".menu .menu-item[data-id=\"access-edit\"]" },
       "until": { "text": { "selector": "#accessPill", "contains": "Can edit files" } }
     },
     {

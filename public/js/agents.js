@@ -110,12 +110,12 @@ function renderAssistantsPage() {
       ], { align: 'right' });
       openMenu(t, [
         { icon: 'edit', label: 'Customize', run: () => openAssistantBuilder(a) },
-        { icon: 'pin', label: pinnedAgentIds().includes(a.id) ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePinAgent(a.id) },
+        { icon: 'pin', id: 'pin', label: pinnedAgentIds().includes(a.id) ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePinAgent(a.id) },
         ...(a.builtin && a.customized ? [{ icon: 'refresh', label: 'Restore original', hint: 'Undo your changes to this built-in agent', run: () => restoreOriginal('assistants', a, reloadAssistants) }] : []),
         ...(isMine(a) && teamReady() ? [{ icon: 'users', label: 'Share with my team', hint: 'Save a copy in your team library', run: () => shareWithTeam('assistants', a) }] : []),
         { icon: 'copy', label: 'Duplicate', run: async () => { const { id, builtin, order, createdAt, updatedAt, customized, updateAvailable, ...rest } = a; try { await api('/api/assistants', { method: 'POST', body: { ...rest, name: `${a.name} (copy)` } }); await reloadAssistants(); toast('Agent duplicated'); } catch (e) { toast(e.message, 'alert'); } } },
         { sep: true },
-        ...(a.id === 'lumen' ? [] : [{ icon: 'external', label: 'Export to Microsoft 365 Copilot', hint: 'For Agent Builder, or as an app package for IT', run: () => exportToCopilot(a) }]),
+        ...(a.id === 'lumen' ? [] : [{ icon: 'external', id: 'export-m365', label: 'Export to Microsoft 365 Copilot', hint: 'For Agent Builder, or as an app package for IT', run: () => exportToCopilot(a) }]),
         { icon: 'code', label: 'Use in VS Code', hint: 'Save for Claude Code & GitHub Copilot', run: () => exportAssistant(a) },
         { sep: true },
         { icon: 'trash', label: 'Delete', danger: true, run: () => modal({ title: `Delete ${a.name}?`, sub: 'Existing chats with this agent are kept.', actions: [{ label: 'Cancel' }, { label: 'Delete', danger: true, run: async () => { await api(`/api/assistants/${a.id}`, { method: 'DELETE' }); await reloadAssistants(); toast('Agent deleted', 'trash'); } }] }) },

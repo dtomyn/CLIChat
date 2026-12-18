@@ -212,12 +212,12 @@ function bindComposer(root, { conv = null } = {}) {
   $('#accessPill', root).addEventListener('click', (e) => {
     const cur = conv ? (conv.access || S.settings.access) : (S.draft.access || assistantById(S.draft.assistantId).access || S.settings.access);
     const web = chatWeb(conv);
-    openMenu(e.currentTarget, [{ heading: 'What can Lumen do?' }, ...Object.entries(ACCESS).map(([k, v]) => ({ emoji: v.emoji, label: v.label, hint: accessDesc(k, conv || { web: S.draft.web }), selected: cur === k, run: async () => {
+    openMenu(e.currentTarget, [{ heading: 'What can Lumen do?' }, ...Object.entries(ACCESS).map(([k, v]) => ({ id: `access-${k}`, emoji: v.emoji, label: v.label, hint: accessDesc(k, conv || { web: S.draft.web }), selected: cur === k, run: async () => {
       if (conv) { conv.access = k; if (conv.id) await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { access: k } }); renderChat(); } else { S.draft.access = k; renderHome(); }
       toast(`${v.label} — ${k === 'edit' ? 'Lumen can now save files' : k === 'read' ? 'Lumen can read your folder' : 'files are off-limits'}`, 'shield');
     } })),
     ...(foundryChat(assistantById(conv ? conv.assistantId : S.draft.assistantId || 'lumen')) ? [] : [{ sep: true },
-    { icon: 'globe', label: `Web: ${web ? 'on' : 'off'}`, hint: web ? 'Lumen can search and read web pages. Choose to turn it off for this chat.' : 'Lumen will not search or read the web. Choose to turn it on for this chat.', run: async () => {
+    { icon: 'globe', id: 'web', label: `Web: ${web ? 'on' : 'off'}`, hint: web ? 'Lumen can search and read web pages. Choose to turn it off for this chat.' : 'Lumen will not search or read the web. Choose to turn it on for this chat.', run: async () => {
       const next = !web;
       if (conv) {
         if (conv.id) { try { await api(`/api/conversations/${conv.id}`, { method: 'PATCH', body: { web: next } }); } catch (err) { toast(err.message, 'alert'); return; } }
