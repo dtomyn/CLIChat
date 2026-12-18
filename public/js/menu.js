@@ -4,13 +4,14 @@ import { $, $$, esc } from './utils.js';
 
 let menuEl = null;
 // `search` (a placeholder string) adds a filter box above the items: typing narrows them by label and hint,
-// arrow keys move, Enter picks. Items marked `keep` (e.g. "Create an agent") stay visible while filtering.
+// arrow keys move, Enter picks. Items marked `keep` (e.g. "Create an agent") stay visible while filtering. An item's
+// `key` becomes data-key, a name for it that doesn't change when items are added above it (the tour clicks by it).
 function openMenu(anchor, items, { align = 'left', title, search } = {}) {
   closeMenu();
   menuEl = document.createElement('div');
   menuEl.className = 'menu' + (search ? ' menu-search' : '');
   const itemHTML = (it, i) => it.sep ? '<div class="menu-sep"></div>' : it.heading ? `<div class="menu-title">${esc(it.heading)}</div>` : `
-    <button class="menu-item ${it.selected ? 'selected' : ''} ${it.danger ? 'danger' : ''}" data-i="${i}">
+    <button class="menu-item ${it.selected ? 'selected' : ''} ${it.danger ? 'danger' : ''}" data-i="${i}"${it.key ? ` data-key="${esc(it.key)}"` : ''}>
       ${it.emoji ? `<span style="font-size:17px;width:20px;text-align:center">${esc(it.emoji)}</span>` : it.icon ? icon(it.icon) : ''}
       <span class="mi-text"><span>${esc(it.label)}</span>${it.hint ? `<span class="mi-hint">${esc(it.hint)}</span>` : ''}</span>
       ${it.selected !== undefined ? icon('check', 'check') : ''}
