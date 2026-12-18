@@ -22,6 +22,10 @@ async function sendMessage({ text, attachments = [], assistantId, access, trunca
     conv = { id: null, title: text.slice(0, 48), assistantId: aId, access: acc, ...(typeof S.draft.web === 'boolean' ? { web: S.draft.web } : {}), workspace: S.settings.workspace, pinned_files: [...(S.draft.pinned || [])], messages: [] };
     S.current = conv;
   }
+  // The message goes where the page showed it, and the address says so: a chat clicked in the sidebar that is still
+  // loading then stays away when it arrives (openConversation draws only the chat the address names).
+  const here = conv.id ? `c/${conv.id}` : '';
+  if (location.hash.replace(/^#\/?/, '') !== here) history.replaceState(null, '', `#/${here}`);
   conv.messages.push(userMsg, msg);
   const key = conv.id || `pending-${Date.now()}`;
   const live = { ac, msg, userMsg, conv, a, key };
