@@ -1,0 +1,455 @@
+1
+00:00:00,398 --> 00:00:06,334
+Agents, skills, connectors, and guided workflows, in a friendly chat window on your own computer.
+
+2
+00:00:06,334 --> 00:00:07,864
+Here's what Lumen can do.
+
+3
+00:00:16,506 --> 00:00:21,865
+Everyone on the team now has VS Code, GitHub Copilot, and the Claude command line.
+
+4
+00:00:21,865 --> 00:00:22,846
+Powerful tools.
+
+5
+00:00:22,846 --> 00:00:25,786
+But not everyone wants to live in a terminal.
+
+6
+00:00:26,047 --> 00:00:26,771
+Meet Lumen.
+
+7
+00:00:26,771 --> 00:00:32,831
+The same AI agents and skills, behind a friendly chat window that runs on your own computer.
+
+8
+00:00:34,198 --> 00:00:35,636
+Lumen greets you by name.
+
+9
+00:00:35,636 --> 00:00:40,811
+Pick an agent right in the message box, or start from one of the quick prompts underneath.
+
+10
+00:00:41,864 --> 00:00:46,035
+Along the left, the same rail as Microsoft 365 Copilot.
+
+11
+00:00:46,035 --> 00:00:52,936
+Chat, agents, prompts, and tasks, your notebook, a guided lifecycle, insights, and samples.
+
+12
+00:00:53,192 --> 00:00:54,347
+Or skip the menus.
+
+13
+00:00:54,347 --> 00:01:01,342
+Press Control K from anywhere, and one box searches your agents, guided tasks, prompts, workflows, and chats.
+
+14
+00:01:01,608 --> 00:01:06,621
+Pick a result, and Lumen takes you straight there, with the agent ready in the message box.
+
+15
+00:01:13,210 --> 00:01:17,463
+Agents are specialists, each with its own instructions and skills.
+
+16
+00:01:17,463 --> 00:01:21,393
+Sixty two come built in, grouped by the kind of work they do.
+
+17
+00:01:21,393 --> 00:01:23,970
+Project plans, security, data, and more.
+
+18
+00:01:23,970 --> 00:01:25,968
+Or search them by what they do.
+
+19
+00:01:28,279 --> 00:01:31,521
+Pin the ones you use most, and they wait for you in the sidebar.
+
+20
+00:01:36,730 --> 00:01:41,035
+Pick an agent, like the Requirements Coach, and it offers starter prompts.
+
+21
+00:01:41,035 --> 00:01:43,130
+Send one, and the answer streams in.
+
+22
+00:01:48,441 --> 00:01:50,182
+You don't have to sit and watch.
+
+23
+00:01:50,182 --> 00:01:52,793
+Start something else, and the reply keeps going.
+
+24
+00:01:53,063 --> 00:01:58,772
+When it's ready, a dot marks the chat as unread, and the browser tab counts what's waiting.
+
+25
+00:01:58,772 --> 00:02:01,532
+Lumen can even notify you in another window.
+
+26
+00:02:11,386 --> 00:02:19,024
+Every reply can be retried, branched into a new chat, rated, or exported, and the agent often suggests a next step.
+
+27
+00:02:23,991 --> 00:02:25,569
+Can't find the right agent?
+
+28
+00:02:25,569 --> 00:02:26,445
+Build your own.
+
+29
+00:02:26,445 --> 00:02:27,789
+One sentence is enough.
+
+30
+00:02:34,151 --> 00:02:40,999
+Lumen drafts the name, the icon, the instructions, and example requests, and switches on the skills it needs.
+
+31
+00:02:42,591 --> 00:02:47,796
+Your new agent is saved as its own small file, easy to back up or pass to a colleague.
+
+32
+00:02:48,653 --> 00:02:50,463
+Or share with the whole team.
+
+33
+00:02:50,463 --> 00:02:57,079
+Choose a shared team folder in Settings, and everyone's Lumen reads its agents, guided tasks, and prompts.
+
+34
+00:03:03,674 --> 00:03:06,761
+Shared items get their own tab and a Shared badge.
+
+35
+00:03:06,761 --> 00:03:10,095
+Use them as they are, or make your own copy to change.
+
+36
+00:03:10,474 --> 00:03:15,488
+And when you've built something good, Share with my team puts a copy in the folder for everyone.
+
+37
+00:03:22,418 --> 00:03:24,488
+Not ready to use your own files?
+
+38
+00:03:24,488 --> 00:03:32,444
+Samples has realistic, made up projects to practise on, from project management and delivery to data, security, and change.
+
+39
+00:03:33,201 --> 00:03:38,876
+One click sets one up as your project folder, with the right agent and starter prompts ready to go.
+
+40
+00:03:48,814 --> 00:03:51,654
+Skills are what let an agent do real work.
+
+41
+00:03:51,654 --> 00:03:59,768
+Reading and writing Excel, Microsoft Project, Word, and PowerPoint, tracing requirements, and working with Azure DevOps.
+
+42
+00:03:59,768 --> 00:04:01,593
+Each agent has its own set.
+
+43
+00:04:09,863 --> 00:04:14,372
+Mention a file in your message, and Lumen brings in the skill that reads it.
+
+44
+00:04:14,372 --> 00:04:16,924
+You can watch each step as the agent works.
+
+45
+00:04:21,022 --> 00:04:24,211
+Under the message box, you decide what Lumen may do.
+
+46
+00:04:24,211 --> 00:04:27,400
+Just chat, read your files, or create and edit them.
+
+47
+00:04:35,491 --> 00:04:38,241
+When it edits, your original is never touched.
+
+48
+00:04:38,241 --> 00:04:42,126
+It saves a new version, and See changes shows exactly what moved.
+
+49
+00:05:00,640 --> 00:05:01,816
+Changed your mind?
+
+50
+00:05:01,816 --> 00:05:04,626
+Each reply says what it changed or created.
+
+51
+00:05:04,626 --> 00:05:09,984
+Undo these changes puts everything back, and Redo brings the reply's version back.
+
+52
+00:05:10,751 --> 00:05:12,365
+Deleted a chat by mistake?
+
+53
+00:05:12,365 --> 00:05:14,911
+The note that pops up has an Undo button.
+
+54
+00:05:17,392 --> 00:05:17,973
+Missed it?
+
+55
+00:05:17,973 --> 00:05:22,042
+Deleted chats keeps them for thirty days, and Restore brings one back.
+
+56
+00:05:26,668 --> 00:05:32,885
+And everything you've built, agents, prompts, workflows, and chats, backs up to one file from Settings.
+
+57
+00:05:32,885 --> 00:05:36,566
+Restore shows what a backup holds before it changes anything.
+
+58
+00:05:48,897 --> 00:05:56,277
+Prompts has ready made prompts you can change before sending, like the Prompt Lab in Microsoft 365 Copilot.
+
+59
+00:05:56,277 --> 00:05:58,070
+And you can save your own.
+
+60
+00:06:00,384 --> 00:06:01,903
+Guided tasks go further.
+
+61
+00:06:01,903 --> 00:06:08,234
+Answer a few simple questions, pick your files, and the right agent produces a finished deliverable.
+
+62
+00:06:12,142 --> 00:06:13,279
+Need it every week?
+
+63
+00:06:13,279 --> 00:06:14,296
+Set it to repeat.
+
+64
+00:06:14,296 --> 00:06:17,646
+It waits under Tasks, and Lumen runs it while it's open.
+
+65
+00:06:30,194 --> 00:06:33,658
+For bigger work, there's the guided delivery lifecycle.
+
+66
+00:06:33,658 --> 00:06:40,711
+One click sets up the lifecycle sample, a program with requirements, designs, and a change request to work from.
+
+67
+00:06:43,520 --> 00:06:50,373
+Six workflows come built in, from requirements to stories, to change request triage and release readiness.
+
+68
+00:06:50,373 --> 00:06:52,054
+Each one is yours to copy.
+
+69
+00:06:52,310 --> 00:06:53,388
+Or build your own.
+
+70
+00:06:53,388 --> 00:06:57,580
+Describe your process in a sentence, and Draft it suggests the stages.
+
+71
+00:07:06,078 --> 00:07:07,814
+Each stage shows the basics.
+
+72
+00:07:07,814 --> 00:07:12,836
+Who does it, which agent, the instructions, and whether a person must approve it.
+
+73
+00:07:12,836 --> 00:07:17,300
+Output checks, and reviews that send work back, wait under More options.
+
+74
+00:07:21,547 --> 00:07:23,772
+You can even start a run from a chat.
+
+75
+00:07:23,772 --> 00:07:27,861
+The agent proposes it, and nothing is created until you click Apply.
+
+76
+00:07:38,341 --> 00:07:45,061
+On autopilot, ready stages start by themselves, and the run stops wherever a person's approval is needed.
+
+77
+00:07:53,380 --> 00:07:56,041
+An agent's decision comes with its reason.
+
+78
+00:07:56,041 --> 00:08:01,679
+And Lumen counts facts in the output itself, in code, each pointing to its file and line.
+
+79
+00:08:01,937 --> 00:08:05,864
+Approve, and your name and the time are stamped on the document.
+
+80
+00:08:05,864 --> 00:08:09,852
+Autopilot carries on, and the run's history records who did what.
+
+81
+00:08:22,523 --> 00:08:25,055
+Connectors bring in your team's systems.
+
+82
+00:08:25,055 --> 00:08:30,182
+Connect Azure DevOps once, and agents can read work items, sprints, and the wiki.
+
+83
+00:08:37,442 --> 00:08:41,111
+Ask how the sprint is going, and the answer comes straight from the board.
+
+84
+00:08:58,826 --> 00:09:01,970
+Agents can propose changes too, like a new story.
+
+85
+00:09:01,970 --> 00:09:07,360
+It shows up as a card, and nothing is written to Azure DevOps until you click Apply.
+
+86
+00:09:25,660 --> 00:09:31,250
+Switch on Microsoft 365, and agents can search your documents and meetings.
+
+87
+00:09:32,634 --> 00:09:34,567
+Working with sensitive material?
+
+88
+00:09:34,567 --> 00:09:39,098
+Turn the web off here for every chat, or for one chat from the access menu.
+
+89
+00:09:40,591 --> 00:09:46,713
+Under the hood, Lumen drives the Claude command line, and GitHub Copilot is one setting away.
+
+90
+00:09:46,713 --> 00:09:52,900
+If one isn't set up yet, Settings says so in plain words, with steps to copy for your IT team.
+
+91
+00:09:54,378 --> 00:09:59,775
+And Show the welcome again walks you through your name, your AI engine, and your folder once more.
+
+92
+00:10:03,082 --> 00:10:04,913
+Looking for an earlier answer?
+
+93
+00:10:04,913 --> 00:10:07,110
+Search looks inside your chats, too.
+
+94
+00:10:07,110 --> 00:10:10,527
+Click a result, and the chat opens at that very message.
+
+95
+00:10:11,871 --> 00:10:14,297
+When the work is done, take it with you.
+
+96
+00:10:14,297 --> 00:10:19,636
+Any reply saves as Word, PowerPoint, or Markdown, with real headings, lists, and tables.
+
+97
+00:10:22,431 --> 00:10:31,060
+Every agent exports to Microsoft 365 Copilot, or straight into VS Code for GitHub Copilot and Claude Code.
+
+98
+00:10:31,060 --> 00:10:32,607
+Prompts export too.
+
+99
+00:10:50,847 --> 00:10:58,399
+And every lifecycle run writes its record to Markdown and Word, with a gate pack that checks each output against its approval.
+
+100
+00:11:01,798 --> 00:11:06,060
+When Lumen is updated, built-in agents and prompts update themselves.
+
+101
+00:11:06,060 --> 00:11:07,728
+A short note says how many.
+
+102
+00:11:11,726 --> 00:11:12,894
+And Lumen opens fast.
+
+103
+00:11:12,894 --> 00:11:14,840
+Your chats are there straight away.
+
+104
+00:11:21,785 --> 00:11:26,963
+If you changed a built-in yourself, your version is kept, and marked Update available.
+
+105
+00:11:26,963 --> 00:11:30,937
+Compare the two side by side, then keep yours or take the new one.
+
+106
+00:11:39,488 --> 00:11:45,950
+Every thumbs up and down lands in Insights, so the team can see which agents and prompts are earning their keep.
+
+107
+00:11:45,950 --> 00:11:47,680
+It all stays on this computer.
+
+108
+00:11:52,292 --> 00:11:53,761
+Not sure where to start?
+
+109
+00:11:53,761 --> 00:11:55,475
+Just ask Lumen about itself.
+
+110
+00:11:55,475 --> 00:11:59,759
+It knows every agent, prompt, workflow, and schedule on this computer.
+
+111
+00:12:03,885 --> 00:12:06,968
+Through all of it, a person stays at every gate.
+
+112
+00:12:06,968 --> 00:12:10,050
+Agents propose, Lumen counts, and people decide.
+
+113
+00:12:10,368 --> 00:12:10,760
+Lumen.
+
+114
+00:12:10,760 --> 00:12:14,869
+The power of AI agents, made friendly for everyone on the team.
