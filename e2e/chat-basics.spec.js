@@ -138,23 +138,30 @@ test('05 · Try again on a failed reply produces a reply', async ({ page, reques
   expect(c.messages.map((m) => [m.role, m.error || m.content])).toEqual([['user', 'Fail once with "Planned failure" then Say "Second time lucky"'], ['assistant', 'Second time lucky']]);
 });
 
-// Makes the chat `id` take 1.5 seconds to open. Resolves once the page has had it and a moment to draw it.
+// Makes the chat `id` take 1.5 seconds to open. `requested`: the page has started loading it. Type only after that: a
+// click sets the address and the page reads it a moment later, so a message sent in between would change the address
+// before the chat is ever asked for (a person can't press Enter that fast). `opened`: the page has had the chat and a
+// moment to draw it.
 async function slowToOpen(page, id) {
   await page.route(`**/api/conversations/${id}`, async (route) => {
     if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500));
     await route.fallback();
   });
-  return page.waitForResponse((r) => r.url().endsWith(`/api/conversations/${id}`) && r.request().method() === 'GET')
-    .then(() => page.waitForTimeout(500));
+  const isLoad = (r) => r.url().endsWith(`/api/conversations/${id}`) && r.method() === 'GET';
+  return {
+    requested: page.waitForRequest(isLoad),
+    opened: page.waitForResponse((r) => isLoad(r.request())).then(() => page.waitForTimeout(500)),
+  };
 }
 
 test('05 · a message sent from the home page while a clicked chat is still opening starts a new chat, and the page stays on it', async ({ page, request }) => {
   const clicked = await startChat(page, 'Say "The chat that was clicked"');
   await home(page);
-  const opened = slowToOpen(page, clicked);
+  const { requested, opened } = await slowToOpen(page, clicked);
   // The new chat gets its id only after the clicked chat has loaded, so until then the address still names that chat.
   await page.route('**/api/chat', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.fallback(); });
   await page.locator(`.conv[data-cid="${clicked}"]`).click();
+  await requested;
   await page.locator('#input').fill('Say "Sent while it opened"');
   await page.locator('#input').press('Enter');
   await opened;
@@ -171,8 +178,9 @@ test('05 · a message sent from the home page while a clicked chat is still open
 test('05 · a message sent in a chat while another clicked chat is still opening stays in that chat, and so does the page', async ({ page, request }) => {
   const clicked = await startChat(page, 'Say "The chat that was clicked"');
   const id = await startChat(page, 'Say "The chat on screen"');
-  const opened = slowToOpen(page, clicked);
+  const { requested, opened } = await slowToOpen(page, clicked);
   await page.locator(`.conv[data-cid="${clicked}"]`).click();
+  await requested;
   await page.locator('#input').fill('Say "Sent while the other opened"');
   await page.locator('#input').press('Enter');
   await opened;
