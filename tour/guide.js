@@ -26,6 +26,24 @@ function isVisible(el) {
   return r.width > 0 && r.height > 0;
 }
 const firstVisible = (sel) => queryAll(sel).find(isVisible) || null;
+
+// The part of el that can be seen: its box cut down by every ancestor that clips its content (a dialog's scrolling
+// body, the chat's message list). `clipped` says some of it is cut off; `fits` that it would fit in the clipping box.
+function shownRect(el) {
+  const r = el.getBoundingClientRect();
+  const out = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  let fits = true;
+  for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+    const s = getComputedStyle(a);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+    const c = a.getBoundingClientRect();
+    if (r.height > c.height || r.width > c.width) fits = false;
+    out.left = Math.max(out.left, c.left); out.top = Math.max(out.top, c.top);
+    out.right = Math.min(out.right, c.right); out.bottom = Math.min(out.bottom, c.bottom);
+  }
+  const clipped = out.left > r.left + 1 || out.top > r.top + 1 || out.right < r.right - 1 || out.bottom < r.bottom - 1;
+  return { rect: out, clipped, fits };
+}
 const hashNow = () => location.hash || '#/'; // no hash is the home page
 
 function setValue(el, value, data) {
@@ -357,13 +375,15 @@ export function startGuide(chapter, opts = {}) {
   }
 
   function placeBeside(el) {
-    const r = el.getBoundingClientRect();
+    const { rect: r, clipped, fits } = shownRect(el);
     const top = BAR_H() + 8;
     const vw = innerWidth;
     const vh = innerHeight;
     const tr = { left: Math.max(r.left, 0), top: Math.max(r.top, top), right: Math.min(r.right, vw), bottom: Math.min(r.bottom, vh) };
-    if (tr.right <= tr.left || tr.bottom <= tr.top) {
-      // Off screen: bring it into view (a few tries, as pages can re-render and jump back to the top while loading).
+    const hidden = tr.right <= tr.left || tr.bottom <= tr.top;
+    if (hidden || (clipped && fits)) {
+      // Off screen, or cut off by a scrolling box it would fit in (a dialog's body): bring it into view (a few tries, as
+      // pages can re-render and jump back to the top while loading).
       const now = Date.now();
       if (scroll.view !== view) Object.assign(scroll, { view, tries: 0, at: 0 });
       if (scroll.tries < 3 && now - scroll.at > 800) {
@@ -371,7 +391,7 @@ export function startGuide(chapter, opts = {}) {
         scroll.at = now;
         el.scrollIntoView({ block: 'center', inline: 'nearest' });
       }
-      return placeCentred();
+      if (hidden || scroll.tries < 3) return placeCentred();
     }
     ring.hidden = false;
     const pad = 4;
