@@ -140,6 +140,10 @@ test('83 · with the switch on, a reply that finishes while the tab is hidden sh
     // The open chat in a hidden tab: an error needs attention.
     await page.evaluate(() => { window.__hidden = false; });
     await page.locator(`.conv[data-cid="${id}"]`).click();
+    // Wait for the chat to be drawn (after it is loaded and marked read). Typing before that goes into the home page's
+    // message box and starts a new chat, which is what happened on the slower CI machines.
+    await expect(lastReply(page)).toContainText('All done.');
+    await expect(page.locator(`.conv[data-cid="${id}"] .unread-dot`)).toHaveCount(0);
     await idle(page);
     await page.evaluate(() => { window.__hidden = true; });
     await send(page, 'Fail with "Planned failure"');
