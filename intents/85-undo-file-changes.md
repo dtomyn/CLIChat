@@ -85,8 +85,8 @@ allowing edits is not a leap of faith.
   reply to finish first.", 409), and the buttons are not shown on a reply still being written (`partial`) or streaming.
 - **Branch** copies a reply without its `changes`, `undone` and `undoneFiles`: Undo stays with the original reply.
 - **See changes** finds the reply's "before" copy from its record (`/api/file-pair?…&conversation=<id>`), also in
-  another of the chat's folders; text, Markdown and CSV compare line by line, Word paragraph by paragraph
-  ([13](13-see-file-changes.md)).
+  another of the chat's folders; an "(updated)" copy the reply created is compared with its original. Text, Markdown
+  and CSV compare line by line, Word paragraph by paragraph ([13](13-see-file-changes.md)).
 - **Clean-up**: when Lumen starts, in every folder a saved chat or a chat in Deleted chats uses (each looked at first,
   so a share that doesn't answer is skipped), snapshot and undone folders older than 30 days are removed (`cleanUpAll`). A snapshot's age is
   its record's date, else the folder's date. Links and junctions are never followed.

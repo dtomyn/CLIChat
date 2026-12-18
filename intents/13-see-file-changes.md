@@ -29,7 +29,9 @@ plan before and after, cell by cell or task by task, so that I can check what th
   `POST /api/file-status` or **Missing**.
 - **Finding the pair** (`GET /api/file-pair`, with the chat's id as `conversation`), first match wins:
   0. the "before" copy named in the reply's record of its changes ([85](85-undo-file-changes.md)); a file the reply
-     created has none, so **Compare with…** opens with the title "This reply created this file. Compare it with…";
+     created has none: a `<name> (updated).<ext>` copy it created is compared with its original `<name>.<ext>` when
+     that exists, and any other new file opens **Compare with…** with the title "This reply created this file. Compare
+     it with…";
   1. the snapshot taken for that reply: `<folder>/.lumen/snapshots/<reply id>/<same relative path>`, where `<folder>` is
      the chat folder that holds the file: the notebook, or one of the chat's other folders
      ([02](02-choose-notebook-folder.md)), whose name the app passes as `workspace` (`folderOf`);
