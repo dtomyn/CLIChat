@@ -23,7 +23,9 @@ const WORK = path.join(os.tmpdir(), 'lumen-tour');
 const ROOT = path.join(WORK, 'Lumen'); // the notebook folder; the demo installs into a folder inside it
 const DATA = path.join(WORK, 'data');
 const RECORDING = path.join(WORK, 'recording.json');
-const RECORDINGS = ['film/recordings/howto-v2/recording.json', 'film/recordings/workflow-tour/recording.json'];
+// The "What's new" film's answers come last: a prompt the earlier films also recorded keeps their answer the first time
+// it is asked (providers/recorder.js replays a prompt's answers in order), and chapter 8's "Draft it" uses its own.
+const RECORDINGS = ['film/recordings/howto-v2/recording.json', 'film/recordings/workflow-tour/recording.json', 'film/recordings/whats-new/recording.json'];
 const PACING = { LUMEN_REPLAY_CPS: '1500', LUMEN_REPLAY_STEP_MS: '650', LUMEN_REPLAY_COMPLETE_MS: '1400' }; // as the films
 // The same files server.js serves at /vendor/*.
 const VENDOR = {
@@ -31,7 +33,8 @@ const VENDOR = {
   'purify.js': path.join(REPO, 'node_modules', 'dompurify', 'dist', 'purify.min.js'),
   'hljs.js': path.join(REPO, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
 };
-// Chapter 09's Insights needs chats and ratings: the chats these chapters sent, rated in this order.
+// Chapters with setup.history (09's Insights, 10's Deleted chats) need chats and ratings: the chats these chapters
+// sent, rated in this order.
 const HISTORY = [
   { chapter: '02', feedback: { rating: 'up' } },
   { chapter: '03', feedback: { rating: 'up' } },
@@ -277,6 +280,9 @@ async function captureChapter(ch, browser, chatBodies) {
         throw new BuildError(`Chapter ${ch.id}, step ${i + 1} (${what} ${step.target}): ${e.message.split('\n')[0]}\nScreenshot: ${path.join(WORK, `${ch.id}-step${i + 1}.png`)}`);
       }
       tag = i; // an explanation step has no action, so this is where it starts
+      // Searches ask the server 250 ms after the last key (Search chats, Find): give a typed value time to send its
+      // request, so it is captured as this step's rather than as after it (which the step itself couldn't read).
+      if (step.action && step.action.fill) await page.waitForTimeout(400);
       await race(settle(page));
       if (failure) throw failure;
       tag = i + 0.5;

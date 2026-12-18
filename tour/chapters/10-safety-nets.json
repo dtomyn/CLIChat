@@ -1,0 +1,85 @@
+{
+  "id": "10-safety-nets",
+  "title": "Safety nets and your team library",
+  "blurb": "Bring back a deleted chat, back up your Lumen, and share agents and prompts with your team.",
+  "minutes": 3,
+  "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": true },
+  "start": "#/",
+  "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
+  "steps": [
+    {
+      "target": "#convList .conv[data-cid]",
+      "text": "Your chats are listed on the left. Click the newest one.",
+      "why": "Every chat is kept on this computer, so you can pick up where you left off.",
+      "action": { "click": "#convList .conv[data-cid]" },
+      "until": { "hash": "#/c/" }
+    },
+    {
+      "target": "#chatMenuBtn",
+      "text": "Click the ⋯ button at the top of the chat.",
+      "why": "Renaming, copying and deleting the chat live here.",
+      "action": { "click": "#chatMenuBtn" },
+      "until": { "visible": ".menu .menu-item[data-id=\"delete\"]" }
+    },
+    {
+      "target": ".menu .menu-item[data-id=\"delete\"]",
+      "text": "Choose Delete chat. There's no question first: the message that appears has Undo.",
+      "why": "Deleting is quick, and a slip is easy to take back.",
+      "action": { "click": ".menu .menu-item[data-id=\"delete\"]" },
+      "until": { "visible": "[data-open-trash]" }
+    },
+    {
+      "target": "[data-open-trash]",
+      "text": "Deleted chats wait at the bottom of the list. Click Deleted chats.",
+      "why": "A deleted chat is kept for 30 days, so it isn't lost if you only notice later.",
+      "action": { "click": "[data-open-trash]" },
+      "until": { "visible": ".trash-row [data-restore]" }
+    },
+    {
+      "target": ".trash-row [data-restore]",
+      "text": "Each chat shows when it was deleted and when it will be removed. Click Restore.",
+      "why": "The chat comes back in its old place in the list, with every reply as it was.",
+      "action": { "click": ".trash-row [data-restore]" },
+      "until": { "hidden": ".trash-row" }
+    },
+    {
+      "target": "#settingsBtn",
+      "text": "Now open Settings.",
+      "why": "Two more safety nets live here: a team library and backups.",
+      "action": { "click": "#settingsBtn" },
+      "until": { "visible": "#teamField" }
+    },
+    {
+      "target": "#teamField",
+      "text": "Team library: choose a folder your team shares, such as a OneDrive or SharePoint folder synced to this computer.",
+      "why": "Agents, guided tasks and prompts your colleagues share there show up for you marked Shared. You can share your own with one click.",
+      "action": null
+    },
+    {
+      "target": ".modal details.advanced summary",
+      "text": "Click Advanced.",
+      "why": "The settings you need less often are kept out of the way.",
+      "action": { "click": ".modal details.advanced summary" },
+      "until": { "visible": "#backupField" }
+    },
+    {
+      "target": "#backupField",
+      "text": "Back up now saves your agents, guided tasks, prompts, workflows, chats and settings in one file. Restore from a backup brings them back.",
+      "why": "Moving to a new laptop, or undoing a mistake, takes a minute. Lumen also saves a backup by itself before a restore.",
+      "action": null
+    },
+    {
+      "target": "#sReset",
+      "text": "Restore defaults puts the built-in agents, guided tasks and prompts back as they ship. The ones you made are kept.",
+      "why": "Lumen saves a backup first, so even this can be undone. Built-ins you haven't changed also update by themselves when Lumen does.",
+      "action": null
+    },
+    {
+      "target": ".modal [data-x]",
+      "text": "Close Settings.",
+      "why": "That's the end of the tour. Install Lumen to try it with your own files.",
+      "action": { "click": ".modal [data-x]" },
+      "until": { "hidden": "#teamField" }
+    }
+  ]
+}

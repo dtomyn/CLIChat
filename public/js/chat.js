@@ -92,7 +92,7 @@ function renderChat() {
     { icon: 'copy', label: 'Copy whole conversation', run: () => navigator.clipboard.writeText(c.messages.map((m) => `${m.role === 'user' ? 'You' : a.name}:\n${m.content}`).join('\n\n---\n\n')).then(() => toast('Conversation copied'), () => toast("Couldn't copy the conversation", 'alert')) },
     { icon: 'book', label: 'Open notebook', run: () => openDrawer() },
     { sep: true },
-    { icon: 'trash', label: 'Delete chat', danger: true, run: () => deleteConv(c.id) },
+    { icon: 'trash', id: 'delete', label: 'Delete chat', danger: true, run: () => deleteConv(c.id) },
   ], { align: 'right' }));
   root.firstElementChild.addEventListener('click', chatClicks);
   $('#msgInner').addEventListener('keydown', (e) => {

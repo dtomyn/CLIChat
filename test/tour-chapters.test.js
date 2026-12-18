@@ -8,7 +8,7 @@ const { keyOf } = require('../providers/recorder.js');
 const ROOT = path.join(__dirname, '..');
 const DIR = path.join(ROOT, 'tour', 'chapters');
 const IDS = ['01-find-your-way', '02-chat-and-stream', '03-plan-questions', '04-update-and-tracker', '05-guided-tasks',
-  '06-agents', '07-azure-devops', '08-lifecycle-run', '09-insights-and-scheduling'];
+  '06-agents', '07-azure-devops', '08-lifecycle-run', '09-insights-and-scheduling', '10-safety-nets'];
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const index = () => readJSON(path.join(DIR, 'index.json'));
 const chapters = () => index().chapters.map((e) => readJSON(path.join(DIR, e.file)));
@@ -30,7 +30,7 @@ test('every chapter in index.json validates', async () => {
   for (const ch of chapters()) assert.deepStrictEqual(validateChapter(ch), [], ch.id);
 });
 
-test('nine chapters in order', () => {
+test('the chapters in order', () => {
   const entries = index().chapters;
   assert.deepStrictEqual(entries.map((e) => e.id), IDS);
   for (const e of entries) {
@@ -97,7 +97,7 @@ test('starting state follows the plan', () => {
     assert.strictEqual(ch.setup.access, n === 4 || n === 8 ? 'edit' : 'read', ch.id);
     assert.strictEqual(ch.setup.demo, n === 7 || n === 8 ? 'aidlc' : 'crm', ch.id);
     assert.strictEqual(ch.setup.ado, n === 7, ch.id);
-    assert.strictEqual(ch.setup.history, n === 9, ch.id);
+    assert.strictEqual(ch.setup.history, n === 9 || n === 10, ch.id); // Insights, and chats to delete
     for (const c of ch.setup.copy) assert.ok(fs.existsSync(path.join(ROOT, c.from)), `${ch.id}: ${c.from}`);
   }
   assert.deepStrictEqual(chapter('08-lifecycle-run').setup.copy, [
@@ -107,7 +107,7 @@ test('starting state follows the plan', () => {
 });
 
 // ---- the prompts each chapter sends, as the server hashes them (keyOf in providers/recorder.js)
-const RECORDINGS = ['film/recordings/howto-v2/recording.json', 'film/recordings/workflow-tour/recording.json'];
+const RECORDINGS = ['film/recordings/howto-v2/recording.json', 'film/recordings/workflow-tour/recording.json', 'film/recordings/whats-new/recording.json']; // as scripts/build-tour.js
 const recorded = () => new Set(RECORDINGS.flatMap((f) => Object.keys(readJSON(path.join(ROOT, f)).runs)));
 // Files picked from the "/" list in the message box. The browser sends them as attachments, and the server appends
 // `[Attached files: "<path relative to the notebook>"]` to the message before the engine sees it (lib/server/chat.js).
@@ -165,6 +165,7 @@ test('chapters send the recorded questions the plan names', () => {
     '07-azure-devops': [keyOf('How is the current sprint going?'), '6f7da49c809511a7'],
     '08-lifecycle-run': [keyOf('Start a run of "Change request triage" named "CR-0142 text reminders" on "Change request CR-0142.md", and let it run automatically until a gate.')],
     '09-insights-and-scheduling': [],
+    '10-safety-nets': [],
   });
 });
 

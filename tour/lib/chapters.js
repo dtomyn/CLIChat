@@ -3,7 +3,8 @@
 // The capture build and the guide implement exactly the shapes documented here; validateChapter rejects anything else.
 //
 // CHAPTER  { id, title, blurb, minutes, setup, start, roam, steps }
-//   id        "NN-<slug>": the file name without .json. NN (01–09) is the chapter's position, used in URLs and data files.
+//   id        "NN-<slug>": the file name without .json. NN (01, 02, ...) is the chapter's position in index.json,
+//             used in URLs and data files.
 //   title     the chapter's name on its landing card and in the tour bar. blurb: one line for the card.
 //   minutes   about how long it takes (a whole number).
 //   setup     the starting state the capture build creates before step 1:
@@ -13,7 +14,8 @@
 //     ado         true: the Azure DevOps connection (the offline stand-in, ADO_MOCK) is set up first, with no steps for it.
 //     copy        [{ from, ageSeconds }]: repo files copied into the notebook folder under the same file name, with their
 //                 modified time set ageSeconds ago (file lists sort newest first, and prompts name files in that order).
-//     history     true: chats, prompt runs and 👍/👎 are built first, so Insights has something to show.
+//     history     true: chats, prompt runs and 👍/👎 are built first, so Insights has something to show
+//                 and there are chats to delete and restore.
 //   start     always "#/" (home). The tour page (tour/shim.js) loads before the app routes and can't move it elsewhere,
 //             so a chapter that should begin on another page gets there with its first steps.
 //   roam      pages captured before step 1 and after every step, so roaming shows the app as it is at the current step

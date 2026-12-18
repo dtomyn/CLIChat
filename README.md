@@ -237,7 +237,7 @@ Windows-only features don't work in the container: saving the Azure DevOps token
 
 ## The browser tour
 
-The tour at the link above is built from the real app by `npm run tour:build` (Windows only, about 6 minutes). It replays answers recorded from a throw-away Lumen, so it needs no server. `npm run test:tour` then walks every chapter in Microsoft Edge. [.github/workflows/pages.yml](.github/workflows/pages.yml) runs both and publishes the site to GitHub Pages. If you change a prompt or a demo file that a chapter uses, the build can fail until that answer is recorded again (see [film/](film/make_howto.py)). See [intents/74-interactive-tour.md](intents/74-interactive-tour.md).
+The tour at the link above is built from the real app by `npm run tour:build` (Windows only, about 10 minutes). It replays answers recorded from a throw-away Lumen, so it needs no server. `npm run test:tour` then walks every chapter in Microsoft Edge. [.github/workflows/pages.yml](.github/workflows/pages.yml) runs both and publishes the site to GitHub Pages. If you change a prompt or a demo file that a chapter uses, the build can fail until that answer is recorded again (see [film/](film/make_howto.py)). See [intents/74-interactive-tour.md](intents/74-interactive-tour.md).
 
 ## The explainer video
 

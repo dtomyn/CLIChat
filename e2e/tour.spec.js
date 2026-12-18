@@ -308,6 +308,24 @@ test.describe('before and after an action', () => {
     expect((await fetchJson(page, '/api/schedules')).map((s) => s.recipeId)).toEqual(['plan-health-check']);
     expect(await notesOf(page)).toEqual([]);
   });
+
+  test('a chat is in Deleted chats only between Delete and Restore', async ({ page }) => {
+    const { def } = byNn('10');
+    const deleteAt = def.steps.findIndex((s) => s.action?.click === '.menu .menu-item[data-id="delete"]');
+    const restoreAt = def.steps.findIndex((s) => s.action?.click === '.trash-row [data-restore]');
+    expect(deleteAt, 'chapter 10 has a Delete step').toBeGreaterThan(0);
+    expect(restoreAt, 'chapter 10 restores after deleting').toBeGreaterThan(deleteAt);
+    await openChapter(page, '10');
+    await walk(page, def, { to: deleteAt });
+    await expectBubbleOn(page, def, deleteAt);
+    expect(await fetchJson(page, '/api/conversations/trash'), 'nothing deleted before Delete').toEqual([]);
+
+    await walk(page, def, { from: deleteAt, to: restoreAt });
+    expect((await fetchJson(page, '/api/conversations/trash')).length, 'one deleted chat before Restore').toBe(1);
+    await walk(page, def, { from: restoreAt, to: restoreAt + 1 });
+    expect(await fetchJson(page, '/api/conversations/trash'), 'none after Restore').toEqual([]);
+    expect(await notesOf(page)).toEqual([]);
+  });
 });
 
 test.describe('without storage', () => {
@@ -330,7 +348,7 @@ test.describe('landing', () => {
   test('landing', async ({ page }) => {
     await page.goto('./');
     const cards = page.locator('#cards .card');
-    await expect(cards).toHaveCount(9);
+    await expect(cards).toHaveCount(chapters.length);
     await expect(page.locator('#cards .card .done:visible')).toHaveCount(0);
 
     // Finishing chapter 2 ticks card 2, and only card 2.
@@ -340,7 +358,7 @@ test.describe('landing', () => {
     await expectEndCard(page, def);
     await page.locator('#lumenTour [data-lt="chapters"]').click();
     await page.waitForURL((u) => !u.pathname.includes('/app/'));
-    await expect(cards).toHaveCount(9);
+    await expect(cards).toHaveCount(chapters.length);
     await expect(page.locator('#cards .card.is-done')).toHaveCount(1);
     await expect(cards.nth(1)).toHaveClass(/\bis-done\b/);
     await expect(cards.nth(1).locator('.done')).toBeVisible();
