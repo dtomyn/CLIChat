@@ -324,6 +324,22 @@ test('See changes finds the reply\'s own "before" copy', async () => {
   assert.equal(fs.readFileSync(pair.data.pair, 'utf8'), 'v1\n');
 });
 
+test('See changes compares an "(updated)" copy the reply created with its original', async () => {
+  const original = path.join(workspace, 'plan.md'), copy = path.join(workspace, 'plan (updated).md');
+  fs.writeFileSync(original, 'v1\n');
+  script = engineWrites({ 'plan (updated).md': 'v2\n' });
+  const { id, reply } = await turn('Update plan.md', { attachments: [original] });
+  assert.deepEqual(reply.changes.created, [copy]);
+  const pair = await request(`/api/file-pair?workspace=${encodeURIComponent(workspace)}&file=${encodeURIComponent(copy)}&message=${reply.id}&conversation=${id}`);
+  assert.equal(pair.data.pair, original);
+  assert.equal(pair.data.created, undefined);
+  // A new file with no original still asks which file to compare it with.
+  script = engineWrites({ 'brand new.md': 'new\n' });
+  const made = await turn('Write brand new.md', { conversationId: id });
+  const none = await request(`/api/file-pair?workspace=${encodeURIComponent(workspace)}&file=${encodeURIComponent(path.join(workspace, 'brand new.md'))}&message=${made.reply.id}&conversation=${id}`);
+  assert.deepEqual(none.data, { pair: '', created: true });
+});
+
 test('Redo with "Redo anyway" keeps the version made by hand after the undo under a -replaced- folder', async () => {
   const f = path.join(workspace, 'redo-force.md');
   fs.writeFileSync(f, 'one\n');
