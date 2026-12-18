@@ -21,6 +21,11 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 - **Sending** (`submit`, `sendMessage`): an empty message with attachments is sent as "Please take a look at the
   attached file(s).". A first message on the home screen creates the chat with the selected agent, access and folder
   ([06](06-control-access-and-response-mode.md), [02](02-choose-notebook-folder.md)); the URL becomes `#/c/<id>`.
+- **A message goes where the page showed it.** Sending sets the address to the page it was sent from (`#/c/<id>`, or
+  `#/` for a new chat) at once. A chat clicked in the sidebar that is still loading when the message is sent (the home
+  page or the previous chat is still on screen) is then not drawn when it arrives (`openConversation` draws only the
+  chat the address names): the page stays on the chat the message went to, and the reply carries on in view. The
+  typed message is never moved into the clicked chat, since the person could not see that chat when sending.
 - **Streaming**: `POST /api/chat` answers with NDJSON events: `conversation` (ids), `text`, `tool`, `tool_done`,
   `file`, `approval`, `error`, `done` (files that exist, usage) and `title`. Text is repainted once per animation
   frame with a blinking cursor; the view follows the bottom only if the user was already near it.
@@ -93,7 +98,9 @@ The message box on the home screen and at the bottom of every chat; the reply ar
 - In the browser, `e2e/chat-basics.spec.js` ([96](96-chat-path-tests.md)): a message and its reply appear and the chat
   is listed with its title; the event order; Stop and Esc keep the partial reply (an Esc that closes a menu doesn't
   stop); a second message mid-reply gets 409; after a refresh the reply so far shows at once and carries on to the end,
-  and Stop still works; closing the page still saves the whole reply; an error card with Try again.
+  and Stop still works; closing the page still saves the whole reply; an error card with Try again; a message sent
+  while a clicked chat is still opening (made to take 1.5 seconds) stays where it was sent, from the home page (a new
+  chat) or from another chat, and the page stays on it.
 - `test/chat-runtime.test.js`: a lost conversation is retried once only before anything was shown; one engine keeps
   its memory; moving a chat to another folder starts afresh; a missing folder is reported and the chat isn't moved;
   outcomes are kept until a turn goes through; deleting a chat mid-reply stops it and it stays deleted; access and

@@ -38,6 +38,9 @@ name starts with the number of the intent it checks ("08 · …"), so a failure 
   and then the whole reply; **Stop** still works on a reply picked up that way
   ([83](83-background-replies-and-notify.md)).
 - Closing the page mid-reply still saves the whole reply.
+- A message sent while a chat clicked in the sidebar is still opening (its load made to take 1.5 seconds) stays where
+  the page showed it: from the home page it starts a new chat and the page stays on that chat; from another chat it is
+  added to that chat and the page stays there. The clicked chat is left as it was.
 - An error shows **Something went wrong.** with the reason and **Try again**, and is still there after a reload; Try
   again replaces the failed reply rather than adding a turn, and with `Fail once with` it produces a reply.
 - Switching a chat to **Read my files** and back: the access pill and the saved chat agree, also after a reload.
