@@ -14,7 +14,8 @@ jobs:
     # Windows only: the recorded answers contain Windows paths (see scripts/build-tour.js).
     # The runner has Microsoft Edge installed, which Playwright uses (channel: msedge).
     runs-on: windows-latest
-    timeout-minutes: 30
+    # The build takes about 10 minutes on a fast computer and the walk about 5; a runner can be slower.
+    timeout-minutes: 45
     concurrency:
       group: tour-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}

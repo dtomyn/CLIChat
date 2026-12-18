@@ -1,8 +1,8 @@
 {
   "id": "04-update-and-tracker",
   "title": "Update the plan and build an Excel tracker",
-  "blurb": "Apply this week's progress, see what changed, then get an Excel tracker with a Gantt chart.",
-  "minutes": 5,
+  "blurb": "Apply this week's progress, see what changed, undo and redo it, then get an Excel tracker with a Gantt chart.",
+  "minutes": 6,
   "setup": { "demo": "crm", "onboarded": true, "access": "edit", "ado": false, "copy": [], "history": false },
   "start": "#/",
   "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
@@ -92,6 +92,27 @@
       "text": "Here's the tracker, saved to your notebook, colour coded and ready for the steering committee.",
       "why": "You get a finished file to share, not text to copy into a spreadsheet.",
       "action": null
+    },
+    {
+      "target": ".msg.assistant:last-child [data-undo-changes]",
+      "text": "Under the reply, Lumen says which files it changed or created. Click Undo these changes.",
+      "why": "Changed your mind? One click puts your folder back as it was before this reply: here, it takes the tracker away.",
+      "action": { "click": ".msg.assistant:last-child [data-undo-changes]" },
+      "until": { "visible": ".modal .changes-list" }
+    },
+    {
+      "target": ".modal-foot .btn.primary",
+      "text": "Lumen lists exactly what it will put back or remove. Click Undo changes.",
+      "why": "You see what will happen before anything moves, and the reply's versions are kept so you can redo it.",
+      "action": { "click": ".modal-foot .btn.primary" },
+      "until": { "visible": ".msg.assistant:last-child .changes-line.undone" }
+    },
+    {
+      "target": ".msg.assistant:last-child [data-redo-changes]",
+      "text": "Changes undone. Click Redo to put the tracker back.",
+      "why": "Undo and Redo work on the files, not the chat, so the reply stays for reference either way.",
+      "action": { "click": ".msg.assistant:last-child [data-redo-changes]" },
+      "until": { "hidden": ".msg.assistant:last-child .changes-line.undone" }
     }
   ]
 }

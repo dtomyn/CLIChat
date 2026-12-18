@@ -107,7 +107,7 @@ test('starting state follows the plan', () => {
 });
 
 // ---- the prompts each chapter sends, as the server hashes them (keyOf in providers/recorder.js)
-const RECORDINGS = ['film/recordings/howto-v2/recording.json', 'film/recordings/workflow-tour/recording.json'];
+const RECORDINGS = ['film/recordings/howto-v2/recording.json', 'film/recordings/workflow-tour/recording.json', 'film/recordings/whats-new/recording.json']; // as scripts/build-tour.js
 const recorded = () => new Set(RECORDINGS.flatMap((f) => Object.keys(readJSON(path.join(ROOT, f)).runs)));
 // Files picked from the "/" list in the message box. The browser sends them as attachments, and the server appends
 // `[Attached files: "<path relative to the notebook>"]` to the message before the engine sees it (lib/server/chat.js).
