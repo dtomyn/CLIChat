@@ -1,8 +1,8 @@
 {
   "id": "02-chat-and-stream",
   "title": "Chat and watch the answer stream",
-  "blurb": "Ask the Requirements Coach for user stories and watch the reply arrive.",
-  "minutes": 3,
+  "blurb": "Ask the Requirements Coach for user stories, watch the reply arrive, then find it again by a word inside it.",
+  "minutes": 4,
   "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": false },
   "start": "#/",
   "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
@@ -53,6 +53,41 @@
       "text": "Under every reply you can copy it, try again, carry on in a new chat, export it to Word or PowerPoint, and rate it.",
       "why": "Ratings feed the Insights page, so the team learns which agents and prompts really help.",
       "action": null
+    },
+    {
+      "target": "#accessPill",
+      "text": "Click the access button again.",
+      "why": "Besides your files, you decide whether Lumen may look things up on the web.",
+      "action": { "click": "#accessPill" },
+      "until": { "visible": ".menu .menu-item[data-id=\"web\"]" }
+    },
+    {
+      "target": ".menu .menu-item[data-id=\"web\"]",
+      "text": "Choose Web: on to turn the web off for this chat.",
+      "why": "For confidential work, Lumen then won't search or read web pages. Settings has the same switch for all your chats.",
+      "action": { "click": ".menu .menu-item[data-id=\"web\"]" },
+      "until": { "visible": "#accessPill .no-web" }
+    },
+    {
+      "target": ".composer-hint .web-note",
+      "text": "The access button now says No web, and the line under the message box says so too.",
+      "why": "You can always see what Lumen may use in this chat. It applies from the next message.",
+      "action": null
+    },
+    {
+      "target": "#searchInput",
+      "text": "Search chats looks inside replies too. We've typed audit, a word from the user stories. Click Next.",
+      "why": "Find the chat where something was said, even when its title doesn't mention it.",
+      "action": { "fill": "#searchInput", "value": "audit" },
+      "until": { "visible": "#convList .msg-hit" },
+      "suggested": { "#searchInput": "audit" }
+    },
+    {
+      "target": "#convList .msg-hit",
+      "text": "Under In messages, click the chat.",
+      "why": "It opens at the reply that mentions it, highlighted for a moment.",
+      "action": { "click": "#convList .msg-hit" },
+      "until": { "visible": ".msg-found" }
     }
   ]
 }

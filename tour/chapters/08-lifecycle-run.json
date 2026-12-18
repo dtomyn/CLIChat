@@ -1,8 +1,8 @@
 {
   "id": "08-lifecycle-run",
   "title": "Guided lifecycle runs",
-  "blurb": "Triage a change request through stages, with a person approving at the gate.",
-  "minutes": 5,
+  "blurb": "Triage a change request through stages, with a person approving at the gate, then draft a workflow of your own.",
+  "minutes": 6,
   "setup": {
     "demo": "aidlc", "onboarded": true, "access": "edit", "ado": false,
     "copy": [
@@ -80,6 +80,49 @@
       "text": "The architecture review has started by itself, because the change was judged major.",
       "why": "The workflow's rules decide what runs next, and every step is kept in the run's record.",
       "action": null
+    },
+    {
+      "target": ".rail [data-nav=\"runs\"]",
+      "text": "Click Lifecycle on the left.",
+      "why": "Your runs are listed here, with the workflows they follow.",
+      "action": { "click": ".rail [data-nav=\"runs\"]" },
+      "until": { "hash": "#/runs" }
+    },
+    {
+      "target": "#view [data-new-pipeline]",
+      "text": "Click Create workflow.",
+      "why": "Your own delivery process can become a workflow too.",
+      "action": { "click": "#view [data-new-pipeline]" },
+      "until": { "visible": "#pipelineDescribe" }
+    },
+    {
+      "target": "#pipelineDescribe",
+      "text": "Describe your process in a sentence. We've typed one for you. Click Next.",
+      "why": "No need to design the stages yourself: say what happens, in your own words.",
+      "action": { "fill": "#pipelineDescribe", "value": "Assess a change request, have the change manager approve it, then update the training plan and write a short note for the people affected." },
+      "until": { "visible": "#pipelineDescribe" },
+      "suggested": { "#pipelineDescribe": "Assess a change request, have the change manager approve it, then update the training plan and write a short note for the people affected." }
+    },
+    {
+      "target": ".modal-workflow [data-draft-pipeline]",
+      "text": "Click Draft it.",
+      "why": "Lumen suggests the stages, picks an agent for each and writes their instructions.",
+      "action": { "click": ".modal-workflow [data-draft-pipeline]" },
+      "until": { "visible": ".modal-workflow .pipeline-stage[data-stage-index=\"3\"]" },
+      "suggested": { "#pipelineDescribe": "Assess a change request, have the change manager approve it, then update the training plan and write a short note for the people affected." }
+    },
+    {
+      "target": ".modal-workflow .pipeline-stage[data-stage-index=\"0\"]",
+      "text": "Each stage shows only the basics: its name, who does it, the agent and the instructions. The rest waits under More options.",
+      "why": "Check each stage and change what you like. Nothing is saved until you click Create workflow.",
+      "action": null
+    },
+    {
+      "target": ".modal-workflow .modal-foot [data-a=\"0\"]",
+      "text": "Click Cancel. This draft was just for the tour.",
+      "why": "Drafting costs nothing: keep it, change it or throw it away.",
+      "action": { "click": ".modal-workflow .modal-foot [data-a=\"0\"]" },
+      "until": { "hidden": ".modal-workflow" }
     }
   ]
 }

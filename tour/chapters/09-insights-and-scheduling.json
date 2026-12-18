@@ -1,8 +1,8 @@
 {
   "id": "09-insights-and-scheduling",
   "title": "Insights and scheduling",
-  "blurb": "See which agents and prompts work, and set a health check to repeat every Monday.",
-  "minutes": 3,
+  "blurb": "See which agents and prompts work, set a health check to repeat every Monday, then change its time.",
+  "minutes": 4,
   "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": true },
   "start": "#/",
   "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
@@ -88,6 +88,69 @@
       "text": "Your weekly health check, with its next run time.",
       "why": "Routine checks happen on time, without anyone having to remember them.",
       "action": null
+    },
+    {
+      "target": ".schedule-list [data-schedule-edit]",
+      "text": "Click Edit.",
+      "why": "Change a schedule in place: when it runs, its answers or its folder. Its history is kept.",
+      "action": { "click": ".schedule-list [data-schedule-edit]" },
+      "until": { "visible": ".modal .schedule-answers-head" }
+    },
+    {
+      "target": "#scheduleTime",
+      "text": "Everything you chose is filled in, answers too. We've moved the time to 8:30. Click Next.",
+      "why": "No need to delete a schedule and set it up again to change one thing.",
+      "action": { "fill": "#scheduleTime", "value": "08:30" },
+      "until": { "visible": "#scheduleTime" },
+      "suggested": {
+        "#scheduleKind": "weekly",
+        "#scheduleTime": "08:30",
+        "#scheduleDays input[value=\"0\"]": "false",
+        "#scheduleDays input[value=\"1\"]": "true",
+        "#scheduleDays input[value=\"2\"]": "false",
+        "#scheduleDays input[value=\"3\"]": "false",
+        "#scheduleDays input[value=\"4\"]": "false",
+        "#scheduleDays input[value=\"5\"]": "false",
+        "#scheduleDays input[value=\"6\"]": "false"
+      }
+    },
+    {
+      "target": ".modal:has(#scheduleKind) .modal-foot .btn.primary",
+      "text": "Click Save.",
+      "why": "The new time applies from the next run.",
+      "action": { "click": ".modal:has(#scheduleKind) .modal-foot .btn.primary" },
+      "until": { "hidden": "#scheduleKind" },
+      "suggested": {
+        "#scheduleKind": "weekly",
+        "#scheduleTime": "08:30",
+        "#scheduleDays input[value=\"0\"]": "false",
+        "#scheduleDays input[value=\"1\"]": "true",
+        "#scheduleDays input[value=\"2\"]": "false",
+        "#scheduleDays input[value=\"3\"]": "false",
+        "#scheduleDays input[value=\"4\"]": "false",
+        "#scheduleDays input[value=\"5\"]": "false",
+        "#scheduleDays input[value=\"6\"]": "false"
+      }
+    },
+    {
+      "target": "#settingsBtn",
+      "text": "One more thing: open Settings.",
+      "why": "Scheduled and long replies finish while you do other work.",
+      "action": { "click": "#settingsBtn" },
+      "until": { "visible": "#sNotify" }
+    },
+    {
+      "target": "#sNotify",
+      "text": "Turn on Tell me when a reply is ready, and your computer shows a notice when a reply finishes while you're in another window.",
+      "why": "Switch to email or a meeting and come back when it's ready. The notice names the chat, never the reply.",
+      "action": null
+    },
+    {
+      "target": ".modal [data-x]",
+      "text": "Close Settings.",
+      "why": "Your browser asks once before Lumen may show notices, so it stays your choice.",
+      "action": { "click": ".modal [data-x]" },
+      "until": { "hidden": "#sNotify" }
     }
   ]
 }

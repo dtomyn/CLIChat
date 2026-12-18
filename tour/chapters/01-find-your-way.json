@@ -1,8 +1,8 @@
 {
   "id": "01-find-your-way",
   "title": "Find your way around",
-  "blurb": "Set Lumen up, then meet home, agents, guided tasks and your notebook.",
-  "minutes": 3,
+  "blurb": "Set Lumen up, then meet home, agents, guided tasks, your notebook and Find.",
+  "minutes": 4,
   "setup": { "demo": "crm", "onboarded": false, "access": "read", "ado": false, "copy": [], "history": false },
   "start": "#/",
   "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
@@ -57,6 +57,12 @@
       "until": { "hash": "#/assistants" }
     },
     {
+      "target": "#view .agent-tabs",
+      "text": "Agents are grouped by the kind of work: project plans, requirements, data, security and more. My agents holds the ones you make.",
+      "why": "With dozens of specialists, a tab for your kind of work gets you to the right one in a click.",
+      "action": null
+    },
+    {
       "target": ".rail [data-nav=\"recipes\"]",
       "text": "Now click Tasks.",
       "why": "Guided tasks ask a few simple questions, then hand the work to the right agent for a finished deliverable.",
@@ -89,6 +95,54 @@
       "text": "Under the message box, Lumen says which tool you're in and which AI engine is answering.",
       "why": "Lumen looks like Microsoft 365 Copilot, so it says plainly that it isn't. Follow your organisation's rules on what you share.",
       "action": null
+    },
+    {
+      "target": "#findBtn",
+      "text": "Click Find, or press Ctrl K from anywhere.",
+      "why": "One box finds agents, guided tasks, prompts, workflows and chats, so you never have to remember where something lives.",
+      "action": { "click": "#findBtn" },
+      "until": { "visible": ".find-modal .find-input" }
+    },
+    {
+      "target": ".find-modal .find-input",
+      "text": "We've typed schedule. The results are grouped: agents, guided tasks, prompts and more. Click Next.",
+      "why": "Type a word or two and everything that matches shows at once, by kind.",
+      "action": { "fill": ".find-modal .find-input", "value": "schedule" },
+      "until": { "visible": ".find-modal .find-group" },
+      "suggested": { ".find-modal .find-input": "schedule" }
+    },
+    {
+      "target": ".find-modal .find-row[data-kind=\"agent\"][data-id=\"schedule-analyst\"]",
+      "text": "Click Schedule Analyst.",
+      "why": "Picking an agent starts a chat with it, just like Start chat on the Agents page. The arrow keys and Enter work too.",
+      "action": { "click": ".find-modal .find-row[data-kind=\"agent\"][data-id=\"schedule-analyst\"]" },
+      "until": { "hidden": ".find-modal" }
+    },
+    {
+      "target": "#settingsBtn",
+      "text": "Now open Settings.",
+      "why": "Everything you answered in the welcome can be changed here.",
+      "action": { "click": "#settingsBtn" },
+      "until": { "visible": "#providerCards" }
+    },
+    {
+      "target": "#providerCards",
+      "text": "Each AI engine says in plain words whether it's ready. If it isn't, How to set this up lists the steps.",
+      "why": "No jargon: you, or your IT team, can follow the steps, and Copy these steps for my IT team turns them into a ready-made request.",
+      "action": null
+    },
+    {
+      "target": "#sWelcome",
+      "text": "At the bottom, Show the welcome again walks you through your name, AI engine and notebook once more.",
+      "why": "Handy after installing a new AI engine, or when you move your work to another folder.",
+      "action": null
+    },
+    {
+      "target": ".modal [data-x]",
+      "text": "Close Settings.",
+      "why": "That's the tour of the basics. Next, ask an agent something.",
+      "action": { "click": ".modal [data-x]" },
+      "until": { "hidden": "#providerCards" }
     }
   ]
 }

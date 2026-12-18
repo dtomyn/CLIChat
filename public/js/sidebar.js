@@ -166,7 +166,7 @@ function convMenu(cid, anchor) {
     { icon: 'edit', label: 'Rename', run: () => renameConv(cid) },
     { icon: 'pin', label: c.pinned ? 'Unpin' : 'Pin to top', run: async () => { try { await api(`/api/conversations/${cid}`, { method: 'PATCH', body: { pinned: !c.pinned } }); await refreshConvs(); } catch (e) { toast(e.message, 'alert'); } } },
     { sep: true },
-    { icon: 'trash', label: 'Delete', danger: true, run: () => deleteConv(cid) },
+    { icon: 'trash', id: 'delete', label: 'Delete', danger: true, run: () => deleteConv(cid) },
   ]);
 }
 

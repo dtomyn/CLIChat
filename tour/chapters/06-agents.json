@@ -1,8 +1,8 @@
 {
   "id": "06-agents",
   "title": "Agents",
-  "blurb": "Customize a specialist agent and export it to Microsoft 365 Copilot.",
-  "minutes": 4,
+  "blurb": "Customize a specialist agent, export it to Microsoft 365 Copilot and pin one to the sidebar.",
+  "minutes": 5,
   "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": false },
   "start": "#/",
   "roam": ["#/assistants", "#/prompts", "#/recipes", "#/insights", "#settings", "#notebook"],
@@ -52,15 +52,15 @@
     {
       "target": "[data-assistant-menu=\"requirements-coach\"]",
       "text": "Click the ⋯ button on the Requirements Coach.",
-      "why": "More options for each agent live here.",
+      "why": "More options for each agent live here, including Restore original, which puts a built-in agent you changed back as it ships.",
       "action": { "click": "[data-assistant-menu=\"requirements-coach\"]" },
-      "until": { "visible": ".menu .menu-item[data-key=\"export-copilot\"]" }
+      "until": { "visible": ".menu .menu-item[data-id=\"export-m365\"]" }
     },
     {
-      "target": ".menu .menu-item[data-key=\"export-copilot\"]",
+      "target": ".menu .menu-item[data-id=\"export-m365\"]",
       "text": "Choose Export to Microsoft 365 Copilot.",
       "why": "When your Copilot licence arrives, your agents come with you.",
-      "action": { "click": ".menu .menu-item[data-key=\"export-copilot\"]" },
+      "action": { "click": ".menu .menu-item[data-id=\"export-m365\"]" },
       "until": { "visible": ".modal .option-cards" }
     },
     {
@@ -75,6 +75,20 @@
       "why": "The export is saved in your notebook, ready whenever you need it.",
       "action": { "click": ".modal-foot .btn.primary" },
       "until": { "hidden": ".modal .option-cards" }
+    },
+    {
+      "target": "[data-assistant-menu=\"budget-controller\"]",
+      "text": "Now click the ⋯ button on the Budget Controller.",
+      "why": "Agents you use every week can sit in the sidebar, one click away.",
+      "action": { "click": "[data-assistant-menu=\"budget-controller\"]" },
+      "until": { "visible": ".menu .menu-item[data-id=\"pin\"]" }
+    },
+    {
+      "target": ".menu .menu-item[data-id=\"pin\"]",
+      "text": "Choose Pin to sidebar.",
+      "why": "The Budget Controller now shows under Agents on the left, and first in the agent picker of the message box.",
+      "action": { "click": ".menu .menu-item[data-id=\"pin\"]" },
+      "until": { "visible": "#agentList [data-agent=\"budget-controller\"]" }
     }
   ]
 }
