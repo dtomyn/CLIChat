@@ -1,0 +1,131 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const JSZip = require('jszip');
+const { XMLValidator } = require('fast-xml-parser');
+const wav = require('../tools/briefing/wav');
+const { toNarratedPptx } = require('../tools/briefing/deck');
+
+const ROOT = path.join(__dirname, '..');
+const REFERENCE = path.join(__dirname, 'fixtures', 'narrated-reference.pptx'); // saved by PowerPoint: 2 slides, audio that plays on entry, timings
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-briefing-deck-'));
+test.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+
+const audioDir = path.join(temp, 'audio');
+fs.mkdirSync(audioDir, { recursive: true });
+fs.writeFileSync(path.join(audioDir, '01.wav'), wav.silence(3));
+fs.writeFileSync(path.join(audioDir, '02.wav'), wav.silence(5));
+
+const BRIEFING = {
+  schemaVersion: 1, kind: 'status', audience: 'executive', language: 'en', project: 'Contoso CRM Migration', statusDate: '2026-10-30',
+  slides: [
+    { id: 'title', title: 'Contoso CRM Migration', layout: 'title', bullets: [{ text: 'Contoso CRM Migration' }, { text: 'Status at 30 Oct 2026' }, { text: 'Overall: Amber' }],
+      say: 'Contoso CRM Migration: status briefing for 30 October 2026. Overall, the project is Amber.', text: 'Contoso CRM Migration: status briefing for 30 Oct 2026. Overall, the project is Amber.', seconds: 3, audio: 'audio/01.wav' },
+    { id: 'risks', title: 'Top risks and issues', layout: 'bullets', bullets: [{ text: 'R-02 Owner\'s "go/no-go" $5k & <data> (Dana, score 9)' }],
+      say: 'Top risks and issues: Owner\'s "go/no-go" $5k, owned by Dana.', text: 'Top risks and issues: Owner\'s "go/no-go" $5k, owned by Dana.', seconds: 5, audio: 'audio/02.wav' },
+  ],
+};
+
+let zipPromise;
+const deck = () => (zipPromise ||= toNarratedPptx(BRIEFING, { audioDir, title: 'Contoso CRM Migration - Executive briefing' }).then((b) => JSZip.loadAsync(b)));
+const read = async (zip, name) => { const f = zip.file(name); assert.ok(f, `${name} is in the package`); return f.async('string'); };
+const timingNames = (xml) => [...(/<p:timing>[\s\S]*<\/p:timing>/.exec(xml) || [''])[0].matchAll(/<([a-z0-9]+:[A-Za-z0-9]+)[\s/>]/g)].map((m) => m[1]);
+
+test('embeds audio', async () => {
+  const zip = await deck();
+  assert.ok(zip.file('ppt/media/media1.wav'));
+  assert.ok(zip.file('ppt/media/media2.wav'));
+  assert.equal(wav.duration(await zip.file('ppt/media/media2.wav').async('nodebuffer')), 5);
+  assert.match(await read(zip, '[Content_Types].xml'), /<Default Extension="wav" ContentType="audio\/wav"\/>/);
+  for (const name of Object.keys(zip.files).filter((n) => n.endsWith('.xml') || n.endsWith('.rels'))) {
+    assert.equal(XMLValidator.validate(await zip.file(name).async('string')), true, `${name} is well-formed`);
+  }
+});
+
+test('relationships', async () => {
+  const rels = await read(await deck(), 'ppt/slides/_rels/slide1.xml.rels');
+  assert.match(rels, /Type="http:\/\/schemas\.openxmlformats\.org\/officeDocument\/2006\/relationships\/audio" Target="\.\.\/media\/media1\.wav"/);
+  assert.match(rels, /Type="http:\/\/schemas\.microsoft\.com\/office\/2007\/relationships\/media" Target="\.\.\/media\/media1\.wav"/);
+  assert.match(rels, /relationships\/image" Target="\.\.\/media\/[^"]+\.png"/);
+});
+
+test('auto-advance', async () => {
+  const zip = await deck();
+  assert.match(await read(zip, 'ppt/slides/slide1.xml'), /advTm="3800"/);
+  assert.match(await read(zip, 'ppt/slides/slide2.xml'), /advTm="5800"/);
+});
+
+test('plays on entry', async () => {
+  const zip = await deck();
+  const ref = await read(await JSZip.loadAsync(fs.readFileSync(REFERENCE)), 'ppt/slides/slide1.xml');
+  for (const n of [1, 2]) {
+    const xml = await read(zip, `ppt/slides/slide${n}.xml`);
+    const timing = /<p:timing>[\s\S]*<\/p:timing>/.exec(xml)?.[0] || '';
+    assert.match(timing, /<p:audio>/);
+    assert.match(timing, /cmd="playFrom\(0\.0\)"/);
+    assert.deepEqual(timingNames(xml), timingNames(ref), `slide ${n} has the same timing tree as PowerPoint's`);
+    // The audio shape is off the slide, and the timing targets it.
+    const pic = /<p:pic>[\s\S]*?<\/p:pic>/.exec(xml)[0];
+    const id = /<p:cNvPr id="(\d+)"/.exec(pic)[1];
+    assert.match(timing, new RegExp(`<p:spTgt spid="${id}"/>`));
+    assert.match(pic, /<a:off x="-\d+"/);
+  }
+});
+
+test('notes hold the narration', async () => {
+  const notes = await read(await deck(), 'ppt/notesSlides/notesSlide1.xml');
+  assert.ok(notes.includes(BRIEFING.slides[0].say));
+  const notes2 = await read(await deck(), 'ppt/notesSlides/notesSlide2.xml');
+  assert.ok(notes2.includes('Owner&apos;s &quot;go/no-go&quot; $5k'));
+  const slide2 = await read(await deck(), 'ppt/slides/slide2.xml');
+  assert.ok(slide2.includes('R-02 Owner&apos;s &quot;go/no-go&quot; $5k &amp; &lt;data&gt;'), 'bullet text kept as written');
+});
+
+test('a slide without audio still advances on its own', async () => {
+  const silent = { ...BRIEFING, slides: BRIEFING.slides.map(({ audio, seconds, ...s }) => s) };
+  const zip = await JSZip.loadAsync(await toNarratedPptx(silent, { audioDir }));
+  assert.equal(zip.file('ppt/media/media1.wav'), null);
+  const xml = await read(zip, 'ppt/slides/slide1.xml');
+  assert.match(xml, /advTm="\d+"/);
+  assert.doesNotMatch(xml, /<p:timing>/);
+});
+
+function callTool(root, name, args) {
+  const input = [{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }].map((x) => JSON.stringify(x)).join('\n') + '\n';
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(ROOT, 'tools', 'office-mcp.js')], {
+      env: { ...process.env, OFFICE_MCP_ROOT: root, OFFICE_MCP_READONLY: '0', LUMEN_DATA: path.join(temp, 'data'), LUMEN_SNAPSHOT_DIR: '' },
+    });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; if (out.includes('\n')) child.stdin.end(); });
+    child.on('error', reject);
+    child.on('close', () => { try { resolve(JSON.parse(out.trim().split('\n')[0]).result); } catch (e) { reject(new Error(`${e.message}: ${out}`)); } });
+    child.stdin.write(input);
+  });
+}
+
+test('tool over stdio', { timeout: 240000 }, async () => {
+  const root = path.join(temp, 'demo');
+  fs.cpSync(path.join(ROOT, 'demo'), root, { recursive: true });
+  const r = await callTool(root, 'build_video_briefing', { plan: 'Contoso CRM Migration.xml', raid: 'CRM Migration - RAID Log.xlsx', audience: 'executive' });
+  assert.ok(!r.isError, r.content[0].text);
+  const out = JSON.parse(r.content[0].text);
+  assert.match(out.saved, /briefing\.pptx$/);
+  const folder = path.dirname(out.saved);
+  assert.equal(path.basename(path.dirname(folder)), 'Briefings');
+  assert.ok(fs.existsSync(path.join(folder, 'briefing.json')));
+  const b = JSON.parse(fs.readFileSync(path.join(folder, 'briefing.json'), 'utf8'));
+  const wavs = fs.readdirSync(path.join(folder, 'audio')).filter((f) => f.endsWith('.wav'));
+  assert.equal(wavs.length, b.slides.length);
+  assert.equal(out.slides, b.slides.length);
+  assert.ok(b.slides.every((s, i) => s.audio === `audio/${String(i + 1).padStart(2, '0')}.wav` && s.seconds > 0));
+  assert.ok(fs.readdirSync(folder).some((f) => f.endsWith('.vtt')));
+  assert.ok(fs.readdirSync(folder).some((f) => f.endsWith('.srt')));
+  assert.ok(Array.isArray(out.narrativeRejected) && Array.isArray(out.dropped));
+  assert.ok(['available', 'needs PowerPoint'].includes(out.video));
+  assert.ok(out.seconds > 0);
+  if (process.platform !== 'win32') assert.ok(out.warning);
+});

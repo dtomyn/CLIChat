@@ -31,6 +31,7 @@ const programMap = require('./program-map/build');
 const mapQuery = require('./program-map/query');
 const mapChanges = require('./program-map/changes');
 const fileProposals = require('../lib/file-proposals');
+const briefingDeck = require('./briefing/deck');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
 // Every folder this chat can use: the project folder first, then the chat's other folders.
@@ -83,6 +84,14 @@ function walk(dir, depth = 0, out = []) {
   return out;
 }
 const statOf = (f) => { try { return fs.statSync(f); } catch { return null; } }; // null for a broken link
+
+// settings.briefing ({ voice, say }) from Lumen's data folder; older installs (and a server run outside Lumen) have none.
+function briefingSettings() {
+  try {
+    const s = JSON.parse(fs.readFileSync(path.join(process.env.LUMEN_DATA, 'settings.json'), 'utf8'));
+    return s && s.briefing && typeof s.briefing === 'object' ? s.briefing : {};
+  } catch { return {}; }
+}
 
 const write = (fn) => (READ_ONLY ? () => { throw Object.assign(new Error('Editing files is turned off for this chat. Switch "What can Lumen do?" to "Create & edit files".'), { friendly: true }); } : fn);
 
@@ -336,6 +345,31 @@ const TOOLS = [
     description: 'Write the weekly status pack into "Status reports/<status date>/": status.json (the status model, with a Delivery progress block when a backlog export is given), a detailed status report (Markdown, which can be saved as Word) and a one-page executive dashboard (HTML, with milestones you can open to see the work they depend on). All facts are calculated from the files. Your narrative and decisionsNeeded are shown separately and labelled as AI-written; if the narrative names a different RAG rating from the calculated one, the pack flags it. Everything is saved as a Draft for PMO review.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The project plan' }, raid: { type: 'string', description: 'Optional RAID log workbook' }, backlog: { type: 'string', description: 'Optional Azure DevOps work-item export, for the Delivery progress section' }, tagPrefix: { type: 'string' }, statusDate: { type: 'string' }, narrative: { type: 'string', description: '3 to 5 sentences for executives, based only on get_status_facts' }, decisionsNeeded: { type: 'array', items: { type: 'string' }, description: 'Decisions or support needed from leadership, each citing the task or RAID ID' } }, required: ['path'] },
     run: write((a) => { const f = resolveIn(a.path); return status.buildReport(f, { raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, tagPrefix: a.tagPrefix, root: rootOf(f), statusDate: a.statusDate, narrative: a.narrative, decisionsNeeded: a.decisionsNeeded }); }),
+  },
+  {
+    name: 'build_video_briefing',
+    description: 'Make a two-minute narrated briefing from the status facts of a Microsoft Project plan (and optional RAID log): a self-running PowerPoint deck with the narration spoken by Windows speech, saved in "Briefings/<status date> - <Executive|Team|Decisions>/" with briefing.json, the narration (audio/NN.wav) and captions (.vtt, .srt). Code writes every spoken fact from the status model. You may give one sentence of tone per slide in narrative (slide ids: title, rag, milestones, changes, risks, decisions, late, actions, next, close) without numbers, dates or IDs: a line with a number, date or ID that is not on that slide is rejected (narrativeRejected) and never spoken; report rejected lines to the person. kind "decisions" briefs the decisions taken since a date, from the RAID log and an ADR folder. video says whether an MP4 can be made from the deck later (it needs PowerPoint).',
+    inputSchema: { type: 'object', properties: {
+      plan: { type: 'string', description: 'The project plan (.mpp/.xml)' },
+      raid: { type: 'string', description: 'Optional RAID log workbook' },
+      backlog: { type: 'string', description: 'Optional Azure DevOps work-item export' },
+      kind: { type: 'string', enum: ['status', 'decisions'], description: 'status (default) or decisions' },
+      audience: { type: 'string', enum: ['executive', 'team'], description: 'executive (default) or team' },
+      since: { type: 'string', description: 'YYYY-MM-DD: for kind decisions, decisions taken on or after this date' },
+      adrs: { type: 'string', description: 'Optional ADR folder, for kind decisions' },
+      voice: { type: 'string', description: 'Optional Windows voice name; default from Settings, else Microsoft Mark or the first English voice (a French voice for language fr)' },
+      language: { type: 'string', enum: ['en', 'fr'], description: 'en (default) or fr' },
+      narrative: { type: 'object', additionalProperties: { type: 'string' }, description: '{ "<slide id>": "one sentence of tone, no numbers" }' },
+      statusDate: { type: 'string', description: 'YYYY-MM-DD; defaults to the plan status date' },
+    }, required: ['plan'] },
+    run: write((a) => {
+      const f = resolveIn(a.plan);
+      return briefingDeck.buildVideoBriefing(f, {
+        raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, adrs: a.adrs ? resolveIn(a.adrs) : null, root: rootOf(f),
+        kind: a.kind === 'decisions' ? 'decisions' : 'status', audience: a.audience === 'team' ? 'team' : 'executive', since: a.since, voice: a.voice,
+        language: a.language === 'fr' ? 'fr' : 'en', narrative: a.narrative, statusDate: a.statusDate, settings: briefingSettings(),
+      });
+    }),
   },
   {
     name: 'read_transcript',

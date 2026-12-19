@@ -452,7 +452,7 @@ function notesXml(lines) {
 }
 
 /** Turn the deck model into slide specs: [{ layout: 'title'|'content', xml (shapes), links, notes }]. */
-function buildSlides(deck, pkg, { label }) {
+function buildSlides(deck, pkg, { label, onePage = false }) {
   const { title: tl, content: cl } = pickLayouts(pkg.layouts);
   const findRect = (layout, pred) => layout.phs.find(pred)?.rect || pkg.masterPhs.find(pred)?.rect;
   const g = geometry(pkg.cx, pkg.cy);
@@ -475,7 +475,7 @@ function buildSlides(deck, pkg, { label }) {
   }
 
   for (const s of deck.slides) {
-    const pages = paginate(s.content, rowsPerPage);
+    const pages = onePage ? [{ paras: s.content.filter((p) => p.kind === 'p'), table: null }] : paginate(s.content, rowsPerPage);
     pages.forEach((page, n) => {
       const links = [];
       const w = textWriter(links);
@@ -552,11 +552,19 @@ async function dropSlides(zip, pkg, types) {
  * Returns { buffer, template: true|false, warning, slides, notes }.
  */
 async function toPptx(markdown, { title, template, label, properties } = {}) {
+  return writeDeck(parseDeck(markdown, { title }), { title, template, label, properties });
+}
+
+/**
+ * A deck model (parseDeck's shape) → .pptx, as toPptx. Two options for decks built in code (tools/briefing/deck.js):
+ * onePage keeps each slide on one slide (no "(cont.)" pages, so slide N of the package is slide N of the model), and
+ * extend(zip, { slides }) is called with the finished package (slides at ppt/slides/slide1.xml …) before it is zipped.
+ */
+async function writeDeck(deck, { title, template, label, properties, onePage = false, extend } = {}) {
   const t = await openTemplate(template);
   const zip = t.zip || basePackage(DEFAULT_BRAND, { title });
   const pkg = t.pkg || await readPackage(zip);
-  const deck = parseDeck(markdown, { title });
-  const slides = buildSlides(deck, pkg, { label });
+  const slides = buildSlides(deck, pkg, { label, onePage });
   const read = pkg.read;
 
   let types = await read('[Content_Types].xml');
@@ -633,6 +641,7 @@ async function toPptx(markdown, { title, template, label, properties } = {}) {
   zip.file('[Content_Types].xml', types.replace(CT.template, CT.presentation));
 
   if (properties && Object.keys(properties).length) await require('./md-export').setCustomProperties(zip, properties);
+  if (extend) await extend(zip, { slides: slides.length });
   const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
   return { buffer, template: !!t.zip, warning: t.warning || '', slides: slides.length, notes: slides.filter((s) => s.notes.length).length };
 }
@@ -658,4 +667,4 @@ async function readPptx(buffer) {
   return out;
 }
 
-module.exports = { toPptx, readPptx, parseDeck, basePackage, themeXml, relsXml, slideXml, phShape, geometry, CT, NS, DEFAULT_BRAND };
+module.exports = { toPptx, writeDeck, readPptx, parseDeck, basePackage, themeXml, relsXml, slideXml, phShape, geometry, CT, NS, DEFAULT_BRAND };
