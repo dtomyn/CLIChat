@@ -1,9 +1,20 @@
 'use strict';
-// Captions for a briefing (plan 30): one cue per sentence of what the slide shows (its bullets' `text`, never `say`).
+// Captions for a briefing (plan 30): one cue per sentence of the slide's written narration (`text`, never the spoken `say`; bullets only if a slide has no `text`).
 // A slide's `seconds` is shared across its sentences by word count; cues run back to back, with a gap after each slide
 // that matches the pause the narrated deck leaves before it moves on.
 
 const GAP = 0.8;
+
+const WORDS_PER_SECOND = 150 / 60;
+const MIN_SECONDS = 2;
+
+/** A slide's length: its `seconds` when set, otherwise estimated from the spoken words at about 150 words a minute (at least 2 s). */
+function slideSeconds(slide) {
+  const n = Number(slide?.seconds);
+  if (n > 0) return n;
+  const w = String(slide?.say ?? '').split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
+  return Math.max(MIN_SECONDS, w / WORDS_PER_SECOND);
+}
 
 const wordCount = (s) => Math.max(1, String(s).split(/\s+/).filter(Boolean).length);
 const sentences = (text) => String(text ?? '').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
@@ -13,8 +24,9 @@ function cues(briefing) {
   const out = [];
   let t = 0;
   for (const slide of briefing.slides || []) {
-    const lines = (slide.bullets || []).flatMap((b) => sentences(b.text));
-    const seconds = Number(slide.seconds) || 0;
+    // The written narration (`text`); bullets only for a slide that has none.
+    const lines = typeof slide.text === 'string' && slide.text.trim() ? sentences(slide.text) : (slide.bullets || []).flatMap((b) => sentences(b.text));
+    const seconds = slideSeconds(slide);
     const total = lines.reduce((n, l) => n + wordCount(l), 0);
     let at = t;
     for (const text of lines) {
@@ -43,4 +55,4 @@ function toSrt(briefing) {
   return body ? `${body}\n` : '';
 }
 
-module.exports = { toVtt, toSrt, cues, GAP };
+module.exports = { toVtt, toSrt, cues, slideSeconds, GAP };

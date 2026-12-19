@@ -215,8 +215,8 @@ test('durationSkipsExtraChunks', () => {
 test('vttCuesRunBackToBack', () => {
   const briefing = {
     slides: [
-      { id: 'a', seconds: 4, bullets: [{ text: 'First slide line.' }], say: 'Spoken one.' },
-      { id: 'b', seconds: 6, bullets: [{ text: 'Second slide, first sentence. Second sentence here too.' }], say: 'Spoken two. Spoken three.' },
+      { id: 'a', seconds: 4, text: 'First slide line.', bullets: [{ text: 'Not this' }], say: 'Spoken one.' },
+      { id: 'b', seconds: 6, text: 'Second slide, first sentence. Second sentence here too.', say: 'Spoken two. Spoken three.' },
     ],
   };
   const vtt = toVtt(briefing);
@@ -232,4 +232,27 @@ test('vttCuesRunBackToBack', () => {
   const srt = toSrt(briefing);
   assert.ok(srt.startsWith('1\n00:00:00,000 --> 00:00:04,000\n'));
   assert.ok(srt.includes('3\n') && srt.includes('00:00:10,800'));
+});
+
+test('slide text is the written narration and captions follow it', async () => {
+  const m = await demoModel();
+  const b = buildStatusBriefing(m, { audience: 'executive', narrative: { rag: 'The UAT work is on track.' } });
+  for (const sl of b.slides) assert.ok(sl.text && sl.say, sl.id);
+  const rag = b.slides.find((s) => s.id === 'rag');
+  assert.ok(rag.text.startsWith('The UAT work is on track.'));
+  assert.ok(rag.say.startsWith('The U A T work is on track.'));
+  assert.ok(!rag.text.includes('U A T'));
+  b.slides.forEach((s) => { s.seconds = 5; });
+  const vtt = toVtt(b);
+  assert.ok(vtt.includes('The UAT work is on track.'));
+  assert.ok(!vtt.includes('U A T'));
+});
+
+test('missing seconds are estimated from the spoken words', () => {
+  const { slideSeconds } = require('../tools/briefing/captions');
+  assert.equal(slideSeconds({ seconds: 3, say: 'x' }), 3);
+  assert.equal(slideSeconds({ say: 'Hi there.' }), 2);
+  assert.equal(slideSeconds({ say: Array(75).fill('word').join(' ') }), 30);
+  const vtt = toVtt({ slides: [{ id: 'a', text: 'One line.', say: 'One line.' }] });
+  assert.match(vtt, /00:00:00\.000 --> 00:00:02\.000/);
 });

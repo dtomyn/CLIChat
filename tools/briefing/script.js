@@ -226,7 +226,8 @@ function assemble(drafts, { language, narrative, say, limits = LIMITS }) {
   const render = (st) => {
     // `unsaid`: bullets shown but never spoken (AI-written lines whose numbers aren't facts).
     const view = st.d.items ? { ...st.d, items: st.d.items.slice(0, st.k), rest: st.d.items.length - st.k + (st.d.unsaid || 0) } : { ...st.d, rest: 0 };
-    st.say = spoken(T[st.d.template || st.d.id](view), map).replace(/\s+/g, ' ').trim();
+    st.text = T[st.d.template || st.d.id](view).replace(/\s+/g, ' ').trim(); // as written: on screen and in captions
+    st.say = spoken(st.text, map).replace(/\s+/g, ' ').trim();
     st.words = words(st.say);
   };
   for (const st of states) {
@@ -246,15 +247,16 @@ function assemble(drafts, { language, narrative, say, limits = LIMITS }) {
     if (!line) continue;
     const check = checkSpoken(line, st.facts);
     if (!check.ok) { rejected.push({ slide: st.d.id, unknown: check.unknown }); continue; }
-    const said = spoken(sentence(line), map);
+    const written = sentence(line);
+    const said = spoken(written, map);
     if (st.words + words(said) > limits.slideWords || total() + words(said) > limits.totalWords) {
       rejected.push({ slide: st.d.id, unknown: [], reason: 'Too long to fit the two-minute briefing.' });
       continue;
     }
-    st.say = `${said} ${st.say}`; st.words = words(st.say); st.from = 'narrative';
+    st.say = `${said} ${st.say}`; st.text = `${written} ${st.text}`; st.words = words(st.say); st.from = 'narrative';
   }
-  const slides = states.slice(0, limits.slides).map(({ d, say: s, from, facts }) => ({
-    id: d.id, title: d.title, layout: LAYOUT[d.id] || 'bullets', bullets: d.bullets, say: s, sayFrom: from, facts,
+  const slides = states.slice(0, limits.slides).map(({ d, say: s, text, from, facts }) => ({
+    id: d.id, title: d.title, layout: LAYOUT[d.id] || 'bullets', bullets: d.bullets, say: s, text, sayFrom: from, facts,
   }));
   return { slides, rejected };
 }
