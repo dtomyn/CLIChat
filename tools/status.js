@@ -45,6 +45,8 @@ function csvCell(v) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?Z?$/.exec(s);
   return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0))) : v;
 }
+const colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+
 async function readBook(file) {
   const wb = new ExcelJS.Workbook();
   // A CSV has no sheet names; name its sheet after the file so "Risk register.csv" is read as risks.
@@ -105,7 +107,7 @@ async function readRaid(file) {
         kind, id: String(get(c.id) || `${ws.name}-${r}`), title, owner: String(get(c.owner) || ''), status,
         open: !(CLOSED.test(status) || (kind === 'assumption' && VALIDATED.test(status.trim()))), score, priority, severity: severity(kind, score, priority),
         due: dueDate || dueText || null, dueDate, action: String(get(c.action) || ''),
-        relatedTask: get(c.task) ? String(get(c.task)) : null, source: { type: 'raid', ref: `${ws.name}!A${r}` },
+        relatedTask: get(c.task) ? String(get(c.task)) : null, source: { type: 'raid', ref: `${ws.name}!${colLetter(c.id > 0 ? c.id : 1)}${r}` },
       });
     }
   }

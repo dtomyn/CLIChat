@@ -294,7 +294,7 @@ const CASE_HEADERS = {
   expected: [/^step expected$/i, /^expected( result)?$/i], traces: [/^traces? to$/i, /^requirements?$/i], priority: [/^priority$/i], type: [/^type$/i], preconditions: [/^preconditions?$/i],
 };
 
-/** A test-case workbook → [{ id, title, type, priority, tracesTo: [], preconditions, steps: [{ action, expected }] }]. */
+/** A test-case workbook → [{ at: 'Sheet!B2' (the ID cell, or the title cell without an ID column), id, title, type, priority, tracesTo: [], preconditions, steps: [{ action, expected }] }]. */
 async function readTestCases(file) {
   if (!fs.existsSync(file)) throw friendly(`Can't find "${file}".`);
   if (/\.csv$/i.test(file)) throw friendly('Give the test-case workbook as .xlsx (the layout write_test_cases saves).');
@@ -315,7 +315,7 @@ async function readTestCases(file) {
       const get = (k) => (map[k] ? cellText(row.getCell(map[k])).trim() : '');
       const id = get('id'), title = get('title');
       if (id || title) {
-        cur = { id: id || `TC-${String(cases.length + 1).padStart(3, '0')}`, title: title || '(untitled)', type: testType(get('type') || 'SIT'), priority: get('priority'), tracesTo: list(get('traces')), preconditions: get('preconditions'), steps: [] };
+        cur = { at: `${ws.name}!${colLetter(map.id || map.title)}${r}`, id: id || `TC-${String(cases.length + 1).padStart(3, '0')}`, title: title || '(untitled)', type: testType(get('type') || 'SIT'), priority: get('priority'), tracesTo: list(get('traces')), preconditions: get('preconditions'), steps: [] };
         cases.push(cur);
       }
       if (cur && get('action')) cur.steps.push({ action: get('action'), expected: get('expected') });
