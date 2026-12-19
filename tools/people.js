@@ -15,17 +15,21 @@ const change = require('./change');
 const { citePath } = require('./confine');
 
 const EMAIL = /\S*@\S*/g;
-const PHONE = /\+?\d[\d\s().-]{6,}\d/g;
+// "name [at] domain.com", "name (at) domain (dot) com", "name at domain dot com"
+const OBFUSCATED = /[\w.+-]+\s*[[(]\s*at\s*[\])]\s*[\w-]+(?:(?:\s*[[(]\s*dot\s*[\])]\s*|\.)[\w-]+)+|\b[\w.+-]+\s+at\s+[\w-]+(?:\s+dot\s+[\w-]+)+\b/gi;
+// Phone numbers need phone-like grouping (so dates, IDs and versions survive), plus a trailing extension.
+const PHONE = /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s*|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?:\s*(?:ext\.?|x)\s*\d{1,6})?|\+\d[\d\s().-]{8,}\d(?:\s*(?:ext\.?|x)\s*\d{1,6})?/gi;
 const ROLE_WORD = /\b(lead|manager|owner|architect|analyst|sponsor|officer|team)\b/i;
 const STOP = new Set(['a', 'an', 'the', 'who', 'whom', 'is', 'are', 'was', 'were', 'do', 'does', 'did', 'to', 'of', 'for', 'and', 'or', 'in', 'on', 'at', 'about', 'ask', 'should', 'can', 'i', 'me', 'my', 'we', 'what', 'how', 'with', 'from', 'by', 'it', 'this', 'that', 'know', 'knows', 'owns', 'own']);
-const SKIP_DIRS = new Set(['node_modules', 'Published']);
+const SKIP_DIRS = new Set(['node_modules']);
 
 /** Remove email addresses and phone numbers from any string. */
-const scrub = (s) => String(s ?? '').replace(EMAIL, '').replace(PHONE, '').replace(/\s{2,}/g, ' ').trim();
+const stripContact = (s, to = '') => String(s ?? '').replace(OBFUSCATED, to).replace(EMAIL, to).replace(PHONE, to);
+const scrub = (s) => stripContact(s).replace(/\s{2,}/g, ' ').trim();
 
 /** A tidy person name, or null: no contact details, brackets or "(fictional)"; "Smith, Dana" becomes "Dana Smith". */
 function normaliseName(raw) {
-  let s = String(raw ?? '').replace(PHONE, ' ').replace(EMAIL, ' ');
+  let s = stripContact(raw, ' ');
   s = s.replace(/\(\s*fictional\s*\)/gi, ' ').replace(/\([^)]*\)|\[[^\]]*\]|<[^>]*>/g, ' ').replace(/[<>()[\]*_`]/g, ' ');
   s = s.replace(/\s+/g, ' ').replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g, '').trim();
   const m = /^([^,]+),\s*([^,]+)$/.exec(s);
@@ -59,7 +63,8 @@ const walk = (dir, depth, out) => {
   }
 };
 
-const site = (root, file, extra = {}) => ({ file: scrub(citePath(root, file)), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== '' && v !== null).map(([k, v]) => [k, typeof v === 'string' ? scrub(v) : v])) });
+// file and at come from paths and cell references, so they are never scrubbed; free text (heading) is.
+const site = (root, file, extra = {}) => ({ file: citePath(root, file), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== '' && v !== null).map(([k, v]) => [k, k === 'heading' ? scrub(v) : v])) });
 
 /** Read every source in the folder. `files` (absolute or root-relative paths) defaults to everything under root. */
 async function readPeople(root, files) {
@@ -77,14 +82,29 @@ async function readPeople(root, files) {
   const caps = [];
   for (const f of capFiles) await tryRead(f, async () => { const c = await capacity.readCapacity(f); caps.push([f, c]); for (const p of c.people) if (p.role && p.role !== '(no role)') roleSet.add(p.role.toLowerCase()); });
   for (const f of all.filter((x) => xlsx(x) && /roles/i.test(base(x)))) await tryRead(f, async () => { for (const r of await change.readRoles(f)) roleSet.add(String(r.role).toLowerCase()); });
-  const isRole = (v) => { const t = String(v).replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); return roleSet.has(t) || ROLE_WORD.test(t); };
+  // A value is a role, a person, or a person with a role ("Dana Smith, Delivery Lead", "Dana Smith - Team Lead", "Priya Shah Lead").
+  const cleanValue = (v) => stripContact(v, ' ').replace(/\([^)]*\)|\[[^\]]*\]|<[^>]*>/g, ' ').replace(/[*_`]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g, '').trim();
+  const classify = (raw) => {
+    const v = cleanValue(raw);
+    if (!v) return null;
+    if (roleSet.has(v.toLowerCase())) return { role: v };
+    const split = /^(.+?)\s*(?:,|\s[-–—]\s)\s*(.+)$/.exec(v);
+    if (split) { const right = classify(split[2]); if (right && right.role && !classify(split[1]).role) { const l = classify(split[1]); return { name: l.name, roles: [right.role, ...(l.roles || [])] }; } }
+    const tokens = v.split(' ');
+    let k = tokens.length;
+    while (k > 0 && ROLE_WORD.test(tokens[k - 1]) && /^[\p{L}]+$/u.test(tokens[k - 1])) k--;
+    if (k === tokens.length) return { name: v };
+    if (k >= 2 && tokens.slice(0, k).every((t) => /^\p{Lu}/u.test(t))) return { name: normaliseName(tokens.slice(0, k).join(' ')), roles: [tokens.slice(k).join(' ')] };
+    return { role: v };
+  };
   const roleOwners = [];
-  const addOwned = (raw, topic, how, s, roles) => {
+  const addOwned = (raw, topic, how, s, roles = []) => {
     for (const part of String(raw ?? '').split(/;|\s+and\s+|\s*&\s*/i)) {
-      const name = normaliseName(part);
-      if (!name) continue;
-      if (isRole(name)) roleOwners.push({ role: name, topic: scrub(topic), how, site: s });
-      else found.push({ name, topic: scrub(topic), how, site: s, roles });
+      const c = classify(part);
+      if (!c) continue;
+      if (c.role) { roleOwners.push({ role: scrub(c.role), topic: scrub(topic), how, site: s }); continue; }
+      const name = normaliseName(c.name);
+      if (name) found.push({ name, topic: scrub(topic), how, site: s, roles: [...roles, ...(c.roles || [])] });
     }
   };
 

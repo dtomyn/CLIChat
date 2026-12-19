@@ -85,3 +85,49 @@ test('noEmailAnywhere: emails in titles, owners and snippets never come out', as
   assert.ok(!/@/.test(JSON.stringify(r)), JSON.stringify(r));
   assert.ok(!/613/.test(JSON.stringify(r)));
 });
+
+test('publishedLog: the Approver column of Published/publishing-log.xlsx is read', async () => {
+  const root = tmp();
+  fs.mkdirSync(path.join(root, 'Published'));
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Log');
+  ws.addRow(['Source', 'Revision', 'Published at', 'Approver', 'Version', 'Destination', 'Library', 'Format']);
+  ws.addRow(['Knowledge/PID.md', 'abc', '2026-10-30', 'Dana Smith <dana@contoso.com>', '1.0', 'Published/Knowledge/PID.docx', 'Knowledge', 'docx']);
+  await wb.xlsx.writeFile(path.join(root, 'Published', 'publishing-log.xlsx'));
+  const r = await people.readPeople(root);
+  const a = r.people.find((p) => p.name === 'Dana Smith').areas.find((x) => x.how === 'published');
+  assert.ok(a && a.site.file === 'Published/publishing-log.xlsx');
+});
+
+test('roleAndNameValues: a name with a role keeps the person; a bare role stays a role', async () => {
+  const root = tmp();
+  fs.writeFileSync(path.join(root, 'A.md'), 'Owner: Dana Smith, Delivery Lead\n');
+  fs.writeFileSync(path.join(root, 'B.md'), 'Owner: Ben Carter - Team Lead\n');
+  fs.writeFileSync(path.join(root, 'C.md'), 'Owner: Priya Shah Lead\n');
+  fs.writeFileSync(path.join(root, 'D.md'), 'Owner: Delivery Lead (fictional)\n');
+  const r = await people.readPeople(root);
+  const by = (n) => r.people.find((p) => p.name === n);
+  assert.deepEqual(by('Dana Smith').roles, ['Delivery Lead']);
+  assert.deepEqual(by('Ben Carter').roles, ['Team Lead']);
+  assert.deepEqual(by('Priya Shah').roles, ['Lead']);
+  assert.equal(r.people.length, 3);
+  assert.ok(r.roleOwners.some((x) => x.role === 'Delivery Lead'));
+});
+
+test('scrubKeepsFacts: dates, IDs, versions and file names survive; phones and obfuscated emails go', async () => {
+  const s = people.scrub;
+  for (const keep of ['Go-live 2026-10-30', 'Phase 10 20 30 40', 'BR-001', 'Release 1.2.3']) assert.equal(s(keep), keep);
+  for (const v of ['613-555-0100', '+1 (613) 555-0100', '613.555.0100', '(613) 555-0100']) assert.equal(s(`Call ${v} now`), 'Call now', v);
+  assert.equal(people.normaliseName('Dana Smith 613-555-0100 ext 12'), 'Dana Smith');
+  assert.equal(people.normaliseName('Dana Smith 613-555-0100 x123'), 'Dana Smith');
+  assert.equal(people.normaliseName('Dana Smith dana [at] contoso.com'), 'Dana Smith');
+  assert.equal(people.normaliseName('Dana Smith dana (at) contoso (dot) com'), 'Dana Smith');
+  assert.equal(people.normaliseName('Dana Smith dana at contoso dot com'), 'Dana Smith');
+
+  const root = tmp();
+  fs.writeFileSync(path.join(root, 'Status 2026-10-30.md'), '# Go-live 2026-10-30\n\nOwner: Dana Smith\n');
+  const r = await people.readPeople(root);
+  const a = r.people[0].areas[0];
+  assert.equal(a.site.file, 'Status 2026-10-30.md');
+  assert.equal(a.topic, 'Go-live 2026-10-30');
+});
