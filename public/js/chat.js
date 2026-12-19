@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, extOf, toast } from './utils.js';
 import { highlight, md } from './markdown.js';
-import { assistantById, isLive, pillFolders, provider, savedTo, S } from './state.js';
+import { assistantById, folderOf, isLive, pillFolders, provider, savedTo, S } from './state.js';
 import { classifyError } from './engine-text.js';
 import { go, pageMayFocus, setNav } from './router.js';
 import { deleteConv, refreshConvs, renameConv, renderConvList } from './sidebar.js';
@@ -15,6 +15,7 @@ import { saveEdit, setEditing } from './chat-actions.js';
 import { folderMenu, openDrawer } from './folder.js';
 import { joinReply } from './streaming.js';
 import { changesLineHTML, fileUndoHTML } from './file-changes.js';
+import { briefingCardHTML } from './briefing.js';
 
 async function openConversation(id) {
   // The person may have moved on (another chat or page) while this one loaded: then draw nothing.
@@ -156,7 +157,7 @@ function assistantInner(m, a, live, conv = S.current) {
       <div class="steps-list">${tools.map((t) => `<div class="step ${t.ok === false ? 'fail' : ''}"><span class="step-state">${t.ok === undefined && live ? '<span class="spinner"></span>' : icon(t.ok === false ? 'x' : 'check')}</span>${icon(t.icon)}<span>${esc(t.label)}</span></div>`).join('')}</div>
     </div>` : ''}
     ${m.content ? `<div class="md">${md(m.content, live)}</div>` : live && !running ? `<div class="thinking"><span class="orb"></span><span class="shimmer">${esc(a.name)} is thinking…</span></div>` : ''}
-    ${files.length ? `<div class="file-cards">${files.map((f) => `<div><button class="file-card" data-open-file="${esc(f)}" title="Open ${esc(f)}"><span class="file-icon">${esc(extOf(f))}</span><span class="file-info"><b>${esc(baseName(f))}</b><small>Saved to ${esc(savedTo(f, conv))} · Click to open</small></span></button>${/\.(xlsx|xml|docx|md|markdown|txt|csv)$/i.test(f) ? `<button class="btn ghost sm" data-diff-file="${esc(f)}" title="${esc(LUMEN_ONLY_TIP)}">See changes / Compare with…</button>` : ''}${fileUndoHTML(m, f, live)}</div>`).join('')}</div>` : ''}
+    ${files.length ? `<div class="file-cards">${files.map((f) => `<div><button class="file-card" data-open-file="${esc(f)}" title="Open ${esc(f)}"><span class="file-icon">${esc(extOf(f))}</span><span class="file-info"><b>${esc(baseName(f))}</b><small>Saved to ${esc(savedTo(f, conv))} · Click to open</small></span></button>${/\.(xlsx|xml|docx|md|markdown|txt|csv)$/i.test(f) ? `<button class="btn ghost sm" data-diff-file="${esc(f)}" title="${esc(LUMEN_ONLY_TIP)}">See changes / Compare with…</button>` : ''}${fileUndoHTML(m, f, live)}${live ? '' : briefingCardHTML(f, folderOf(f, conv))}</div>`).join('')}</div>` : ''}
     ${changesLineHTML(m, live)}
     ${(m.approvals || []).length ? `<div class="approval-cards">${m.approvals.map((id) => approvalCard(id, m)).join('')}</div>` : ''}
     ${m.error ? errorCard(m, conv) : ''}

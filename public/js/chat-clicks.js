@@ -11,6 +11,7 @@ import { branchFrom, rateReply, rewind, saveAsPrompt, saveEdit, saveReplyMenu, s
 import { showDiff } from './runs.js';
 import { redoChanges, undoChanges } from './file-changes.js';
 import { rerenderMsg } from './chat.js';
+import { briefingClick } from './briefing.js';
 
 function chatClicks(e) {
   const ap = e.target.closest('[data-ap-apply],[data-ap-discard],[data-ap-apply-all]');
@@ -23,8 +24,9 @@ function chatClicks(e) {
     }
     return;
   }
-  const t = e.target.closest('[data-toggle-steps],[data-copy-msg],[data-retry],[data-open-file],[data-pin-file],[data-diff-file],[data-copy-code],[data-copy-table],[data-starter],[data-suggest],[data-edit-msg],[data-edit-save],[data-edit-cancel],[data-branch],[data-go-conv],[data-save-as],[data-rate],[data-save-recipe],[data-see-summary],[data-undo-changes],[data-redo-changes],[data-undo-file],[data-redo-file]');
+  const t = e.target.closest('[data-toggle-steps],[data-copy-msg],[data-retry],[data-open-file],[data-pin-file],[data-diff-file],[data-copy-code],[data-copy-table],[data-starter],[data-suggest],[data-edit-msg],[data-edit-save],[data-edit-cancel],[data-branch],[data-go-conv],[data-save-as],[data-rate],[data-save-recipe],[data-see-summary],[data-undo-changes],[data-redo-changes],[data-undo-file],[data-redo-file],[data-briefing-play],[data-briefing-video]');
   if (!t) return;
+  if (t.dataset.briefingPlay || t.dataset.briefingVideo) return briefingClick(t);
   const c = S.current;
   const mid = t.closest('[data-mid]')?.dataset.mid;
   if (t.dataset.pinFile) setPins(c, [...new Set([...pinsFor(c), t.dataset.pinFile])]);

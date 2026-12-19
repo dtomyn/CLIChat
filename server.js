@@ -37,7 +37,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 // ---------- router ----------
 // Checked in this order; each returns without responding when the request isn't one of its routes.
-const ROUTES = ['core', 'pipelines', 'runs', 'files', 'connections', 'chat', 'schedules', 'library', 'backup', 'map'].map((name) => require(`./lib/server/routes/${name}`));
+const ROUTES = ['core', 'pipelines', 'runs', 'files', 'connections', 'chat', 'schedules', 'library', 'backup', 'map', 'briefings'].map((name) => require(`./lib/server/routes/${name}`));
 
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"

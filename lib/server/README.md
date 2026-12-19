@@ -18,6 +18,7 @@ Each file in `routes/` exports `async route(req, res, url, { resource, rid, acti
 | `library.js` | `assistants`, `recipes`, `prompts` (and `/:id/builtin` for a changed built-in; shared items from the team library added to the lists), `team-library` (status, `refresh`, `share`; intent 80) |
 | `backup.js` | `backup` (download a backup, `check` and `restore` one, open the automatic backups `folder`; intent 79) |
 | `map.js` | `map` (the program map of a notebook folder: summary, `build`, `node`, `ripple`, `findings`, `columns`; one build per folder at a time; plan 28) |
+| `briefings.js` | `briefings` (a briefing.json for the player, its narration from `Briefings/**/audio/`, and `video`: making the MP4 with PowerPoint, one job per deck, held in memory; plan 30) |
 
 To add an API route, put it in the matching file (or add a new file and list it in `ROUTES`). Keep `allowedRequest()` in front of it.
 

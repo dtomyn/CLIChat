@@ -1184,3 +1184,39 @@ body { font-size: 14.5px; }
 .hit-meta { font-size: 11px; color: var(--muted); }
 .msg-found { animation: msg-found 2.5s ease-out; border-radius: 10px; }
 @keyframes msg-found { 0%, 60% { background: var(--accent-soft); } 100% { background: transparent; } }
+
+/* Video briefings (plan 30): the player and a briefing deck's file card. The slide uses the deck's own colours
+   (tools/pptx.js DEFAULT_BRAND), so it looks the same in either theme. */
+.briefing-page { max-width: 1080px; }
+.briefing-page .muted { color: var(--muted); }
+.briefing-head-actions { display: flex; gap: 8px; }
+.briefing-note { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); color: var(--text-2); margin: 0 0 14px; }
+.briefing-note svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.briefing-stage { display: flex; gap: 16px; align-items: flex-start; }
+.briefing-frame { flex: 1; min-width: 0; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #FFFFFF; color: #2B2350; box-shadow: var(--shadow); border: 1px solid var(--border); container-type: inline-size; }
+.briefing-slide { height: 100%; box-sizing: border-box; padding: 5cqw 6cqw; border-top: 1.2cqw solid #4A36C4; display: flex; flex-direction: column; gap: 2cqw; }
+.briefing-slide h2 { margin: 0; font: 600 4.2cqw/1.15 var(--font); color: #2B2350; }
+.briefing-slide ul { margin: 0; padding-left: 3cqw; display: flex; flex-direction: column; gap: 1.4cqw; font-size: 2.4cqw; line-height: 1.3; color: #000000; }
+.briefing-slide li::marker { color: #4A36C4; }
+.briefing-slide.is-title { justify-content: center; background: #EEEAFB; }
+.briefing-slide.is-title h2 { font-size: 5.6cqw; }
+.briefing-slide.is-title p { margin: 0; font-size: 2.6cqw; color: #2B2350; }
+.briefing-sources { width: 300px; flex: none; max-height: 560px; overflow-y: auto; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 13px; }
+.briefing-sources[hidden] { display: none; }
+.briefing-sources h3 { margin: 0 0 8px; font-size: 15px; }
+.briefing-sources h4 { margin: 12px 0 4px; font-size: 13px; color: var(--text-2); }
+.briefing-sources ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.briefing-ref { font-weight: 600; color: var(--accent-text); }
+.briefing-caption { min-height: 3em; margin: 14px 0 6px; font-size: 16px; line-height: 1.45; text-align: center; color: var(--text); }
+.briefing-controls { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.briefing-controls [data-brief="prev"] svg { transform: rotate(90deg); }
+.briefing-count { margin-left: 8px; font-size: 13px; }
+.briefing-card { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.briefing-card[hidden] { display: none; }
+.briefing-card .file-card { min-width: 200px; }
+.briefing-card .briefing-error { flex-basis: 100%; color: var(--danger); font-size: 12px; }
+.briefing-progress { position: relative; width: 160px; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.briefing-progress span { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 3px; }
+.briefing-progress span.indeterminate { width: 35%; animation: briefing-slide-bar 1.4s ease-in-out infinite; }
+@keyframes briefing-slide-bar { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .briefing-progress span.indeterminate { animation: none; width: 100%; opacity: .5; } }
