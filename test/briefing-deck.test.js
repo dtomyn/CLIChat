@@ -129,3 +129,51 @@ test('tool over stdio', { timeout: 240000 }, async () => {
   assert.ok(out.seconds > 0);
   if (process.platform !== 'win32') assert.ok(out.warning);
 });
+
+// buildVideoBriefing with the speech engine stood in for: no PowerShell, so these run anywhere.
+function withVoice(stub, fn) {
+  const voiceTools = require('../tools/briefing/voice');
+  const real = { listVoices: voiceTools.listVoices, synthesise: voiceTools.synthesise };
+  Object.assign(voiceTools, stub);
+  return Promise.resolve().then(fn).finally(() => Object.assign(voiceTools, real));
+}
+const fakeSynth = (seen, warning) => async (jobs, opts) => {
+  seen.push(opts);
+  jobs.forEach((j) => { fs.mkdirSync(path.dirname(j.out), { recursive: true }); fs.writeFileSync(j.out, wav.silence(3)); });
+  return { files: jobs.map((j) => ({ out: j.out, seconds: 3 })), ...(warning ? { warning } : {}) };
+};
+function demoCopy(name) {
+  const root = path.join(temp, name);
+  fs.cpSync(path.join(ROOT, 'demo'), root, { recursive: true });
+  return root;
+}
+const run = (root, extra) => require('../tools/briefing/deck').buildVideoBriefing(path.join(root, 'Contoso CRM Migration.xml'), { raid: path.join(root, 'CRM Migration - RAID Log.xlsx'), root, ...extra });
+const briefingJson = (out) => JSON.parse(fs.readFileSync(path.join(out.folder, 'briefing.json'), 'utf8'));
+
+test('briefing.json records whether there is narration', { timeout: 120000 }, async () => {
+  const seen = [];
+  const spoken = await withVoice({ synthesise: fakeSynth(seen) }, () => run(demoCopy('narr-yes'), {}));
+  const yes = briefingJson(spoken);
+  assert.equal(yes.narration, true);
+  assert.equal(yes.warning, undefined);
+
+  const msg = "Windows speech isn't available on this computer, so the briefing was saved as a deck without narration.";
+  const silent = await withVoice({ synthesise: fakeSynth(seen, msg) }, () => run(demoCopy('narr-no'), {}));
+  const no = briefingJson(silent);
+  assert.equal(no.narration, false);
+  assert.equal(no.warning, msg);
+  assert.equal(silent.warning, msg);
+});
+
+test('a French briefing uses the Settings voice only when it is French', { timeout: 240000 }, async () => {
+  const voices = [{ name: 'Microsoft Mark', culture: 'en-US' }, { name: 'Microsoft Julie', culture: 'fr-FR' }, { name: 'Microsoft Paul', culture: 'fr-FR' }];
+  const voiceUsed = async (name, extra) => {
+    const seen = [];
+    await withVoice({ listVoices: async () => voices, synthesise: fakeSynth(seen) }, () => run(demoCopy(name), extra));
+    return seen[0].voice;
+  };
+  assert.equal(await voiceUsed('fr-en', { language: 'fr', settings: { voice: 'Microsoft Mark' } }), 'Microsoft Julie'); // English Settings voice is skipped
+  assert.equal(await voiceUsed('fr-fr', { language: 'fr', settings: { voice: 'Microsoft Paul' } }), 'Microsoft Paul'); // a French one wins
+  assert.equal(await voiceUsed('fr-explicit', { language: 'fr', voice: 'Microsoft Mark', settings: { voice: 'Microsoft Paul' } }), 'Microsoft Mark'); // explicit input always wins
+  assert.equal(await voiceUsed('en-conf', { settings: { voice: 'Microsoft Paul' } }), 'Microsoft Paul'); // English keeps the Settings voice
+});

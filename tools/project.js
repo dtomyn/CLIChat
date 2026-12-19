@@ -702,4 +702,4 @@ function lookahead(file, opts = {}) {
   };
 }
 
-module.exports = { load, readPlan, analyze, updatePlan, queryPlan, changeLog, lookahead, hasMsProject, iso, toDate, dateArg, numberArg, addDays, addWorkdays, workdaysBetween, isWorkday, recordVersion, earlierVersions, historyKey, criticalPath, workstreamOf };
+module.exports = { psq, load, readPlan, analyze, updatePlan, queryPlan, changeLog, lookahead, hasMsProject, iso, toDate, dateArg, numberArg, addDays, addWorkdays, workdaysBetween, isWorkday, recordVersion, earlierVersions, historyKey, criticalPath, workstreamOf };

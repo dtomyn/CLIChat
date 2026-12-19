@@ -15,7 +15,7 @@ const governance = require('../governance');
 const { findDeckTemplate } = require('../change');
 const { buildStatusBriefing, buildDecisionBriefing } = require('./script');
 const { DEFAULT_SAY } = require('./say');
-const { synthesise, listVoices } = require('./voice');
+const voiceTools = require('./voice'); // called as voiceTools.x so tests can stand in for the speech engine
 const { toVtt, toSrt, slideSeconds, GAP } = require('./captions');
 const { hasPowerPoint } = require('./video');
 
@@ -120,8 +120,14 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
   const say = { ...DEFAULT_SAY, ...(conf.say && typeof conf.say === 'object' ? conf.say : {}) };
   root = root || path.dirname(planFile);
   const m = await status.buildModel(planFile, { raid, backlog, root, statusDate });
-  let useVoice = voice || conf.voice || null;
-  if (!useVoice && language === 'fr') useVoice = (await listVoices()).find((v) => /^fr/i.test(v.culture || ''))?.name || null;
+  // An explicit voice wins. French briefings use the Settings voice only when it is a French one.
+  let useVoice = voice || null;
+  if (!useVoice && language !== 'fr') useVoice = conf.voice || null;
+  if (!useVoice && language === 'fr') {
+    const voices = await voiceTools.listVoices();
+    const isFr = (v) => /^fr/i.test(v.culture || '');
+    useVoice = (conf.voice && voices.find((v) => v.name === conf.voice && isFr(v))?.name) || voices.find(isFr)?.name || null;
+  }
   const common = { audience, language, narrative: narrative && typeof narrative === 'object' ? narrative : {}, say, voice: useVoice };
   let briefing;
   if (kind === 'decisions') {
@@ -138,7 +144,7 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
   fs.mkdirSync(audioDir, { recursive: true });
   const jobs = briefing.slides.map((s, i) => ({ text: s.say, out: path.join(audioDir, `${String(i + 1).padStart(2, '0')}.wav`) }));
   for (const j of jobs) snapshot.beforeWrite(j.out);
-  const speech = await synthesise(jobs, { voice: useVoice, fallback: 'silence' });
+  const speech = await voiceTools.synthesise(jobs, { voice: useVoice, fallback: 'silence' });
   briefing.slides.forEach((s, i) => { s.seconds = speech.files[i].seconds; s.audio = `audio/${path.basename(jobs[i].out)}`; });
 
   // Without speech the WAVs are silence: the deck then has no narration, only the timings.
@@ -146,7 +152,8 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
   const files = { json: path.join(folder, 'briefing.json'), pptx: path.join(folder, `${base}.pptx`), vtt: path.join(folder, `${base}.vtt`), srt: path.join(folder, `${base}.srt`) };
   const deck = await toNarratedPptx(forDeck, { audioDir, title: base, template: findDeckTemplate(root) || undefined });
   const writeFile = (file, data) => { snapshot.beforeWrite(file); fs.writeFileSync(file, data); };
-  writeFile(files.json, JSON.stringify(briefing, null, 2));
+  // Readers (the player, the file card) treat a missing 'narration' as true: older briefing.json files lack it.
+  writeFile(files.json, JSON.stringify({ ...briefing, narration: !speech.warning, ...(speech.warning ? { warning: speech.warning } : {}) }, null, 2));
   writeFile(files.pptx, deck);
   writeFile(files.vtt, toVtt(briefing));
   writeFile(files.srt, toSrt(briefing));
