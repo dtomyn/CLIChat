@@ -248,3 +248,74 @@ test('build alone records nothing; refresh records after saving', async (t) => {
   await refresh(root);
   assert.equal(changes.readChanges(root).length, 1);
 });
+
+// ---- Task 2: the watcher ----
+const mapWatch = require('../lib/server/map-watch');
+const mapBuild = require('../lib/server/map-build');
+const mapStore = require('../tools/program-map/store');
+
+const fakeStore = (workspace, chats = []) => ({
+  settings: { get: () => ({ workspace }) },
+  conversations: { list: () => chats.map((c, i) => ({ id: `c${i}`, ...c })) },
+});
+
+test('firstTickBaselines', async (t) => {
+  const root = folder(t);
+  const w = mapWatch.start({ store: fakeStore(root) });
+  t.after(() => w.stop());
+  await w.tick();
+  assert.ok(fs.existsSync(path.join(root, '.lumen', 'program-map', 'index.json')));
+  assert.ok(Object.keys(changes.loadChecks(root)).length, 'checks.json holds the baseline');
+  assert.deepEqual(changes.staleLinks(mapStore.load(root), changes.loadChecks(root)), []);
+});
+
+test('watchesRecentFoldersOnly', async (t) => {
+  const [home, recent, old, gone] = [folder(t), folder(t), folder(t), path.join(os.tmpdir(), 'pm-no-such-folder')];
+  const day = 86400000, now = Date.now();
+  const built = [];
+  const w = mapWatch.start({
+    store: fakeStore(home, [{ workspace: old, updatedAt: now - 8 * day }, { workspace: recent, updatedAt: now - day }, { workspace: gone, updatedAt: now }]),
+    build: async (ws) => { built.push(ws); },
+  });
+  t.after(() => w.stop());
+  await w.tick();
+  assert.deepEqual(built, [home, recent]);
+  assert.ok(!built.includes(old) && !built.includes(gone));
+});
+
+test('at most ten folders are watched', async (t) => {
+  const dirs = Array.from({ length: 12 }, () => folder(t));
+  const built = [];
+  const w = mapWatch.start({ store: fakeStore(dirs[0], dirs.slice(1).map((d) => ({ workspace: d, updatedAt: Date.now() }))), build: async (ws) => { built.push(ws); } });
+  t.after(() => w.stop());
+  await w.tick();
+  assert.equal(built.length, 10);
+});
+
+test('refreshIsSerial', async (t) => {
+  let active = 0, peak = 0, calls = 0;
+  const w = mapWatch.start({
+    store: fakeStore('x'),
+    build: async () => { calls++; active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 20)); active--; },
+  });
+  t.after(() => w.stop());
+  await Promise.all([w.refresh('/a'), w.refresh('/a'), w.tick()]);
+  assert.equal(calls >= 2, true);
+  assert.equal(peak, 1);
+});
+
+test('a failing build never throws out of the watcher', async (t) => {
+  const root = folder(t);
+  const w = mapWatch.start({ store: fakeStore(root), build: async () => { throw new Error('boom'); } });
+  t.after(() => w.stop());
+  await w.tick();
+  await w.refresh(root);
+});
+
+test('the route guard and the watcher share one build per folder', async (t) => {
+  const root = folder(t);
+  const [a, b] = [mapBuild.rebuild(root), mapBuild.rebuild(root)];
+  assert.equal(a, b);
+  await a;
+  assert.equal(mapBuild.running(root), undefined);
+});

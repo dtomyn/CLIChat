@@ -11,6 +11,7 @@ fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(PROJECT, { recursive: true });
 process.env.LUMEN_DATA = DATA;
 process.env.PORT = String(PORT);
+process.env.LUMEN_NO_MAP_WATCH = '1'; // the map is built by the tests' own requests, not on a timer
 
 const store = require('../lib/store');
 // E2E_ENGINE=copilot or =claude runs that real CLI (uses your sign-in); otherwise the stand-in engine below.
