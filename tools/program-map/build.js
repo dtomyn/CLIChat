@@ -3,6 +3,9 @@
 // is written. Incremental: a file whose content hash matches the previous index keeps its items and links, so only
 // changed files are read again. One unreadable file (a OneDrive placeholder still downloading, a damaged workbook)
 // records its error and the rest of the map is built.
+//
+// Each build also compares the definitions' fingerprints with the previous index: changes are appended to
+// changes.jsonl and links not checked yet are recorded as checked against the current version (changes.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -10,7 +13,8 @@ const { citePath, outsideRoot } = require('../confine');
 const snapshot = require('../snapshot');
 const controls = require('../controls');
 const store = require('./store');
-const { EXTRACTORS, sniff, docNode, node, TEXT } = require('./extractors');
+const changes = require('./changes');
+const { EXTRACTORS, sniff, docNode, node, fingerprintRows, TEXT } = require('./extractors');
 const ids = require('../ids');
 
 const EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.docx', '.docm', '.xlsx', '.xlsm', '.csv', '.xml', '.yaml', '.yml', '.json']);
@@ -59,7 +63,7 @@ async function extractFile(full, rel, ext, shared) {
   for (const ex of EXTRACTORS) {
     if (!ex.match(rel, ext, sn)) continue;
     const r = await ex.extract(full, ctx);
-    if (r) return { extractor: ex.name, nodes: r.nodes, edges: r.edges };
+    if (r) { if (sn.wb) fingerprintRows(r.nodes, sn.wb); return { extractor: ex.name, nodes: r.nodes, edges: r.edges }; }
   }
   return { extractor: null, nodes: [], edges: [] };
 }
@@ -90,12 +94,14 @@ function merge(files) {
 
 /**
  * Build (or refresh) the program map of `root` and the chat's other `folders`.
- * Returns { index, changed: [rel], removed: [rel], errors: [{ file, message }] }. Does not save it (store.save does).
+ * Returns { index, changed: [rel], removed: [rel], errors: [{ file, message }], definitionChanges }. Does not save the
+ * index (store.save does), but records definition changes and new links' checks beside it.
  */
 async function build(root, { folders = [], previous = store.load(root), limit = LIMIT } = {}) {
   root = path.resolve(root);
   const tops = [root, ...folders.map((f) => path.resolve(f)).filter((f) => key(f) !== key(root))];
-  const prevFiles = previous && previous.version === store.VERSION && previous.files ? previous.files : {};
+  const prevIndex = previous && previous.version === store.VERSION && previous.files ? previous : null;
+  const prevFiles = prevIndex ? prevIndex.files : {};
   const errors = [];
   const all = [];
   for (const top of tops) all.push(...walk(top));
@@ -178,7 +184,21 @@ async function build(root, { folders = [], previous = store.load(root), limit = 
   }
   for (const [rel, f] of Object.entries(files)) if (f.error) errors.push({ file: rel, message: f.error });
   const { nodes, edges } = merge(files);
-  return { index: { version: store.VERSION, root, builtAt: new Date().toISOString(), files, nodes, edges }, changed, removed, errors };
+  const index = { version: store.VERSION, root, builtAt: new Date().toISOString(), files, nodes, edges };
+  return { index, changed, removed, errors, definitionChanges: record(root, prevIndex, index) };
+}
+
+// The definition changes since the previous index (none on a first build), appended to changes.jsonl; then every link
+// not checked yet is recorded as checked against the current version (D3). An unwritable folder still gets the list.
+function record(root, previous, index) {
+  let found = changes.detectChanges(previous, index);
+  try {
+    if (found.length) found = changes.appendChanges(root, found);
+    const before = changes.loadChecks(root);
+    const after = changes.baseline(index, before);
+    if (JSON.stringify(after) !== JSON.stringify(before)) changes.saveChecks(root, after);
+  } catch { /* the map still answers from the fresh result */ }
+  return found;
 }
 
 /** build() and save the result. A folder that can't be written still gets the fresh map back. */

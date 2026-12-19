@@ -1,5 +1,6 @@
 'use strict';
-// Where a notebook folder's program map is kept: <folder>/.lumen/program-map/index.json. It is Lumen's own cache, never
+// Where a notebook folder's program map is kept: <folder>/.lumen/program-map/index.json, with checks.json and
+// changes.jsonl beside it (tools/program-map/changes.js). It is Lumen's own cache, never
 // a user document, so it is written also in a read-only chat. tools/ must not require the server store (lib/store.js),
 // so its temp file + rename write is copied here.
 
@@ -7,10 +8,15 @@ const fs = require('fs');
 const path = require('path');
 const { safeDir } = require('../snapshot');
 
-const VERSION = 1;
+// 2: definition sites carry a fingerprint (hash, body). An older index is read as none, so the map is built afresh.
+const VERSION = 2;
 const DIR = path.join('.lumen', 'program-map');
 
-const indexPath = (root) => path.join(path.resolve(root), DIR, 'index.json');
+/** A file of the program map folder: index.json, checks.json, changes.jsonl. */
+const filePath = (root, name) => path.join(path.resolve(root), DIR, name);
+const indexPath = (root) => filePath(root, 'index.json');
+/** Makes the folder one step at a time inside `root` (a link leading elsewhere is refused). */
+const ensureDir = (root) => safeDir(path.resolve(root), DIR);
 
 /** The saved index, or null when there is none, it can't be read, or it was written by another version. */
 function load(root) {
@@ -41,8 +47,8 @@ function writeText(file, text) {
 
 /** Saves the index. The folder is made one step at a time inside `root` (a link leading elsewhere is refused). */
 function save(root, index) {
-  safeDir(path.resolve(root), DIR);
+  ensureDir(root);
   writeText(indexPath(root), JSON.stringify(index));
 }
 
-module.exports = { VERSION, indexPath, load, save };
+module.exports = { VERSION, indexPath, filePath, ensureDir, load, save, writeText };

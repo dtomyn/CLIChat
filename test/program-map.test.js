@@ -88,7 +88,7 @@ test('EXTRACTORS are tried in the planned order', () => {
 
 test('builds from the aidlc sample', async () => {
   const { root, first: { index } } = await fixtureFolder();
-  assert.equal(index.version, 1);
+  assert.equal(index.version, 2);
   assert.equal(index.root, root);
   const byKind = {};
   for (const n of Object.values(index.nodes)) if (n.defs.length) byKind[n.kind] = (byKind[n.kind] || 0) + 1;

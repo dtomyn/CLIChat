@@ -9,6 +9,10 @@
 //
 // Edges point from the citing item to the cited one (US-031 → FD-012). A mention in a document that is not inside a
 // definition is cited by the document itself, DOC:<rel>.
+//
+// A definition site also carries its fingerprint (hash, body; see changes.js): a heading's section body, a table row's
+// or workbook row's cells as "Header: value" lines. Workbook rows are fingerprinted after extraction (fingerprintRows),
+// from the row the definition's cell is on. Mention sites carry none.
 
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +27,7 @@ const backlog = require('../backlog');
 const change = require('../change');
 const governance = require('../governance');
 const openapi = require('../openapi');
+const { fingerprint, rowText } = require('./changes');
 
 const KIND = { ...Object.fromEntries(ids.FAMILIES.map((f) => [f.family, f.kind])), DOC: 'Document', CIA: 'Change impact', OTHER: 'Item' };
 const EXTERNAL = new Set(ids.FAMILIES.filter((f) => f.external).map((f) => f.family));
@@ -50,13 +55,17 @@ const colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 // ------------------------------------------------------------------ shapes (all sites and nodes are made here)
-/** Where something is written: { file, at?, heading?, line?, text } with at most 200 characters of context. */
-function site(file, { at, heading, line, text } = {}) {
+/**
+ * Where something is written: { file, at?, heading?, line?, text } with at most 200 characters of context. A
+ * definition's site is given its `body` (the definition's text) and gets { hash, body } from it.
+ */
+function site(file, { at, heading, line, text, body } = {}) {
   const s = { file };
   if (at) s.at = at;
   if (heading) s.heading = heading;
   if (line) s.line = line;
   s.text = oneLine(text).slice(0, 200);
+  if (body != null) Object.assign(s, fingerprint(body));
   return s;
 }
 function node(id, family, title, def) {
@@ -311,7 +320,8 @@ const adr = {
     if (!a.id) return null;
     const { lines, headings } = governance.scan(text);
     const title = headings.find((h) => h.level === 1) || headings[0];
-    const nodes = [node(a.id, 'ADR', a.title, site(rel, { heading: title && title.text, line: title ? title.line : 1, text: `${a.id} ${a.title}` }))];
+    const body = lines.filter((l) => !title || l.line !== title.line).map((l) => l.text).join('\n');
+    const nodes = [node(a.id, 'ADR', a.title, site(rel, { heading: title && title.text, line: title ? title.line : 1, text: `${a.id} ${a.title}`, body }))];
     const lineOf = (id) => lines.find((l) => found(l.text, ['ADR']).some((m) => m.id === id)) || { line: 1, text: '' };
     const at = (l) => site(rel, { heading: l.heading, line: l.line, text: l.text });
     const edges = a.supersedes.map((s) => edge(a.id, s, 'supersedes', 'field', at(lineOf(s))));
@@ -344,6 +354,17 @@ const openapiEx = {
 
 const ID_HEADER = /^(id|ref|#|key)$/i;
 const TITLE_HEADER = /title|name|summary|statement|requirement|description/i;
+const HEADING = /^(#{1,6})\s+(.+?)\s*#*$/;
+// The body of the heading on lines[i]: the lines after it up to the next heading of the same or a higher level.
+function sectionBody(lines, i, level) {
+  const out = [];
+  for (let j = i + 1; j < lines.length; j++) {
+    const h = HEADING.exec(lines[j].text);
+    if (h && h[1].length <= level) break;
+    out.push(lines[j].text);
+  }
+  return out.join('\n');
+}
 
 const text = {
   name: 'text',
@@ -353,11 +374,11 @@ const text = {
     const { lines } = governance.scan(governance.readText(full));
     const nodes = [], edges = [];
     const stack = []; // [{ level, id }] the headings above the current line
-    let table = null; // { idCol, titleCol }
+    let table = null; // { header, idCol, titleCol }
     const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
-    for (const l of lines) {
+    lines.forEach((l, i) => {
       const s = site(rel, { heading: l.heading, line: l.line, text: l.text });
-      const h = /^(#{1,6})\s+(.+?)\s*#*$/.exec(l.text);
+      const h = HEADING.exec(l.text);
       let from = null, own = null;
       if (h) {
         table = null;
@@ -365,22 +386,23 @@ const text = {
         while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
         const lead = leadingId(l.heading, families);
         stack.push({ level, id: lead ? lead.id : null });
-        if (lead) { own = lead.id; nodes.push(node(lead.id, lead.family, lead.title, s)); }
+        if (lead) { own = lead.id; nodes.push(node(lead.id, lead.family, lead.title, site(rel, { heading: l.heading, line: l.line, text: l.text, body: sectionBody(lines, i, level) }))); }
       } else if (/^\s*\|.*\|\s*$/.test(l.text)) {
         const row = cells(l.text);
-        if (!table) table = { idCol: row.findIndex((c) => ID_HEADER.test(c)), titleCol: row.findIndex((c) => TITLE_HEADER.test(c)) };
+        if (!table) table = { header: row, idCol: row.findIndex((c) => ID_HEADER.test(c)), titleCol: row.findIndex((c) => TITLE_HEADER.test(c)) };
         else if (!/^\s*\|?[\s:|-]+\|?\s*$/.test(l.text) && table.idCol >= 0) {
           const hit = idOf(row[table.idCol], families);
           if (hit) {
             own = hit.id;
             const title = row[table.titleCol >= 0 && table.titleCol !== table.idCol ? table.titleCol : row.findIndex((c, i) => i !== table.idCol && c)] || '';
-            nodes.push(node(hit.id, hit.family, title, s));
+            const body = rowText(row.map((c, k) => [table.header[k], c]));
+            nodes.push(node(hit.id, hit.family, title, site(rel, { heading: l.heading, line: l.line, text: l.text, body })));
           }
         }
       } else table = null;
       from = own || ([...stack].reverse().find((x) => x.id) || {}).id || docId(rel);
       edges.push(...mentions(from, l.text, families, s, 'text', [from, own]));
-    }
+    });
     return result(nodes, edges);
   },
 };
@@ -422,4 +444,40 @@ const sheet = {
 
 const EXTRACTORS = [trm, plan, raid, sctm, tests, backlogEx, cia, adr, openapiEx, text, sheet];
 
-module.exports = { EXTRACTORS, sniff, site, node, edge, docId, docNode, found, KIND, TEXT, WORKBOOK };
+// ------------------------------------------------------------------ workbook row fingerprints
+// The other cells of a merged range repeat its text; they are read once, at the range's first cell.
+const mergedCopy = (cell) => cell.isMerged && cell.master && cell.master.address !== cell.address;
+const cellValue = (cell) => (mergedCopy(cell) ? '' : String(excel.cellText(cell)).replace(/ ⟨=.*⟩$/, '').trim());
+// A sheet's header row: the first of its first ten rows with at least two filled cells (as the readers find it).
+function headerOf(ws) {
+  for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
+    const cells = [];
+    for (let c = 1; c <= ws.columnCount; c++) cells.push(cellValue(ws.getRow(r).getCell(c)));
+    if (cells.filter(Boolean).length >= 2) return { r, cells };
+  }
+  return null;
+}
+
+/**
+ * Gives each workbook definition that is not fingerprinted yet the fingerprint of the row its cell (Sheet!C5) is on:
+ * the row's cells under their headers, ignored columns (Last updated, Reviewer, ...) left out.
+ */
+function fingerprintRows(nodes, wb) {
+  const heads = new Map();
+  for (const n of nodes) {
+    for (const d of n.defs) {
+      const m = d.hash || !d.at ? null : /^(.+)!\$?([A-Z]+)\$?(\d+)$/.exec(d.at);
+      const ws = m && wb.getWorksheet(m[1]);
+      if (!ws) continue;
+      if (!heads.has(ws.name)) heads.set(ws.name, headerOf(ws));
+      const head = heads.get(ws.name), r = +m[3];
+      if (!head || r <= head.r) continue;
+      const row = ws.getRow(r), cells = [];
+      for (let c = 1; c <= ws.columnCount; c++) cells.push([head.cells[c - 1], cellValue(row.getCell(c))]);
+      Object.assign(d, fingerprint(rowText(cells)));
+    }
+  }
+  return nodes;
+}
+
+module.exports = { EXTRACTORS, sniff, site, node, edge, docId, docNode, found, fingerprintRows, KIND, TEXT, WORKBOOK };

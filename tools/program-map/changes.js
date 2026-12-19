@@ -1,0 +1,213 @@
+'use strict';
+// Program map change detection (plan 29). Every definition site carries a fingerprint of its normalised text (a
+// heading section's body, a workbook row's cells). A link's check records the fingerprint of the item it cites (and of
+// the citing item) when the link was last checked; a link whose cited item's fingerprint has moved on since is out of
+// date. Kept beside the index in <folder>/.lumen/program-map/:
+//   checks.json    { "<from>→<to>": { hash, fromHash, checkedAt, by, how: "baseline"|"reviewed"|"applied" } }
+//   changes.jsonl  one detected definition change per line, oldest first (append-only, so the history stays after a
+//                  link is checked again)
+// Either file may be missing, empty, damaged or from an older version: that reads as a first build (no alerts).
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const store = require('./store');
+
+const IGNORED_HEADERS = /^(last (updated|modified)|modified( by| on)?|updated( by| on)?|reviewer|reviewed( by| on)?)$/i;
+const BODY_MAX = 2000;
+const STALE_TYPES = new Set(['traces', 'mentions', 'evidences']); // not depends (plan order) or supersedes
+const ARROW = '→';
+const CHECKS = 'checks.json';
+const CHANGES = 'changes.jsonl';
+
+/** CRLF to LF, each line trimmed with runs of spaces collapsed, empty lines dropped. */
+function normalise(text) {
+  return String(text ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\n');
+}
+
+/** A workbook row as text: its non-empty cells as "Header: value" lines in column order, ignored columns left out. */
+function rowText(cells) {
+  const out = [];
+  for (const [header, value] of cells) {
+    const h = String(header ?? '').trim(), v = String(value ?? '').trim();
+    if (!v || IGNORED_HEADERS.test(h)) continue;
+    out.push(h ? `${h}: ${v}` : v);
+  }
+  return out.join('\n');
+}
+
+const hashOf = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 16);
+
+/** A definition's { hash, body }: 16 hex characters of the sha-256 of its normalised text, and that text (cut short). */
+function fingerprint(text) {
+  const n = normalise(text);
+  return { hash: hashOf(n), body: n.slice(0, BODY_MAX) };
+}
+
+/** The fingerprint of an item now: its one definition's, or one made of all of them; null when it has none. */
+function currentHash(index, id) {
+  const n = index && index.nodes && index.nodes[id];
+  const hashes = n ? (n.defs || []).map((d) => d.hash).filter(Boolean).sort() : [];
+  if (!hashes.length) return null;
+  return hashes.length === 1 ? hashes[0] : hashOf(hashes.join('\n'));
+}
+
+const linkKey = (from, to) => `${from}${ARROW}${to}`;
+function splitKey(k) {
+  const i = String(k).indexOf(ARROW);
+  return i > 0 ? [k.slice(0, i), k.slice(i + ARROW.length)] : [null, null];
+}
+
+// "Reqs (updated).md" is the next version of "Reqs.md" (build.js reads only the newer of the two).
+function baseFile(file) {
+  const ext = path.posix.extname(file);
+  return `${file.slice(0, file.length - ext.length).replace(/\s*\(updated\)\s*$/i, '')}${ext}`;
+}
+const plainSite = ({ hash, body, ...rest }) => rest;
+
+// Fingerprinted definitions of an index by ID and file.
+function definitions(index) {
+  const out = new Map();
+  for (const n of Object.values((index && index.nodes) || {})) {
+    for (const d of n.defs || []) {
+      if (!d.hash) continue;
+      const k = `${n.id}|${baseFile(d.file)}`;
+      if (!out.has(k)) out.set(k, { id: n.id, site: d });
+    }
+  }
+  return out;
+}
+
+/**
+ * The definitions whose fingerprint differs between two indexes, matched by ID and file:
+ * [{ id, file, site, oldHash, newHash, oldBody, newBody }]. A definition gone from its file has newHash and newBody
+ * null (one moved to another file is gone from the old one; the new one is not reported). A file that could not be
+ * read this time is skipped rather than reported as emptied.
+ */
+function detectChanges(previous, next) {
+  if (!previous || !next) return [];
+  const before = definitions(previous), after = definitions(next);
+  const out = [];
+  for (const [k, a] of before) {
+    const b = after.get(k);
+    if (b && b.site.hash === a.site.hash) continue;
+    if (!b) { const f = next.files && next.files[a.site.file]; if (f && f.error) continue; }
+    const now = b ? b.site : a.site;
+    out.push({ id: a.id, file: now.file, site: plainSite(now), oldHash: a.site.hash, newHash: b ? b.site.hash : null, oldBody: a.site.body ?? '', newBody: b ? b.site.body ?? '' : null });
+  }
+  return out;
+}
+
+const isEntry = (c) => !!c && typeof c === 'object' && !Array.isArray(c);
+
+/** What each link was last checked against; {} when there is no record or it can't be read. */
+function loadChecks(root) {
+  try {
+    const c = JSON.parse(fs.readFileSync(store.filePath(root, CHECKS), 'utf8'));
+    return isEntry(c) ? c : {};
+  } catch { return {}; }
+}
+
+function saveChecks(root, checks) {
+  store.ensureDir(root);
+  store.writeText(store.filePath(root, CHECKS), JSON.stringify(checks));
+}
+
+/**
+ * Records every link not yet checked as checked against the current version (D3: no alerts for what was already
+ * there). An existing entry is kept, except one recorded while the cited item had no definition: it gets the
+ * definition's fingerprint once there is one, so it can tell later changes.
+ */
+function baseline(index, checks = {}) {
+  const out = { ...checks };
+  const at = new Date().toISOString();
+  for (const e of (index && index.edges) || []) {
+    const k = linkKey(e.from, e.to);
+    const have = out[k];
+    if (isEntry(have) && have.hash != null) continue;
+    const hash = currentHash(index, e.to);
+    if (isEntry(have) && hash == null) continue;
+    out[k] = { hash, fromHash: currentHash(index, e.from), checkedAt: at, by: null, how: 'baseline' };
+  }
+  return out;
+}
+
+/** Every recorded definition change, oldest first; with `id`, only that item's. Damaged lines are skipped. */
+function readChanges(root, { id } = {}) {
+  let text;
+  try { text = fs.readFileSync(store.filePath(root, CHANGES), 'utf8'); } catch { return []; }
+  const out = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let c;
+    try { c = JSON.parse(line); } catch { continue; }
+    if (isEntry(c) && c.id && (!id || c.id === id)) out.push(c);
+  }
+  return out;
+}
+
+/** Appends detected changes to changes.jsonl, each with `detectedAt`. Returns them as written. */
+function appendChanges(root, list) {
+  if (!list || !list.length) return [];
+  const detectedAt = new Date().toISOString();
+  const stamped = list.map((c) => ({ ...c, detectedAt }));
+  store.ensureDir(root);
+  const file = store.filePath(root, CHANGES);
+  let lead = '';
+  try { // a damaged last line without its newline must not swallow the first new one
+    const size = fs.statSync(file).size;
+    if (size) { const fd = fs.openSync(file, 'r'); try { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 10) lead = '\n'; } finally { fs.closeSync(fd); } }
+  } catch {}
+  fs.appendFileSync(file, lead + stamped.map((c) => `${JSON.stringify(c)}\n`).join(''));
+  return stamped;
+}
+
+/**
+ * The links whose cited item changed since the link was last checked:
+ * [{ from, to, site, checkedHash, currentHash, change, editedSince }], one per link (the first place it is written).
+ * `change` is the latest recorded change of the cited item; `editedSince` is true when the citing item's own
+ * definition differs from when the link was checked. Links never checked are left out (they are baselined on build).
+ */
+function staleLinks(index, checks, changes = readChanges(index.root)) {
+  const latest = new Map();
+  for (const c of changes) latest.set(c.id, c);
+  const out = [], seen = new Set();
+  for (const e of (index && index.edges) || []) {
+    if (!STALE_TYPES.has(e.type)) continue;
+    const k = linkKey(e.from, e.to);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const c = checks[k];
+    if (!isEntry(c) || c.hash == null) continue;
+    const current = currentHash(index, e.to);
+    if (c.hash === current) continue;
+    const editedSince = 'fromHash' in c && (c.fromHash ?? null) !== currentHash(index, e.from);
+    out.push({ from: e.from, to: e.to, site: e.site, checkedHash: c.hash, currentHash: current, change: latest.get(e.to) || null, editedSince });
+  }
+  return out;
+}
+
+/**
+ * Records the given links ("<from>→<to>") as checked against their cited item's current version. Only links in the
+ * saved index are recorded. Returns the checks.
+ */
+function markChecked(root, keys, { by = null, how = 'reviewed', index = store.load(root) } = {}) {
+  const checks = loadChecks(root);
+  if (!index) return checks;
+  const links = new Set((index.edges || []).map((e) => linkKey(e.from, e.to)));
+  const checkedAt = new Date().toISOString();
+  let n = 0;
+  for (const k of keys || []) {
+    if (!links.has(k)) continue;
+    const [from, to] = splitKey(k);
+    checks[k] = { hash: currentHash(index, to), fromHash: currentHash(index, from), checkedAt, by, how };
+    n++;
+  }
+  if (n) saveChecks(root, checks);
+  return checks;
+}
+
+module.exports = {
+  IGNORED_HEADERS, normalise, rowText, fingerprint, currentHash, linkKey, detectChanges,
+  loadChecks, saveChecks, baseline, staleLinks, markChecked, appendChanges, readChanges,
+};
