@@ -53,3 +53,13 @@ test('listVoices returns at least one voice', win, async () => {
   assert.ok(v.length >= 1);
   assert.ok(v[0].name && v[0].culture);
 });
+
+test('output folders that do not exist yet are created, whatever their name', win, async () => {
+  const dir = tmp();
+  try {
+    const out = path.join(dir, "Owner's dossier \u00e9", 'audio', '01.wav');
+    const r = await voice.synthesise([{ text: 'Hello there.', out }], { fallback: 'throw' });
+    assert.equal(r.warning, undefined);
+    assert.ok(r.files[0].seconds > 0.5 && r.files[0].seconds !== 6);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

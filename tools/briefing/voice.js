@@ -88,6 +88,7 @@ async function synthesise(jobs, { voice = null, rate = 0, fallback = 'silence' }
   if (process.platform !== 'win32') failure = NO_SPEECH;
   else {
     try {
+      for (const j of jobs) fs.mkdirSync(path.dirname(path.resolve(j.out)), { recursive: true });
       const r = await runPowerShell(speechScript(), JSON.stringify({ voice: voice || null, rate, jobs: jobs.map((j) => ({ text: j.text, out: path.resolve(j.out) })) }));
       const line = r.stdout.trim().split(/\r?\n/).filter(Boolean).pop() || '';
       let res = null;
