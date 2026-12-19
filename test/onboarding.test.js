@@ -6,13 +6,18 @@ const os = require('node:os');
 const path = require('node:path');
 const ExcelJS = require('exceljs');
 
-// The store must point at a throw-away folder before anything loads it.
-process.env.LUMEN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-onboarding-data-'));
-const store = require('../lib/store');
-const onboarding = require('../tools/onboarding');
-
 const ROOT = path.join(__dirname, '..');
 const PATHS = JSON.parse(fs.readFileSync(path.join(ROOT, 'defaults', 'onboarding-paths.json'), 'utf8'));
+
+// The store must point at a throw-away folder before anything loads it. An older install saved the BA path with stale
+// steps, and the person has a path of their own.
+process.env.LUMEN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-onboarding-data-'));
+const CUSTOM = { id: 'mine', name: 'My own path', emoji: '⭐', steps: [{ id: 'brd', title: 'The BRD', why: 'Mine', minutes: 5, find: { kind: 'brd', patterns: ['\\bBRD\\b'] } }] };
+fs.writeFileSync(path.join(process.env.LUMEN_DATA, 'onboarding-paths.json'), JSON.stringify([
+  { ...PATHS[0], steps: PATHS[0].steps.slice(0, 2).map((st) => ({ ...st, title: 'Old title' })) }, CUSTOM,
+]));
+const store = require('../lib/store');
+const onboarding = require('../tools/onboarding');
 const AIDLC = path.join(ROOT, 'samples', 'aidlc');
 const DEMO = path.join(ROOT, 'demo');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-onboarding-'));
@@ -46,9 +51,20 @@ test('paths are valid', () => {
   assert.deepEqual(PATHS.map((p) => p.name), ['Business analyst', 'Delivery lead / PM', 'Developer', 'Tester', 'Change and training', 'Security', 'Executive sponsor']);
 });
 
-test('the store seeds the reading paths and starts progress empty', () => {
-  assert.deepEqual(store.onboardingPaths.all().map((p) => p.id), PATHS.map((p) => p.id));
+test('the store seeds the reading paths, refreshes stale built-ins and starts progress empty', () => {
+  const saved = store.onboardingPaths.all();
+  assert.deepEqual(saved.map((p) => p.id).sort(), [...PATHS.map((p) => p.id), 'mine'].sort());
+  assert.deepEqual(saved.find((p) => p.id === 'ba'), PATHS[0], 'the stale built-in is refreshed from defaults');
+  assert.deepEqual(saved.find((p) => p.id === 'mine'), CUSTOM, 'a path of the person\'s own is left alone');
   assert.deepEqual(store.onboarding.all(), []);
+});
+
+test('the saved paths are the source: a path of the person\'s own resolves by id', async () => {
+  assert.deepEqual(onboarding.storedPaths().map((p) => p.id), store.onboardingPaths.all().map((p) => p.id));
+  const d = tmp();
+  touch(path.join(d, 'BRD.docx'));
+  assert.equal((await onboarding.resolvePath(d, 'mine')).steps[0].file, 'BRD.docx');
+  assert.equal((await onboarding.buildPack(d, { role: 'mine' })).roleName, 'My own path');
 });
 
 test('resolves the BA path on the sample', async () => {
@@ -78,6 +94,15 @@ test('neverPicksProposed: BRD.docx is picked over a newer BRD (proposed).docx', 
   assert.ok(!s.alternatives.some((a) => /\((proposed|updated)\)/.test(a)), s.alternatives.join(', '));
 });
 
+test('neverPicksProposed: a lone BRD (proposed).docx is not picked, only offered', async () => {
+  const d = tmp();
+  touch(path.join(d, 'BRD (proposed).docx'));
+  const s = step(await onboarding.resolvePath(d, ba()), 'brd');
+  assert.equal(s.status, 'missing');
+  assert.equal(s.file, undefined);
+  assert.deepEqual(s.alternatives, ['BRD (proposed).docx']);
+});
+
 test('inventoryWins: the Approved row of a Knowledge Inventory beats a newer draft', async () => {
   const d = tmp();
   touch(path.join(d, 'Knowledge', 'BRD v1.2.docx'), 600);
@@ -100,6 +125,37 @@ test('inventoryWins: the Approved row of a Knowledge Inventory beats a newer dra
   assert.ok(s.alternatives.includes('Knowledge/BRD v1.3 draft.docx'));
   // Without the inventory the newest file wins.
   assert.equal(step(await onboarding.resolvePath(d, ba(), { inventory: null }), 'brd').file, 'Knowledge/BRD v1.3 draft.docx');
+
+  // A proposed update of the inventory beside it (governance.diffInventory writes one) is never read.
+  const prop = new ExcelJS.Workbook();
+  const pws = prop.addWorksheet('Inventory');
+  pws.addRow(['Document', 'Status']);
+  pws.addRow(['BRD v1.3 draft.docx', 'Approved']);
+  await prop.xlsx.writeFile(path.join(d, 'Knowledge Inventory (proposed).xlsx'));
+  assert.equal((await onboarding.readInventory(d)).file, 'Knowledge Inventory.xlsx');
+  assert.equal(step(await onboarding.resolvePath(d, ba()), 'brd').file, 'Knowledge/BRD v1.2.docx');
+});
+
+test('an inventory that cannot be read gives a warning in the pack', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'Knowledge Inventory.xlsx'), 'not a workbook');
+  const warnings = [];
+  assert.equal(await onboarding.readInventory(d, { warnings }), null);
+  assert.match(warnings[0], /Knowledge Inventory\.xlsx couldn't be read/);
+  const pack = await onboarding.buildPack(d, { role: 'ba' });
+  assert.ok(pack.warnings.some((w) => /Knowledge Inventory\.xlsx/.test(w)), JSON.stringify(pack.warnings));
+});
+
+test('people facts: each site supports its text when a person\'s topics come from two files', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'Fee rules.md'), '# Fee rules\n\nOwner: Dana Smith\n');
+  fs.writeFileSync(path.join(d, 'Photo upload.md'), '# Photo upload\n\nOwner: Dana Smith\n');
+  const people = (await onboarding.buildPack(d, { role: 'ba' })).sections.find((s) => s.id === 'people').facts;
+  const fee = people.find((f) => /Fee rules/.test(f.text)), photo = people.find((f) => /Photo upload/.test(f.text));
+  assert.ok(fee && photo, JSON.stringify(people));
+  assert.equal(fee.site.file, 'Fee rules.md');
+  assert.equal(photo.site.file, 'Photo upload.md');
+  assert.ok(people.every((f) => !(/Fee rules/.test(f.text) && /Photo upload/.test(f.text))), 'no fact joins topics from two files');
 });
 
 test('missingDocsListed: an empty folder gives every step missing and the pack lists what is missing', async () => {
@@ -134,7 +190,8 @@ test('packFactsHaveSites: the CRM demo pack cites a site for every date, risk an
   assert.match(risks[0].text, /R-02/, 'highest score first');
   for (const s of pack.sections) for (const f of s.facts) assert.doesNotMatch(f.text, /\S+@\S+/, 'no email addresses');
   const people = pack.sections.find((s) => s.id === 'people').facts;
-  assert.ok(people.length > 0 && people.length <= 8 && people.every((f) => f.site && f.site.file));
+  assert.ok(people.length > 0 && people.every((f) => f.site && f.site.file));
+  assert.ok(new Set(people.map((f) => f.text.split(':')[0])).size <= 8, 'the top 8 people');
   assert.ok(pack.missing.includes('purpose'));
   const md = onboarding.renderPackMarkdown(pack);
   assert.match(md, /^# /);

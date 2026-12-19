@@ -1,7 +1,8 @@
 // Onboarding (plan 31): reading paths per role through the program's own documents, and the ten-minute version.
 // Paths come from defaults/onboarding-paths.json (seeded into the store as `onboarding-paths`). Which file a step means
 // follows D5: a Knowledge Inventory workbook first (Approved or Current rows preferred), else file names per step, with the
-// Knowledge/ folder first and the newest first. A "(proposed)" or "(updated)" copy is never picked over its original.
+// Knowledge/ folder first and the newest first. A "(proposed)" or "(updated)" copy is never picked (it may be listed as an
+// alternative when its original is missing).
 // The ten-minute version is a computed skeleton (D6): every fact is read by code and carries its site; the AI only
 // supplies the optional "In short" text per section, labelled "Summary written by Lumen".
 
@@ -32,8 +33,24 @@ const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 /** The built-in reading paths, as shipped. */
 const loadPaths = () => JSON.parse(fs.readFileSync(PATHS_FILE, 'utf8'));
 
-/** A path by id or name (case-insensitive), from `paths` or the shipped ones. */
-function findPath(role, paths = loadPaths()) {
+/**
+ * The reading paths Lumen has saved: the store collection `onboarding-paths` (data/onboarding-paths.json, kept up to
+ * date with the shipped built-ins by lib/store.js), or the shipped ones when it is missing or empty. tools/ must not
+ * require lib/store.js (it runs inside the office tool server), so the collection's file is read directly, as
+ * tools/lumen-mcp.js does.
+ */
+function storedPaths() {
+  const data = path.resolve(process.env.LUMEN_DATA || path.join(__dirname, '..', 'data'));
+  try {
+    const saved = JSON.parse(fs.readFileSync(path.join(data, 'onboarding-paths.json'), 'utf8'));
+    const ok = Array.isArray(saved) ? saved.filter((p) => p && p.id && p.name && Array.isArray(p.steps)) : [];
+    if (ok.length) return ok;
+  } catch { /* missing or unreadable: the shipped paths */ }
+  return loadPaths();
+}
+
+/** A path by id or name (case-insensitive), from `paths` or the saved ones. */
+function findPath(role, paths = storedPaths()) {
   const q = String(role || '').trim().toLowerCase();
   return paths.find((p) => p.id.toLowerCase() === q || p.name.toLowerCase() === q) || null;
 }
@@ -51,7 +68,7 @@ function catalogue(root) {
   const files = [];
   for (const f of all) {
     const copy = COPY.test(f.name);
-    // A "(proposed)" or "(updated)" copy is left out when its original is there.
+    // A "(proposed)" or "(updated)" copy is never picked; it is dropped altogether when its original is there.
     if (copy && have.has(path.join(path.dirname(f.abs), f.name.replace(COPY, '')).toLowerCase())) continue;
     let mtime = 0;
     try { mtime = Math.floor(fs.statSync(f.abs).mtimeMs / 1000); } catch { /* gone */ }
@@ -75,20 +92,22 @@ function nameMatches(cat, find, ext) {
   const pool = /-folder$/.test((find && find.kind) || '') ? cat.dirs : cat.files.filter((f) => !ext || ext.test(f.name));
   return pool.filter((f) => res.some((re) => re.test(f.name))).sort(byPreference);
 }
+const picks = (list) => list.filter((f) => !f.copy);
 
 /** The catalogue entry an inventory row points at, or null. */
 function inventoryTarget(root, cat, row, invDir) {
   if (row.file) {
     for (const base of [root, invDir]) {
       const abs = path.resolve(base, row.file);
-      const hit = cat.files.find((f) => f.abs.toLowerCase() === abs.toLowerCase());
+      const hit = picks(cat.files).find((f) => f.abs.toLowerCase() === abs.toLowerCase());
       if (hit) return hit;
     }
   }
   for (const want of [row.file && path.basename(row.file), row.document].filter(Boolean)) {
     const w = want.toLowerCase(), n = norm(want);
-    const hit = cat.files.find((f) => f.name.toLowerCase() === w) || cat.files.find((f) => norm(f.name.replace(/\.[^.]+$/, '')) === n)
-      || (n.length >= 6 ? cat.files.filter((f) => norm(f.name).startsWith(n)).sort(byPreference)[0] : null);
+    const files = picks(cat.files);
+    const hit = files.find((f) => f.name.toLowerCase() === w) || files.find((f) => norm(f.name.replace(/\.[^.]+$/, '')) === n)
+      || (n.length >= 6 ? files.filter((f) => norm(f.name).startsWith(n)).sort(byPreference)[0] : null);
     if (hit) return hit;
   }
   return null;
@@ -111,7 +130,7 @@ function resolveStep(root, cat, step, inventory, ext) {
       if (hit && (!ext || ext.test(hit.name))) { chosen = hit; via = { file: inventory.file, at: r.at, status: r.status }; break; }
     }
   }
-  if (!chosen) chosen = byName[0] || null;
+  if (!chosen) chosen = picks(byName)[0] || null;
   const alternatives = byName.filter((f) => f !== chosen).map((f) => f.rel).slice(0, 5);
   return { ...step, ...(chosen ? { file: chosen.rel } : {}), status: chosen ? 'found' : 'missing', alternatives, ...(via ? { inventory: via } : {}), _abs: chosen && chosen.abs };
 }
@@ -129,16 +148,18 @@ const cellString = (v) => (v instanceof Date ? project.iso(v) : String(v ?? '').
  * The first workbook named like a Knowledge Inventory or source register: [{ document, file?, status, owner?, version?, at }],
  * with the workbook's own path as the (non-enumerable) `file` of the list. Null when there is none or it can't be read.
  */
-async function readInventory(root) {
+async function readInventory(root, { warnings } = {}) {
   root = path.resolve(root);
-  const book = governance.listFiles(root, /\.xlsx$/i).filter((f) => INVENTORY_NAME.test(path.basename(f)))
+  // Never a "(proposed)" or "(updated)" copy of the inventory (governance.diffInventory writes one beside the real one).
+  const book = governance.listFiles(root, /\.xlsx$/i).filter((f) => INVENTORY_NAME.test(path.basename(f)) && !COPY.test(path.basename(f)))
     .sort((a, b) => citePath(root, a).localeCompare(citePath(root, b)))[0];
   if (!book) return null;
+  const unreadable = (why) => { if (warnings) warnings.push(scrub(`${citePath(root, book)} ${why}, so the reading path goes by file names.`)); return null; };
   try {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(book);
     const sheet = release.readSheet(wb, INV_FIELDS, ['document', 'status']) || release.readSheet(wb, INV_FIELDS, ['file', 'status']);
-    if (!sheet) return null;
+    if (!sheet) return unreadable('has no sheet with a document (or file) column and a status column');
     const rows = [];
     for (const o of sheet.rows) {
       const file = cellString(o.fileLink || o.file);
@@ -155,7 +176,7 @@ async function readInventory(root) {
     }
     Object.defineProperty(rows, 'file', { value: citePath(root, book), enumerable: false });
     return rows;
-  } catch { return null; }
+  } catch (e) { return unreadable(`couldn't be read (${e.message || e})`); }
 }
 
 /**
@@ -163,6 +184,7 @@ async function readInventory(root) {
  * inventory? }] }. `inventory` is read from the folder when not given; pass null to go by file names only.
  */
 async function resolvePath(root, rolePath, { inventory } = {}) {
+  if (rolePath && typeof rolePath !== 'object') rolePath = findPath(rolePath);
   if (!rolePath || !Array.isArray(rolePath.steps)) throw friendly('Choose a role for the reading path.');
   root = path.resolve(root);
   if (inventory === undefined) inventory = await readInventory(root);
@@ -177,7 +199,7 @@ const SECTIONS = [
 ];
 
 /** The find spec the shipped paths use for a kind (so the pack and the paths agree on what "the PID" is). */
-const specFor = (paths, kind) => (paths.flatMap((p) => p.steps).find((s) => s.find && s.find.kind === kind) || {}).find;
+const specFor = (paths, kind) => (paths.concat(loadPaths()).flatMap((p) => p.steps || []).find((s) => s.find && s.find.kind === kind) || {}).find;
 
 const clean = (site) => Object.fromEntries(Object.entries(site).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, k === 'heading' ? scrub(v) : v]));
 const fact = (text, site) => ({ text: scrub(text), ...(site ? { site: clean(site) } : {}) });
@@ -250,12 +272,12 @@ const resolveOpt = (root, p, what) => {
  * The ten-minute version for a role: { schemaVersion: 1, role, roleName, project, builtAt, sections, path, missing, warnings }.
  * opts: { role (id, name or a path object), plan?, raid? (files to use instead of the ones found), narrative?: { <section id>: text } }.
  */
-async function buildPack(root, { role, plan, raid, narrative = {}, paths = loadPaths() } = {}) {
+async function buildPack(root, { role, plan, raid, narrative = {}, paths = storedPaths() } = {}) {
   const rolePath = role && typeof role === 'object' ? role : findPath(role, paths);
   if (!rolePath) throw friendly(`There is no reading path for "${role}". Choose one of: ${paths.map((p) => p.name).join(', ')}.`);
   root = path.resolve(root);
   const warnings = [];
-  const inventory = await readInventory(root);
+  const inventory = await readInventory(root, { warnings });
   const cat = catalogue(root);
   const source = (kind, ext) => { const spec = specFor(paths, kind); return spec ? resolveStep(root, cat, { find: spec }, inventory, ext)._abs : null; };
   const pathSteps = rolePath.steps.map((s) => { const { _abs, ...step } = resolveStep(root, cat, s, inventory); return step; });
@@ -285,13 +307,21 @@ async function buildPack(root, { role, plan, raid, narrative = {}, paths = loadP
   if (risks.length) facts.risks = risks;
 
   try {
-    const { people } = await readPeople(root);
-    const top = people.filter((p) => p.areas.length).sort((a, b) => b.areas.length - a.areas.length || a.name.localeCompare(b.name)).slice(0, 8);
-    if (top.length) facts.people = top.map((p) => fact(`${p.name}${p.roles.length ? ` (${p.roles.join(', ')})` : ''}: ${[...new Set(p.areas.map((a) => a.topic).filter((t) => t && !p.roles.some((r) => r.toLowerCase() === t.toLowerCase())))].slice(0, 3).join('; ') || 'named in the program files'}`, p.areas[0].site));
+    const r = await readPeople(root);
+    warnings.push(...(r.warnings || []));
+    const top = r.people.filter((p) => p.areas.length).sort((a, b) => b.areas.length - a.areas.length || a.name.localeCompare(b.name)).slice(0, 8);
+    // One fact per area (up to 3 per person), each citing the site of that area alone, so every site supports its text.
+    const peopleFacts = top.flatMap((p) => {
+      const seen = new Set();
+      return p.areas.filter((a) => { const k = String(a.topic || '').toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3)
+        .map((a) => fact(!a.topic ? `${p.name}: named in ${path.basename(a.site.file)}` : a.how === 'capacity' ? `${p.name}: ${a.topic} (role on the team)` : `${p.name}: ${a.topic}`, a.site));
+    });
+    if (peopleFacts.length) facts.people = peopleFacts;
   } catch (e) { warnings.push(scrub(`People: ${e.message || e}`)); }
 
   try {
-    const { terms } = await readTerms(root);
+    const { terms, warnings: termWarnings } = await readTerms(root);
+    warnings.push(...(termWarnings || []));
     const top = terms.filter((t) => t.sources.length).sort((a, b) => b.sources.length - a.sources.length || a.term.localeCompare(b.term)).slice(0, 25);
     if (top.length) facts.terms = top.map((t) => fact(`${t.term}: ${t.conflict ? 'has more than one meaning in this notebook' : t.expansion || t.definition || ''}`, t.sources[0]));
   } catch (e) { warnings.push(scrub(`Terms: ${e.message || e}`)); }
@@ -334,4 +364,4 @@ function renderPackMarkdown(pack) {
   return out.join('\n');
 }
 
-module.exports = { loadPaths, findPath, readInventory, resolvePath, buildPack, renderPackMarkdown, SECTIONS };
+module.exports = { loadPaths, storedPaths, findPath, readInventory, resolvePath, buildPack, renderPackMarkdown, SECTIONS };
