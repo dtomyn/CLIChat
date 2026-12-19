@@ -95,7 +95,7 @@ async function decideApproval(btn, ids, discard = false) {
         continue;
       }
       if (!discard) toast(d.status === 'applied' ? d.result.message : d.result?.message || 'Done', d.status === 'applied' ? 'check' : 'alert');
-      if (d.source === 'lumen' && d.kind === 'section' && d.status === 'applied') showSavedCopy(conv, btn.closest('[data-mid]')?.dataset.mid);
+      if (d.source === 'lumen' && d.kind === 'section' && d.status === 'applied') { showSavedCopy(conv, btn.closest('[data-mid]')?.dataset.mid); import('./map.js').then((m) => m.pollMapBadge()); } // what it answered is checked now
       else if (d.source === 'lumen' && d.status === 'applied') import('./runs.js').then((r) => r.pollRuns()); // the run list and badge
     } catch (e) {
       if (/name in Settings/i.test(e.message)) { toast(e.message, 'alert'); openSettings(); }

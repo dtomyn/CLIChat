@@ -9,7 +9,8 @@ import { assistantInner, renderChat } from './chat.js';
 import { replyFinished } from './notify.js';
 
 // --- streaming
-async function sendMessage({ text, attachments = [], assistantId, access, truncateFrom, recipeId, foundryApproval }) {
+// `skills`: for a new chat only, skills it starts with besides its agent's (Draft an update on the Program map).
+async function sendMessage({ text, attachments = [], assistantId, access, truncateFrom, recipeId, foundryApproval, skills }) {
   let conv = S.view === 'chat' ? S.current : null;
   const aId = conv ? conv.assistantId : (assistantId || S.draft.assistantId || 'lumen');
   const a = assistantById(aId);
@@ -49,7 +50,7 @@ async function sendMessage({ text, attachments = [], assistantId, access, trunca
   try {
     const res = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ac.signal,
-      body: JSON.stringify({ conversationId: conv.id, message: text, attachments: attachments.map((f) => f.path), pinned_files: conv.pinned_files || [], assistantId: aId, access: acc, ...(!conv.id && typeof conv.web === 'boolean' ? { web: conv.web } : {}), workspace: conv.workspace, providerId: S.settings.providerId, model: S.settings.model, truncateFrom, recipeId, foundryApproval }),
+      body: JSON.stringify({ conversationId: conv.id, message: text, attachments: attachments.map((f) => f.path), pinned_files: conv.pinned_files || [], assistantId: aId, access: acc, ...(!conv.id && typeof conv.web === 'boolean' ? { web: conv.web } : {}), ...(!conv.id && skills?.length ? { skills } : {}), workspace: conv.workspace, providerId: S.settings.providerId, model: S.settings.model, truncateFrom, recipeId, foundryApproval }),
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Request failed (${res.status})`);
     await readEvents(res, onEvent);

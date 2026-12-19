@@ -5,6 +5,9 @@ import { $, $$, api, baseName, esc, toast } from './utils.js';
 import { S } from './state.js';
 import { go, setNav } from './router.js';
 import { icon } from './icons.js';
+import { sendMessage } from './streaming.js';
+import { diffTableHTML } from './runs.js';
+import { draftAgent, staleUpdatePrompt } from './stale-prompt.js';
 
 // The count chips, each filtering the columns to its kinds. Kinds not listed get a chip of their own when present.
 const GROUPS = [
@@ -23,7 +26,7 @@ const plural = (kind) => PLURAL[kind] || kind;
 const LIST_CAP = 200;
 
 // What the page shows, kept while it is drawn again (refreshView in main.js); started over for another folder.
-const blank = () => ({ ws: null, tab: 'map', group: '', q: '', card: null, ripple: null, summary: null, cols: null, gaps: null, busy: false, error: '' });
+const blank = () => ({ ws: null, tab: 'map', group: '', q: '', card: null, ripple: null, summary: null, cols: null, gaps: null, stale: null, diffOpen: new Set(), busy: false, error: '' });
 const M = blank();
 const qs = (extra = '') => `?workspace=${encodeURIComponent(M.ws || '')}${extra}`;
 
@@ -75,6 +78,7 @@ async function load(rebuild) {
     if (M.card?.node) M.card = await api(`/api/map/node${qs(`&id=${encodeURIComponent(M.card.node.id)}`)}`);
     if (M.ripple?.start) M.ripple = await api(`/api/map/ripple${qs(`&id=${encodeURIComponent(M.ripple.start.id)}`)}`);
     if (M.tab === 'gaps') M.gaps = await api(`/api/map/findings${qs()}`);
+    await loadStale(ws);
   } catch (e) {
     if (M.ws === ws) M.error = e.message;
   } finally {
@@ -106,8 +110,8 @@ function draw() {
       <div class="map-head-actions" id="mapHead">${headHTML()}</div></div>
     ${M.error ? `<p class="map-error">${esc(M.error)}</p>` : ''}
     ${M.summary ? `<div class="map-counts">${countsHTML()}</div>
-    <div class="tabs"><button class="tab${M.tab === 'map' ? ' active' : ''}" data-map-tab="map">Map</button><button class="tab${M.tab === 'gaps' ? ' active' : ''}" data-map-tab="gaps">Gaps${gapCount() ? ` <span class="badge">${gapCount()}</span>` : ''}</button></div>
-    <div id="mapBody">${M.tab === 'gaps' ? gapsHTML() : mapTabHTML()}</div>` : `<div class="conv-empty">${M.busy ? '<span class="spinner" style="width:18px;height:18px"></span>' : 'Nothing to show yet.'}</div>`}
+    <div class="tabs"><button class="tab${M.tab === 'map' ? ' active' : ''}" data-map-tab="map">Map</button><button class="tab${M.tab === 'stale' ? ' active' : ''}" data-map-tab="stale">Possibly out of date${staleTotal() ? ` <span class="badge">${staleTotal()}</span>` : ''}</button><button class="tab${M.tab === 'gaps' ? ' active' : ''}" data-map-tab="gaps">Gaps${gapCount() ? ` <span class="badge">${gapCount()}</span>` : ''}</button></div>
+    <div id="mapBody">${M.tab === 'gaps' ? gapsHTML() : M.tab === 'stale' ? staleHTML() : mapTabHTML()}</div>` : `<div class="conv-empty">${M.busy ? '<span class="spinner" style="width:18px;height:18px"></span>' : 'Nothing to show yet.'}</div>`}
   </div></div>`;
   bind();
 }
@@ -254,6 +258,74 @@ function gapsHTML() {
   </div>`;
 }
 
+// ---------- Possibly out of date tab (plan 29) ----------
+// One group per item that changed, newest first, with what refers to it. Nothing is marked as checked except by a click
+// here (Still correct, Mark all as checked) or by applying a drafted update.
+const staleTotal = () => (M.stale?.groups || []).reduce((n, g) => n + g.citing.length, 0);
+function noticed(iso) {
+  const t = Date.parse(iso);
+  return t ? ` · noticed ${esc(new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}` : '';
+}
+function staleHTML() {
+  const groups = M.stale?.groups;
+  if (!groups) return '<div class="conv-empty"><span class="spinner" style="width:18px;height:18px"></span></div>';
+  if (!groups.length) return '<p class="muted map-none">Nothing is out of date. When a requirement, design section or control changes, everything that refers to it shows up here for you to check.</p>';
+  return `<div class="map-stale">${groups.slice(0, LIST_CAP).map((g, i) => {
+    const s = g.source, open = M.diffOpen.has(s.id), at = s.site?.at || s.site?.heading || '';
+    const edited = g.citing.filter((c) => c.editedSince).length;
+    return `<section class="map-stale-group" data-stale-source="${esc(s.id)}">
+      <div class="map-stale-head"><b>${esc(s.id)} changed</b> in <i>${esc(baseName(s.file || ''))}</i>${at ? ` › ${esc(at)}` : ''}${noticed(s.detectedAt)} · <button class="link" data-stale-diff="${i}" aria-expanded="${open}">${open ? 'Hide what changed' : 'See what changed'}</button></div>
+      ${open ? `<div class="map-stale-diff">${s.diff ? diffTableHTML({ kind: 'lines', changes: s.diff }) : '<p class="muted">Lumen has no record of the earlier text, only of the text now.</p>'}</div>` : ''}
+      <ul class="map-stale-items">${g.citing.map((c, j) => `<li data-stale-item="${esc(c.id)}">
+        <span class="map-stale-what">${lookBtn(c.id, c.title)} <span class="badge">${esc(c.kind || 'Item')}</span> ${isDoc(c.id) ? '' : `<span class="map-title">${esc(c.title)}</span>`} ${siteHTML('refers to it in', c.site)}${c.editedSince ? ' <span class="badge warn" title="Its own text was edited after the change. That isn\'t always a review.">Edited since the change</span>' : ''}</span>
+        <span class="map-stale-actions">${c.file ? openBtn(c.file) : ''}<button class="btn soft sm" data-stale-ok="${i}:${j}" title="It still holds: mark it as checked">${icon('check')}Still correct</button><button class="btn primary sm" data-stale-draft="${i}:${j}" title="Start a chat that drafts the update for you to approve">${icon('pen')}Draft an update</button></span>
+      </li>`).join('')}</ul>
+      <div class="map-stale-group-actions"><button class="btn ghost sm" data-stale-all="${i}">Mark all as checked</button>${edited ? `<button class="btn ghost sm" data-stale-edited="${i}">Mark edited ones as checked (${edited})</button>` : ''}</div>
+    </section>`;
+  }).join('')}${groups.length > LIST_CAP ? `<p class="muted">+ ${groups.length - LIST_CAP} more changes</p>` : ''}</div>`;
+}
+
+async function loadStale(ws = M.ws) {
+  const r = await api(`/api/map/stale${qs()}`);
+  if (M.ws !== ws) return;
+  M.stale = r;
+  if (ws === (S.settings?.workspace || '')) setMapBadge(staleTotal());
+}
+
+// A person says these links still hold: recorded as checked ("reviewed", with their name from Settings).
+async function markChecked(keys) {
+  if (!keys.length) return;
+  try {
+    await api('/api/map/checked', { method: 'POST', body: { workspace: M.ws, keys, how: 'reviewed' } });
+    await loadStale();
+  } catch (e) { toast(e.message, 'alert'); return; }
+  if (S.view === 'map') draw();
+}
+
+// A new chat in the notebook folder that can edit files, with the agent for the item's kind, the file that changed and
+// the item's file attached, and the message built in code (stale-prompt.js). The update arrives as an Approve card.
+function draftUpdate(g, item) {
+  const files = [...new Set([g.source.file, item.file].filter(Boolean))];
+  const want = draftAgent(item), agent = S.assistants.some((a) => a.id === want) ? want : 'lumen';
+  S.draft = { text: '', attachments: [], assistantId: agent, access: 'edit' };
+  S.current = null; S.view = 'home';
+  sendMessage({ text: staleUpdatePrompt(g, item), attachments: files.map((f) => ({ name: baseName(f), path: fullPath(f) })), assistantId: agent, access: 'edit', skills: ['program-map'] });
+}
+
+// ---------- the rail badge ----------
+// How many references in the notebook folder may be out of date. Polled every minute (main.js), like the Lifecycle badge.
+function setMapBadge(n) {
+  const el = $('#mapBadge');
+  if (!el) return;
+  el.hidden = !n;
+  el.textContent = n > 99 ? '99+' : String(n);
+  el.closest('[data-nav]')?.setAttribute('title', n ? `Program map: ${n} ${n === 1 ? 'reference' : 'references'} may be out of date` : 'Program map: how the IDs in your notebook refer to each other');
+}
+async function pollMapBadge() {
+  if (document.hidden) return;
+  try { setMapBadge((await api(`/api/map/stale/count?workspace=${encodeURIComponent(S.settings?.workspace || '')}`)).count); } catch { /* the next poll tries again */ }
+}
+
 // ---------- actions ----------
 async function lookup(q) {
   M.q = q.trim(); M.ripple = null;
@@ -281,12 +353,16 @@ function ask() {
 function bind() {
   const view = $('#view');
   view.onclick = async (e) => {
-    const t = e.target.closest('[data-map-check],[data-map-group],[data-map-tab],[data-map-search],[data-map-look],[data-map-open],[data-map-ripple],[data-map-ask],.map-chip');
+    const t = e.target.closest('[data-map-check],[data-map-group],[data-map-tab],[data-map-search],[data-map-look],[data-map-open],[data-map-ripple],[data-map-ask],[data-stale-diff],[data-stale-ok],[data-stale-draft],[data-stale-all],[data-stale-edited],.map-chip');
     if (!t) return;
     if (t.matches('[data-map-check]')) return load(true);
     if (t.dataset.mapGroup) { M.group = M.group === t.dataset.mapGroup ? '' : t.dataset.mapGroup; M.tab = 'map'; return draw(); }
     if (t.dataset.mapTab) {
       M.tab = t.dataset.mapTab; draw();
+      if (M.tab === 'stale' && !M.stale) {
+        try { await loadStale(); } catch (err) { toast(err.message, 'alert'); return; }
+        if (S.view === 'map' && M.tab === 'stale') draw();
+      }
       if (M.tab === 'gaps' && !M.gaps) {
         try { M.gaps = await api(`/api/map/findings${qs()}`); } catch (err) { toast(err.message, 'alert'); return; }
         if (S.view === 'map' && M.tab === 'gaps') draw();
@@ -297,6 +373,13 @@ function bind() {
     if (t.dataset.mapOpen) return api('/api/folder/open', { method: 'POST', body: { path: t.dataset.mapOpen, workspace: M.ws } }).catch((err) => toast(err.message, 'alert'));
     if (t.matches('[data-map-ripple]')) return ripple();
     if (t.matches('[data-map-ask]')) return ask();
+    const groups = M.stale?.groups || [];
+    if (t.dataset.staleDiff) { const id = groups[+t.dataset.staleDiff]?.source.id; if (id) { if (M.diffOpen.has(id)) M.diffOpen.delete(id); else M.diffOpen.add(id); } return draw(); }
+    const pick = (v) => { const [i, j] = String(v).split(':').map(Number); const g = groups[i]; return g && g.citing[j] ? [g, g.citing[j]] : []; };
+    if (t.dataset.staleOk) { const [, it] = pick(t.dataset.staleOk); return it && markChecked([it.key]); }
+    if (t.dataset.staleDraft) { const [g, it] = pick(t.dataset.staleDraft); return it && draftUpdate(g, it); }
+    if (t.dataset.staleAll) return markChecked((groups[+t.dataset.staleAll]?.citing || []).map((c) => c.key));
+    if (t.dataset.staleEdited) return markChecked((groups[+t.dataset.staleEdited]?.citing || []).filter((c) => c.editedSince).map((c) => c.key));
     const id = t.dataset.mapLook || t.dataset.mapId;
     if (id) {
       if (M.tab !== 'map') { M.tab = 'map'; draw(); }
@@ -309,4 +392,4 @@ function bind() {
   bindColumns();
 }
 
-export { renderMapPage };
+export { pollMapBadge, renderMapPage };

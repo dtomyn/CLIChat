@@ -215,6 +215,32 @@ function staleLinks(index, checks, changes = readChanges(index.root)) {
 }
 
 /**
+ * Out-of-date links grouped by the item that changed, newest change first:
+ * [{ source: { id, kind, title, file, site, oldBody, newBody, detectedAt }, citing: [{ id, key, kind, family, title,
+ * file, site, editedSince }] }]. `source` comes from the item's latest recorded change; without one (a change Lumen
+ * did not see happen) oldBody and detectedAt are null and the rest comes from its definition now. A citing item's
+ * file and site are where the link is written.
+ */
+function staleGroups(index, links) {
+  const nodes = (index && index.nodes) || {};
+  const groups = new Map();
+  for (const l of links || []) {
+    let g = groups.get(l.to);
+    if (!g) {
+      const n = nodes[l.to] || {}, c = l.change, def = (n.defs || [])[0];
+      g = { source: { id: l.to, kind: n.kind || null, title: n.title || '',
+        file: c ? c.file : def ? def.file : null, site: c ? c.site || null : def ? plainSite(def) : null,
+        oldBody: c ? c.oldBody ?? null : null, newBody: c ? c.newBody ?? null : def ? def.body ?? null : null,
+        detectedAt: c ? c.detectedAt || null : null }, citing: [] };
+      groups.set(l.to, g);
+    }
+    const f = nodes[l.from] || {};
+    g.citing.push({ id: l.from, key: linkKey(l.from, l.to), kind: f.kind || null, family: f.family || null, title: f.title || '', file: l.site ? l.site.file : null, site: l.site || null, editedSince: !!l.editedSince });
+  }
+  return [...groups.values()].sort((a, b) => String(b.source.detectedAt || '').localeCompare(String(a.source.detectedAt || '')));
+}
+
+/**
  * Records the given links ("<from>→<to>") as checked against their cited item's current version. Only links in the
  * saved index are recorded. Returns the checks.
  */
@@ -236,5 +262,5 @@ function markChecked(root, keys, { by = null, how = 'reviewed', index = store.lo
 
 module.exports = {
   IGNORED_HEADERS, normalise, rowText, fingerprint, currentHash, linkKey, detectChanges,
-  loadChecks, saveChecks, baseline, staleLinks, markChecked, appendChanges, readChanges,
+  loadChecks, saveChecks, baseline, staleLinks, staleGroups, markChecked, appendChanges, readChanges,
 };

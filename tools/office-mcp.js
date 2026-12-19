@@ -29,6 +29,7 @@ const drift = require('./drift');
 const confine = require('./confine');
 const programMap = require('./program-map/build');
 const mapQuery = require('./program-map/query');
+const mapChanges = require('./program-map/changes');
 const fileProposals = require('../lib/file-proposals');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
@@ -141,6 +142,17 @@ const TOOLS = [
       const f = mapQuery.findings(await freshMap());
       const d = capped(f.dangling), u = capped(f.duplicates), n = capped(f.uncited);
       return { counts: { dangling: d.count, duplicates: u.count, uncited: n.count }, dangling: d.shown, duplicates: u.shown, uncited: n.shown };
+    },
+  },
+  {
+    name: 'map_stale',
+    description: 'List what in the notebook may be out of date: items (design sections, stories, tests, controls, documents) that refer to a requirement, design section or control whose text changed since the link was last checked. Grouped by the item that changed, newest first, each with its old and new text and the items that refer to it, with their file and cell or heading and whether they were edited since the change. Shows the first 50 groups plus the full count of links. The map is refreshed from the files before answering. Reading this never marks anything as checked.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => {
+      const index = await freshMap();
+      const links = mapChanges.staleLinks(index, mapChanges.loadChecks(ROOT));
+      const groups = capped(mapChanges.staleGroups(index, links));
+      return { count: links.length, sources: groups.count, groups: groups.shown };
     },
   },
   {

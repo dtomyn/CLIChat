@@ -1453,6 +1453,20 @@ async function renderRun(id, selected = null) {
   } catch (e) { toast(e.message, 'alert'); }
 }
 
+// The "See changes" table for /api/diff's answer { kind, changes }: text line by line (or paragraph by paragraph) with
+// Added / Removed / Changed, otherwise sheet and cell (or task and field). Also "See what changed" on the Program map's
+// Possibly out of date tab.
+function diffTableHTML(result) {
+  const text = result.kind === 'lines' || result.kind === 'paragraphs';
+  const what = result.kind === 'lines' ? 'line' : 'paragraph';
+  const row = (c) => text
+    ? `<tr class="diff-${esc(c.change || 'changed')}"><td>${esc(c.cell)}</td><td>${esc(c.change === 'added' ? 'Added' : c.change === 'removed' ? 'Removed' : 'Changed')}</td><td class="diff-text">${esc(c.before)}</td><td class="diff-text">${esc(c.after)}</td></tr>`
+    : `<tr><td>${esc(c.sheet)}</td><td>${esc(c.cell)}</td><td>${esc(c.before)}</td><td>${esc(c.after)}</td></tr>`;
+  const head = text ? `<th>${result.kind === 'lines' ? 'Line' : 'Paragraph'}</th><th>Change</th><th>Before</th><th>After</th>` : '<th>Sheet / section</th><th>Cell / field</th><th>Before</th><th>After</th>';
+  const none = text ? `<p>No ${what}s were added, removed or changed.</p>` : '<p>No cell or task changes found.</p>';
+  return result.changes.length ? `<div class="diff-table"><table><thead><tr>${head}</tr></thead><tbody>${result.changes.map(row).join('')}</tbody></table></div>` : none;
+}
+
 // The before/after comparison of a reply's file: Excel cell by cell, Project XML task fields, and (intent 85) text,
 // Markdown and CSV line by line, Word paragraph by paragraph. `conversation`: the chat, so the reply's own "before" copy
 // is found.
@@ -1463,15 +1477,8 @@ async function showDiff(file, mid, workspace, conversation) {
       const currentIsOriginal = !/ \(updated\)\.[^.]+$/i.test(file) && / \(updated\)\.[^.]+$/i.test(other);
       const a = currentIsOriginal ? file : other, b = currentIsOriginal ? other : file;
       const result = await api(`/api/diff?workspace=${encodeURIComponent(workspace)}&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
-      const text = result.kind === 'lines' || result.kind === 'paragraphs';
-      const what = result.kind === 'lines' ? 'line' : 'paragraph';
-      const row = (c) => text
-        ? `<tr class="diff-${esc(c.change || 'changed')}"><td>${esc(c.cell)}</td><td>${esc(c.change === 'added' ? 'Added' : c.change === 'removed' ? 'Removed' : 'Changed')}</td><td class="diff-text">${esc(c.before)}</td><td class="diff-text">${esc(c.after)}</td></tr>`
-        : `<tr><td>${esc(c.sheet)}</td><td>${esc(c.cell)}</td><td>${esc(c.before)}</td><td>${esc(c.after)}</td></tr>`;
-      const head = text ? `<th>${result.kind === 'lines' ? 'Line' : 'Paragraph'}</th><th>Change</th><th>Before</th><th>After</th>` : '<th>Sheet / section</th><th>Cell / field</th><th>Before</th><th>After</th>';
-      const none = text ? `<p>No ${what}s were added, removed or changed.</p>` : '<p>No cell or task changes found.</p>';
       modal({ title: 'File changes', sub: `${baseName(a)} → ${baseName(b)} · Up to 500 changes${result.kind === 'paragraphs' ? ' · Text only, not formatting' : ''}`, wide: true,
-        body: result.changes.length ? `<div class="diff-table"><table><thead><tr>${head}</tr></thead><tbody>${result.changes.map(row).join('')}</tbody></table></div>` : none, actions: [{ label: 'Done', primary: true }] });
+        body: diffTableHTML(result), actions: [{ label: 'Done', primary: true }] });
     };
     if (r.pair) await compare(r.pair);
     else await chooseWorkspaceFiles(workspace, r.created ? 'This reply created this file. Compare it with…' : 'Compare with…', (files) => compare(files[0].path), false);
@@ -1479,4 +1486,4 @@ async function showDiff(file, mid, workspace, conversation) {
 }
 // ---------------------------------------------------------------- assistants page
 
-export { pollRuns, renderRun, renderRuns, showDiff, startNewRun, updateRunsBadge };
+export { diffTableHTML, pollRuns, renderRun, renderRuns, showDiff, startNewRun, updateRunsBadge };

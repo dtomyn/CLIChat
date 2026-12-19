@@ -304,7 +304,7 @@ test('tools answer over stdio, and a read-only chat still keeps the map up to da
 test('program-map skill: every tool is registered; labels read plainly', () => {
   const skill = require('../lib/skills').all().find((s) => s.id === 'program-map');
   assert.ok(skill);
-  assert.deepEqual(skill.readTools, ['list_office_files', 'map_lookup', 'map_ripple', 'map_findings']);
+  assert.deepEqual(skill.readTools, ['list_office_files', 'map_lookup', 'map_ripple', 'map_findings', 'map_stale']);
   const { TOOLS } = require('../tools/office-mcp');
   for (const t of [...skill.readTools, ...skill.writeTools]) assert.ok(TOOLS.some((x) => x.name === t), `${t} exists`);
   const { officeLabel } = require('../lib/tool-labels');

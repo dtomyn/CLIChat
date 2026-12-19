@@ -128,6 +128,24 @@ if (!REAL) registry.providers.fake = {
         emit({ type: 'text', text: 'I have proposed the run. It is waiting for you to click **Apply**.' });
         return;
       }
+      // The first message of "Draft an update" on the Program map (plan 29, public/js/stale-prompt.js): for a Markdown
+      // section, calls the real propose_section_update with the chat's folder and shows its Approve card, the way a real
+      // engine's would; for anything else it says the item still holds.
+      const stale = /^(\S+) changed in [\s\S]*?\n(\S+) in (.+?) › (.+?) refers to it\./.exec(said);
+      if (stale && opts.tools?.servers?.office) {
+        const [, source, item, file, heading] = stale;
+        if (!/\.(md|markdown|txt)$/i.test(file)) { emit({ type: 'text', text: `${item} still holds after the change to ${source}.` }); return; }
+        const env = opts.tools.servers.office.env;
+        for (const k of ['OFFICE_MCP_ROOT', 'OFFICE_MCP_FOLDERS', 'OFFICE_MCP_READONLY', 'LUMEN_CONVERSATION_ID', 'FILE_NO_PROPOSALS']) process.env[k] = env[k];
+        delete require.cache[require.resolve('../tools/office-mcp')]; // it reads its folders when it loads
+        const input = { path: file, heading, text: `Updated by the test engine after ${source} changed.`, reason: `${source} changed.`, links: [`${item}→${source}`] };
+        emit({ type: 'tool', id: 't1', ...officeLabel('propose_section_update', input) });
+        const text = require('../tools/office-mcp').TOOLS.find((x) => x.name === 'propose_section_update').run(input);
+        emit({ type: 'tool_done', id: 't1', ok: true });
+        emit({ type: 'approval', id: pendingChangeSet(text) });
+        emit({ type: 'text', text: 'I have drafted the update. It is waiting for you to click **Apply**.' });
+        return;
+      }
       // "Write "<text>" to "<file>"": writes the text to that file in the project folder, the way a real engine's own file
       // tool does (a step, then the file event), so Undo can be tested (intent 85).
       const writes = [...(opts.message || '').matchAll(/Write "([^"]*)" to "([^"]+)"/g)];

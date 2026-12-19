@@ -406,6 +406,18 @@
     "template": "Build a risk register for this project:\n\n{{project}}\n\nUse a table with: Risk, Impact (H/M/L), Likelihood (H/M/L), Owner, Mitigation. Include 8-10 realistic risks, sorted by severity."
   },
   {
+    "id": "stale-docs",
+    "name": "What's out of date?",
+    "emoji": "🧭",
+    "category": "Projects",
+    "description": "Which designs, stories, tests and controls refer to a requirement or design section that changed since they were last checked, grouped by what changed.",
+    "assistantId": "lumen",
+    "builtin": true,
+    "access": "read",
+    "fields": [],
+    "template": "Call map_stale to find what in this notebook may be out of date: items that refer to a requirement, design section or control that changed since they were last checked.\n\nGive a short summary grouped by what changed, newest first. For each change: the item that changed and where (file and heading or cell), what changed in one sentence, and when it was noticed. Under it, list the items that refer to it with their file and heading or cell, and say which ones were edited since the change.\n\nEnd with how many items to review. If nothing is out of date, say so in one sentence. Don't change any files and don't draft updates: each item can be checked or updated from the Program map page, under Possibly out of date."
+  },
+  {
     "id": "explain-simply",
     "name": "Explain it simply",
     "emoji": "💡",
