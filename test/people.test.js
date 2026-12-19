@@ -131,3 +131,13 @@ test('scrubKeepsFacts: dates, IDs, versions and file names survive; phones and o
   assert.equal(a.site.file, 'Status 2026-10-30.md');
   assert.equal(a.topic, 'Go-live 2026-10-30');
 });
+
+test('phoneFormats: every phone shape goes, with country digit and extension; facts stay', () => {
+  const s = people.scrub;
+  const gone = ['613 555 0100', '+44 20 7946 0958', '+16135550100', '+44 (0)20 7946 0958', '(613)555-0100', '123-456-7890', '613.555.0100', '+1 (613) 555-0100',
+    '6135550100', '020 7946 0958', '1-800-555-0199', '1 613 555 0100', '555-0100', '613-555-0100, ext 12', '613-555-0100 ext. 12', '613-555-0100 x123'];
+  for (const v of gone) assert.equal(s(`Call ${v} now`), 'Call now', v);
+  for (const keep of ['2026-10-30', 'Phase 10 20 30 40', 'BR-001', 'Release 1.2.3', 'FD-012 and TD-0345', 'Sprint 12 of 2026']) assert.equal(s(keep), keep, keep);
+  assert.equal(s('Write dana@ contoso.com today'), 'Write today');
+  assert.equal(s('meet at the office'), 'meet at the office');
+});

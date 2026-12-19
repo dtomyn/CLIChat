@@ -14,11 +14,10 @@ const backlog = require('./backlog');
 const change = require('./change');
 const { citePath } = require('./confine');
 
-const EMAIL = /\S*@\S*/g;
-// "name [at] domain.com", "name (at) domain (dot) com", "name at domain dot com"
+const EMAIL = /\S*@\S*(?:(?<=@)\s+\S+)?/g; // also "dana@ contoso.com"
 const OBFUSCATED = /[\w.+-]+\s*[[(]\s*at\s*[\])]\s*[\w-]+(?:(?:\s*[[(]\s*dot\s*[\])]\s*|\.)[\w-]+)+|\b[\w.+-]+\s+at\s+[\w-]+(?:\s+dot\s+[\w-]+)+\b/gi;
 // Phone numbers need phone-like grouping (so dates, IDs and versions survive), plus a trailing extension.
-const PHONE = /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s*|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?:\s*(?:ext\.?|x)\s*\d{1,6})?|\+\d[\d\s().-]{8,}\d(?:\s*(?:ext\.?|x)\s*\d{1,6})?/gi;
+const PHONE = /(?<![\w+])(?:(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s*|\d{3}[\s.-]?)\d{3}[\s.-]?\d{4}|0\d{2,4}[\s.-]\d{3,4}[\s.-]\d{3,4})(?!\d)(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|\+\d[\d\s().-]{8,}\d(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|(?<![\w-])\d{3}-\d{4}(?![\w-])/gi;
 const ROLE_WORD = /\b(lead|manager|owner|architect|analyst|sponsor|officer|team)\b/i;
 const STOP = new Set(['a', 'an', 'the', 'who', 'whom', 'is', 'are', 'was', 'were', 'do', 'does', 'did', 'to', 'of', 'for', 'and', 'or', 'in', 'on', 'at', 'about', 'ask', 'should', 'can', 'i', 'me', 'my', 'we', 'what', 'how', 'with', 'from', 'by', 'it', 'this', 'that', 'know', 'knows', 'owns', 'own']);
 const SKIP_DIRS = new Set(['node_modules']);
