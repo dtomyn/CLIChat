@@ -10,6 +10,8 @@ can send a trustworthy status after a PMO review instead of assembling it by han
   **Saves a file**).
 - Related prompts: **Status report from my files** 📣 (Project Partner, `read`: a one-page report in chat from the
   plan, budget tracker and RAID log) and **Weekly status report** 🚦 (category *Projects*, no files: typed notes).
+- Follow-on: the same status facts can become a two-minute narrated video briefing for executives or the team, with the
+  prompt **Video briefing** ([99](99-video-briefings.md)).
 - Tools `get_status_facts` ("Gathering status facts from <plan> and <RAID>") and `build_status_report` ("Writing the
   status pack for <plan>").
 

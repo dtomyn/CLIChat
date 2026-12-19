@@ -90,6 +90,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 35 | Check requirements traceability and change impact | [35-requirements-traceability.md](35-requirements-traceability.md) |
 | 97 | See how everything in the program connects (program map) | [97-program-map.md](97-program-map.md) |
 | 98 | Be told when something I depend on has changed (possibly out of date) | [98-stale-document-alerts.md](98-stale-document-alerts.md) |
+| 99 | Send a two-minute video briefing made from this week's status | [99-video-briefings.md](99-video-briefings.md) |
 | 36 | Save drafts in the program's Word and PowerPoint templates | [36-save-in-program-templates.md](36-save-in-program-templates.md) |
 
 ### Work with Azure DevOps

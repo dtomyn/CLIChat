@@ -1,0 +1,155 @@
+# 99 — Send a two-minute video briefing made from this week's status
+
+## Intent
+As a delivery lead, I want a two-minute narrated briefing made from this week's real status (one version for executives,
+one for the team) that people can watch in Teams or PowerPoint without opening a spreadsheet, so that status reaches
+people who don't read reports, and every number they hear is one the plan and RAID log actually say.
+
+## Where
+- Prompt **Video briefing** 🎬 (category *Project plans*, agent **Project Partner**, access `edit`), the follow-on to
+  **Weekly executive status** ([27](27-weekly-executive-status.md)).
+- Tool `build_video_briefing`, given by the **MS Project** skill and shown in chat as "Making a video briefing for <plan>".
+- The **file card** of the briefing deck (a `.pptx` with a `briefing.json` beside it) gets **Play here** and
+  **Make a video (MP4)**.
+- The player page (route `#/briefing?workspace=…&file=…/briefing.json`), opened from **Play here**.
+
+## Inputs & controls
+**Prompt fields**
+| Control | Effect |
+|---|---|
+| **Project plan** (`.mpp,.xml`) | Required. |
+| **RAID log** (`.xlsx,.xlsm,.csv`, optional) | Risks, issues, decisions and overdue actions. |
+| **Azure DevOps backlog export (optional)** | Passed to the status facts ([31](31-progress-from-backlog.md)). |
+| **Who is it for?** | **For executives** (default) or **For the team**. |
+
+**Tool** `build_video_briefing { plan, raid?, backlog?, kind?: "status" | "decisions", audience?: "executive" | "team", since?, adrs?, voice?, language?: "en" | "fr", narrative?: { <slide id>: "one sentence" }, statusDate? }`.
+The prompt asks the agent to call `get_status_facts` first, write at most one sentence of tone per slide **without
+numbers, dates or IDs**, then call the tool.
+
+**Player**: **Play** and **Pause**, **Previous** and **Next** slide, the arrow keys and Space, and **Sources**.
+
+**File card**: **Play here**; **Make a video (MP4)**, or a disabled "Needs PowerPoint for a video" when PowerPoint is
+not installed. While the video is made the card shows a progress bar.
+
+## Behaviour (as implemented)
+**Who writes the words.** Code writes every factual line from the status model (`tools/status.js`) with templates, in
+English or French. The agent's `narrative` is optional tone. Each slide's *facts* are the numbers, dates, percentages
+and IDs written in its on-screen bullets (AI-written bullets, such as the agent's decisions needed, never count).
+`checkSpoken` finds every number, date and ID in a narrative line and rejects the line when any is not one of the
+slide's facts ("1,200" is "1200"; "14 Dec" is "Dec 14" is "14 December"; "R-02" is "R 2"). A rejected line is never
+spoken or shown: the template line is used and the line comes back in `narrativeRejected` with the figures that were not
+facts, for the agent to report. A line that would not fit the length limit is rejected the same way, with a reason.
+
+**The slides** (at most 7; empty ones are left out and listed in `dropped` with the reason, for example "No open
+decisions."; the title and close slides are always kept, and the overall status slide for executives).
+- *Executives*: title (project, status date, overall rating) · overall status (the rating and up to 3 reasons) ·
+  milestones (next 5 not complete: forecast and working days late or early) · what changed (up to 5 changes since the
+  last saved plan) · top risks and issues (3, by score, with owner) · decisions (up to 3 of the decisions needed, else
+  the open RAID decisions) · close ("Full report: <file>").
+- *Team*: title · late and behind (top 5 tasks with resources) · overdue RAID items (top 5, owner and due date) ·
+  milestones in the next 14 days · what changed · close.
+- *Decisions* (`kind: "decisions"`): the title slide, up to 3 slides of up to 3 decisions each, and the close slide.
+  Decisions are decided RAID decisions and Accepted ADRs from the `adrs` folder, dated on or after `since`, newest first.
+- Lists are cut from the end, and the cut is said aloud ("And 4 more in the report"). Limits: 55 spoken words a slide,
+  330 in all, about two minutes.
+- French uses French templates and month names; the close slide says *Ébauche générée automatiquement*. The RAG reasons
+  that Lumen writes are said in French; any other reason is kept as written.
+
+**How it is said.** Each line has the written text (on screen and in captions) and the spoken text. The spoken text
+reads dates in full ("14 December"), IDs letter by letter ("BR-12" is "B R 12"), and applies a pronunciation list:
+RAID, UAT ("U A T"), SIT, PRD ("production"), RAG, ADR, ADO ("Azure DevOps") and Q1 to Q4. The list can be extended in
+`settings.briefing.say` of the settings file; a missing `settings.briefing` is `{ voice: null, say: {} }`. There is no
+Settings screen for it yet.
+
+**Narration.** One Windows speech run for all slides, at 48 kHz mono, with the text sent in as data (so quotes,
+apostrophes and dollar signs survive). The voice is the `voice` given, else the one saved in `settings.briefing.voice`,
+else "Microsoft Mark", else the first English voice. French uses a French voice: the given one, the saved one if it is
+French, else the first French voice installed. The run is stopped after 120 seconds.
+
+**No narration.** When Windows speech can't run, or the named voice isn't installed, the briefing is still saved:
+`briefing.json` records `"narration": false` and a `warning` ("Windows speech isn't available on this computer, so the
+briefing was saved as a deck without narration." or the same for a named voice), every slide gets 6 seconds, and the
+deck has no audio. The tool returns the `warning` for the agent to pass on. The player shows "This briefing has no
+narration: no speech voice was available. The slides move on by themselves." and moves on the slide timings.
+
+**The deck.** Lumen's own PowerPoint writer, with the program's deck template when the folder has one. Each slide with
+narration has the audio set to start automatically with the slide, hidden during the show, and the deck moves on 0.8
+seconds after the narration ends, so it plays as a self-running slide show. The audio and timing markup is copied from a
+deck PowerPoint saved itself. The spoken words are in the speaker notes.
+
+**What is saved**, in `Briefings/<status date> - <Executive|Team|Decisions>/` of the project folder:
+`briefing.json` (the slides, facts, sources, `dropped`, `rejected`, `narration`), `audio/01.wav…`,
+`<Project> - <Audience> briefing.pptx`, and `.vtt` and `.srt` captions (one cue per sentence of the written text, timed
+by the slide's length shared by word count, with the 0.8 second gaps). Existing files are snapshotted first, so
+**See changes** and undo work ([13](13-see-file-changes.md), [85](85-undo-file-changes.md)). The tool returns
+`{ saved, folder, seconds, slides, narrativeRejected, dropped, video, warning? }`; `video` is "available" or "needs
+PowerPoint".
+
+**The player.** The slides are drawn as HTML in a 16:9 frame in the deck's colours, with the current caption line below.
+Each slide's narration plays in turn, then the next slide after the same 0.8 second pause. Narration that can't be
+played leaves the slide on its timing. **Sources** lists the source files and each bullet's cell or task reference. It
+plays at once: nothing is made first.
+
+**The MP4.** Started by **Make a video (MP4)** on the file card, never by the AI. The server makes it in the background,
+one video per deck at a time, and the card shows a progress bar and checks every 3 seconds. It works on a temporary copy
+of the deck, opened read-only and without a window; it closes only that copy; it quits PowerPoint only when it started
+it and nobody has opened a presentation since, so a PowerPoint the person has open, and their own decks, are left alone.
+It saves `<deck name>.mp4` beside the deck (1080 p, 30 frames a second) and the card then shows it as a file card. The
+script gives up by itself after 19 minutes, and the server stops it at 20; the card then says "PowerPoint couldn't make
+the video. Try again, or open the briefing deck and use File > Export." PowerPoint's own error text is only logged. A
+finished MP4 beside the deck counts as done after a restart.
+
+## Outputs
+- The deck, narration, captions and `briefing.json` above; the player page; `<deck name>.mp4` when a video is made.
+- API (same-origin, on 127.0.0.1): `GET /api/briefings?workspace=&file=<briefing.json>`;
+  `GET /api/briefings/audio?workspace=&file=<…/Briefings/…/audio/NN.wav>` (only narration under a `Briefings` folder);
+  `POST /api/briefings/video` (`{ workspace, file: <deck> }`, answers `{ state: "running" }`, or 409 when PowerPoint is
+  missing); `GET /api/briefings/video?workspace=&file=<deck>` (`state` none, running, done or failed, with `percent`,
+  `mp4` or `error`, and whether PowerPoint is installed). Every path is confined to the project folder.
+
+## Acceptance criteria
+- In the executive briefing, every number, date and ID spoken is written on its slide, and a milestone's slip is said in
+  working days, as the status facts give it.
+- A narrative line "about 12 days late" when the model says 9 is rejected, listed in `narrativeRejected`, and the
+  template line is spoken.
+- A plan with no milestones, risks or decisions saves a briefing with those slides left out, listed in `dropped`, and the
+  title, overall status and close slides kept.
+- With no speech voice, the deck, captions and `briefing.json` are still saved, `narration` is `false`, the warning is
+  returned, and the player shows the note and plays on the timings.
+- A risk titled `Owner's "go/no-go" $5k` is shown and spoken as written, with no error.
+- With PowerPoint open on the person's own decks, **Make a video (MP4)** leaves them open and unchanged.
+- Without PowerPoint the card shows "Needs PowerPoint for a video", disabled, and `POST /api/briefings/video` is refused.
+- A second **Make a video (MP4)** while one is running starts nothing new.
+
+## Limits
+- **Windows speech only.** The narration uses the voices installed in Windows. There is no other voice engine, so it is
+  clear but not as natural as a studio voice; other platforms get a deck without narration.
+- **The MP4 needs PowerPoint** installed on this computer. Without it the narrated deck is the deliverable (it plays as a
+  slide show) and so is the player.
+- **French needs a French voice installed** in Windows. With none, the briefing is saved without narration and the
+  warning says so.
+- **Onboarding briefings come with plan 31.** Only the status and decisions briefings exist today.
+- Making the video takes minutes, and a PowerPoint that is busy or shows a dialog can make it fail; try again.
+- The pronunciation list and voice are read from the settings file; there is no Settings screen for them.
+- Narration is made when the briefing is made. Editing the deck by hand does not change the audio, and the `.vtt` and
+  `.srt` files and the player follow `briefing.json`, not the edited deck.
+- Facts are only as good as the plan and RAID log. Without an earlier saved version of the plan, the "what changed"
+  slide is left out.
+- The briefing is a draft for the person to watch before sending; French text is generated, not reviewed by a translator.
+
+## Source
+- Script, facts check, templates: [tools/briefing/script.js](../tools/briefing/script.js); spoken forms:
+  [say.js](../tools/briefing/say.js)
+- Narration: [tools/briefing/voice.js](../tools/briefing/voice.js), [wav.js](../tools/briefing/wav.js)
+- Deck, folder and tool body: [tools/briefing/deck.js](../tools/briefing/deck.js); captions:
+  [captions.js](../tools/briefing/captions.js); video: [video.js](../tools/briefing/video.js)
+- Tool `build_video_briefing` in [tools/office-mcp.js](../tools/office-mcp.js); label in
+  [lib/tool-labels.js](../lib/tool-labels.js); skill [skills/ms-project/SKILL.md](../skills/ms-project/SKILL.md);
+  recipe `video-briefing` in [defaults/recipes.json](../defaults/recipes.json)
+- API: [lib/server/routes/briefings.js](../lib/server/routes/briefings.js)
+- Player and file card: [public/js/briefing.js](../public/js/briefing.js), hooks in [public/js/chat.js](../public/js/chat.js),
+  [chat-clicks.js](../public/js/chat-clicks.js) and [router.js](../public/js/router.js)
+- Tests: [test/briefing-script.test.js](../test/briefing-script.test.js), [briefing-deck.test.js](../test/briefing-deck.test.js),
+  [briefing-voice.test.js](../test/briefing-voice.test.js), [briefing-video.test.js](../test/briefing-video.test.js),
+  [briefing-routes.test.js](../test/briefing-routes.test.js), [e2e/briefing.spec.js](../e2e/briefing.spec.js)
+- Plan: [docs/plans/30-video-briefings.md](../docs/plans/30-video-briefings.md)
