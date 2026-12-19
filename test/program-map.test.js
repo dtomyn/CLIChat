@@ -275,3 +275,42 @@ test('findings: restatements in a traceability matrix are not duplicates; supers
     { 'a.md': fx('text'), 'b.md': fx('text'), 'rtm.xlsx': fx('trm'), 'sctm.xlsx': fx('sctm'), 'old.md': fx(null, { superseded: 'a.md' }) });
   assert.deepEqual(query.findings(ix).duplicates.map((d) => d.id), ['BR-4']);
 });
+
+test('tools answer over stdio, and a read-only chat still keeps the map up to date', () => {
+  const { spawnSync } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-tools-'));
+  fs.cpSync(SAMPLES, root, { recursive: true });
+  const run = (name, args) => {
+    const input = [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }].map((x) => JSON.stringify(x)).join('\n') + '\n';
+    const out = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', 'office-mcp.js')], { input, encoding: 'utf8', env: { ...process.env, OFFICE_MCP_ROOT: root, OFFICE_MCP_READONLY: '1' } });
+    return out.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  };
+  const idx = path.join(root, '.lumen', 'program-map', 'index.json');
+  assert.ok(!fs.existsSync(idx));
+  const [list, ripple] = run('map_ripple', { id: 'BR-001', depth: 99 });
+  for (const n of ['map_lookup', 'map_ripple', 'map_findings']) assert.ok(list.result.tools.some((t) => t.name === n), n);
+  assert.ok(!ripple.result.isError, ripple.result.content[0].text);
+  const r = JSON.parse(ripple.result.content[0].text);
+  assert.ok(Array.isArray(r.layers) && r.layers.length > 0);
+  assert.ok(fs.existsSync(idx), 'the cache is written even in a read-only chat (D3)');
+  const [, look] = run('map_lookup', { query: 'BR-001' });
+  assert.equal(JSON.parse(look.result.content[0].text).node.id, 'BR-001');
+  const [, fin] = run('map_findings', {});
+  const f = JSON.parse(fin.result.content[0].text);
+  assert.ok(f.counts && Array.isArray(f.dangling) && f.dangling.length <= 50);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('program-map skill: every tool is registered; labels read plainly', () => {
+  const skill = require('../lib/skills').all().find((s) => s.id === 'program-map');
+  assert.ok(skill);
+  assert.deepEqual(skill.readTools, ['list_office_files', 'map_lookup', 'map_ripple', 'map_findings']);
+  const { TOOLS } = require('../tools/office-mcp');
+  for (const t of [...skill.readTools, ...skill.writeTools]) assert.ok(TOOLS.some((x) => x.name === t), `${t} exists`);
+  const { officeLabel } = require('../lib/tool-labels');
+  assert.equal(officeLabel('map_ripple', { id: 'FD-12' }).label, 'Following what depends on FD-12');
+  assert.equal(officeLabel('map_lookup', { query: 'FD-12' }).label, 'Checking the program map for FD-12');
+  assert.equal(officeLabel('map_findings', {}).label, 'Checking the program map for gaps');
+  const agents = require('../lib/builtin-agents').all();
+  for (const id of ['lumen', 'project-partner', 'traceability-analyst', 'change-impact-analyst']) assert.ok(agents.find((a) => a.id === id).skills.includes('program-map'), id);
+});
