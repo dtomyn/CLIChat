@@ -32,6 +32,11 @@ const mapQuery = require('./program-map/query');
 const mapChanges = require('./program-map/changes');
 const fileProposals = require('../lib/file-proposals');
 const briefingDeck = require('./briefing/deck');
+const peopleTools = require('./people');
+const termTools = require('./terms');
+const onboarding = require('./onboarding');
+const mapStore = require('./program-map/store');
+const snapshot = require('./snapshot');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
 // Every folder this chat can use: the project folder first, then the chat's other folders.
@@ -127,7 +132,94 @@ function proposeSectionUpdate(a) {
   return `Drafted the update to "${section.heading}" in ${shown(file)}. Nothing is written until the person clicks Apply on the card; then it is saved as "${path.basename(target)}" and the original stays as it is.${onto} Tell the person in a sentence or two what you changed and why.\n{"pending": "${p.id}"}`;
 }
 
+// ---- onboarding (plan 31). Every path the AI gives is confined with resolveIn before the library sees it.
+const ID_IN_QUERY = /\b[A-Za-z]{1,6}-\d+\b/;
+const fileSafe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Onboarding';
+async function whoToAsk(a) {
+  const query = String(a.query || '').trim();
+  if (!query) throw friendly('Say what you want to know who to ask about.');
+  const { people, warnings } = await peopleTools.readPeople(ROOT);
+  const map = ID_IN_QUERY.test(query) ? mapStore.load(ROOT) : null;
+  const results = peopleTools.whoToAsk(people, query, map ? { map } : {});
+  return { query, results, ...(results.length ? {} : { note: 'No one is named for that in the program\'s own files.' }), ...(warnings && warnings.length ? { warnings: warnings.slice(0, 10) } : {}) };
+}
+async function programTerms(a) {
+  const { terms, conflicts, warnings } = await termTools.readTerms(ROOT);
+  const q = String(a.query || '').trim();
+  const extra = warnings && warnings.length ? { warnings: warnings.slice(0, 10) } : {};
+  if (q) return { query: q, terms: termTools.lookupTerm(terms, q), conflicts: conflicts.filter((c) => termTools.lookupTerm([c], q).length), ...extra };
+  return { count: terms.length, terms: terms.slice(0, 100), conflicts, ...extra };
+}
+async function buildOnboardingPack(a) {
+  const pack = await onboarding.buildPack(ROOT, { role: a.role, plan: a.plan ? resolveIn(a.plan) : undefined, raid: a.raid ? resolveIn(a.raid) : undefined, narrative: a.narrative && typeof a.narrative === 'object' ? a.narrative : {} });
+  const stem = `${fileSafe(pack.roleName || pack.role)} - pack`;
+  const mdRel = path.join('Onboarding', `${stem}.md`), docxRel = path.join('Onboarding', `${stem}.docx`), jsonRel = path.join('Onboarding', `${stem}.json`);
+  const markdown = onboarding.renderPackMarkdown(pack);
+  const tpl = path.join(ROOT, 'Templates', 'Onboarding Template.dotx');
+  const template = fs.existsSync(tpl) ? tpl : undefined;
+  const word = await require('./md-export').toDocx(markdown, { title: `The ten-minute version: ${pack.project}`, template, fields: template ? { date: pack.builtAt.slice(0, 10) } : {}, properties: { Status: 'Draft', Role: pack.roleName || pack.role } });
+  const out = {};
+  for (const [rel, body] of [[mdRel, markdown], [docxRel, word.buffer], [jsonRel, JSON.stringify(pack, null, 2)]]) {
+    const full = path.join(ROOT, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    snapshot.beforeWrite(full);
+    fs.writeFileSync(full, body);
+  }
+  out.saved = mdRel.replace(/\\/g, '/');
+  return { saved: out.saved, docx: docxRel.replace(/\\/g, '/'), json: jsonRel.replace(/\\/g, '/'), missing: pack.missing, ...(word.warning ? { warning: word.warning } : {}), ...(pack.warnings && pack.warnings.length ? { warnings: pack.warnings.slice(0, 10) } : {}) };
+}
+async function saveQuiz(a) {
+  const file = resolveIn(a.path);
+  const { kept, dropped } = await onboarding.checkQuiz(file, a.questions, { root: ROOT });
+  const reply = { kept: kept.length, dropped: dropped.length, droppedQuestions: dropped };
+  if (kept.length < 3) return { ...reply, note: `Only ${kept.length} question${kept.length === 1 ? '' : 's'} could be checked against the document, and a quiz needs at least 3, so no quiz was saved. Tell the person, and offer to try again with quotes copied word for word from the document.` };
+  snapshot.beforeWrite(path.join(ROOT, onboarding.quizPath(ROOT, file)));
+  return { saved: onboarding.saveQuiz(ROOT, file, kept).saved, ...reply };
+}
+
 const TOOLS = [
+  {
+    name: 'who_to_ask',
+    description: "Find who to ask about a topic, from the program's own files only: document owner lines, approval stamps, the publishing log, RAID owners, plan resources, capacity roles, control owners and backlog assignments. Returns up to 5 names with their roles and, for each, where it was found (file and cell, heading or line). Names and roles only; no email addresses or phone numbers are ever returned. Never contacts anyone. Say where each name was found; never add a name this tool did not return.",
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'A topic or an ID, such as "fee rules" or FD-012' } }, required: ['query'] },
+    run: whoToAsk,
+  },
+  {
+    name: 'program_terms',
+    description: "The program's own terms and acronyms, read from its documents: each with its expansion or definition, any French equivalent, and where it was found. With `query` it looks one up (exact term, then by prefix, then by words in the expansion). Without it it returns the first 100 terms plus the conflicts (a term with two different expansions in different documents, shown with both sources). Never invent a definition that is not returned.",
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'A term or acronym, such as HIP. Leave out to list the terms.' } } },
+    run: programTerms,
+  },
+  {
+    name: 'onboarding_path',
+    description: "The reading path for a role (Business analyst, Delivery lead / PM, Developer, Tester, Change and training, Security, Executive sponsor, or a path of the person's own): the steps in order with why, minutes and the file found in this notebook (or status missing, with the patterns tried and any alternatives). Documents come from a Knowledge Inventory workbook when there is one, else by file name, newest first.",
+    inputSchema: { type: 'object', properties: { role: { type: 'string', description: 'A role id or name, such as "tester" or "Business analyst"' } }, required: ['role'] },
+    run: async (a) => {
+      const rolePath = onboarding.findPath(a.role);
+      if (!rolePath) throw friendly(`There is no reading path for "${a.role}". Choose one of: ${onboarding.storedPaths().map((p) => p.name).join(', ')}.`);
+      return { role: rolePath.id, name: rolePath.name, ...(await onboarding.resolvePath(ROOT, rolePath)) };
+    },
+  },
+  {
+    name: 'build_onboarding_pack',
+    description: 'Write the ten-minute version of the program for a role into "Onboarding/<Role> - pack.md" (with a Word copy and pack.json). Code fills every fact from the notebook, each with the file and place it came from: why the program exists, the next dates, how the team works, the architecture, recent decisions, top risks, who owns what, the terms cited most, and the reading path. Sections with no source say "Not found in this notebook" and are listed in `missing`. You may add one short "In short" paragraph per section in `narrative` (section ids: purpose, dates, how-we-work, architecture, decisions, risks, people, terms, path), shown labelled as written by Lumen; use no numbers, dates or IDs that are not in the facts.',
+    inputSchema: { type: 'object', properties: {
+      role: { type: 'string', description: 'A role id or name, such as "ba" or "Tester"' },
+      plan: { type: 'string', description: 'Optional project plan to use for the dates' },
+      raid: { type: 'string', description: 'Optional RAID log workbook' },
+      narrative: { type: 'object', additionalProperties: { type: 'string' }, description: '{ "<section id>": "one short paragraph" }' },
+    }, required: ['role'] },
+    run: write(buildOnboardingPack),
+  },
+  {
+    name: 'save_quiz',
+    description: "Check and save a quiz on one document. Each question has `q`, four distinct `choices`, `answer` (0 to 3) and `quote`: one sentence copied word for word from a single line of the document. Code keeps a question only when the quote is found in the document and the correct choice is supported by it; the rest are dropped with a reason (QUOTE_NOT_FOUND, ANSWER_NOT_SUPPORTED, BAD_SHAPE, DUPLICATE). A quiz needs at least 3 kept questions to be saved, in \"Onboarding/Quizzes/\". The reply says how many were kept and dropped; tell the person.",
+    inputSchema: { type: 'object', properties: {
+      path: { type: 'string', description: 'The document the questions are about' },
+      questions: { type: 'array', items: { type: 'object', properties: { q: { type: 'string' }, choices: { type: 'array', items: { type: 'string' }, description: 'Exactly 4 different choices' }, answer: { type: 'number', description: 'Index 0 to 3 of the correct choice' }, quote: { type: 'string', description: 'One sentence copied exactly from one line of the document that supports the answer' } }, required: ['q', 'choices', 'answer', 'quote'] } },
+    }, required: ['path', 'questions'] },
+    run: write(saveQuiz),
+  },
   {
     name: 'map_lookup',
     description: 'Look up one item (a requirement, design section, story, test, plan task, RAID item, control, decision or work item) in the program map by its ID or by words from its title. Returns where it is defined and every item that refers to it or that it refers to, each with its file and cell or heading. The map is refreshed from the files before answering.',

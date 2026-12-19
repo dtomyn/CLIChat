@@ -305,3 +305,116 @@ test('polarity, negation and plurals', async () => {
   ]), []);
   await assert.rejects(onboarding.checkQuiz(file, [ask()]), /root/);
 });
+
+// ------------------------------------------------------------------ Task 5: tools, skill and agent
+const { spawn } = require('node:child_process');
+function rpc(root, calls, env = {}) {
+  const msgs = [{ jsonrpc: '2.0', id: 0, method: 'tools/list' }, ...calls.map((c, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'tools/call', params: { name: c[0], arguments: c[1] } }))];
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(ROOT, 'tools', 'office-mcp.js')], { env: { ...process.env, OFFICE_MCP_ROOT: root, OFFICE_MCP_READONLY: '0', OFFICE_MCP_FOLDERS: '[]', LUMEN_DATA: process.env.LUMEN_DATA, LUMEN_SNAPSHOT_DIR: '', ...env } });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; if (out.trim().split('\n').length >= msgs.length) child.stdin.end(); });
+    child.on('error', reject);
+    child.on('close', () => { try { resolve(out.trim().split('\n').map((l) => JSON.parse(l)).sort((a, b) => a.id - b.id).map((m) => m.result)); } catch (e) { reject(new Error(`${e.message}: ${out}`)); } });
+    child.stdin.write(msgs.map((m) => JSON.stringify(m)).join('\n') + '\n');
+  });
+}
+const body = (r) => JSON.parse(r.content[0].text);
+const TOOL_NAMES = ['who_to_ask', 'program_terms', 'onboarding_path', 'build_onboarding_pack', 'save_quiz'];
+
+test('tools over stdio', { timeout: 120000 }, async () => {
+  const root = tmp();
+  fs.cpSync(AIDLC, root, { recursive: true });
+  const [list, terms, who, pathR, pack] = await rpc(root, [['program_terms', {}], ['who_to_ask', { query: 'fee rules' }], ['onboarding_path', { role: 'tester' }], ['build_onboarding_pack', { role: 'ba' }]]);
+  const names = list.tools.map((t) => t.name);
+  for (const n of TOOL_NAMES) assert.ok(names.includes(n), n);
+  assert.ok(!terms.isError, terms.content[0].text);
+  assert.ok(Array.isArray(body(terms).terms));
+  assert.ok(!who.isError, who.content[0].text);
+  assert.doesNotMatch(who.content[0].text, /@|\d{3}[-. ]\d{3}[-. ]\d{4}/);
+  assert.ok(body(pathR).steps.length >= 4);
+  assert.ok(!pack.isError, pack.content[0].text);
+  const out = body(pack);
+  assert.match(out.saved, /^Onboarding\/.+\.md$/);
+  assert.match(out.docx, /^Onboarding\/.+\.docx$/);
+  assert.match(out.json, /^Onboarding\/.+ - pack\.json$/);
+  for (const f of [out.saved, out.docx, out.json]) assert.ok(fs.existsSync(path.join(root, f)), f);
+  assert.ok(Array.isArray(out.missing));
+});
+
+test('paths are confined to the notebook', { timeout: 60000 }, async () => {
+  const root = tmp();
+  fs.cpSync(AIDLC, root, { recursive: true });
+  const outside = path.join(tmp(), 'plan.xml');
+  fs.writeFileSync(outside, '<x/>');
+  const [, pack, quiz] = await rpc(root, [['build_onboarding_pack', { role: 'ba', plan: outside }], ['save_quiz', { path: outside, questions: [] }]]);
+  assert.ok(pack.isError && /outside/.test(pack.content[0].text), pack.content[0].text);
+  assert.ok(quiz.isError && /outside/.test(quiz.content[0].text), quiz.content[0].text);
+  assert.ok(!fs.existsSync(path.join(root, 'Onboarding')), 'nothing was written');
+});
+
+test('save_quiz keeps checked questions, with a folder in the site, and says how many', { timeout: 60000 }, async () => {
+  const root = tmp();
+  fs.mkdirSync(path.join(root, 'Knowledge'));
+  fs.writeFileSync(path.join(root, 'Knowledge', 'Fee Rules.md'), [
+    '# Fee rules', '', '## Renewal', '',
+    'The renewal fee is waived for permit holders aged sixty-five or older.',
+    'Late renewals incur a penalty of ten percent after thirty days.',
+    'Payment is accepted by credit card or by bank transfer only.', ''].join('\n'));
+  const q = (text, quote, right) => ({ q: text, choices: [right, 'Cash at the counter', 'A cheque in the post', 'Nothing at all'], answer: 0, quote });
+  const questions = [
+    q('Who is the renewal fee waived for?', 'The renewal fee is waived for permit holders aged sixty-five or older.', 'Permit holders aged sixty-five or older'),
+    q('What happens to late renewals?', 'Late renewals incur a penalty of ten percent after thirty days.', 'A penalty of ten percent after thirty days'),
+    q('How is payment accepted?', 'Payment is accepted by credit card or by bank transfer only.', 'Credit card or bank transfer'),
+    q('Who pays nothing?', 'This sentence was paraphrased and is not in the file at all.', 'Everyone'),
+  ];
+  const [, ok, few] = await rpc(root, [['save_quiz', { path: 'Knowledge/Fee Rules.md', questions }], ['save_quiz', { path: 'Knowledge/Fee Rules.md', questions: questions.slice(0, 2) }]]);
+  const r = body(ok);
+  assert.equal(r.kept, 3);
+  assert.equal(r.dropped, 1);
+  assert.deepEqual(r.droppedQuestions, [{ n: 4, reason: 'QUOTE_NOT_FOUND' }]);
+  assert.equal(r.saved, 'Onboarding/Quizzes/Fee Rules.json');
+  const saved = JSON.parse(fs.readFileSync(path.join(root, r.saved), 'utf8'));
+  assert.equal(saved.questions.length, 3);
+  assert.ok(saved.questions.every((x) => x.site.file === 'Knowledge/Fee Rules.md'), 'the site carries the folder');
+  // Fewer than three kept: nothing replaces the saved quiz, and the reply still carries the counts.
+  const f = body(few);
+  assert.equal(f.saved, undefined);
+  assert.equal(f.kept, 2);
+  assert.match(f.note, /at least 3/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, r.saved), 'utf8')).questions.length, 3);
+});
+
+test('read-only refuses writes', { timeout: 60000 }, async () => {
+  const root = tmp();
+  fs.cpSync(AIDLC, root, { recursive: true });
+  const [, quiz, pack, terms] = await rpc(root, [['save_quiz', { path: 'START HERE.md', questions: [] }], ['build_onboarding_pack', { role: 'ba' }], ['program_terms', {}]], { OFFICE_MCP_READONLY: '1' });
+  for (const r of [quiz, pack]) assert.ok(r.isError && /turned off/.test(r.content[0].text), r.content[0].text);
+  assert.ok(!terms.isError);
+  assert.ok(!fs.existsSync(path.join(root, 'Onboarding')));
+});
+
+test('skill lists real tools', async () => {
+  const src = fs.readFileSync(path.join(ROOT, 'tools', 'office-mcp.js'), 'utf8');
+  const registered = new Set([...src.matchAll(/^\s{4}name: '([a-z_]+)'/gm)].map((m) => m[1]));
+  const skill = fs.readFileSync(path.join(ROOT, 'skills', 'onboarding', 'SKILL.md'), 'utf8');
+  const field = (k) => (new RegExp(`^${k}:(.*)$`, 'm').exec(skill) || [, ''])[1].split(',').map((x) => x.trim()).filter(Boolean);
+  const tools = [...field('readTools'), ...field('writeTools')];
+  for (const t of TOOL_NAMES) assert.ok(tools.includes(t), `${t} is in the skill`);
+  for (const t of tools) assert.ok(registered.has(t), `${t} is registered`);
+  const agent = JSON.parse(fs.readFileSync(path.join(ROOT, 'agents', 'program-guide.json'), 'utf8'));
+  assert.deepEqual(agent.skills, ['program-knowledge', 'onboarding', 'program-map']);
+  assert.equal(agent.access, 'edit');
+  assert.equal(agent.category, 'Everyday');
+  assert.equal(agent.starters.length, 3);
+  for (const s of agent.skills) assert.ok(fs.existsSync(path.join(ROOT, 'skills', s, 'SKILL.md')), s);
+});
+
+test('labels', () => {
+  const { officeLabel } = require('../lib/tool-labels');
+  assert.equal(officeLabel('who_to_ask', { query: 'fees' }).label, 'Finding who knows about fees');
+  assert.equal(officeLabel('program_terms', { query: 'HIP' }).label, "Looking up HIP in the program's terms");
+  assert.equal(officeLabel('onboarding_path', { role: 'Tester' }).label, 'Building a reading path for Tester');
+  assert.equal(officeLabel('build_onboarding_pack', { role: 'Tester' }).label, 'Writing the ten-minute version for Tester');
+  assert.equal(officeLabel('save_quiz', { path: 'Knowledge/Fee Rules.md' }).label, 'Checking and saving a quiz on Fee Rules.md');
+});
