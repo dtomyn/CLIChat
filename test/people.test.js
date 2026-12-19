@@ -141,3 +141,17 @@ test('phoneFormats: every phone shape goes, with country digit and extension; fa
   assert.equal(s('Write dana@ contoso.com today'), 'Write today');
   assert.equal(s('meet at the office'), 'meet at the office');
 });
+
+test('roleOnlyOwners: a value of role words with a domain qualifier is a role, not a person', async () => {
+  const root = tmp();
+  fs.writeFileSync(path.join(root, 'A.md'), 'Owner: Licensing Business Owner\n');
+  fs.writeFileSync(path.join(root, 'B.md'), 'Owner: Program Director\n');
+  fs.writeFileSync(path.join(root, 'C.md'), 'Owner: Dana Smith, Business Owner\n');
+  fs.writeFileSync(path.join(root, 'E.md'), 'Owner: Business Owner, Licensing (fictional)\n');
+  const r = await people.readPeople(root);
+  assert.deepEqual(r.people.map((p) => p.name), ['Dana Smith']);
+  assert.ok(r.roleOwners.some((x) => x.role === 'Licensing Business Owner'));
+  assert.ok(r.roleOwners.some((x) => x.role === 'Program Director'));
+  const aidlc = await people.readPeople(path.join(__dirname, '..', 'samples', 'aidlc'));
+  assert.ok(!aidlc.people.some((p) => /^(Licensing Business Owner|Program Director)$/.test(p.name)));
+});

@@ -18,7 +18,9 @@ const EMAIL = /\S*@\S*(?:(?<=@)\s+\S+)?/g; // also "dana@ contoso.com"
 const OBFUSCATED = /[\w.+-]+\s*[[(]\s*at\s*[\])]\s*[\w-]+(?:(?:\s*[[(]\s*dot\s*[\])]\s*|\.)[\w-]+)+|\b[\w.+-]+\s+at\s+[\w-]+(?:\s+dot\s+[\w-]+)+\b/gi;
 // Phone numbers need phone-like grouping (so dates, IDs and versions survive), plus a trailing extension.
 const PHONE = /(?<![\w+])(?:(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s*|\d{3}[\s.-]?)\d{3}[\s.-]?\d{4}|0\d{2,4}[\s.-]\d{3,4}[\s.-]\d{3,4})(?!\d)(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|\+\d[\d\s().-]{8,}\d(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|(?<![\w-])\d{3}-\d{4}(?![\w-])/gi;
-const ROLE_WORD = /\b(lead|manager|owner|architect|analyst|sponsor|officer|team)\b/i;
+const ROLE_WORD = /\b(lead|manager|owner|architect|analyst|sponsor|officer|team|director)\b/i;
+// Words that qualify a role ("Business Owner", "Program Director"); they count as part of the role only next to a role word.
+const ROLE_QUALIFIER = /^(business|program|programme|project|delivery|product|technical|solution|release|change|security|data|test|quality|design|executive|senior|chief|general|deputy|assistant)$/i;
 const STOP = new Set(['a', 'an', 'the', 'who', 'whom', 'is', 'are', 'was', 'were', 'do', 'does', 'did', 'to', 'of', 'for', 'and', 'or', 'in', 'on', 'at', 'about', 'ask', 'should', 'can', 'i', 'me', 'my', 'we', 'what', 'how', 'with', 'from', 'by', 'it', 'this', 'that', 'know', 'knows', 'owns', 'own']);
 const SKIP_DIRS = new Set(['node_modules']);
 
@@ -88,10 +90,13 @@ async function readPeople(root, files) {
     if (!v) return null;
     if (roleSet.has(v.toLowerCase())) return { role: v };
     const split = /^(.+?)\s*(?:,|\s[-–—]\s)\s*(.+)$/.exec(v);
+    // "Business Owner, Licensing" is a role with its domain, not "Licensing Business Owner" written surname-first.
+    if (split && !/\s/.test(split[2]) && classify(split[1]).role) return { role: v };
     if (split) { const right = classify(split[2]); if (right && right.role && !classify(split[1]).role) { const l = classify(split[1]); return { name: l.name, roles: [right.role, ...(l.roles || [])] }; } }
     const tokens = v.split(' ');
     let k = tokens.length;
     while (k > 0 && ROLE_WORD.test(tokens[k - 1]) && /^[\p{L}]+$/u.test(tokens[k - 1])) k--;
+    if (k < tokens.length) while (k > 0 && ROLE_QUALIFIER.test(tokens[k - 1])) k--;
     if (k === tokens.length) return { name: v };
     if (k >= 2 && tokens.slice(0, k).every((t) => /^\p{Lu}/u.test(t))) return { name: normaliseName(tokens.slice(0, k).join(' ')), roles: [tokens.slice(k).join(' ')] };
     return { role: v };
