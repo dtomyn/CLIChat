@@ -18,7 +18,13 @@ const P = { b: null, ws: '', dir: '', i: 0, playing: false, ended: false, audio:
 
 const sentences = (text) => String(text ?? '').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
 const words = (s) => Math.max(1, String(s).split(/\s+/).filter(Boolean).length);
-const seconds = (s) => (Number(s?.seconds) > 0 ? Number(s.seconds) : 6);
+// A slide's length: its `seconds`, else estimated from the spoken words at about 150 a minute (at least 2 s), as
+// tools/briefing/captions.js slideSeconds does.
+const seconds = (s) => {
+  if (Number(s?.seconds) > 0) return Number(s.seconds);
+  const n = String(s?.say ?? '').split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
+  return Math.max(2, n / 2.5);
+};
 // The caption at `t` seconds into slide `s`: its written narration shared over the slide by word count, as the captions file does.
 function captionAt(s, t) {
   const lines = sentences(s?.text).length ? sentences(s.text) : (s?.bullets || []).flatMap((b) => sentences(b.text));
@@ -136,14 +142,15 @@ function move(step) {
 
 // Play the current slide from P.at: its narration when there is any, otherwise its timing; then the next slide.
 function play() {
-  const s = P.b.slides[P.i];
+  const s = P.b?.slides?.[P.i];
+  if (!s) { Object.assign(P, { playing: false }); showPlay(); return; }
   if (P.b.narration && s.audio) {
     if (P.audio?.ended) return advance();
     if (!P.audio) P.audio = new Audio(audioUrl(s));
     const a = P.audio;
     a.ontimeupdate = () => { P.at = a.currentTime; showCaption(); };
     a.onended = () => { P.timer = setTimeout(advance, GAP * 1000); };
-    a.onerror = () => { P.audio = null; timed(); }; // narration that can't be played: the slide keeps its timing
+    a.onerror = () => { if (P.audio === a) { P.audio = null; timed(); } }; // narration that can't be played: the slide keeps its timing
     a.play().catch((e) => { if (e?.name !== 'AbortError' && P.audio === a) { P.audio = null; timed(); } });
     return;
   }
@@ -182,6 +189,9 @@ function bindKeys() {
 
 // ---------------------------------------------------------------- file card
 // What the server said about each .pptx file card: { info, pending }; info is GET /api/briefings/video's answer.
+// Asked again when a card is drawn after FRESH_MS (a new message, another visit), so a video made or replaced since,
+// or a deck made again, shows as it is now; drawings close together share one answer.
+const FRESH_MS = 2000;
 const cards = new Map();
 const cardKey = (ws, f) => `${ws}\n${f}`;
 
@@ -190,10 +200,11 @@ function briefingCardHTML(f, ws) {
   if (!/\.pptx$/i.test(f)) return '';
   const key = cardKey(ws, f);
   let c = cards.get(key);
-  if (!c) { c = { info: null, pending: false }; cards.set(key, c); }
-  if (!c.pending && (!c.info || c.info.state === 'running')) {
+  if (!c) { c = { info: null, pending: false, at: 0 }; cards.set(key, c); }
+  const running = c.info?.state === 'running';
+  if (!c.pending && (!c.info || running || Date.now() - c.at > FRESH_MS)) {
     c.pending = true;
-    setTimeout(() => refresh(ws, f), c.info ? POLL_MS : 0);
+    setTimeout(() => refresh(ws, f), running ? POLL_MS : 0);
   }
   return `<div class="briefing-card" data-briefing-ws="${esc(ws)}" data-briefing-file="${esc(f)}"${c.info?.briefing ? '' : ' hidden'}>${c.info?.briefing ? cardInner(c.info, f) : ''}</div>`;
 }
@@ -206,18 +217,21 @@ function cardInner(info, f) {
   if (info.state === 'done' && info.mp4) {
     return `${play}<button class="file-card" data-open-file="${esc(info.mp4)}" title="Open ${esc(info.mp4)}"><span class="file-icon">mp4</span><span class="file-info"><b>${esc(baseName(info.mp4))}</b><small>Video of this briefing · Click to open</small></span></button>`;
   }
+  const stale = info.stale ? '<small class="briefing-error">The video is from an earlier version of this briefing. Make a new one.</small>' : '';
   const make = info.powerpoint
     ? `<button class="btn soft sm" data-briefing-video="${esc(f)}" title="PowerPoint makes the MP4 in the background. It takes a few minutes.">${icon('play')}Make a video (MP4)</button>`
     : `<button class="btn soft sm" data-briefing-video="${esc(f)}" disabled title="Making an MP4 needs PowerPoint on this computer. The briefing deck still plays as a self-running slide show.">Needs PowerPoint for a video</button>`;
-  return `${play}${make}${info.state === 'failed' && info.error ? `<small class="briefing-error">${esc(info.error)}</small>` : ''}`;
+  return `${play}${make}${info.state === 'failed' && info.error ? `<small class="briefing-error">${esc(info.error)}</small>` : stale}`;
 }
 
 // Ask the server again, redraw the card wherever it is shown, and keep asking every 3 seconds while the MP4 is made.
+// A failed ask keeps what was known and tries again at the next poll (or the next drawing of the card).
 async function refresh(ws, f) {
   const c = cards.get(cardKey(ws, f));
-  try { c.info = await api(`/api/briefings/video?workspace=${encodeURIComponent(ws)}&file=${encodeURIComponent(f)}`); }
-  catch { c.info = { state: 'none', briefing: null }; }
+  try { c.info = await api(`/api/briefings/video?workspace=${encodeURIComponent(ws)}&file=${encodeURIComponent(f)}`); c.at = Date.now(); }
+  catch { /* keep c.info */ }
   c.pending = false;
+  if (!c.info) return;
   const shown = $$('.briefing-card').filter((el) => el.dataset.briefingWs === ws && el.dataset.briefingFile === f);
   for (const el of shown) { el.hidden = !c.info.briefing; el.innerHTML = c.info.briefing ? cardInner(c.info, f) : ''; }
   if (c.info.state === 'running' && shown.length) { c.pending = true; setTimeout(() => refresh(ws, f), POLL_MS); }

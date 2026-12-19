@@ -151,14 +151,39 @@ test('a failed MP4 gives a plain message; PowerPoint\'s own error text is only l
 
 test('an MP4 already next to the deck counts as done', async () => {
   const s = stubVideo(true);
-  const mp4 = deck.replace(/\.pptx$/, '.mp4');
+  // A fresh deck name, so no job from the tests above is remembered for it.
+  const deck2 = path.join(folder, 'Second briefing.pptx');
+  const mp4 = deck2.replace(/\.pptx$/, '.mp4');
   try {
-    // A fresh deck name, so no job from the tests above is remembered for it.
-    const deck2 = path.join(folder, 'Second briefing.pptx');
     fs.writeFileSync(deck2, 'x');
-    fs.writeFileSync(deck2.replace(/\.pptx$/, '.mp4'), 'mp4');
+    fs.writeFileSync(mp4, 'mp4');
     const r = await (await get('/api/briefings/video', { file: deck2 })).json();
     assert.equal(r.state, 'done');
     assert.ok(r.mp4.endsWith('Second briefing.mp4'));
-  } finally { s.restore(); fs.rmSync(mp4, { force: true }); }
+  } finally { s.restore(); fs.rmSync(mp4, { force: true }); fs.rmSync(deck2, { force: true }); }
+});
+
+test('an MP4 older than the deck is not the briefing\'s video: the deck was made again since', async () => {
+  const s = stubVideo(true);
+  const deck3 = path.join(folder, 'Third briefing.pptx');
+  const mp4 = deck3.replace(/\.pptx$/, '.mp4');
+  try {
+    fs.writeFileSync(mp4, 'old video');
+    fs.writeFileSync(deck3, 'remade deck');
+    const old = new Date(Date.now() - 3600_000);
+    fs.utimesSync(mp4, old, old); // the deck is newer than the video
+    const r = await (await get('/api/briefings/video', { file: deck3 })).json();
+    assert.equal(r.state, 'none');
+    assert.equal(r.stale, true);
+    assert.equal(r.mp4, undefined);
+  } finally { s.restore(); fs.rmSync(mp4, { force: true }); fs.rmSync(deck3, { force: true }); }
+});
+
+test('a briefing with no slides is refused with a plain message', async () => {
+  const empty = path.join(folder, 'empty', 'briefing.json');
+  fs.mkdirSync(path.dirname(empty), { recursive: true });
+  fs.writeFileSync(empty, JSON.stringify({ ...BRIEFING, slides: [] }));
+  const res = await get('/api/briefings', { file: empty });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /no slides/);
 });
