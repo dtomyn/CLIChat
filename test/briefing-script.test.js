@@ -193,3 +193,43 @@ test('AI-written decisions needed are shown, but spoken only without new numbers
   const n = buildStatusBriefing(m, { audience: 'executive', narrative: { decisions: 'We need 3 more people.' } });
   assert.deepEqual(n.rejected, [{ slide: 'decisions', unknown: ['3'] }]);
 });
+
+// ------------------------------------------------------------------ wav and captions (plan 30, task 2)
+const wav = require('../tools/briefing/wav');
+const { toVtt, toSrt } = require('../tools/briefing/captions');
+
+test('durationOfSilence', () => {
+  assert.ok(Math.abs(wav.duration(wav.silence(2.5)) - 2.5) < 0.001);
+  assert.ok(Math.abs(wav.duration(wav.silence(1, { rate: 16000 })) - 1) < 0.001);
+});
+
+test('durationSkipsExtraChunks', () => {
+  const s = wav.silence(1.5);
+  const list = Buffer.concat([Buffer.from('LIST'), Buffer.from([5, 0, 0, 0]), Buffer.from('abcde'), Buffer.from([0])]); // odd size, padded
+  const withList = Buffer.concat([s.subarray(0, 36), list, s.subarray(36)]);
+  withList.writeUInt32LE(withList.length - 8, 4);
+  assert.ok(Math.abs(wav.duration(withList) - 1.5) < 0.001);
+  assert.throws(() => wav.duration(Buffer.from('nope')), /Not a WAV/);
+});
+
+test('vttCuesRunBackToBack', () => {
+  const briefing = {
+    slides: [
+      { id: 'a', seconds: 4, bullets: [{ text: 'First slide line.' }], say: 'Spoken one.' },
+      { id: 'b', seconds: 6, bullets: [{ text: 'Second slide, first sentence. Second sentence here too.' }], say: 'Spoken two. Spoken three.' },
+    ],
+  };
+  const vtt = toVtt(briefing);
+  assert.ok(vtt.startsWith('WEBVTT\n\n'));
+  const times = [...vtt.matchAll(/^(\S+) --> (\S+)$/gm)];
+  assert.equal(times.length, 3);
+  assert.deepEqual(times[0].slice(1), ['00:00:00.000', '00:00:04.000']);
+  assert.equal(times[1][1], '00:00:04.800');
+  assert.equal(times[1][2], times[2][1]);
+  assert.equal(times[2][2], '00:00:10.800');
+  assert.ok(vtt.includes('Second sentence here too.'));
+  assert.ok(!vtt.includes('Spoken'));
+  const srt = toSrt(briefing);
+  assert.ok(srt.startsWith('1\n00:00:00,000 --> 00:00:04,000\n'));
+  assert.ok(srt.includes('3\n') && srt.includes('00:00:10,800'));
+});
