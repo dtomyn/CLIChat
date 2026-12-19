@@ -14,6 +14,7 @@ const project = require('./project');
 const status = require('./status');
 const release = require('./release');
 const { readPeople, scrub } = require('./people');
+const raid = require('./raid');
 const { readTerms } = require('./terms');
 const { citePath } = require('./confine');
 
@@ -364,4 +365,74 @@ function renderPackMarkdown(pack) {
   return out.join('\n');
 }
 
-module.exports = { loadPaths, storedPaths, findPath, readInventory, resolvePath, buildPack, renderPackMarkdown, SECTIONS };
+// ------------------------------------------------------------------ quizzes
+// D3: the AI drafts questions, code checks every one. A question is kept only when its quote is found in the document
+// (raid.locateQuote: case, whitespace and quote marks don't matter, at least 4 words) and the correct choice is supported by it.
+const QUIZ_MIN = 3;
+const QUIZ_STOP = new Set(['about', 'after', 'also', 'and', 'any', 'are', 'because', 'been', 'before', 'both', 'but', 'can', 'could', 'does', 'each', 'for', 'from', 'had', 'has', 'have', 'into', 'its', 'may', 'more', 'most', 'must', 'not', 'only', 'other', 'over', 'should', 'some', 'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'under', 'was', 'were', 'what', 'when', 'where', 'which', 'who', 'will', 'with', 'would', 'you', 'your']);
+const wordsIn = (s) => String(s || '').toLowerCase().replace(/[’‘]/g, "'").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const lemma = (w) => (/^\d+$/.test(w) || w.length < 5 ? w : w.replace(/(ies)$/, 'y').replace(/(es|s)$/, (m, e, i, str) => (/(ss|us|is)$/.test(str) ? m : '')));
+
+/**
+ * The key words of a choice: its words lower-cased, without stop words and without very short words (under 4 letters).
+ * Numbers always count ("65"). Every key word must appear in the quote (compared without a plural "s"/"es"), so a correct
+ * choice that says something the quote doesn't is dropped. A choice with no key words at all can't be checked and is dropped.
+ */
+function keyWords(choice) {
+  return wordsIn(choice).filter((w) => /\d/.test(w) || (w.length >= 4 && !QUIZ_STOP.has(w)));
+}
+
+const sameChoices = (c) => Array.isArray(c) && c.length === 4 && c.every((x) => typeof x === 'string' && x.trim()) && new Set(c.map((x) => norm(x))).size === 4;
+
+/**
+ * Check a quiz's questions against the document they are about. Returns { kept, dropped: [{ n, reason }] } (n is the question's
+ * number, from 1). Reasons: BAD_SHAPE, DUPLICATE, QUOTE_NOT_FOUND, ANSWER_NOT_SUPPORTED. A kept question has a `site`
+ * ({ file, heading?, line? }); opts.root makes `file` notebook-relative (else the file's name). Quote, question and choices are
+ * stripped of contact details in what is kept; the match itself is on the quote exactly as given.
+ */
+async function checkQuiz(sourceFile, questions, { root } = {}) {
+  const text = governance.readText(sourceFile);
+  const segments = governance.scan(text).lines.filter((l) => l.text.trim());
+  const file = root ? citePath(path.resolve(root), path.resolve(sourceFile)) : path.basename(sourceFile);
+  const kept = [], dropped = [], seen = new Set();
+  (Array.isArray(questions) ? questions : []).forEach((x, i) => {
+    const n = i + 1, drop = (reason) => dropped.push({ n, reason });
+    if (!x || typeof x.q !== 'string' || !x.q.trim() || !sameChoices(x.choices) || !Number.isInteger(x.answer) || x.answer < 0 || x.answer > 3) return drop('BAD_SHAPE');
+    const key = norm(x.q);
+    if (seen.has(key)) return drop('DUPLICATE');
+    seen.add(key);
+    const seg = typeof x.quote === 'string' ? raid.locateQuote(segments, x.quote) : null;
+    if (!seg) return drop('QUOTE_NOT_FOUND');
+    const have = new Set(wordsIn(x.quote).map(lemma));
+    const need = keyWords(x.choices[x.answer]);
+    if (!need.length || !need.every((w) => have.has(lemma(w)))) return drop('ANSWER_NOT_SUPPORTED');
+    kept.push({
+      q: scrub(x.q), choices: x.choices.map(scrub), answer: x.answer, quote: scrub(x.quote),
+      site: { file, ...(seg.heading ? { heading: scrub(seg.heading) } : {}), line: seg.line },
+    });
+  });
+  return { kept, dropped };
+}
+
+/**
+ * Save checked questions to Onboarding/Quizzes/<source stem>.json under the notebook. Refused with fewer than 3. An existing
+ * quiz for that document is never overwritten: the new one is written as "<stem> (updated).json" (replacing an earlier such
+ * copy). Returns { saved, updated } where `updated` is true when it went to the "(updated)" copy.
+ */
+function saveQuiz(root, sourceFile, kept) {
+  const questions = Array.isArray(kept) ? kept : [];
+  if (questions.length < QUIZ_MIN) {
+    throw friendly(`Only ${questions.length} question${questions.length === 1 ? '' : 's'} could be checked against the document; a quiz needs at least ${QUIZ_MIN}.`);
+  }
+  root = path.resolve(root);
+  const abs = path.resolve(root, sourceFile);
+  const stem = path.basename(abs, path.extname(abs)).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Quiz';
+  const dir = path.join(root, 'Onboarding', 'Quizzes');
+  fs.mkdirSync(dir, { recursive: true });
+  let target = path.join(dir, `${stem}.json`), updated = false;
+  if (fs.existsSync(target)) { target = path.join(dir, `${stem} (updated).json`); updated = true; }
+  fs.writeFileSync(target, JSON.stringify({ schemaVersion: 1, source: citePath(root, abs), savedAt: new Date().toISOString(), questions }, null, 2));
+  return { saved: citePath(root, target), updated };
+}
+
+module.exports = { loadPaths, storedPaths, findPath, readInventory, resolvePath, buildPack, renderPackMarkdown, SECTIONS, checkQuiz, saveQuiz, keyWords };
