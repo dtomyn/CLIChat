@@ -1,0 +1,384 @@
+'use strict';
+// The words of a video briefing (plan 30, D3/D4/D6). Code writes every factual line from the status model with the
+// templates below; the AI may add one sentence of tone per slide (`narrative`), which is spoken only when every
+// number, date and ID in it is one of that slide's facts (`checkSpoken`). Facts are the numbers, dates and IDs in the
+// slide's on-screen bullets, so whatever is heard can be seen and traced to its source.
+
+const ids = require('../ids');
+const { DEFAULT_SAY, spoken } = require('./say');
+
+const LIMITS = { slideWords: 55, totalWords: 330, slides: 7 }; // two minutes at about 150 words a minute
+const TOP = { rag: 3, milestones: 5, changes: 5, risks: 3, decisions: 3, late: 5, actions: 5, next: 5, decided: 3 };
+const DECISION_SLIDES = 3;
+
+// ------------------------------------------------------------------ dates and facts
+const MONTHS = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  fr: ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'],
+};
+const MONTH_NAMES = (() => {
+  const out = {};
+  ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    .forEach((m, i) => { out[m] = i; out[m.slice(0, 3)] = i; });
+  out.Sept = 8;
+  MONTHS.fr.forEach((m, i) => { out[m] = i; });
+  Object.assign(out, { janv: 0, févr: 1, avr: 3, juil: 6, sept: 8, oct: 9, nov: 10, déc: 11 });
+  return out;
+})();
+const MONTH_ALT = Object.keys(MONTH_NAMES).sort((a, b) => b.length - a.length).join('|');
+const NB = '(?<![\\p{L}\\p{N}])', NA = '(?![\\p{L}\\p{N}])';
+
+/** The one date format of a briefing: "14 Dec" (en) or "14 décembre" (fr), with the year unless it is `refYear`. */
+function fmtDate(isoDate, language = 'en', refYear = null) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate ?? ''));
+  if (!m) return String(isoDate ?? '');
+  const day = `${+m[3]} ${(MONTHS[language] || MONTHS.en)[+m[2] - 1]}`;
+  return refYear != null && +m[1] === +refYear ? day : `${day} ${m[1]}`;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+const dateKeys = (mo, d, y) => [`d:${pad(mo + 1)}-${pad(d)}`, ...(y ? [`n:${y}`] : [])];
+const idKey = (id) => {
+  const m = /^([A-Z]+)-(.+)$/.exec(String(id).toUpperCase());
+  return m ? `i:${m[1]}-${m[2].split('.').map((x) => (/^\d+$/.test(x) ? String(+x) : x)).join('.')}` : `i:${id}`;
+};
+const ID_FAMILIES = ['REQ', 'FD', 'TD', 'US', 'TC', 'ADR', 'RAID', 'TASK', 'ADO'];
+
+/**
+ * Number-like, date and ID tokens in `text`, in text order, each with its normalised keys: "1,200" = "1200",
+ * "14 Dec" = "Dec 14" = "14 December" = "2026-12-14" (less the year), "R-02" = "R 2" (as spoken). `loose` is the plain
+ * number of an ID read from compact or spoken form ("Q3", "U A T 10"), accepted when that number is a fact.
+ */
+function tokens(text) {
+  let s = String(text ?? '');
+  const out = [];
+  const take = (re, fn) => {
+    for (const m of [...s.matchAll(re)]) {
+      const t = fn(m);
+      if (!t) continue;
+      out.push({ raw: m[0].replace(/\.$/, ''), index: m.index, ...t });
+      s = s.slice(0, m.index) + ' '.repeat(m[0].length) + s.slice(m.index + m[0].length);
+    }
+  };
+  take(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g, (m) => ({ keys: dateKeys(+m[2] - 1, +m[3], m[1]) }));
+  take(new RegExp(`${NB}(\\d{1,2})(?:er)? (${MONTH_ALT})\\.?(?: (\\d{4}))?${NA}`, 'gu'), (m) => ({ keys: dateKeys(MONTH_NAMES[m[2]], +m[1], m[3]) }));
+  take(new RegExp(`${NB}(${MONTH_ALT})\\.? (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?${NA}`, 'gu'), (m) => ({ keys: dateKeys(MONTH_NAMES[m[1]], +m[2], m[3]) }));
+  for (const h of ids.idsIn(s, { families: ID_FAMILIES })) {
+    out.push({ raw: h.raw, index: h.index, keys: [idKey(h.id)] });
+    s = s.slice(0, h.index) + ' '.repeat(h.raw.length) + s.slice(h.index + h.raw.length);
+  }
+  take(/\b([A-Z]{1,6})-(\d+)\b/g, (m) => ({ keys: [idKey(`${m[1]}-${m[2]}`)] }));
+  take(/\b([A-Z]{1,6})(\d+)\b/g, (m) => ({ keys: [idKey(`${m[1]}-${m[2]}`)], loose: `n:${m[2]}` }));
+  take(/\b([A-Z](?: [A-Z]){0,5}) (\d+)\b/g, (m) => ({ keys: [idKey(`${m[1].replace(/ /g, '')}-${m[2]}`)], loose: `n:${m[2]}` }));
+  for (const m of s.matchAll(/\d[\d,.:%/-]*/g)) {
+    const raw = m[0].replace(/[.,:/-]+$/, '');
+    out.push({ raw, index: m.index, keys: [`n:${raw.replace(/,(?=\d{3}(?!\d))/g, '')}`] });
+  }
+  return out.sort((a, b) => a.index - b.index);
+}
+
+/** Every number, date, percentage and ID in these bullets, as formatted. */
+function factsOf(bullets) {
+  return [...new Set(bullets.flatMap((b) => tokens(b.text).map((t) => t.raw)))];
+}
+
+/** Is every number, date and ID in `say` one of `facts`? `unknown` lists the ones that are not, as written. */
+function checkSpoken(say, facts) {
+  const known = new Set((facts || []).flatMap((f) => tokens(f).flatMap((t) => t.keys)));
+  const unknown = [];
+  for (const t of tokens(say)) {
+    if (t.keys.every((k) => known.has(k)) || (t.loose && known.has(t.loose))) continue;
+    if (!unknown.includes(t.raw)) unknown.push(t.raw);
+  }
+  return { ok: !unknown.length, unknown };
+}
+
+const words = (s) => String(s ?? '').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+// ------------------------------------------------------------------ language
+const sentence = (s) => { const t = String(s ?? '').trim().replace(/[\s;,:]+$/, ''); return !t || /[.!?]$/.test(t) ? t : `${t}.`; };
+const noBrackets = (s) => String(s ?? '').replace(/\s*[([][^)\]]*[)\]]/g, '').trim();
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const list = (items, fn) => items.map((i) => noBrackets(fn(i))).join('; ');
+
+const LANG = {
+  en: {
+    rating: { Red: 'Red', Amber: 'Amber', Green: 'Green' },
+    severity: { High: 'High', Medium: 'Medium', Low: 'Low', Unrated: 'Unrated' },
+    titles: {
+      rag: 'Overall status', milestones: 'Milestones', changes: 'What changed', risks: 'Top risks and issues',
+      decisions: 'Decisions', late: 'Late and behind', actions: 'Overdue actions', next: 'Next two weeks', decided: 'Decisions', close: 'More detail',
+    },
+    more: (n) => `And ${n} more in the report`,
+    tail: (d) => (d.rest ? (d.more ? ' The rest are on screen and in the report.' : ' The rest are on screen.') : d.more ? ` And ${d.more} more in the report.` : ''),
+    variance: (v, working) => (v == null ? 'no baseline' : v === 0 ? 'on baseline' : `${plural(Math.abs(v), working ? 'working day' : 'day', working ? 'working days' : 'days')} ${v > 0 ? 'late' : 'early'}`),
+    change: (s) => s,
+    reason: (s) => s,
+    bullet: {
+      status: (d) => `Status at ${d.date}`, rating: (d) => `Overall: ${d.rating}`,
+      milestone: (i, L) => `${i.name}: ${i.date} (${L.variance(i.variance, true)})`,
+      change: (i) => `${i.task}: ${i.change}`,
+      risk: (i, L) => `${i.id} ${i.title} (${[i.owner, i.score != null ? `score ${i.score}` : L.severity[i.severity] || i.severity].filter(Boolean).join(', ')})`,
+      late: (i) => `${i.task}: ${i.who || 'no one assigned'}, ${i.overdue != null ? `${plural(i.overdue, 'day', 'days')} overdue` : `${i.pct}% done, ${i.expected}% expected`}`,
+      action: (i) => `${i.id} ${i.title} (${[i.owner, `due ${i.due}`].filter(Boolean).join(', ')})`,
+      next: (i) => `${i.name}: ${i.date}`,
+      decided: (i) => `${i.id} ${i.title} (${[i.date ? `decided ${i.date}` : '', i.by ? `by ${i.by}` : ''].filter(Boolean).join(', ') || 'no date'})`,
+      count: (d) => (d.since ? `${plural(d.count, 'decision', 'decisions')} since ${d.since}` : plural(d.count, 'decision', 'decisions')),
+      report: (f) => `Full report: ${f}`, records: (f) => `Decision records: ${f}`,
+    },
+  },
+  fr: {
+    rating: { Red: 'rouge', Amber: 'orange', Green: 'vert' },
+    severity: { High: 'haute', Medium: 'moyenne', Low: 'faible', Unrated: 'non évaluée' },
+    titles: {
+      rag: 'Statut global', milestones: 'Jalons', changes: 'Ce qui a changé', risks: 'Principaux risques et problèmes',
+      decisions: 'Décisions', late: 'En retard', actions: 'Actions en retard', next: 'Deux prochaines semaines', decided: 'Décisions', close: 'Pour aller plus loin',
+    },
+    more: (n) => `Et ${n} de plus dans le rapport`,
+    tail: (d) => (d.rest ? (d.more ? ' Le reste est à l’écran et dans le rapport.' : ' Le reste est à l’écran.') : d.more ? ` Et ${d.more} de plus dans le rapport.` : ''),
+    variance: (v, working) => (v == null ? 'sans référence' : v === 0 ? 'dans les temps' : `${Math.abs(v)} ${working ? (Math.abs(v) === 1 ? 'jour ouvré' : 'jours ouvrés') : Math.abs(v) === 1 ? 'jour' : 'jours'} ${v > 0 ? 'de retard' : 'd’avance'}`),
+    // project.js writes changes in English: "finish 10 Nov → 24 Nov (+10 days)", "new task", "renamed from …".
+    change: (s) => s.replace(/\bfinish\b/g, 'fin').replace(/\bstart\b/g, 'début').replace(/\bdays\b/g, 'jours').replace(/\bnew task\b/g, 'nouvelle tâche').replace(/\brenamed from\b/g, 'renommée, ancien nom'),
+    // status.js writes RAG reasons in English; the known ones are said in French, any other is kept as written.
+    reason: (s) => {
+      const R = [
+        [/^Forecast finish is (\d+) working days behind baseline( \(more than 10 = Red\))?\.$/, (m) => `La fin prévue a ${m[1]} jours ouvrés de retard sur la référence${m[2] ? ' (plus de 10 = rouge)' : ''}.`],
+        [/^(\d+) tasks? (?:is|are) past finish and not complete( \(more than 3 = Red\))?\.$/, (m) => `Tâches non terminées après leur date de fin : ${m[1]}${m[2] ? ' (plus de 3 = rouge)' : ''}.`],
+        [/^(\d+) (?:person is|people are) over-allocated in the next 6 weeks\.$/, (m) => `Personnes surchargées dans les 6 prochaines semaines : ${m[1]}.`],
+        [/^(\d+) high-priority issues? open\.$/, (m) => `Problèmes de priorité haute ouverts : ${m[1]}.`],
+        [/^(\d+) risks? at the highest score \(9\)\.$/, (m) => `Risques au score maximal (9) : ${m[1]}.`],
+        [/^(\d+) critical-path tasks? (?:has|have) linked backlog items that haven't started (\(.*\))\.$/, (m) => `Tâches du chemin critique avec des éléments du backlog non commencés : ${m[1]} ${m[2]}.`],
+        [/^On baseline, nothing late, no severe open risks or issues\.$/, () => 'Dans les temps, rien en retard, aucun risque ni problème grave ouvert.'],
+      ];
+      for (const [re, fn] of R) { const m = re.exec(s); if (m) return fn(m); }
+      return s;
+    },
+    bullet: {
+      status: (d) => `Point au ${d.date}`, rating: (d) => `Statut global : ${d.rating}`,
+      milestone: (i, L) => `${i.name} : ${i.date} (${L.variance(i.variance, true)})`,
+      change: (i) => `${i.task} : ${i.change}`,
+      risk: (i, L) => `${i.id} ${i.title} (${[i.owner, i.score != null ? `score ${i.score}` : `gravité ${L.severity[i.severity] || i.severity}`].filter(Boolean).join(', ')})`,
+      late: (i) => `${i.task} : ${i.who || 'personne d’assigné'}, ${i.overdue != null ? `${i.overdue} ${i.overdue === 1 ? 'jour' : 'jours'} de retard` : `${i.pct} % fait, ${i.expected} % prévu`}`,
+      action: (i) => `${i.id} ${i.title} (${[i.owner, `échéance ${i.due}`].filter(Boolean).join(', ')})`,
+      next: (i) => `${i.name} : ${i.date}`,
+      decided: (i) => `${i.id} ${i.title} (${[i.date ? `décidé le ${i.date}` : '', i.by ? `par ${i.by}` : ''].filter(Boolean).join(', ') || 'sans date'})`,
+      count: (d) => `${d.count} ${d.count === 1 ? 'décision' : 'décisions'}${d.since ? ` depuis le ${d.since}` : ''}`,
+      report: (f) => `Rapport complet : ${f}`, records: (f) => `Fiches de décision : ${f}`,
+    },
+  },
+};
+const DRAFT_FR = 'Ébauche générée automatiquement';
+
+/**
+ * Spoken template sentences, by language and slide: each takes the slide draft ({ id, kind, project, date, rating,
+ * items (the ones to say), rest (bullets not said), more (items beyond the bullets), … }) and returns the written
+ * line, which `spoken` then turns into what the voice reads.
+ */
+const templates = {
+  en: {
+    title: (d) => (d.kind === 'decisions'
+      ? `${d.project ? `${sentence(d.project)} ` : ''}${sentence(d.countText)}`
+      : `${d.project}: status briefing for ${d.date}. Overall, the project is ${d.rating}.`),
+    rag: (d) => `The rating is ${d.rating}. ${d.items.map((r) => sentence(noBrackets(r))).join(' ')}${LANG.en.tail(d)}`.trim(),
+    milestones: (d) => `Next milestones, against baseline: ${list(d.items, (i) => `${i.name}, ${i.date}, ${LANG.en.variance(i.variance, true)}`)}.${LANG.en.tail(d)}`,
+    changes: (d) => `Since the last version of the plan: ${list(d.items, (i) => `${i.task}, ${i.change.replace(/ → /g, ' to ')}`)}.${LANG.en.tail(d)}`,
+    risks: (d) => `Top risks and issues: ${list(d.items, (i) => `${i.title}${i.owner ? `, owned by ${i.owner}` : ''}`)}.${LANG.en.tail(d)}`,
+    decisions: (d) => `${d.needed ? 'Decisions needed' : 'Open decisions in the RAID log'}: ${list(d.items, (i) => sentence(i.title).replace(/\.$/, ''))}.${LANG.en.tail(d)}`,
+    late: (d) => `Late or behind: ${list(d.items, (i) => `${i.task}, ${i.who || 'no one assigned'}, ${i.overdue != null ? `${plural(i.overdue, 'day', 'days')} overdue` : `${i.pct}% done against ${i.expected}% expected`}`)}.${LANG.en.tail(d)}`,
+    actions: (d) => `Overdue in the RAID log: ${list(d.items, (i) => `${i.title}, ${i.owner ? `${i.owner}, ` : ''}due ${i.due}`)}.${LANG.en.tail(d)}`,
+    next: (d) => `Milestones in the next two weeks: ${list(d.items, (i) => `${i.name} on ${i.date}`)}.${LANG.en.tail(d)}`,
+    decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, decided ${i.date}` : ''}${i.by ? ` by ${i.by}` : ''}`)}`).join(' ')}${LANG.en.tail(d)}`,
+    close: (d) => (d.kind === 'decisions' ? 'Each decision on screen names its record.' : 'The full report has every figure and its source.'),
+  },
+  fr: {
+    title: (d) => (d.kind === 'decisions'
+      ? `${d.project ? `${sentence(d.project)} ` : ''}${sentence(d.countText)}`
+      : `${d.project} : point d’avancement du ${d.date}. Statut global : ${d.rating}.`),
+    rag: (d) => `Le statut est ${d.rating}. ${d.items.map((r) => sentence(noBrackets(r))).join(' ')}${LANG.fr.tail(d)}`.trim(),
+    milestones: (d) => `Prochains jalons, par rapport à la référence : ${list(d.items, (i) => `${i.name}, ${i.date}, ${LANG.fr.variance(i.variance, true)}`)}.${LANG.fr.tail(d)}`,
+    changes: (d) => `Depuis la dernière version du plan : ${list(d.items, (i) => `${i.task}, ${i.change.replace(/ → /g, ' à ')}`)}.${LANG.fr.tail(d)}`,
+    risks: (d) => `Principaux risques et problèmes : ${list(d.items, (i) => `${i.title}${i.owner ? `, responsable ${i.owner}` : ''}`)}.${LANG.fr.tail(d)}`,
+    decisions: (d) => `${d.needed ? 'Décisions attendues' : 'Décisions ouvertes au registre RAID'} : ${list(d.items, (i) => sentence(i.title).replace(/\.$/, ''))}.${LANG.fr.tail(d)}`,
+    late: (d) => `En retard : ${list(d.items, (i) => `${i.task}, ${i.who || 'personne d’assigné'}, ${i.overdue != null ? `${i.overdue} ${i.overdue === 1 ? 'jour' : 'jours'} de retard` : `${i.pct} % fait pour ${i.expected} % prévu`}`)}.${LANG.fr.tail(d)}`,
+    actions: (d) => `En retard au registre RAID : ${list(d.items, (i) => `${i.title}, ${i.owner ? `${i.owner}, ` : ''}échéance ${i.due}`)}.${LANG.fr.tail(d)}`,
+    next: (d) => `Jalons des deux prochaines semaines : ${list(d.items, (i) => `${i.name} le ${i.date}`)}.${LANG.fr.tail(d)}`,
+    decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, décidé le ${i.date}` : ''}${i.by ? ` par ${i.by}` : ''}`)}`).join(' ')}${LANG.fr.tail(d)}`,
+    close: (d) => `${d.kind === 'decisions' ? 'Chaque décision à l’écran renvoie à sa fiche.' : 'Le rapport complet donne chaque chiffre et sa source.'} ${DRAFT_FR}.`,
+  },
+};
+
+const LAYOUT = { title: 'title', rag: 'rag', milestones: 'milestones', next: 'milestones' };
+
+// ------------------------------------------------------------------ assembling
+/**
+ * Turn slide drafts into slides within the word limits. A draft is { id, template?, title, bullets, items?, more?, …
+ * fields its template reads }. Spoken lists shrink (from the end) until each slide and the whole briefing fit; a
+ * narrative line is added in front of the template line only when its facts check out and it still fits.
+ */
+function assemble(drafts, { language, narrative, say, limits = LIMITS }) {
+  const T = templates[language];
+  const map = say || DEFAULT_SAY;
+  const states = drafts.map((d) => ({ d, k: d.items ? d.items.length : 0, facts: factsOf(d.bullets) }));
+  const render = (st) => {
+    const view = st.d.items ? { ...st.d, items: st.d.items.slice(0, st.k), rest: st.d.items.length - st.k } : { ...st.d, rest: 0 };
+    st.say = spoken(T[st.d.template || st.d.id](view), map).replace(/\s+/g, ' ').trim();
+    st.words = words(st.say);
+  };
+  for (const st of states) {
+    render(st);
+    while (st.k > 1 && st.words > limits.slideWords) { st.k--; render(st); }
+  }
+  const total = () => states.reduce((n, st) => n + st.words, 0);
+  while (total() > limits.totalWords) {
+    const st = states.filter((x) => x.k > 1).sort((a, b) => b.words - a.words)[0];
+    if (!st) break;
+    st.k--; render(st);
+  }
+  const rejected = [];
+  for (const st of states) {
+    st.from = 'template';
+    const line = typeof narrative?.[st.d.id] === 'string' ? narrative[st.d.id].replace(/\s+/g, ' ').trim() : '';
+    if (!line) continue;
+    const check = checkSpoken(line, st.facts);
+    if (!check.ok) { rejected.push({ slide: st.d.id, unknown: check.unknown }); continue; }
+    const said = spoken(sentence(line), map);
+    if (st.words + words(said) > limits.slideWords || total() + words(said) > limits.totalWords) {
+      rejected.push({ slide: st.d.id, unknown: [], reason: 'Too long to fit the two-minute briefing.' });
+      continue;
+    }
+    st.say = `${said} ${st.say}`; st.words = words(st.say); st.from = 'narrative';
+  }
+  const slides = states.slice(0, limits.slides).map(({ d, say: s, from, facts }) => ({
+    id: d.id, title: d.title, layout: LAYOUT[d.id] || 'bullets', bullets: d.bullets, say: s, sayFrom: from, facts,
+  }));
+  return { slides, rejected };
+}
+
+const lang = (language) => (LANG[language] ? language : 'en');
+const bulletsOf = (items, text, more, L) => [
+  ...items.map((i) => ({ text: text(i), ...(i.source ? { source: i.source } : {}) })),
+  ...(more > 0 ? [{ text: L.more(more) }] : []),
+];
+const top = (all, n) => ({ items: all.slice(0, n), more: Math.max(0, all.length - n) });
+const SEV = { High: 6, Medium: 3, Low: 1 };
+const bySeverity = (x, y) => (y.score ?? SEV[y.severity] ?? 0) - (x.score ?? SEV[x.severity] ?? 0);
+const addDays = (isoDate, n) => { const d = new Date(`${isoDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+/** A draft for a list slide, or null (with the reason in `dropped`) when there is nothing to say. */
+function listDraft(id, all, n, toBullet, extra, L, dropped, reason) {
+  if (!all.length) { dropped.push({ slide: id, reason }); return null; }
+  const { items, more } = top(all, n);
+  return { id, title: L.titles[id], items, more, bullets: bulletsOf(items, (i) => toBullet(i, L), more, L), ...extra };
+}
+
+/**
+ * The status briefing for one audience. `m` is status.buildModel's result; `narrative` is { slideId: one sentence of
+ * tone }; `say` is DEFAULT_SAY merged with any settings.briefing.say.
+ */
+function buildStatusBriefing(m, { audience = 'executive', language = 'en', narrative = {}, say = DEFAULT_SAY, voice = null, reportFile } = {}) {
+  language = lang(language);
+  audience = audience === 'team' ? 'team' : 'executive';
+  const L = LANG[language];
+  const year = String(m.statusDate || '').slice(0, 4);
+  const date = (iso) => fmtDate(iso, language, year);
+  const rating = L.rating[m.rag?.rating] || m.rag?.rating || '';
+  const dropped = [];
+  const head = { project: m.project, kind: 'status', date: fmtDate(m.statusDate, language), rating };
+  const drafts = [{
+    ...head, id: 'title', title: m.project,
+    bullets: [{ text: m.project }, { text: L.bullet.status(head) }, { text: L.bullet.rating(head) }],
+  }];
+  const notDone = (m.milestones || []).filter((x) => x.state !== 'Complete')
+    .sort((a, b) => String(a.forecast || '9999').localeCompare(String(b.forecast || '9999')));
+  const changes = (m.changesSinceLast?.items || []).map((c) => ({
+    task: c.task, change: L.change(String(c.change || '').replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => date(d))), source: c.source,
+  }));
+  const changesWhy = m.changesSinceLast ? 'No changes since the last saved version of the plan.' : 'No earlier saved version of the plan to compare with.';
+
+  if (audience === 'executive') {
+    const reasons = (m.rag?.reasons || []).map(L.reason);
+    const shown = reasons.slice(0, TOP.rag), more = Math.max(0, reasons.length - TOP.rag);
+    drafts.push({
+      ...head, id: 'rag', title: L.titles.rag, items: shown, more,
+      bullets: [{ text: L.bullet.rating(head) }, ...bulletsOf(shown.map((text) => ({ text })), (i) => i.text, more, L)],
+    });
+    drafts.push(listDraft('milestones', notDone.map((x) => ({ name: x.name, date: date(x.forecast), variance: x.varianceDays, source: x.source })),
+      TOP.milestones, L.bullet.milestone, {}, L, dropped, 'No milestones still to come.'));
+    drafts.push(listDraft('changes', changes, TOP.changes, L.bullet.change, {}, L, dropped, changesWhy));
+    const open = [...(m.risks || []), ...(m.issues || [])].filter((x) => x.open !== false).sort(bySeverity)
+      .map((x) => ({ id: x.id, title: x.title, owner: x.owner, score: x.score, severity: x.severity, source: x.source }));
+    drafts.push(listDraft('risks', open, TOP.risks, L.bullet.risk, {}, L, dropped, 'No open risks or issues.'));
+    const needed = (m.ai?.decisionsNeeded || []).map((t) => ({ title: String(t) }));
+    const decisions = needed.length ? needed
+      : (m.decisions || []).filter((x) => x.open !== false).map((x) => ({ id: x.id, title: x.title, source: x.source }));
+    drafts.push(listDraft('decisions', decisions, TOP.decisions, (i) => (i.id ? `${i.id} ${i.title}` : i.title), { needed: needed.length > 0 }, L, dropped, 'No open decisions.'));
+  } else {
+    const late = [
+      ...(m.attention?.late || []).slice().sort((a, b) => (b.daysOverdue ?? 0) - (a.daysOverdue ?? 0))
+        .map((t) => ({ task: t.task, who: t.resources, overdue: t.daysOverdue ?? 0, source: t.source })),
+      ...(m.attention?.behind || []).map((t) => ({ task: t.task, who: t.resources, pct: t.percentComplete, expected: t.expectedPercent, source: t.source })),
+    ];
+    drafts.push(listDraft('late', late, TOP.late, L.bullet.late, {}, L, dropped, 'No late or behind tasks.'));
+    const overdue = (m.attention?.overdueRaid || []).slice().sort((a, b) => String(a.due).localeCompare(String(b.due)))
+      .map((x) => ({ id: x.id, title: x.title, owner: x.owner, due: date(x.due), source: x.source }));
+    drafts.push(listDraft('actions', overdue, TOP.actions, L.bullet.action, {}, L, dropped, 'No overdue RAID items.'));
+    const horizon = addDays(m.statusDate, 14);
+    const soon = notDone.filter((x) => x.forecast && x.forecast <= horizon).map((x) => ({ name: x.name, date: date(x.forecast), source: x.source }));
+    drafts.push(listDraft('next', soon, TOP.next, L.bullet.next, {}, L, dropped, 'No milestones in the next 14 days.'));
+    drafts.push(listDraft('changes', changes, TOP.changes, L.bullet.change, {}, L, dropped, changesWhy));
+  }
+  const report = reportFile || `${String(m.project).replace(/[<>:"/\\|?*]/g, '_')} - Status report.md`;
+  drafts.push({
+    ...head, id: 'close', title: L.titles.close,
+    bullets: [{ text: L.bullet.report(report) }, ...(language === 'fr' ? [{ text: DRAFT_FR }] : [])],
+  });
+  const { slides, rejected } = assemble(drafts.filter(Boolean), { language, narrative, say });
+  return {
+    schemaVersion: 1, kind: 'status', audience, language, project: m.project, statusDate: m.statusDate,
+    generatedAt: new Date().toISOString(), voice, sources: m.provenance?.sources || [], slides, dropped, rejected,
+  };
+}
+
+/**
+ * The decisions briefing: RAID decisions (readRaid items) dated on or after `since`, and Accepted ADRs
+ * (governance.readAdrs result, or its index) dated on or after `since`. Up to 3 slides of up to 3 decisions, newest first.
+ */
+function buildDecisionBriefing({ raid = [], adrs = null, since = null, project = null, statusDate = null, audience = 'team', language = 'en', narrative = {}, say = DEFAULT_SAY, voice = null, sources = [] } = {}) {
+  language = lang(language);
+  const L = LANG[language];
+  statusDate = statusDate || today();
+  const year = statusDate.slice(0, 4);
+  const index = Array.isArray(adrs) ? adrs : adrs?.index || [];
+  const all = [
+    ...(raid || []).filter((x) => x.kind === 'decision').map((x) => ({ id: x.id, title: x.title, date: x.date || x.dueDate || null, by: x.owner || null, source: x.source })),
+    ...index.filter((a) => a.status === 'Accepted').map((a) => ({ id: a.id, title: a.title, date: a.date || null, by: null, source: { type: 'adr', ref: a.file } })),
+  ].filter((x) => !since || (x.date && x.date >= since))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+  const head = { kind: 'decisions', project, since: since ? fmtDate(since, language) : null, count: all.length };
+  head.countText = L.bullet.count(head);
+  const dropped = [];
+  const drafts = [{
+    ...head, id: 'title', title: project || L.titles.decided,
+    bullets: [...(project ? [{ text: project }] : []), { text: head.countText }],
+  }];
+  const shown = all.slice(0, DECISION_SLIDES * TOP.decided).map((x) => ({ ...x, date: x.date ? fmtDate(x.date, language, year) : null }));
+  if (!shown.length) dropped.push({ slide: 'decisions', reason: since ? `No decisions since ${since}.` : 'No decisions found.' });
+  for (let i = 0; i < shown.length; i += TOP.decided) {
+    const items = shown.slice(i, i + TOP.decided);
+    const more = i + TOP.decided >= shown.length ? all.length - shown.length : 0;
+    drafts.push({ ...head, id: `decisions-${i / TOP.decided + 1}`, template: 'decided', title: L.titles.decided, items, more, bullets: bulletsOf(items, (x) => L.bullet.decided(x), more, L) });
+  }
+  const folder = Array.isArray(adrs) ? null : adrs?.folder;
+  drafts.push({
+    ...head, id: 'close', title: L.titles.close,
+    bullets: [...(folder ? [{ text: L.bullet.records(folder) }] : []), ...(language === 'fr' ? [{ text: DRAFT_FR }] : [])],
+  });
+  const { slides, rejected } = assemble(drafts, { language, narrative, say });
+  return {
+    schemaVersion: 1, kind: 'decisions', audience, language, project, statusDate, generatedAt: new Date().toISOString(), voice,
+    sources: [...(folder ? [{ kind: 'ADR folder', file: folder }] : []), ...sources], slides, dropped, rejected,
+  };
+}
+
+module.exports = { buildStatusBriefing, buildDecisionBriefing, checkSpoken, templates, fmtDate, factsOf, words, assemble, LIMITS, DEFAULT_SAY };

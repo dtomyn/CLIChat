@@ -1,0 +1,155 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const status = require('../tools/status');
+const governance = require('../tools/governance');
+const { buildStatusBriefing, buildDecisionBriefing, checkSpoken, templates } = require('../tools/briefing/script');
+const { DEFAULT_SAY, spoken } = require('../tools/briefing/say');
+
+const ROOT = path.join(__dirname, '..');
+const DEMO = path.join(ROOT, 'demo');
+const ADRS = path.join(ROOT, 'samples', 'aidlc', 'Architecture', 'ADRs');
+const words = (s) => String(s).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+let model;
+async function demoModel() {
+  model ??= await status.buildModel(path.join(DEMO, 'Contoso CRM Migration.xml'), { raid: path.join(DEMO, 'CRM Migration - RAID Log.xlsx') });
+  return structuredClone(model);
+}
+
+test('executive has the expected slides in order', async () => {
+  const b = buildStatusBriefing(await demoModel(), { audience: 'executive' });
+  const ids = b.slides.map((s) => s.id);
+  assert.deepEqual(ids.slice(0, 2), ['title', 'rag']);
+  assert.equal(ids.at(-1), 'close');
+  assert.ok(ids.length <= 7, ids.join(', '));
+  assert.equal(b.schemaVersion, 1);
+  assert.equal(b.kind, 'status');
+  assert.equal(b.audience, 'executive');
+  assert.equal(b.project, 'Contoso CRM Migration');
+  assert.equal(b.statusDate, '2026-10-23');
+  assert.deepEqual(b.sources, model.provenance.sources);
+  // The demo has no earlier plan version, so "changes" is dropped and says why.
+  assert.ok(b.dropped.some((d) => d.slide === 'changes'));
+  const risks = b.slides.find((s) => s.id === 'risks');
+  assert.ok(risks.bullets.some((x) => x.source?.ref === 'Risks!A3'), 'the top risk cites its RAID cell');
+});
+
+test('every spoken number is a fact', async () => {
+  const m = await demoModel();
+  for (const audience of ['executive', 'team']) {
+    for (const language of ['en', 'fr']) {
+      const b = buildStatusBriefing(m, { audience, language });
+      for (const s of b.slides) {
+        const r = checkSpoken(s.say, s.facts);
+        assert.ok(r.ok, `${audience}/${language}/${s.id}: ${r.unknown.join(', ')} in "${s.say}"`);
+        assert.equal(s.sayFrom, 'template');
+      }
+    }
+  }
+});
+
+test('within two minutes of words', async () => {
+  const m = await demoModel();
+  for (const audience of ['executive', 'team']) {
+    for (const language of ['en', 'fr']) {
+      const b = buildStatusBriefing(m, { audience, language });
+      const total = b.slides.reduce((n, s) => n + words(s.say), 0);
+      assert.ok(total <= 330, `${audience}/${language}: ${total} words`);
+      for (const s of b.slides) assert.ok(words(s.say) <= 55, `${audience}/${language}/${s.id}: ${words(s.say)} words`);
+    }
+  }
+});
+
+test('long lists are cut to fit, and the cut is said without new numbers', async () => {
+  const m = await demoModel();
+  const long = (i) => `Workstream ${i} integration with the regional finance and customer service platforms, Owner's "go/no-go" $5k`;
+  m.changesSinceLast = {
+    comparedWith: '2026-10-16',
+    items: Array.from({ length: 8 }, (_, i) => ({ id: 50 + i, task: long(i + 1), change: `finish 2026-11-0${i + 1} → 2026-11-1${i + 1} (+${i + 5} days)`, source: { type: 'plan', ref: `task #${50 + i}` } })),
+  };
+  m.risks = m.risks.map((r) => ({ ...r, title: `${r.title} ${long(1)}` }));
+  for (const language of ['en', 'fr']) {
+    const b = buildStatusBriefing(m, { audience: 'executive', language });
+    const total = b.slides.reduce((n, s) => n + words(s.say), 0);
+    assert.ok(total <= 330, `${language}: ${total} words`);
+    for (const s of b.slides) {
+      assert.ok(words(s.say) <= 55, `${language}/${s.id}: ${words(s.say)} words`);
+      const r = checkSpoken(s.say, s.facts);
+      assert.ok(r.ok, `${language}/${s.id}: ${r.unknown.join(', ')}`);
+    }
+    const changes = b.slides.find((s) => s.id === 'changes');
+    assert.equal(changes.bullets.length, 6); // top 5 and "3 more in the report"
+    assert.match(changes.bullets.at(-1).text, /3/);
+    assert.match(changes.say, language === 'en' ? /The rest are on screen and in the report\./ : /Le reste est à l’écran et dans le rapport\./);
+    assert.match(changes.bullets[0].text, /Owner's "go\/no-go" \$5k/);
+  }
+});
+
+test('rejectsUnknownNumber', async () => {
+  const m = await demoModel();
+  assert.notEqual(m.schedule.slipWorkingDays, 12);
+  const b = buildStatusBriefing(m, { audience: 'executive', narrative: { rag: 'We are about 12 days late.' } });
+  const rag = b.slides.find((s) => s.id === 'rag');
+  assert.equal(rag.sayFrom, 'template');
+  assert.doesNotMatch(rag.say, /12 days/);
+  assert.deepEqual(b.rejected, [{ slide: 'rag', unknown: ['12'] }]);
+});
+
+test('acceptsToneWithoutNumbers', async () => {
+  const b = buildStatusBriefing(await demoModel(), { audience: 'executive', narrative: { rag: 'Delivery is holding, with one concern.' } });
+  const rag = b.slides.find((s) => s.id === 'rag');
+  assert.equal(rag.sayFrom, 'narrative');
+  assert.match(rag.say, /^Delivery is holding, with one concern\. /);
+  assert.ok(checkSpoken(rag.say, rag.facts).ok);
+  assert.deepEqual(b.rejected, []);
+});
+
+test('emptySectionsDropped', async () => {
+  const m = await demoModel();
+  Object.assign(m, { risks: [], issues: [], milestones: [], decisions: [], changesSinceLast: null });
+  m.ai.decisionsNeeded = [];
+  const b = buildStatusBriefing(m, { audience: 'executive' });
+  const ids = b.slides.map((s) => s.id);
+  for (const id of ['title', 'rag', 'close']) assert.ok(ids.includes(id), id);
+  const dropped = b.dropped.map((d) => d.slide);
+  for (const id of ['risks', 'milestones', 'decisions']) assert.ok(dropped.includes(id), id);
+  assert.ok(b.dropped.every((d) => d.reason && typeof d.reason === 'string'));
+});
+
+test('spokenAcronyms', () => {
+  assert.equal(spoken('RAID shows UAT slip on BR-12', DEFAULT_SAY), 'raid shows U A T slip on B R 12');
+  assert.equal(spoken('UAT sign-off on 22 Dec', DEFAULT_SAY), 'U A T sign-off on 22 December');
+  assert.equal(spoken('Decided 14 Oct. Next', DEFAULT_SAY), 'Decided 14 October. Next'); // the full stop stays
+  assert.equal(spoken('Q3 go-live', { ...DEFAULT_SAY, Q3: 'the third quarter' }), 'the third quarter go-live'); // settings override
+  assert.equal(spoken('RAIDS and the UATs stay', DEFAULT_SAY), 'RAIDS and the UATs stay'); // whole words only
+});
+
+test('checkSpoken normalises numbers, dates and spoken IDs', () => {
+  assert.ok(checkSpoken('Cost is 1200 by Dec 14.', ['1,200', '14 Dec']).ok);
+  assert.ok(checkSpoken('Owner of R 2 and B R 12.', ['R-02', 'BR-12']).ok);
+  assert.deepEqual(checkSpoken('R-03 slipped 4 days on 15 Dec.', ['R-02', '14 Dec']).unknown, ['R-03', '4', '15 Dec']);
+});
+
+test('French templates carry the draft label', async () => {
+  const b = buildStatusBriefing(await demoModel(), { audience: 'executive', language: 'fr' });
+  const close = b.slides.at(-1);
+  assert.match(close.say, /Ébauche générée automatiquement/);
+  assert.equal(typeof templates.fr.close, 'function');
+  assert.equal(typeof templates.en.rag, 'function');
+});
+
+test('decision briefing', async () => {
+  const adrs = governance.readAdrs(ADRS, { root: path.join(ROOT, 'samples', 'aidlc') });
+  const raid = await status.readRaid(path.join(DEMO, 'CRM Migration - RAID Log.xlsx'));
+  const b = buildDecisionBriefing({ raid, adrs, since: '2000-01-01' });
+  assert.equal(b.kind, 'decisions');
+  assert.equal(b.slides[0].id, 'title');
+  assert.equal(b.slides.at(-1).id, 'close');
+  const decided = b.slides.filter((s) => /^decisions-\d$/.test(s.id));
+  assert.ok(decided.length >= 1 && decided.length <= 3);
+  assert.ok(decided.some((s) => s.bullets.some((x) => /^Architecture\/ADRs\/ADR-\d+.*\.md$/.test(x.source?.ref || ''))));
+  // Only Accepted ADRs: the superseded ADR-002 is left out.
+  assert.ok(!decided.some((s) => s.bullets.some((x) => /ADR-002/.test(x.text))));
+  for (const s of b.slides) assert.ok(checkSpoken(s.say, s.facts).ok, `${s.id}: ${s.say}`);
+});
