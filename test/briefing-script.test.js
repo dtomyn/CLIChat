@@ -153,3 +153,43 @@ test('decision briefing', async () => {
   assert.ok(!decided.some((s) => s.bullets.some((x) => /ADR-002/.test(x.text))));
   for (const s of b.slides) assert.ok(checkSpoken(s.say, s.facts).ok, `${s.id}: ${s.say}`);
 });
+
+test('decision briefing: only decided RAID decisions, and "decided" only with a decided date', () => {
+  const raid = [
+    { kind: 'decision', id: 'DEC-1', title: 'Phased go-live', owner: 'Steering committee', status: 'Approved', open: true, date: '2026-09-24', dueDate: null, source: { type: 'raid', ref: 'Decisions!A2' } },
+    { kind: 'decision', id: 'DEC-2', title: 'No mobile app', owner: '', status: '', open: true, date: '2026-09-25', dueDate: null, source: { type: 'raid', ref: 'Decisions!A3' } },
+    { kind: 'decision', id: 'DEC-3', title: 'Use middleware', owner: 'Elena', status: 'Closed', open: false, dueDate: '2026-10-09', source: { type: 'raid', ref: 'Decisions!A4' } },
+    { kind: 'risk', id: 'R-1', title: 'Vendor late', status: 'Open', open: true, dueDate: '2026-10-01', source: { type: 'raid', ref: 'Risks!A2' } },
+  ];
+  const all = buildDecisionBriefing({ raid, statusDate: '2026-10-30' });
+  const bullets = all.slides.flatMap((s) => s.bullets.map((b) => b.text));
+  const says = all.slides.map((s) => s.say).join(' ');
+  assert.ok(bullets.some((t) => /^DEC-1 Phased go-live \(decided 24 Sep, by Steering committee\)$/.test(t)), bullets.join(' | '));
+  assert.ok(!bullets.some((t) => /DEC-2|R-1/.test(t)), 'an open decision is not a decision taken');
+  assert.ok(bullets.some((t) => /^DEC-3 Use middleware \(by Elena\)$/.test(t)), 'a due date is never said as the decided date');
+  assert.doesNotMatch(says, /9 October/);
+  for (const s of all.slides) assert.ok(checkSpoken(s.say, s.facts).ok, `${s.id}: ${s.say}`);
+  const since = buildDecisionBriefing({ raid, since: '2026-01-01', statusDate: '2026-10-30' });
+  assert.deepEqual(since.slides.flatMap((s) => s.bullets.map((b) => b.text)).filter((t) => /^DEC-/.test(t)).map((t) => t.split(' ')[0]), ['DEC-1']);
+});
+
+test('AI-written decisions needed are shown, but spoken only without new numbers, and are never facts', async () => {
+  const m = await demoModel();
+  m.ai.decisionsNeeded = ['Approve 3 extra SMEs for 14 days', 'Confirm the phased go-live'];
+  for (const language of ['en', 'fr']) {
+    const b = buildStatusBriefing(m, { audience: 'executive', language });
+    const s = b.slides.find((x) => x.id === 'decisions');
+    assert.deepEqual(s.bullets.map((x) => x.text), ['Approve 3 extra SMEs for 14 days', 'Confirm the phased go-live']);
+    assert.ok(s.bullets.every((x) => x.source?.type === 'ai'));
+    assert.deepEqual(s.facts, []);
+    assert.doesNotMatch(s.say, /Approve|14|3/);
+    assert.match(s.say, /Confirm the phased go-live/);
+    assert.ok(checkSpoken(s.say, s.facts).ok, s.say);
+  }
+  m.ai.decisionsNeeded = ['Approve 3 extra SMEs'];
+  const only = buildStatusBriefing(m, { audience: 'executive' }).slides.find((x) => x.id === 'decisions');
+  assert.equal(only.say, 'The decisions needed are on screen.');
+  // A narrative can't borrow the AI line's numbers either.
+  const n = buildStatusBriefing(m, { audience: 'executive', narrative: { decisions: 'We need 3 more people.' } });
+  assert.deepEqual(n.rejected, [{ slide: 'decisions', unknown: ['3'] }]);
+});

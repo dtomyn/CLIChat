@@ -77,9 +77,9 @@ function tokens(text) {
   return out.sort((a, b) => a.index - b.index);
 }
 
-/** Every number, date, percentage and ID in these bullets, as formatted. */
+/** Every number, date, percentage and ID in these bullets, as formatted. AI-written bullets (source type 'ai') never count. */
 function factsOf(bullets) {
-  return [...new Set(bullets.flatMap((b) => tokens(b.text).map((t) => t.raw)))];
+  return [...new Set(bullets.filter((b) => b.source?.type !== 'ai').flatMap((b) => tokens(b.text).map((t) => t.raw)))];
 }
 
 /** Is every number, date and ID in `say` one of `facts`? `unknown` lists the ones that are not, as written. */
@@ -183,11 +183,13 @@ const templates = {
     milestones: (d) => `Next milestones, against baseline: ${list(d.items, (i) => `${i.name}, ${i.date}, ${LANG.en.variance(i.variance, true)}`)}.${LANG.en.tail(d)}`,
     changes: (d) => `Since the last version of the plan: ${list(d.items, (i) => `${i.task}, ${i.change.replace(/ → /g, ' to ')}`)}.${LANG.en.tail(d)}`,
     risks: (d) => `Top risks and issues: ${list(d.items, (i) => `${i.title}${i.owner ? `, owned by ${i.owner}` : ''}`)}.${LANG.en.tail(d)}`,
-    decisions: (d) => `${d.needed ? 'Decisions needed' : 'Open decisions in the RAID log'}: ${list(d.items, (i) => sentence(i.title).replace(/\.$/, ''))}.${LANG.en.tail(d)}`,
+    decisions: (d) => (d.items.length
+      ? `${d.needed ? 'Decisions needed' : 'Open decisions in the RAID log'}: ${list(d.items, (i) => sentence(i.title).replace(/\.$/, ''))}.${LANG.en.tail(d)}`
+      : `The decisions needed are on screen.${LANG.en.tail({ ...d, rest: 0 })}`),
     late: (d) => `Late or behind: ${list(d.items, (i) => `${i.task}, ${i.who || 'no one assigned'}, ${i.overdue != null ? `${plural(i.overdue, 'day', 'days')} overdue` : `${i.pct}% done against ${i.expected}% expected`}`)}.${LANG.en.tail(d)}`,
     actions: (d) => `Overdue in the RAID log: ${list(d.items, (i) => `${i.title}, ${i.owner ? `${i.owner}, ` : ''}due ${i.due}`)}.${LANG.en.tail(d)}`,
     next: (d) => `Milestones in the next two weeks: ${list(d.items, (i) => `${i.name} on ${i.date}`)}.${LANG.en.tail(d)}`,
-    decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, decided ${i.date}` : ''}${i.by ? ` by ${i.by}` : ''}`)}`).join(' ')}${LANG.en.tail(d)}`,
+    decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, decided ${i.date}` : i.by ? ', decided' : ''}${i.by ? ` by ${i.by}` : ''}`)}`).join(' ')}${LANG.en.tail(d)}`,
     close: (d) => (d.kind === 'decisions' ? 'Each decision on screen names its record.' : 'The full report has every figure and its source.'),
   },
   fr: {
@@ -198,11 +200,13 @@ const templates = {
     milestones: (d) => `Prochains jalons, par rapport à la référence : ${list(d.items, (i) => `${i.name}, ${i.date}, ${LANG.fr.variance(i.variance, true)}`)}.${LANG.fr.tail(d)}`,
     changes: (d) => `Depuis la dernière version du plan : ${list(d.items, (i) => `${i.task}, ${i.change.replace(/ → /g, ' à ')}`)}.${LANG.fr.tail(d)}`,
     risks: (d) => `Principaux risques et problèmes : ${list(d.items, (i) => `${i.title}${i.owner ? `, responsable ${i.owner}` : ''}`)}.${LANG.fr.tail(d)}`,
-    decisions: (d) => `${d.needed ? 'Décisions attendues' : 'Décisions ouvertes au registre RAID'} : ${list(d.items, (i) => sentence(i.title).replace(/\.$/, ''))}.${LANG.fr.tail(d)}`,
+    decisions: (d) => (d.items.length
+      ? `${d.needed ? 'Décisions attendues' : 'Décisions ouvertes au registre RAID'} : ${list(d.items, (i) => sentence(i.title).replace(/\.$/, ''))}.${LANG.fr.tail(d)}`
+      : `Les décisions attendues sont à l’écran.${LANG.fr.tail({ ...d, rest: 0 })}`),
     late: (d) => `En retard : ${list(d.items, (i) => `${i.task}, ${i.who || 'personne d’assigné'}, ${i.overdue != null ? `${i.overdue} ${i.overdue === 1 ? 'jour' : 'jours'} de retard` : `${i.pct} % fait pour ${i.expected} % prévu`}`)}.${LANG.fr.tail(d)}`,
     actions: (d) => `En retard au registre RAID : ${list(d.items, (i) => `${i.title}, ${i.owner ? `${i.owner}, ` : ''}échéance ${i.due}`)}.${LANG.fr.tail(d)}`,
     next: (d) => `Jalons des deux prochaines semaines : ${list(d.items, (i) => `${i.name} le ${i.date}`)}.${LANG.fr.tail(d)}`,
-    decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, décidé le ${i.date}` : ''}${i.by ? ` par ${i.by}` : ''}`)}`).join(' ')}${LANG.fr.tail(d)}`,
+    decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, décidé le ${i.date}` : i.by ? ', décidé' : ''}${i.by ? ` par ${i.by}` : ''}`)}`).join(' ')}${LANG.fr.tail(d)}`,
     close: (d) => `${d.kind === 'decisions' ? 'Chaque décision à l’écran renvoie à sa fiche.' : 'Le rapport complet donne chaque chiffre et sa source.'} ${DRAFT_FR}.`,
   },
 };
@@ -220,7 +224,8 @@ function assemble(drafts, { language, narrative, say, limits = LIMITS }) {
   const map = say || DEFAULT_SAY;
   const states = drafts.map((d) => ({ d, k: d.items ? d.items.length : 0, facts: factsOf(d.bullets) }));
   const render = (st) => {
-    const view = st.d.items ? { ...st.d, items: st.d.items.slice(0, st.k), rest: st.d.items.length - st.k } : { ...st.d, rest: 0 };
+    // `unsaid`: bullets shown but never spoken (AI-written lines whose numbers aren't facts).
+    const view = st.d.items ? { ...st.d, items: st.d.items.slice(0, st.k), rest: st.d.items.length - st.k + (st.d.unsaid || 0) } : { ...st.d, rest: 0 };
     st.say = spoken(T[st.d.template || st.d.id](view), map).replace(/\s+/g, ' ').trim();
     st.words = words(st.say);
   };
@@ -261,6 +266,7 @@ const bulletsOf = (items, text, more, L) => [
 ];
 const top = (all, n) => ({ items: all.slice(0, n), more: Math.max(0, all.length - n) });
 const SEV = { High: 6, Medium: 3, Low: 1 };
+const DECIDED = /\b(decided|approved|accepted)\b/i; // a RAID decision taken, beside the statuses readRaid counts as closed
 const bySeverity = (x, y) => (y.score ?? SEV[y.severity] ?? 0) - (x.score ?? SEV[x.severity] ?? 0);
 const addDays = (isoDate, n) => { const d = new Date(`${isoDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -309,10 +315,17 @@ function buildStatusBriefing(m, { audience = 'executive', language = 'en', narra
     const open = [...(m.risks || []), ...(m.issues || [])].filter((x) => x.open !== false).sort(bySeverity)
       .map((x) => ({ id: x.id, title: x.title, owner: x.owner, score: x.score, severity: x.severity, source: x.source }));
     drafts.push(listDraft('risks', open, TOP.risks, L.bullet.risk, {}, L, dropped, 'No open risks or issues.'));
-    const needed = (m.ai?.decisionsNeeded || []).map((t) => ({ title: String(t) }));
+    // ai.decisionsNeeded is AI-written: shown, but never a fact, and spoken only when its numbers are computed facts.
+    const needed = (m.ai?.decisionsNeeded || []).map((t) => ({ title: String(t), source: { type: 'ai', ref: 'ai.decisionsNeeded' } }));
     const decisions = needed.length ? needed
-      : (m.decisions || []).filter((x) => x.open !== false).map((x) => ({ id: x.id, title: x.title, source: x.source }));
-    drafts.push(listDraft('decisions', decisions, TOP.decisions, (i) => (i.id ? `${i.id} ${i.title}` : i.title), { needed: needed.length > 0 }, L, dropped, 'No open decisions.'));
+      : (m.decisions || []).filter((x) => x.open !== false && !DECIDED.test(x.status || '')).map((x) => ({ id: x.id, title: x.title, source: x.source }));
+    const draft = listDraft('decisions', decisions, TOP.decisions, (i) => (i.id ? `${i.id} ${i.title}` : i.title), { needed: needed.length > 0 }, L, dropped, 'No open decisions.');
+    if (draft && needed.length) {
+      const facts = factsOf(draft.bullets);
+      const said = draft.items.filter((i) => checkSpoken(i.title, facts).ok);
+      Object.assign(draft, { items: said, unsaid: draft.items.length - said.length });
+    }
+    drafts.push(draft);
   } else {
     const late = [
       ...(m.attention?.late || []).slice().sort((a, b) => (b.daysOverdue ?? 0) - (a.daysOverdue ?? 0))
@@ -341,7 +354,8 @@ function buildStatusBriefing(m, { audience = 'executive', language = 'en', narra
 }
 
 /**
- * The decisions briefing: RAID decisions (readRaid items) dated on or after `since`, and Accepted ADRs
+ * The decisions briefing: decided RAID decisions (readRaid items: closed, or status Decided/Approved/Accepted) with a
+ * decided date (`date`, never a due date) on or after `since`, and Accepted ADRs
  * (governance.readAdrs result, or its index) dated on or after `since`. Up to 3 slides of up to 3 decisions, newest first.
  */
 function buildDecisionBriefing({ raid = [], adrs = null, since = null, project = null, statusDate = null, audience = 'team', language = 'en', narrative = {}, say = DEFAULT_SAY, voice = null, sources = [] } = {}) {
@@ -351,7 +365,7 @@ function buildDecisionBriefing({ raid = [], adrs = null, since = null, project =
   const year = statusDate.slice(0, 4);
   const index = Array.isArray(adrs) ? adrs : adrs?.index || [];
   const all = [
-    ...(raid || []).filter((x) => x.kind === 'decision').map((x) => ({ id: x.id, title: x.title, date: x.date || x.dueDate || null, by: x.owner || null, source: x.source })),
+    ...(raid || []).filter((x) => x.kind === 'decision' && (x.open === false || DECIDED.test(x.status || ''))).map((x) => ({ id: x.id, title: x.title, date: x.date || null, by: x.owner || null, source: x.source })),
     ...index.filter((a) => a.status === 'Accepted').map((a) => ({ id: a.id, title: a.title, date: a.date || null, by: null, source: { type: 'adr', ref: a.file } })),
   ].filter((x) => !since || (x.date && x.date >= since))
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));

@@ -70,6 +70,8 @@ function raidColumns(ws, sheetKind) {
       prob: col(/probab|likelihood/i), impact: col(/impact/i), score: col(/score|rating|severity/i), priority: col(/priority/i),
       owner: col(/owner/i), status: col(/status/i, /^validated\??$/i), due: col(/^due|next review|target|date needed|needed by/i), action: col(/mitigation|action|response/i),
       task: col(/related task|task id|plan task|milestone/i),
+      // A decision's own date and decider ("Date", "Decided on"; "Made by"), read for decisions only.
+      decided: col(/^(date|date decided|decided on|decision date)$/i), madeBy: col(/^(made|decided) by$/i),
     };
     if (c.title > 0 && (sheetKind || c.type > 0)) return { hr, c };
   }
@@ -104,9 +106,10 @@ async function readRaid(file) {
       const dueText = String(get(c.due) ?? '').trim();
       const dueDate = /^\d{4}-\d{2}-\d{2}/.test(dueText) ? dueText.slice(0, 10) : null; // only real dates count as overdue
       items.push({
-        kind, id: String(get(c.id) || `${ws.name}-${r}`), title, owner: String(get(c.owner) || ''), status,
+        kind, id: String(get(c.id) || `${ws.name}-${r}`), title, owner: String(get(c.owner) || (kind === 'decision' ? get(c.madeBy) : '') || ''), status,
         open: !(CLOSED.test(status) || (kind === 'assumption' && VALIDATED.test(status.trim()))), score, priority, severity: severity(kind, score, priority),
         due: dueDate || dueText || null, dueDate, action: String(get(c.action) || ''),
+        ...(kind === 'decision' ? { date: (/^\d{4}-\d{2}-\d{2}/.exec(String(get(c.decided) ?? '')) || [null])[0] } : {}),
         relatedTask: get(c.task) ? String(get(c.task)) : null, source: { type: 'raid', ref: `${ws.name}!${colLetter(c.id > 0 ? c.id : 1)}${r}` },
       });
     }

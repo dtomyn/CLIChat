@@ -198,6 +198,20 @@ test('readRaid: a Type column wins on a combined sheet, received and validated i
   assert.deepEqual(m.ai.decisionsNeeded, ['Approve the extra week']);
 });
 
+test('readRaid reads a decision\'s own date and who made it, never a needed-by date', async () => {
+  const root = workspace();
+  const file = await book(path.join(root, 'RAID decisions.xlsx'), {
+    Decisions: [['ID', 'Decision', 'Made by', 'Date', 'Status'], ['DEC-1', 'Phased go-live', 'Steering committee', utc('2026-09-24'), 'Approved'], ['DEC-2', 'No mobile app', '', 'TBC', 'Open']],
+    'Decision log': [['ID', 'Decision', 'Owner', 'Decided on', 'Date needed'], ['DEC-3', 'Use middleware', 'Elena', utc('2026-10-02'), utc('2026-10-09')]],
+    Risks: [['ID', 'Risk', 'Owner', 'Date', 'Status'], ['R-1', 'Vendor late', 'Ana', utc('2026-10-01'), 'Open']],
+  });
+  const by = Object.fromEntries((await status.readRaid(file)).map((x) => [x.id, x]));
+  assert.deepEqual([by['DEC-1'].date, by['DEC-1'].owner], ['2026-09-24', 'Steering committee']);
+  assert.deepEqual([by['DEC-2'].date, by['DEC-2'].owner], [null, '']); // "TBC" is not a date
+  assert.deepEqual([by['DEC-3'].date, by['DEC-3'].owner, by['DEC-3'].dueDate], ['2026-10-02', 'Elena', '2026-10-09']);
+  assert.equal('date' in by['R-1'], false, 'only decisions carry a decided date');
+});
+
 test('readRaid reads a CSV by its file name and finds the header row under a title banner', async () => {
   const root = workspace();
   const csv = path.join(root, 'Risk register.csv');
