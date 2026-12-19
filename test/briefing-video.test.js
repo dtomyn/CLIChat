@@ -20,9 +20,24 @@ test('doesNotQuitOpenPowerPoint', () => {
   const count = s.indexOf('$before = $app.Presentations.Count');
   assert.ok(count >= 0 && count < s.indexOf('.Open('), 'the count is captured before Open');
   assert.equal((s.match(/\.Quit\(\)/g) || []).length, 1);
-  assert.match(s, /if \(\$before -eq 0\) \{[^}]*\$app\.Quit\(\)/);
+  assert.match(s, /if \(\$before -eq 0 -and \$app\.Presentations\.Count -eq 0\) \{[^}]*\$app\.Quit\(\)/); // and again at quit time
   assert.match(s, /\$p\.Close\(\)/); // only the deck we opened
   assert.ok(!/SlideShow/i.test(s), 'never starts a slide show');
+});
+
+test('opens a copy, never the source deck', () => {
+  const s = videoScript('C:\\Decks\\a.pptx', 'C:\\out.mp4', { copy: 'C:\\Temp\\copy.pptx' });
+  assert.match(s, /\$copy = 'C:\\Temp\\copy\.pptx'/);
+  assert.ok(s.includes("Copy-Item -LiteralPath 'C:\\Decks\\a.pptx' -Destination $copy"));
+  assert.match(s, /Open\(\$copy, /);
+  assert.ok(!/Open\('/.test(s), 'the source path is never opened');
+  assert.match(s, /Remove-Item -LiteralPath \$copy/);
+});
+
+test('gives up by itself', () => {
+  const s = videoScript('C:\\a.pptx', 'C:\\a.mp4');
+  assert.match(s, /AddMinutes\(19\)/);
+  assert.match(s, /\$idle -ge 30/);
 });
 
 test('parses status', () => {

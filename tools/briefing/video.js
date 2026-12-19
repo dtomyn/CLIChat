@@ -4,7 +4,9 @@
 // The person may have their own decks open: the deck is opened read-only and without a window, only that presentation
 // is closed, and PowerPoint is quit only when this script started it. No slide show is ever started.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { execFileSync, spawn } = require('node:child_process');
 const { windowsPowerShellEnv } = require('../../lib/windows-powershell');
 const { psq } = require('../project');
@@ -25,20 +27,30 @@ function hasPowerPoint() {
 /**
  * The PowerShell that makes the MP4. It prints one JSON line per check, {"status":1|2|3|4}: 1 in progress, 3 done,
  * 4 failed (PpMediaTaskStatus). height/fps/quality: 1080 p, 30 frames a second, quality 85.
+ * The deck is copied to `copy` first and the copy is opened, so a deck the person has open themselves is never the one
+ * we close. The script gives up by itself after 19 minutes (or 60 s of the encode never starting) so its cleanup runs.
  */
-function videoScript(pptx, mp4, { height = 1080, fps = 30, quality = 85 } = {}) {
+function videoScript(pptx, mp4, { height = 1080, fps = 30, quality = 85, copy } = {}) {
+  copy = copy || path.join(os.tmpdir(), `lumen-video-${crypto.randomBytes(6).toString('hex')}.pptx`);
   return [
     "$ErrorActionPreference = 'Stop'",
+    `$copy = ${psq(path.resolve(copy))}`,
+    `Copy-Item -LiteralPath ${psq(path.resolve(pptx))} -Destination $copy -Force`,
     '$app = New-Object -ComObject PowerPoint.Application',
     '$before = $app.Presentations.Count', // the person's own decks: leave them be
     '$p = $null',
     '$exit = 0',
+    '$deadline = (Get-Date).AddMinutes(19)',
+    '$idle = 0',
     'try {',
-    `  $p = $app.Presentations.Open(${psq(path.resolve(pptx))}, $true, $false, $false)`,
+    `  $p = $app.Presentations.Open($copy, $true, $false, $false)`,
     `  $p.CreateVideo(${psq(path.resolve(mp4))}, $true, 5, ${Math.round(height)}, ${Math.round(fps)}, ${Math.round(quality)})`,
     '  while ($true) {',
     '    Start-Sleep -Seconds 2',
-    '    $s = [int]$p.CreateVideoStatus',
+    '    $s = 4',
+    '    for ($n = 0; $n -lt 3; $n++) { try { $s = [int]$p.CreateVideoStatus; break } catch { Start-Sleep -Seconds 1 } }', // PowerPoint can be busy for a moment
+    '    if ($s -eq 0) { $idle++ } else { $idle = 0 }',
+    '    if ($idle -ge 30 -or (Get-Date) -gt $deadline) { $s = 4 }',
     '    Write-Output ("{`"status`":" + $s + "}")',
     '    if ($s -eq 3) { break }',
     '    if ($s -eq 4) { $exit = 1; break }',
@@ -49,7 +61,8 @@ function videoScript(pptx, mp4, { height = 1080, fps = 30, quality = 85 } = {}) 
     '  $exit = 1',
     '} finally {',
     '  if ($p -ne $null) { try { $p.Close() } catch {} }',
-    '  if ($before -eq 0) { try { $app.Quit() } catch {} }', // only when we started PowerPoint
+    '  if ($before -eq 0 -and $app.Presentations.Count -eq 0) { try { $app.Quit() } catch {} }', // only when we started PowerPoint and nobody has opened a deck since
+    '  Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue',
     '}',
     'exit $exit',
   ].join('\n');
@@ -70,11 +83,12 @@ function makeVideo(pptx, { onProgress, height, fps, quality } = {}) {
   const mp4 = path.join(path.dirname(path.resolve(pptx)), `${path.basename(pptx, path.extname(pptx))}.mp4`);
   return new Promise((resolve, reject) => {
     if (!hasPowerPoint()) return reject(new Error('PowerPoint is needed to make a video.'));
-    const script = videoScript(pptx, mp4, { height, fps, quality });
+    const copy = path.join(os.tmpdir(), `lumen-video-${crypto.randomBytes(6).toString('hex')}.pptx`);
+    const script = videoScript(pptx, mp4, { height, fps, quality, copy });
     const args = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
     const child = spawn('powershell.exe', args, { windowsHide: true, env: windowsPowerShellEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
     let buf = '', stderr = '', last = null, done = false;
-    const finish = (err, value) => { if (done) return; done = true; clearTimeout(timer); err ? reject(err) : resolve(value); };
+    const finish = (err, value) => { if (done) return; done = true; clearTimeout(timer); try { fs.rmSync(copy, { force: true }); } catch {} err ? reject(err) : resolve(value); };
     const timer = setTimeout(() => { try { child.kill(); } catch {} finish(new Error('Making the video took too long and was stopped.')); }, TIME_LIMIT_MS);
     const line = (l) => { const s = parseStatusLine(l); if (s) { last = s; try { onProgress && onProgress(s); } catch {} } };
     child.stdout.on('data', (d) => { buf += d.toString('utf8'); const parts = buf.split(/\r?\n/); buf = parts.pop(); parts.forEach(line); });
