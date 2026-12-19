@@ -34,6 +34,19 @@ intent it would add, so it can become an intent file once it is built.
 
 Suggested order: 21 → 19 → 20 → 23 → 22 → 25 → 27 → 24 → 26.
 
+Plans 28–31 go beyond single tasks: they join what the tools already read into one program picture, and use it to
+warn, brief and teach. Each opens with the intent it would add (intents 97–100) and a table of decisions with a
+recommended answer to confirm with the owner before building. Tasks are test-first, with test names and assertions.
+
+| # | Plan | What it adds | Size | Depends on |
+|---|---|---|---|---|
+| 28 | [Program map](28-program-map.md) | One index of every ID and link in the notebook (requirements, design, stories, tests, plan tasks, RAID, controls, ADRs, work items), each with its file and cell or heading; "what depends on this?"; a map page | L | none |
+| 29 | [Stale-document alerts](29-stale-document-alerts.md) | Notices when a definition changes, lists everything that refers to it, and drafts the update behind an Approve card | L | 28 |
+| 30 | [Video briefings](30-video-briefings.md) | A two-minute narrated briefing from the status facts (executive or team): Windows speech, a self-running PowerPoint deck, MP4 through PowerPoint, an in-app player | L | none |
+| 31 | [Onboarding tutor](31-onboarding-tutor.md) | Reading paths by role, a ten-minute version of the program, program terms, who to ask, and quizzes checked against the documents | L | 28 helps; 30 for the video version |
+
+Suggested order: 28 → 29, with 30 and 31 in either order alongside. 31's last task needs 30.
+
 ## Ground rules for every plan
 
 - **No new downloads.** `jszip` and `exceljs` are already in `node_modules`. If a plan seems to need a new package, stop and ask the owner first (see the owner's global CLAUDE.md).
