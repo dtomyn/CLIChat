@@ -21,7 +21,9 @@ files.
 - **Search box** with **Find** (or Enter): an ID (any case, "fd-12", "MPP 42", "ADR 7") or words from a title.
 - On an item's card: **Open** (opens a file that defines it), **What depends on this?**, **Ask about this**, and a
   button on every item named in the card to look that one up.
-- **Map** and **Gaps** tabs. Hovering an item in the columns draws its links.
+- **Map**, **Possibly out of date** and **Gaps** tabs. Hovering an item in the columns draws its links. **Possibly out
+  of date** lists what refers to a requirement, design section or control that changed since it was last checked; see
+  [98](98-stale-document-alerts.md). The **Program map** rail item shows a number badge for it.
 
 **In chat**
 - `map_lookup { query }`, `map_ripple { id, direction: "down" | "up", depth: 1 to 6 }` and `map_findings {}`.
@@ -119,7 +121,9 @@ a control and `A-2` a RAID action, never the other way round.
 - Links are only what the files write. A dependency nobody wrote down is not shown; the AI is told not to invent one.
 - Work items (`ADO-n`) are never reported as "not defined": they live in Azure DevOps, and the map has only what a
   backlog export or a citation says about them.
-- The map is built when the page opens, on **Check again**, and before each tool answer; it does not watch the folder.
+- The map is built when the page opens, on **Check again**, before each tool answer, after a reply that changed files and
+  every ten minutes for the notebook and recently used chat folders ([98](98-stale-document-alerts.md)); it polls rather
+  than watches the folder.
 - Plain text, Markdown and Word files are read as text; images, PDFs, slide decks and tracked-change history are not.
 - The columns view caps a column at 400 items (search finds the rest); the ripple caps at 500 items.
 
@@ -134,4 +138,5 @@ a control and `A-2` a RAID action, never the other way round.
 - Page: [public/js/map.js](../public/js/map.js), rail item in [public/index.html](../public/index.html)
 - Tests: [test/ids.test.js](../test/ids.test.js), [test/program-map.test.js](../test/program-map.test.js),
   [e2e/program-map.spec.js](../e2e/program-map.spec.js)
+- Possibly out of date tab, badge and drafted updates: [98-stale-document-alerts.md](98-stale-document-alerts.md)
 - Plan: [docs/plans/28-program-map.md](../docs/plans/28-program-map.md)
