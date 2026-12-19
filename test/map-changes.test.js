@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const ExcelJS = require('exceljs');
-const { refresh } = require('../tools/program-map/build');
+const { build, refresh, LIMIT } = require('../tools/program-map/build');
 const changes = require('../tools/program-map/changes');
 
 const REQS = '## BR-1 Fees\nFee is $10.\n';
@@ -24,7 +24,7 @@ const editReqs = (root, text) => fs.writeFileSync(path.join(root, 'Reqs.md'), te
 
 test('normalise trims lines, collapses spaces and drops empty lines', () => {
   assert.equal(changes.normalise('  a   b \r\n\r\n\tc\n'), 'a b\nc');
-  for (const h of ['Last updated', 'last modified', 'Modified by', 'Updated on', 'Reviewer', 'Reviewed by']) assert.match(h, changes.IGNORED_HEADERS);
+  for (const h of ['Last updated', 'last modified', 'Last Changed', 'Last edited', 'Modified by', 'Updated on', 'Date modified', 'Changed by', 'Reviewer', 'Reviewed by']) assert.match(h, changes.IGNORED_HEADERS);
   assert.doesNotMatch('Description', changes.IGNORED_HEADERS);
 });
 
@@ -160,4 +160,91 @@ test('missing, empty or broken state counts as a first build', async (t) => {
   assert.deepEqual(changes.readChanges(root, { id: 'BR-1' }).map((c) => c.newBody), ['Fee is $12.'], 'a damaged last line does not swallow the next');
   fs.writeFileSync(path.join(dir, 'checks.json'), '');
   assert.deepEqual(changes.loadChecks(root), {});
+});
+
+// ------------------------------------------------------------------ review fixes
+test('another folder coming and going raises nothing', async (t) => {
+  const root = folder(t);
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-other-'));
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(other, 'Shared.md'), '## BR-5 Shared fee\nFee is $3.\n');
+  fs.writeFileSync(path.join(root, 'Design.md'), `${DESIGN}## FD-2 Share\nUses BR-5.\n`);
+  const withOther = await refresh(root, { folders: [other] });
+  assert.equal(withOther.index.nodes['BR-5'].defs.length, 1);
+  const without = await refresh(root); // the map page builds the folder alone
+  assert.deepEqual(without.definitionChanges, []);
+  assert.deepEqual(stale(without, root), []);
+  assert.deepEqual(changes.readChanges(root), []);
+  const again = await refresh(root, { folders: [other] });
+  assert.deepEqual(again.definitionChanges, []);
+  assert.deepEqual(stale(again, root), []);
+  // A change made while the other folder was not walked still shows (without the before text).
+  await refresh(root);
+  fs.writeFileSync(path.join(other, 'Shared.md'), '## BR-5 Shared fee\nFee is $4.\n');
+  const later = await refresh(root, { folders: [other] });
+  assert.deepEqual(stale(later, root).map((l) => `${l.from}→${l.to}`), ['FD-2→BR-5']);
+});
+
+test('a file that cannot be read keeps its items', async (t) => {
+  const root = folder(t);
+  await refresh(root);
+  editReqs(root, `${REQS}## Notes\n${'x'.repeat(200)}\n`);
+  const r = await refresh(root, { limit: { files: LIMIT.files, bytes: 100 } });
+  assert.deepEqual(r.errors.map((e) => e.file), ['Reqs.md']);
+  assert.equal(r.index.nodes['BR-1'].defs[0].body, 'Fee is $10.', 'what it held last time');
+  assert.deepEqual(r.definitionChanges, []);
+  assert.deepEqual(stale(r, root), []);
+  const back = await refresh(root); // readable again: read afresh
+  assert.deepEqual(back.errors, []);
+  assert.deepEqual(back.definitionChanges, []);
+});
+
+test('files past the file limit keep their items', async (t) => {
+  const root = folder(t);
+  await refresh(root);
+  const r = await refresh(root, { limit: { files: 1, bytes: LIMIT.bytes } });
+  assert.match(r.errors[0].message, /Only the first 1 of 2 files/);
+  assert.ok(r.index.nodes['BR-1'].defs.length && r.index.nodes['FD-1'].defs.length);
+  assert.deepEqual(r.definitionChanges, []);
+  assert.deepEqual(stale(r, root), []);
+});
+
+test('a deleted definition still makes what refers to it out of date', async (t) => {
+  const root = folder(t);
+  await refresh(root);
+  editReqs(root, 'Nothing here yet.\n');
+  const r = await refresh(root);
+  assert.deepEqual(r.definitionChanges.map((c) => [c.id, c.newHash]), [['BR-1', null]]);
+  const links = stale(r, root);
+  assert.deepEqual(links.map((l) => `${l.from}→${l.to}`), ['FD-1→BR-1']);
+  assert.equal(links[0].change.newHash, null);
+});
+
+test('an item with no definition counts only when it was removed from a walked file', () => {
+  const index = { root: path.resolve('nb'), folders: [], nodes: { 'FD-1': { id: 'FD-1', defs: [] }, 'BR-1': { id: 'BR-1', defs: [] } }, edges: [{ from: 'FD-1', to: 'BR-1', type: 'mentions', site: { file: 'Design.md' } }] };
+  const checks = { 'FD-1→BR-1': { hash: 'aaaaaaaaaaaaaaaa', fromHash: null } };
+  assert.deepEqual(changes.staleLinks(index, checks, []), [], 'in a file that could not be read, or another folder');
+  const elsewhere = { id: 'BR-1', file: path.resolve('elsewhere', 'Shared.md'), oldHash: 'aaaaaaaaaaaaaaaa', newHash: null };
+  assert.deepEqual(changes.staleLinks(index, checks, [elsewhere]), []);
+  assert.equal(changes.staleLinks(index, checks, [{ ...elsewhere, file: 'Reqs.md' }]).length, 1);
+});
+
+test('the same change is recorded once', (t) => {
+  const root = folder(t);
+  const c = { id: 'BR-1', file: 'Reqs.md', oldHash: 'a', newHash: 'b', oldBody: 'x', newBody: 'y' };
+  assert.equal(changes.appendChanges(root, [c]).length, 1);
+  assert.deepEqual(changes.appendChanges(root, [c]), []);
+  changes.appendChanges(root, [{ ...c, oldHash: 'b', newHash: 'c' }]);
+  assert.equal(changes.readChanges(root, { id: 'BR-1' }).length, 2);
+});
+
+test('build alone records nothing; refresh records after saving', async (t) => {
+  const root = folder(t);
+  await refresh(root);
+  editReqs(root, '## BR-1 Fees\nFee is $12.\n');
+  const r = await build(root);
+  assert.equal(r.definitionChanges.length, 1);
+  assert.deepEqual(changes.readChanges(root), []);
+  await refresh(root);
+  assert.equal(changes.readChanges(root).length, 1);
 });

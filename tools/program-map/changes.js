@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const store = require('./store');
 
-const IGNORED_HEADERS = /^(last (updated|modified)|modified( by| on)?|updated( by| on)?|reviewer|reviewed( by| on)?)$/i;
+const IGNORED_HEADERS = /^(last (updated|modified|changed|edited)|(date )?(modified|updated|changed)( by| on| date)?|reviewer|reviewed( by| on)?)$/i;
 const BODY_MAX = 2000;
 const STALE_TYPES = new Set(['traces', 'mentions', 'evidences']); // not depends (plan order) or supersedes
 const ARROW = '→';
@@ -65,6 +65,17 @@ function baseFile(file) {
 }
 const plainSite = ({ hash, body, ...rest }) => rest;
 
+// Whether a file of an index (relative to its root, or absolute when in another folder) lies in the folders that build
+// walked. The map of one folder is built by chats with different other folders; what lies outside this build's folders
+// was not looked at, so it is neither changed nor removed.
+function inScope(index, file) {
+  const full = path.resolve(index.root || '.', file);
+  return [index.root, ...(index.folders || [])].filter(Boolean).some((top) => {
+    const r = path.relative(top, full);
+    return r === '' || !(r === '..' || r.startsWith(`..${path.sep}`) || path.isAbsolute(r));
+  });
+}
+
 // Fingerprinted definitions of an index by ID and file.
 function definitions(index) {
   const out = new Map();
@@ -82,7 +93,7 @@ function definitions(index) {
  * The definitions whose fingerprint differs between two indexes, matched by ID and file:
  * [{ id, file, site, oldHash, newHash, oldBody, newBody }]. A definition gone from its file has newHash and newBody
  * null (one moved to another file is gone from the old one; the new one is not reported). A file that could not be
- * read this time is skipped rather than reported as emptied.
+ * read this time, or that lies outside the folders this build walked, is skipped rather than reported as emptied.
  */
 function detectChanges(previous, next) {
   if (!previous || !next) return [];
@@ -91,7 +102,11 @@ function detectChanges(previous, next) {
   for (const [k, a] of before) {
     const b = after.get(k);
     if (b && b.site.hash === a.site.hash) continue;
-    if (!b) { const f = next.files && next.files[a.site.file]; if (f && f.error) continue; }
+    if (!b) {
+      if (!inScope(next, a.site.file)) continue;
+      const f = next.files && next.files[a.site.file];
+      if (f && f.error) continue;
+    }
     const now = b ? b.site : a.site;
     out.push({ id: a.id, file: now.file, site: plainSite(now), oldHash: a.site.hash, newHash: b ? b.site.hash : null, oldBody: a.site.body ?? '', newBody: b ? b.site.body ?? '' : null });
   }
@@ -146,11 +161,19 @@ function readChanges(root, { id } = {}) {
   return out;
 }
 
-/** Appends detected changes to changes.jsonl, each with `detectedAt`. Returns them as written. */
+const sameChange = (a, b) => !!a && !!b && a.id === b.id && a.file === b.file && (a.oldHash ?? null) === (b.oldHash ?? null) && (a.newHash ?? null) === (b.newHash ?? null);
+
+/**
+ * Appends detected changes to changes.jsonl, each with `detectedAt`, leaving out any that repeats the item's last
+ * recorded change (two builds of the same folder at once both notice it). Returns the ones written.
+ */
 function appendChanges(root, list) {
   if (!list || !list.length) return [];
+  const last = new Map();
+  for (const c of readChanges(root)) last.set(c.id, c);
   const detectedAt = new Date().toISOString();
-  const stamped = list.map((c) => ({ ...c, detectedAt }));
+  const stamped = list.filter((c) => !sameChange(c, last.get(c.id))).map((c) => ({ ...c, detectedAt }));
+  if (!stamped.length) return [];
   store.ensureDir(root);
   const file = store.filePath(root, CHANGES);
   let lead = '';
@@ -166,7 +189,9 @@ function appendChanges(root, list) {
  * The links whose cited item changed since the link was last checked:
  * [{ from, to, site, checkedHash, currentHash, change, editedSince }], one per link (the first place it is written).
  * `change` is the latest recorded change of the cited item; `editedSince` is true when the citing item's own
- * definition differs from when the link was checked. Links never checked are left out (they are baselined on build).
+ * definition differs from when the link was checked. Links never checked are left out (refresh baselines them).
+ * A cited item with no definition in this index counts only when its definition was recorded as removed from a file
+ * this build walked: otherwise it lies in a folder this build did not walk, or in a file that could not be read.
  */
 function staleLinks(index, checks, changes = readChanges(index.root)) {
   const latest = new Map();
@@ -181,8 +206,10 @@ function staleLinks(index, checks, changes = readChanges(index.root)) {
     if (!isEntry(c) || c.hash == null) continue;
     const current = currentHash(index, e.to);
     if (c.hash === current) continue;
+    const change = latest.get(e.to) || null;
+    if (current == null && !(change && change.newHash == null && inScope(index, change.file))) continue;
     const editedSince = 'fromHash' in c && (c.fromHash ?? null) !== currentHash(index, e.from);
-    out.push({ from: e.from, to: e.to, site: e.site, checkedHash: c.hash, currentHash: current, change: latest.get(e.to) || null, editedSince });
+    out.push({ from: e.from, to: e.to, site: e.site, checkedHash: c.hash, currentHash: current, change, editedSince });
   }
   return out;
 }
