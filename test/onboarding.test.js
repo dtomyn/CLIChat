@@ -325,13 +325,17 @@ const TOOL_NAMES = ['who_to_ask', 'program_terms', 'onboarding_path', 'build_onb
 test('tools over stdio', { timeout: 120000 }, async () => {
   const root = tmp();
   fs.cpSync(AIDLC, root, { recursive: true });
-  const [list, terms, who, pathR, pack] = await rpc(root, [['program_terms', {}], ['who_to_ask', { query: 'fee rules' }], ['onboarding_path', { role: 'tester' }], ['build_onboarding_pack', { role: 'ba' }]]);
+  fs.writeFileSync(path.join(root, 'Knowledge', 'Fee Rules.md'), '# Fee rules\n\nOwner: Dana Smith <dana@contoso.com>, 613-555-0100\n\nFees are waived for seniors.\n');
+  fs.writeFileSync(path.join(root, 'Knowledge', 'Licensing Notes.md'), '# Licensing notes\n\nOwner: Business Owner, Health Licensing\n');
+  const [list, terms, who, pathR, pack, roles] = await rpc(root, [['program_terms', {}], ['who_to_ask', { query: 'fee rules' }], ['onboarding_path', { role: 'tester' }], ['build_onboarding_pack', { role: 'ba' }], ['who_to_ask', { query: 'licensing notes' }]]);
   const names = list.tools.map((t) => t.name);
   for (const n of TOOL_NAMES) assert.ok(names.includes(n), n);
   assert.ok(!terms.isError, terms.content[0].text);
   assert.ok(Array.isArray(body(terms).terms));
   assert.ok(!who.isError, who.content[0].text);
-  assert.doesNotMatch(who.content[0].text, /@|\d{3}[-. ]\d{3}[-. ]\d{4}/);
+  assert.ok(body(who).results.length > 0 && body(who).results[0].name === 'Dana Smith', who.content[0].text);
+  assert.doesNotMatch(who.content[0].text, /@|\d{3}[-. ]\d{3}[-. ]\d{4}|contoso\.com/);
+  assert.ok(body(roles).roles.some((r) => r.role === 'Business Owner, Health Licensing' && r.why.site.file === 'Knowledge/Licensing Notes.md'), roles.content[0].text);
   assert.ok(body(pathR).steps.length >= 4);
   assert.ok(!pack.isError, pack.content[0].text);
   const out = body(pack);
@@ -414,6 +418,7 @@ test('labels', () => {
   const { officeLabel } = require('../lib/tool-labels');
   assert.equal(officeLabel('who_to_ask', { query: 'fees' }).label, 'Finding who knows about fees');
   assert.equal(officeLabel('program_terms', { query: 'HIP' }).label, "Looking up HIP in the program's terms");
+  assert.equal(officeLabel('onboarding_path', { role: 'ba' }).label, 'Building a reading path for Business analyst');
   assert.equal(officeLabel('onboarding_path', { role: 'Tester' }).label, 'Building a reading path for Tester');
   assert.equal(officeLabel('build_onboarding_pack', { role: 'Tester' }).label, 'Writing the ten-minute version for Tester');
   assert.equal(officeLabel('save_quiz', { path: 'Knowledge/Fee Rules.md' }).label, 'Checking and saving a quiz on Fee Rules.md');

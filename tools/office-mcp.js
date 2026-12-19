@@ -138,10 +138,11 @@ const fileSafe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/
 async function whoToAsk(a) {
   const query = String(a.query || '').trim();
   if (!query) throw friendly('Say what you want to know who to ask about.');
-  const { people, warnings } = await peopleTools.readPeople(ROOT);
+  const { people, roleOwners, warnings } = await peopleTools.readPeople(ROOT);
   const map = ID_IN_QUERY.test(query) ? mapStore.load(ROOT) : null;
   const results = peopleTools.whoToAsk(people, query, map ? { map } : {});
-  return { query, results, ...(results.length ? {} : { note: 'No one is named for that in the program\'s own files.' }), ...(warnings && warnings.length ? { warnings: warnings.slice(0, 10) } : {}) };
+  const roles = peopleTools.rolesToAsk(roleOwners, query);
+  return { query, results, roles, ...(results.length || roles.length ? {} : { note: "No one is named for that in the program's own files." }), ...(warnings && warnings.length ? { warnings: warnings.slice(0, 10) } : {}) };
 }
 async function programTerms(a) {
   const { terms, conflicts, warnings } = await termTools.readTerms(ROOT);
@@ -180,7 +181,7 @@ async function saveQuiz(a) {
 const TOOLS = [
   {
     name: 'who_to_ask',
-    description: "Find who to ask about a topic, from the program's own files only: document owner lines, approval stamps, the publishing log, RAID owners, plan resources, capacity roles, control owners and backlog assignments. Returns up to 5 names with their roles and, for each, where it was found (file and cell, heading or line). Names and roles only; no email addresses or phone numbers are ever returned. Never contacts anyone. Say where each name was found; never add a name this tool did not return.",
+    description: "Find who to ask about a topic, from the program's own files only: document owner lines, approval stamps, the publishing log, RAID owners, plan resources, capacity roles, control owners and backlog assignments. Returns up to 5 names with their roles and, for each, where it was found (file and cell, heading or line), plus `roles`: owners given only as a role (for example the Licensing Business Owner) with where that was found. Names and roles only; no email addresses or phone numbers are ever returned. Never contacts anyone. Say where each name was found; never add a name this tool did not return.",
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'A topic or an ID, such as "fee rules" or FD-012' } }, required: ['query'] },
     run: whoToAsk,
   },

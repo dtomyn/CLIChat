@@ -20,7 +20,7 @@ const OBFUSCATED = /[\w.+-]+\s*[[(]\s*at\s*[\])]\s*[\w-]+(?:(?:\s*[[(]\s*dot\s*[
 const PHONE = /(?<![\w+])(?:(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s*|\d{3}[\s.-]?)\d{3}[\s.-]?\d{4}|0\d{2,4}[\s.-]\d{3,4}[\s.-]\d{3,4})(?!\d)(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|\+\d[\d\s().-]{8,}\d(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|(?<![\w-])\d{3}-\d{4}(?![\w-])/gi;
 const ROLE_WORD = /\b(lead|manager|owner|architect|analyst|sponsor|officer|team|director)\b/i;
 // Words that qualify a role ("Business Owner", "Program Director"); they count as part of the role only next to a role word.
-const ROLE_QUALIFIER = /^(business|program|programme|project|delivery|product|technical|solution|release|change|security|data|test|quality|design|executive|senior|chief|general|deputy|assistant)$/i;
+const ROLE_QUALIFIER = /^(business|program|programme|project|delivery|product|technical|solution|release|change|security|data|test|quality|design|executive|senior|chief|general|deputy|assistant|licensing|health|platform|finance|it|operations|operational|services?|enterprise|corporate|technology|digital|engineering|infrastructure|application|applications|integration|architecture|compliance|risk|legal|hr|marketing|sales|customer|vendor|programs?)$/i;
 const STOP = new Set(['a', 'an', 'the', 'who', 'whom', 'is', 'are', 'was', 'were', 'do', 'does', 'did', 'to', 'of', 'for', 'and', 'or', 'in', 'on', 'at', 'about', 'ask', 'should', 'can', 'i', 'me', 'my', 'we', 'what', 'how', 'with', 'from', 'by', 'it', 'this', 'that', 'know', 'knows', 'owns', 'own']);
 const SKIP_DIRS = new Set(['node_modules']);
 
@@ -90,8 +90,16 @@ async function readPeople(root, files) {
     if (!v) return null;
     if (roleSet.has(v.toLowerCase())) return { role: v };
     const split = /^(.+?)\s*(?:,|\s[-–—]\s)\s*(.+)$/.exec(v);
-    // "Business Owner, Licensing" is a role with its domain, not "Licensing Business Owner" written surname-first.
-    if (split && !/\s/.test(split[2]) && classify(split[1]).role) return { role: v };
+    // "Business Owner, Licensing" or "Business Owner, Health Licensing" is a role with its domain, not a surname-first name;
+    // "Delivery Lead, Dana" is Dana, with the role.
+    if (split) {
+      const left = classify(split[1]);
+      if (left && left.role) {
+        if (split[2].split(' ').every((t) => ROLE_QUALIFIER.test(t) || ROLE_WORD.test(t))) return { role: v };
+        const right = classify(split[2]);
+        if (right && right.name) return { name: right.name, roles: [left.role, ...(right.roles || [])] };
+      }
+    }
     if (split) { const right = classify(split[2]); if (right && right.role && !classify(split[1]).role) { const l = classify(split[1]); return { name: l.name, roles: [right.role, ...(l.roles || [])] }; } }
     const tokens = v.split(' ');
     let k = tokens.length;
@@ -210,4 +218,17 @@ function whoToAsk(people, query, { map } = {}) {
   return out.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 5);
 }
 
-module.exports = { readPeople, normaliseName, mergePeople, whoToAsk, scrub };
+/** Role-only owners ("Licensing Business Owner") whose topic or role matches the query: [{ role, why: { topic, how, site } }]. No names. */
+function rolesToAsk(roleOwners, query) {
+  const q = new Set(stems(query));
+  const out = [];
+  for (const r of roleOwners || []) {
+    const t = new Set([...stems(r.topic), ...stems(r.role)]);
+    if (![...q].some((w) => t.has(w))) continue;
+    if (out.some((x) => x.role === r.role && x.why.site.file === r.site.file && x.why.topic === r.topic)) continue;
+    out.push({ role: scrub(r.role), why: { topic: scrub(r.topic), how: r.how, site: r.site } });
+  }
+  return out.slice(0, 5);
+}
+
+module.exports = { readPeople, normaliseName, mergePeople, whoToAsk, rolesToAsk, scrub };

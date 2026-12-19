@@ -148,8 +148,14 @@ test('roleOnlyOwners: a value of role words with a domain qualifier is a role, n
   fs.writeFileSync(path.join(root, 'B.md'), 'Owner: Program Director\n');
   fs.writeFileSync(path.join(root, 'C.md'), 'Owner: Dana Smith, Business Owner\n');
   fs.writeFileSync(path.join(root, 'E.md'), 'Owner: Business Owner, Licensing (fictional)\n');
+  fs.writeFileSync(path.join(root, 'F.md'), 'Owner: Business Owner, Health Licensing\n');
+  fs.writeFileSync(path.join(root, 'G.md'), 'Owner: Health Licensing Business Owner\n');
+  fs.writeFileSync(path.join(root, 'H.md'), 'Owner: Delivery Lead, Dana\n');
   const r = await people.readPeople(root);
-  assert.deepEqual(r.people.map((p) => p.name), ['Dana Smith']);
+  assert.deepEqual(r.people.map((p) => p.name), ['Dana', 'Dana Smith']);
+  assert.deepEqual(r.people.find((p) => p.name === 'Dana').roles, ['Delivery Lead']);
+  assert.ok(r.roleOwners.some((x) => x.role === 'Health Licensing Business Owner'));
+  assert.ok(r.roleOwners.some((x) => x.role === 'Business Owner, Health Licensing'));
   assert.ok(r.roleOwners.some((x) => x.role === 'Licensing Business Owner'));
   assert.ok(r.roleOwners.some((x) => x.role === 'Program Director'));
   const aidlc = await people.readPeople(path.join(__dirname, '..', 'samples', 'aidlc'));
