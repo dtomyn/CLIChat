@@ -202,3 +202,76 @@ test('SCTM links follow design and evidence changes', async () => {
     assert.deepEqual(second.removed, ['Evidence/SC-28 - storage settings.md']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+// ---- Task 4: queries on a hand-built index ----
+const query = require('../tools/program-map/query');
+const KINDS = { REQ: 'Requirement', FD: 'Functional design', US: 'Story', TC: 'Test case', TASK: 'Plan task', ADO: 'Work item', TD: 'Technical design' };
+function mkIndex(nodeSpecs, edgeSpecs, files = {}) {
+  const nodes = {};
+  for (const [id, defs, extra] of nodeSpecs) {
+    const family = id.startsWith('BR-') ? 'REQ' : id.split('-')[0];
+    nodes[id] = { id, family, kind: KINDS[family] || family, title: `Title of ${id}`, defs: defs.map((file) => ({ file, text: id })), ...extra };
+  }
+  const edges = edgeSpecs.map(([from, to]) => ({ from, to, type: 'traces', how: 'text', site: { file: 'a.md', text: `${from} cites ${to}` } }));
+  return { version: 1, root: 'x', builtAt: 't', files, nodes, edges };
+}
+const fx = (extractor, extra) => ({ extractor, nodes: 0, edges: 0, ...extra });
+
+test('lookup by id is case-insensitive', () => {
+  const ix = mkIndex([['FD-12', ['a.md']], ['US-1', ['b.md']]], [['US-1', 'FD-12']]);
+  const r = query.lookup(ix, 'fd-12');
+  assert.equal(r.node.id, 'FD-12');
+  assert.deepEqual(r.citedBy.map((e) => e.from), ['US-1']);
+  assert.equal(query.lookup(ix, 'title of us').node.id, 'US-1');
+  assert.equal(query.lookup(ix, 'nothing here').node, null);
+});
+
+test('ripple down follows citers; up follows citations', () => {
+  const ix = mkIndex([['FD-12', ['a.md']], ['US-1', ['a.md']], ['TC-1', ['a.md']], ['TC-2', ['a.md']]],
+    [['US-1', 'FD-12'], ['TC-1', 'US-1'], ['TC-2', 'US-1']]);
+  const down = query.ripple(ix, 'FD-12');
+  assert.deepEqual(down.layers.map((l) => ({ depth: l.depth, items: l.items.map((i) => i.id) })),
+    [{ depth: 1, items: ['US-1'] }, { depth: 2, items: ['TC-1', 'TC-2'] }]);
+  assert.ok(down.layers[0].items[0].via.site.file);
+  const up = query.ripple(ix, 'TC-1', { direction: 'up' });
+  assert.deepEqual(up.layers.map((l) => l.items.map((i) => i.id)), [['US-1'], ['FD-12']]);
+  assert.equal(up.layers[1].depth, 2);
+  assert.equal(down.truncated, false);
+});
+
+test('rippleCycle', () => {
+  const ix = mkIndex([['TASK-5', ['p.xml']], ['TASK-6', ['p.xml']]], [['TASK-5', 'TASK-6'], ['TASK-6', 'TASK-5']]);
+  const r = query.ripple(ix, 'TASK-5');
+  assert.deepEqual(r.layers.map((l) => l.items.map((i) => i.id)), [['TASK-6']]);
+});
+
+test('ripple stops at 500', () => {
+  const specs = [['FD-1', ['a.md']]];
+  const edges = [];
+  for (let i = 0; i < 600; i++) { specs.push([`US-${i}`, ['a.md']]); edges.push([`US-${i}`, 'FD-1']); }
+  const r = query.ripple(mkIndex(specs, edges), 'FD-1');
+  assert.equal(r.truncated, true);
+  assert.equal(r.layers.reduce((n, l) => n + l.items.length, 0), 500);
+});
+
+test('findings', () => {
+  const ix = mkIndex([
+    ['BR-77', []], ['ADO-5', [], { external: true }], ['BR-1', ['a.md', 'b.md']], ['FD-3', ['a.md']],
+    ['US-1', ['a.md']], ['BR-2', ['a.md']],
+  ], [['US-1', 'BR-77'], ['US-1', 'ADO-5'], ['US-1', 'BR-1'], ['US-1', 'BR-2']],
+  { 'a.md': fx('text'), 'b.md': fx('text') });
+  const f = query.findings(ix);
+  assert.deepEqual(f.dangling.map((d) => d.id), ['BR-77']);
+  assert.ok(f.dangling[0].sites[0].file);
+  assert.deepEqual(f.duplicates.map((d) => d.id), ['BR-1']);
+  assert.deepEqual(f.uncited.map((u) => u.id), ['FD-3']);
+  assert.deepEqual(query.summary(ix).findings, { dangling: 1, duplicates: 1, uncited: 1 });
+  assert.equal(query.summary(ix).byKind.Requirement, 3);
+});
+
+test('findings: restatements in a traceability matrix are not duplicates; superseded files never count', () => {
+  const ix = mkIndex([['BR-1', ['a.md', 'rtm.xlsx']], ['BR-2', ['a.md', 'old.md']], ['BR-3', ['a.md', 'sctm.xlsx']], ['BR-4', ['a.md', 'b.md']]],
+    [['BR-1', 'BR-2'], ['BR-1', 'BR-3'], ['BR-1', 'BR-4'], ['BR-2', 'BR-1']],
+    { 'a.md': fx('text'), 'b.md': fx('text'), 'rtm.xlsx': fx('trm'), 'sctm.xlsx': fx('sctm'), 'old.md': fx(null, { superseded: 'a.md' }) });
+  assert.deepEqual(query.findings(ix).duplicates.map((d) => d.id), ['BR-4']);
+});
