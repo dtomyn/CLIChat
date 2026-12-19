@@ -29,6 +29,8 @@ function staleUpdatePrompt(group, item) {
     'If it needs changing and is a Markdown section, call propose_section_update with the whole new section.',
     'If it is a workbook row, use the matching propose tool. If it is Word, give the new text to paste.',
     'If it still holds, say so in one sentence and why.',
+    // The link exactly as the map stores it (a document's is "DOC:<path>→…"), so Apply records it as checked.
+    ...(item.key ? [`If you call propose_section_update, pass links: ["${item.key}"].`] : []),
   ].join('\n');
 }
 

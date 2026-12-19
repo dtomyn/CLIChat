@@ -133,7 +133,7 @@ test('the count is 0 for a folder with no map yet, and is never built by asking'
 test('staleUpdatePrompt: built in code from the old and new text', async () => {
   const { staleUpdatePrompt, draftAgent } = await loadPrompt();
   const group = { source: { id: 'BR-4', file: 'Docs/BRD.md', site: { file: 'Docs/BRD.md', heading: '3.2 Fees' }, oldBody: 'Fee is $10.\nPaid online.', newBody: 'Fee is $12.\nPaid online.' } };
-  const item = { id: 'FD-12', family: 'FD', file: 'Design.md', site: { file: 'Design.md', heading: 'FD-12 Pay' } };
+  const item = { id: 'FD-12', key: 'FD-12→BR-4', family: 'FD', file: 'Design.md', site: { file: 'Design.md', heading: 'FD-12 Pay' } };
   assert.equal(staleUpdatePrompt(group, item), [
     'BR-4 changed in Docs/BRD.md › 3.2 Fees.',
     'Before:',
@@ -146,13 +146,15 @@ test('staleUpdatePrompt: built in code from the old and new text', async () => {
     'If it needs changing and is a Markdown section, call propose_section_update with the whole new section.',
     'If it is a workbook row, use the matching propose tool. If it is Word, give the new text to paste.',
     'If it still holds, say so in one sentence and why.',
+    'If you call propose_section_update, pass links: ["FD-12→BR-4"].',
   ].join('\n'));
   // A workbook cell, a definition that was removed, and a document that refers to it.
   const removed = { source: { id: 'BR-5', file: 'Reqs.xlsx', site: { file: 'Reqs.xlsx', at: 'Reqs!A5' }, oldBody: 'Old', newBody: null } };
-  const text = staleUpdatePrompt(removed, { id: 'DOC:Plans/START.md', family: 'DOC', file: 'Plans/START.md', site: { file: 'Plans/START.md', heading: 'Scope' } });
+  const text = staleUpdatePrompt(removed, { id: 'DOC:Plans/START.md', key: 'DOC:Plans/START.md→BR-5', family: 'DOC', file: 'Plans/START.md', site: { file: 'Plans/START.md', heading: 'Scope' } });
   assert.match(text, /^BR-5 changed in Reqs\.xlsx › Reqs!A5\.\n/);
   assert.match(text, /\nNow:\n> \(It is no longer in the file\.\)\n/);
   assert.match(text, /\nSTART\.md in Plans\/START\.md › Scope refers to it\./);
+  assert.match(text, /\nIf you call propose_section_update, pass links: \["DOC:Plans\/START\.md→BR-5"\]\.$/, 'the exact key, not one built from the file name');
   assert.match(staleUpdatePrompt({ source: { id: 'BR-6', file: 'R.md', site: null, oldBody: null, newBody: 'New' } }, item), /\nBefore:\n> \(Lumen has no record of the earlier text\.\)\n/);
 
   const agents = { FD: 'functional-designer', TD: 'technical-designer', US: 'story-writer', TC: 'test-designer', CTRL: 'security-control-mapper', CIA: 'change-impact-analyst', REQ: 'lumen', DOC: 'lumen', RAID: 'lumen' };

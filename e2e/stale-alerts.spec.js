@@ -58,6 +58,7 @@ test('what changed, what refers to it, Still correct, and Draft an update with i
   await expect(first).toContainText('Before:');
   await expect(first).toContainText('Now:');
   await expect(first).toContainText('FD-900');
+  await expect(first).toContainText('If you call propose_section_update, pass links: ["FD-900→BR-900"].'); // the fake engine copies it
   const id = /#\/c\/([A-Za-z0-9-]+)$/.exec(page.url())[1];
   const conv = await (await request.get(`/api/conversations/${id}`)).json();
   expect(conv.assistantId).toBe('functional-designer');

@@ -138,7 +138,8 @@ if (!REAL) registry.providers.fake = {
         const env = opts.tools.servers.office.env;
         for (const k of ['OFFICE_MCP_ROOT', 'OFFICE_MCP_FOLDERS', 'OFFICE_MCP_READONLY', 'LUMEN_CONVERSATION_ID', 'FILE_NO_PROPOSALS']) process.env[k] = env[k];
         delete require.cache[require.resolve('../tools/office-mcp')]; // it reads its folders when it loads
-        const input = { path: file, heading, text: `Updated by the test engine after ${source} changed.`, reason: `${source} changed.`, links: [`${item}→${source}`] };
+        const links = /pass links: (\[.*\])\.$/m.exec(said); // copied from the message, as the skill tells a real engine to
+        const input = { path: file, heading, text: `Updated by the test engine after ${source} changed.`, reason: `${source} changed.`, ...(links ? { links: JSON.parse(links[1]) } : {}) };
         emit({ type: 'tool', id: 't1', ...officeLabel('propose_section_update', input) });
         const text = require('../tools/office-mcp').TOOLS.find((x) => x.name === 'propose_section_update').run(input);
         emit({ type: 'tool_done', id: 't1', ok: true });
