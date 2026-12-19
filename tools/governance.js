@@ -647,4 +647,4 @@ async function diffInventory(inventory, sources = {}, { root } = {}) {
   };
 }
 
-module.exports = { parseAdr, readAdrs, adrRefs, extractNames, mentions, readDataModel, checkConsistency, assembleGatePack, diffInventory, parseGitLog, componentOfPath, scan, readText };
+module.exports = { ADR_RE, adrId, parseAdr, readAdrs, adrRefs, extractNames, mentions, readDataModel, checkConsistency, assembleGatePack, diffInventory, parseGitLog, componentOfPath, scan, readText };
