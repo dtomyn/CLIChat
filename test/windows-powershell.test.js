@@ -42,7 +42,7 @@ test('the access key is still kept when Lumen was started from PowerShell 7', { 
 
 test('every place Lumen starts Windows PowerShell gives it its own module path', () => {
   const root = path.join(__dirname, '..');
-  const files = ['lib', 'lib/server', 'tools', 'tools/ado', 'providers'].flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith('.js')).map((f) => path.join(d, f)));
+  const files = ['lib', 'lib/server', 'tools', 'tools/ado', 'tools/briefing', 'providers'].flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith('.js')).map((f) => path.join(d, f)));
   let launches = 0;
   for (const f of files) {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
