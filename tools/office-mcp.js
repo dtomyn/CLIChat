@@ -29,6 +29,7 @@ const drift = require('./drift');
 const confine = require('./confine');
 const programMap = require('./program-map/build');
 const mapQuery = require('./program-map/query');
+const fileProposals = require('../lib/file-proposals');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
 // Every folder this chat can use: the project folder first, then the chat's other folders.
@@ -92,6 +93,30 @@ async function freshMap() {
 const MAP_LIST_CAP = 50;
 const capped = (list) => ({ count: list.length, shown: list.slice(0, MAP_LIST_CAP) });
 
+// Drafted updates to one section of a Markdown or text file (plan 29) are staged for a person to apply in the chat
+// (lib/file-proposals.js, data/file-pending/<LUMEN_CONVERSATION_ID>/); nothing is written here. FILE_NO_PROPOSALS=1 (a
+// scheduled run: nobody is there to approve) leaves the tool out.
+const NO_FILE_PROPOSALS = process.env.FILE_NO_PROPOSALS === '1';
+const LINK_KEY = /^[^\s→]{1,80}→[^\s→]{1,80}$/;
+function proposeSectionUpdate(a) {
+  const file = resolveIn(a.path);
+  if (!fileProposals.EXTENSIONS.includes(path.extname(file).toLowerCase())) throw friendly(`"${path.basename(file)}" isn't a Markdown or text file (.md, .markdown, .txt). For a workbook row use the matching propose tool; for a Word document, give the new text for the person to paste.`);
+  const heading = String(a.heading || '').trim();
+  if (!heading) throw friendly('Give the heading of the section to update.');
+  if (typeof a.text !== 'string' || !a.text.trim()) throw friendly('Give the whole new section as text.');
+  if (a.text.length > 50000) throw friendly('The new section is too long to propose as one update (more than 50,000 characters).');
+  const { base, target } = fileProposals.targets(file);
+  const section = fileProposals.findSection(fs.readFileSync(base, 'utf8'), heading);
+  if (section.duplicate) throw friendly(`The heading "${heading}" appears ${section.duplicate.length} times in "${shown(base)}" (lines ${section.duplicate.join(', ')}), so Lumen can't tell which section to update. Give the new text for the person to paste instead.`);
+  if (section.missing) throw friendly(`There is no heading "${heading}" in "${shown(base)}".${section.missing.length ? ` Its headings are: ${section.missing.slice(0, 20).map((h) => `"${h}"`).join(', ')}${section.missing.length > 20 ? ', …' : ''}.` : ' It has no headings.'}`);
+  const after = fileProposals.newSection(section, a.text);
+  if (after === section.text) return `The new text is the same as the section "${section.heading}" now, so there is nothing to propose.`;
+  const links = (Array.isArray(a.links) ? a.links : []).map((k) => String(k).trim()).filter((k) => LINK_KEY.test(k)).slice(0, 50);
+  const p = fileProposals.stage(process.env.LUMEN_CONVERSATION_ID, { file: shown(file), workspace: ROOT, heading: section.heading, before: section.text, after, reason: String(a.reason || '').slice(0, 1000), links });
+  const onto = base === file ? '' : ` It goes onto "${path.basename(base)}", where earlier updates to this document were saved.`;
+  return `Drafted the update to "${section.heading}" in ${shown(file)}. Nothing is written until the person clicks Apply on the card; then it is saved as "${path.basename(target)}" and the original stays as it is.${onto} Tell the person in a sentence or two what you changed and why.\n{"pending": "${p.id}"}`;
+}
+
 const TOOLS = [
   {
     name: 'map_lookup',
@@ -117,6 +142,18 @@ const TOOLS = [
       const d = capped(f.dangling), u = capped(f.duplicates), n = capped(f.uncited);
       return { counts: { dangling: d.count, duplicates: u.count, uncited: n.count }, dangling: d.shown, duplicates: u.shown, uncited: n.shown };
     },
+  },
+  {
+    name: 'propose_section_update',
+    description: 'Draft an update to one section of a Markdown or text file (.md, .markdown, .txt) for the person to approve: the section under `heading` (up to the next heading of the same or a higher level) is replaced by `text`, the whole new section (start it with the heading line to keep or change the heading). The heading must appear exactly once in the file. Nothing is written now: an Approve card shows the change, and Apply saves "<name> (updated)<ext>" with only that section replaced, never changing the original. Pass `links` (program map links such as "FD-012→BR-004": the item in this section → the changed item it refers to) so Apply records them as checked. For workbook rows use the matching propose tool; for Word documents give the new text to paste.',
+    inputSchema: { type: 'object', properties: {
+      path: { type: 'string', description: 'The Markdown or text file' },
+      heading: { type: 'string', description: 'The heading of the section to replace, as written in the file (without the # marks)' },
+      text: { type: 'string', description: 'The whole new section' },
+      reason: { type: 'string', description: 'Why it needs changing, in one sentence (shown on the card)' },
+      links: { type: 'array', items: { type: 'string' }, description: 'Optional program map links this update answers, as "<item in this section>→<changed item>"' },
+    }, required: ['path', 'heading', 'text', 'reason'] },
+    run: write(proposeSectionUpdate),
   },
   {
     name: 'list_office_files',
@@ -779,7 +816,7 @@ const TOOLS = [
     }, required: ['sources'] },
     run: write((a) => publish.publishSnapshot((a.sources || []).map((s) => resolveIn(s)), { root: ROOT, library: a.library, formats: a.formats, approver: a.approver, version: a.version, template: a.template ? resolveIn(a.template) : undefined, force: !!a.force })),
   },
-];
+].filter((t) => !(NO_FILE_PROPOSALS && t.name === 'propose_section_update'));
 
 // ------------------------------------------------------------------ JSON-RPC over stdio
 if (require.main === module) {

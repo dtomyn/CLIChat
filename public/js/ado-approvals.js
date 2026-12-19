@@ -1,5 +1,5 @@
-// Lumen front-end: Approve cards (Azure DevOps changes, Foundry pauses, and proposals from the Lumen guide to start a
-// lifecycle run or stage, whose `source` is 'lumen').
+// Lumen front-end: Approve cards (Azure DevOps changes, Foundry pauses, and Lumen's own proposals, whose `source` is
+// 'lumen': starting a lifecycle run or stage, or a drafted update to a section of a Markdown or text file, kind 'section').
 import { icon } from './icons.js';
 import { $, $$, api, esc, timeAgo, toast } from './utils.js';
 import { S } from './state.js';
@@ -11,7 +11,7 @@ const approvalLoading = new Set();
 const FOUNDRY_STATUS = { pending: ['Waiting for your decision', 'warn'], applied: ['Approved', 'ok'], discarded: ['Rejected', 'muted'], expired: ['Expired', 'muted'] };
 const AP_STATUS = {
   pending: ['Waiting for your approval', 'warn'], applied: ['Applied', 'ok'], partial: ['Partly applied', 'warn'], discarded: ['Discarded', 'muted'],
-  expired: ['Expired', 'muted'], conflict: ['Changed in Azure DevOps first', 'bad'], failed: ["Couldn't apply", 'bad'],
+  expired: ['Expired', 'muted'], conflict: ['Changed in Azure DevOps first', 'bad'], failed: ["Couldn't apply", 'bad'], rejected: ['Rejected', 'muted'],
 };
 
 function loadApproval(id) {
@@ -43,27 +43,39 @@ function approvalCard(id, m) {
   const d = approvalCache.get(id);
   if (!d) { setTimeout(() => loadApproval(id)); return `<div class="approval-card loading" data-approval="${esc(id)}"><span class="spinner"></span><span>Loading the proposed change…</span></div>`; }
   const foundry = d.kind === 'foundry'; // a Contoso agent in Microsoft Foundry paused for a decision
-  const lumen = d.source === 'lumen'; // starting a lifecycle run or stage, proposed in chat
+  const lumen = d.source === 'lumen'; // starting a lifecycle run or stage, or updating a file section, proposed in chat
+  const section = lumen && d.kind === 'section'; // a drafted update to a section of a Markdown or text file
   const [label, tone] = (foundry && FOUNDRY_STATUS[d.status]) || AP_STATUS[d.status] || [d.status, 'muted'];
   const pending = d.status === 'pending';
   const siblings = (m?.approvals || []).filter((x) => batchable(approvalCache.get(x)));
   let last = '';
   const hasBefore = (d.rows || []).some((r) => r.before); // new items have no "Now" value: drop the column
   const rows = (d.rows || []).map((r) => { const same = r.target === last; last = r.target; return `<tr><td>${same ? '' : esc(r.target)}</td><td>${esc(r.field)}</td>${hasBefore ? `<td class="ap-now">${apVal(r.before)}</td>` : ''}<td>${apVal(r.after)}</td></tr>`; }).join('');
-  const diff = d.diff ? `<details class="ap-diff" ${pending ? 'open' : ''}><summary>${d.diff.tooLarge ? 'The page is too large to compare line by line' : `Page changes: <span class="ap-add">+${d.diff.added}</span> <span class="ap-del">−${d.diff.removed}</span>`}</summary>${d.diff.tooLarge ? '' : `<pre>${d.diff.lines.map((l) => `<span class="dl ${l.t === '+' ? 'add' : l.t === '-' ? 'del' : l.t === '…' ? 'gap' : ''}">${esc(l.t === '…' ? `   ⋯ ${l.s}` : `${l.t} ${l.s}`)}</span>`).join('')}</pre>`}</details>` : '';
+  const diff = d.diff ? `<details class="ap-diff" ${pending ? 'open' : ''}><summary>${d.diff.tooLarge ? 'The page is too large to compare line by line' : `${section ? 'Section changes' : 'Page changes'}: <span class="ap-add">+${d.diff.added}</span> <span class="ap-del">−${d.diff.removed}</span>`}</summary>${d.diff.tooLarge ? '' : `<pre>${d.diff.lines.map((l) => `<span class="dl ${l.t === '+' ? 'add' : l.t === '-' ? 'del' : l.t === '…' ? 'gap' : ''}">${esc(l.t === '…' ? `   ⋯ ${l.s}` : `${l.t} ${l.s}`)}</span>`).join('')}</pre>`}</details>` : '';
   const when = d.decidedAt ? `${d.decidedBy ? ` by ${esc(d.decidedBy)}` : ''} · ${esc(timeAgo(d.decidedAt))}` : pending && d.expiresAt ? ` · expires ${esc(new Date(d.expiresAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}` : '';
   const result = d.result && !pending ? `<div class="ap-result ${tone}">${icon(tone === 'ok' ? 'check' : tone === 'bad' ? 'alert' : 'x')}<span>${esc(d.result.message || label)}</span></div>
     ${(d.result.links || []).length ? `<div class="ap-links">${d.result.links.map((l) => (/^#\/run\/[\w-]+$/.test(String(l.url)) // a run page inside Lumen
     ? `<a href="${esc(l.url)}">${icon('right')}${esc(l.label)}</a>`
     : `<a href="${esc(/^https?:\/\//i.test(String(l.url)) ? l.url : '#')}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(l.label)}</a>`)).join('')}</div>` : ''}` : '';
   return `<div class="approval-card ${esc(d.status)}" data-approval="${esc(id)}">
-    <div class="ap-head">${icon(foundry ? 'spark' : lumen ? 'branch' : d.kind === 'wiki' ? 'book' : 'board')}<div class="ap-title"><b>${esc(d.title)}</b><small>${foundry ? 'Microsoft Foundry' : lumen ? 'Lifecycle' : 'Azure DevOps'}${d.project ? ` · ${esc(d.project)}` : ''}</small></div><span class="status-tag ${tone}">${esc(label)}${when}</span></div>
+    <div class="ap-head">${icon(foundry ? 'spark' : section ? 'file' : lumen ? 'branch' : d.kind === 'wiki' ? 'book' : 'board')}<div class="ap-title"><b>${esc(d.title)}</b><small>${foundry ? 'Microsoft Foundry' : section ? 'Document' : lumen ? 'Lifecycle' : 'Azure DevOps'}${d.project ? ` · ${esc(d.project)}` : ''}</small></div><span class="status-tag ${tone}">${esc(label)}${when}</span></div>
     ${d.reason ? `<div class="ap-reason"><b>Why:</b> ${esc(d.reason)}</div>` : ''}
     ${rows ? `<div class="ap-table-wrap"><table class="ap-table"><thead><tr><th>Item</th><th>Field</th>${hasBefore ? '<th>Now</th>' : ''}<th>Proposed</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
     ${diff}
     ${pending && foundry ? `<div class="ap-actions"><button class="btn primary sm" data-ap-apply="${esc(id)}">${icon('check')}Approve</button><button class="btn ghost sm" data-ap-discard="${esc(id)}">Reject</button><span class="ap-note">The agent continues only after you approve.</span></div>`
-      : pending ? `<div class="ap-actions"><button class="btn primary sm" data-ap-apply="${esc(id)}">${icon('check')}Apply</button><button class="btn ghost sm" data-ap-discard="${esc(id)}">Discard</button>${batchable(d) && siblings.length > 1 ? `<button class="btn soft sm" data-ap-apply-all>${icon('check')}Apply all ${siblings.length}</button>` : ''}<span class="ap-note">${lumen ? (d.kind === 'run' ? 'Nothing is created until you click Apply.' : 'Nothing starts until you click Apply.') : 'Nothing changes in Azure DevOps until you click Apply.'}</span></div>` : result}
+      : pending ? `<div class="ap-actions"><button class="btn primary sm" data-ap-apply="${esc(id)}">${icon('check')}Apply</button><button class="btn ghost sm" data-ap-discard="${esc(id)}">${section ? 'Reject' : 'Discard'}</button>${batchable(d) && siblings.length > 1 ? `<button class="btn soft sm" data-ap-apply-all>${icon('check')}Apply all ${siblings.length}</button>` : ''}<span class="ap-note">${section ? 'Nothing is written until you click Apply. The original file stays as it is.' : lumen ? (d.kind === 'run' ? 'Nothing is created until you click Apply.' : 'Nothing starts until you click Apply.') : 'Nothing changes in Azure DevOps until you click Apply.'}</span></div>` : result}
   </div>`;
+}
+
+// An applied file update was saved after the reply ended: its file card and "See changes" / Undo come from the server.
+async function showSavedCopy(conv, mid) {
+  try {
+    const fresh = (await api(`/api/conversations/${conv.id}`)).messages?.find((x) => x.id === mid);
+    const m = conv.messages?.find((x) => x.id === mid);
+    if (!fresh || !m || S.current !== conv) return;
+    m.files = fresh.files; m.changes = fresh.changes; m.undoneFiles = fresh.undoneFiles; m.undone = fresh.undone;
+    (await import('./chat.js')).rerenderMsg(conv, m);
+  } catch { /* the card already says it was saved; the file card appears when the chat is opened again */ }
 }
 
 async function decideApproval(btn, ids, discard = false) {
@@ -83,7 +95,8 @@ async function decideApproval(btn, ids, discard = false) {
         continue;
       }
       if (!discard) toast(d.status === 'applied' ? d.result.message : d.result?.message || 'Done', d.status === 'applied' ? 'check' : 'alert');
-      if (d.source === 'lumen' && d.status === 'applied') import('./runs.js').then((r) => r.pollRuns()); // the run list and badge
+      if (d.source === 'lumen' && d.kind === 'section' && d.status === 'applied') showSavedCopy(conv, btn.closest('[data-mid]')?.dataset.mid);
+      else if (d.source === 'lumen' && d.status === 'applied') import('./runs.js').then((r) => r.pollRuns()); // the run list and badge
     } catch (e) {
       if (/name in Settings/i.test(e.message)) { toast(e.message, 'alert'); openSettings(); }
       else toast(e.message, 'alert');
