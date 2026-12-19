@@ -45,6 +45,9 @@ function where(site) {
   const line = !site.at && site.line ? ` (line ${site.line})` : '';
   return `${baseName(site.file)}${at ? ` › ${at}` : ''}${line}`;
 }
+// The place a link is written, after a verb ("cited in …"); nothing at all when the link has no place, so a missing
+// one shows rather than reading "cited in" with nothing after it.
+const siteHTML = (verb, site) => { const w = where(site); return w ? `<span class="map-site">${verb} ${esc(w)}</span>` : ''; };
 const fullPath = (file) => (/^([a-z]:|[\\/])/i.test(file) ? file : `${M.ws}/${file}`);
 const openBtn = (file) => `<button class="btn ghost sm" data-map-open="${esc(file)}" title="Open ${esc(file)}">${icon('external')}Open</button>`;
 const lookBtn = (id, title) => `<button class="link map-look" data-map-look="${esc(id)}">${esc(label(id, title))}</button>`;
@@ -131,7 +134,7 @@ function linkRows(edges, about, otherEnd, verb) {
     groups.get(kind).push({ id, e });
   }
   return [...groups].map(([kind, rows]) => `<div class="map-group"><div class="map-group-head">${esc(plural(kind))} <span class="muted">${rows.length}</span></div><ul>
-    ${rows.slice(0, LIST_CAP).map(({ id, e }) => `<li>${lookBtn(id, about[id]?.title)} ${isDoc(id) ? '' : `<span class="map-title">${esc(about[id]?.title || '')}</span>`} <span class="map-site">${verb} ${esc(where(e.site))}</span></li>`).join('')}
+    ${rows.slice(0, LIST_CAP).map(({ id, e }) => `<li>${lookBtn(id, about[id]?.title)} ${isDoc(id) ? '' : `<span class="map-title">${esc(about[id]?.title || '')}</span>`} ${siteHTML(verb, e.site)}</li>`).join('')}
     ${rows.length > LIST_CAP ? `<li class="muted">+ ${rows.length - LIST_CAP} more</li>` : ''}</ul></div>`).join('');
 }
 
@@ -166,7 +169,7 @@ function rippleHTML() {
   if (!r.layers.length) return `<div class="map-ripple"><p class="muted map-none">Nothing refers to ${name} yet, so nothing else moves if it changes.</p></div>`;
   return `<div class="map-ripple"><h4>What depends on ${name}</h4>
     ${r.layers.map((l) => `<div class="map-layer" style="--depth:${l.depth - 1}"><div class="map-layer-head">${l.depth === 1 ? 'Refers to it directly' : `${l.depth} steps away`}</div>
-      ${l.items.map((it) => `<div class="map-ripple-item">${lookBtn(it.id, it.title)} ${isDoc(it.id) ? '' : `<span class="map-title">${esc(it.title)}</span>`} <span class="badge">${esc(it.kind)}</span> <span class="map-site">cited in ${esc(where(it.via?.site))}</span></div>`).join('')}
+      ${l.items.map((it) => `<div class="map-ripple-item">${lookBtn(it.id, it.title)} ${isDoc(it.id) ? '' : `<span class="map-title">${esc(it.title)}</span>`} <span class="badge">${esc(it.kind)}</span> ${siteHTML('cited in', it.via?.site)}</div>`).join('')}
     </div>`).join('')}
     ${r.truncated ? '<p class="muted">Only the first 500 items are shown.</p>' : ''}</div>`;
 }

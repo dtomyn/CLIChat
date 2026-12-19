@@ -34,7 +34,8 @@ test('the counts, a looked-up item with what depends on it, and the gaps', async
   const items = page.locator('.map-ripple-item');
   await expect(items.first()).toBeVisible();
   expect(await items.count()).toBeGreaterThan(0);
-  await expect(items.first().locator('.map-site')).not.toBeEmpty();
+  // A real place: "cited in <file> › <cell or heading>", never "cited in" on its own.
+  await expect(items.first().locator('.map-site')).toHaveText(/^cited in \S.*\.(xlsx|xlsm|csv|docx|docm|md|txt|ya?ml|json|xml)\b/);
   expect(await page.locator('#view').innerText()).not.toMatch(BANNED);
 
   await page.locator('[data-map-tab="gaps"]').click();
