@@ -42,3 +42,129 @@ test('readRaid cites the ID column', async () => {
     assert.equal(items[0].source.ref, 'RAID!C2');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ------------------------------------------------------------------ Task 3: extractors, build and store
+const { build } = require('../tools/program-map/build');
+const store = require('../tools/program-map/store');
+const { EXTRACTORS } = require('../tools/program-map/extractors');
+
+const touch = (file, ms) => { const t = new Date(ms); fs.utimesSync(file, t, t); };
+async function trmBook(file, rows) {
+  const wb = new ExcelJS.Workbook();
+  const br = wb.addWorksheet('Business Requirements');
+  br.addRow(['ID', 'Title']);
+  for (const r of rows) br.addRow(r);
+  const fd = wb.addWorksheet('Functional Design');
+  fd.addRow(['ID', 'Title', 'Traces To']);
+  fd.addRow(['FD-1', 'Upload screen', 'BR-1']);
+  await wb.xlsx.writeFile(file);
+}
+
+let fixture = null;
+async function fixtureFolder() {
+  if (fixture) return fixture;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-build-'));
+  fs.cpSync(SAMPLES, root, { recursive: true });
+  fs.writeFileSync(path.join(root, 'Design.md'), '## FD-900 Upload\nImplements BR-900.\nRisk R-5 and AC-2 are noted, decision DEC-4.\n');
+  fs.writeFileSync(path.join(root, 'Security design.md'), '## Access\nAC-2 is met; see A-2 and DEC-4.\n');
+  await trmBook(path.join(root, 'RTM.xlsx'), [['BR-1', 'Old wording']]);
+  await trmBook(path.join(root, 'RTM (updated).xlsx'), [['BR-1', 'New wording']]);
+  touch(path.join(root, 'RTM.xlsx'), Date.now() - 86400000);
+  const raid = new ExcelJS.Workbook();
+  raid.addWorksheet('Risks').addRow(['ID', 'Risk']).worksheet.addRow(['R-900', 'Proposed risk']);
+  await raid.xlsx.writeFile(path.join(root, 'RAID (proposed).xlsx'));
+  fs.writeFileSync(path.join(root, 'Broken.docx'), 'not a zip');
+  fs.mkdirSync(path.join(root, '.lumen'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.lumen', 'Hidden.md'), '## FD-901 Hidden\n');
+  const first = await build(root, { previous: null });
+  fixture = { root, first };
+  return fixture;
+}
+test.after(() => { if (fixture) fs.rmSync(fixture.root, { recursive: true, force: true }); });
+
+test('EXTRACTORS are tried in the planned order', () => {
+  assert.deepEqual(EXTRACTORS.map((e) => e.name), ['trm', 'plan', 'raid', 'sctm', 'tests', 'backlog', 'cia', 'adr', 'openapi', 'text', 'sheet']);
+});
+
+test('builds from the aidlc sample', async () => {
+  const { root, first: { index } } = await fixtureFolder();
+  assert.equal(index.version, 1);
+  assert.equal(index.root, root);
+  const byKind = {};
+  for (const n of Object.values(index.nodes)) if (n.defs.length) byKind[n.kind] = (byKind[n.kind] || 0) + 1;
+  for (const k of ['Requirement', 'Functional design', 'Technical design', 'Decision record']) assert.ok(byKind[k] > 0, `${k}: ${JSON.stringify(byKind)}`);
+  assert.deepEqual(Object.keys(index.files).filter((f) => f.startsWith('.lumen')), []);
+  assert.ok(!index.nodes['FD-901']);
+  for (const e of index.edges) assert.ok(e.site && e.site.file && (e.site.at || e.site.line || e.site.heading), JSON.stringify(e));
+});
+
+test('text definitions and mentions', async () => {
+  const { first: { index } } = await fixtureFolder();
+  const fd = index.nodes['FD-900'];
+  assert.equal(fd.kind, 'Functional design');
+  assert.equal(fd.title, 'Upload');
+  assert.equal(fd.defs[0].heading, 'FD-900 Upload');
+  assert.equal(fd.defs[0].file, 'Design.md');
+  const e = index.edges.find((x) => x.from === 'FD-900' && x.to === 'BR-900');
+  assert.ok(e, 'edge FD-900 -> BR-900');
+  assert.equal(e.how, 'text');
+  assert.equal(e.type, 'mentions');
+  assert.equal(e.site.line, 2);
+  assert.ok(index.nodes['DOC:Design.md']);
+});
+
+test('IDs are read by the context of the file', async () => {
+  const { first: { index } } = await fixtureFolder();
+  const to = (file) => index.edges.filter((e) => e.site.file === file).map((e) => e.to).sort();
+  assert.deepEqual(to('Design.md'), ['BR-900', 'DEC-4']); // no R-5 (RAID letter outside a RAID log), no AC-2 (not a security document)
+  assert.deepEqual(to('Security design.md'), ['AC-2', 'DEC-4']);
+  assert.equal(index.nodes['AC-2'].kind, 'Security control');
+});
+
+test('supersededCopy', async () => {
+  const { first: { index } } = await fixtureFolder();
+  assert.equal(index.nodes['BR-1'].defs.length, 1);
+  assert.equal(index.nodes['BR-1'].defs[0].file, 'RTM (updated).xlsx');
+  assert.equal(index.nodes['BR-1'].title, 'New wording');
+  assert.equal(index.files['RTM.xlsx'].superseded, 'RTM (updated).xlsx');
+  assert.equal(index.files['RTM (updated).xlsx'].extractor, 'trm');
+});
+
+test('proposedNeverIndexed', async () => {
+  const { first: { index } } = await fixtureFolder();
+  assert.equal(index.files['RAID (proposed).xlsx'], undefined);
+  assert.ok(!index.nodes['R-900']);
+});
+
+test('unreadableFile', async () => {
+  const { first } = await fixtureFolder();
+  const { index, errors } = first;
+  assert.ok(index.files['Broken.docx'].error, 'error recorded');
+  assert.ok(errors.some((e) => e.file === 'Broken.docx' && e.message));
+  assert.ok(!index.files['Design.md'].error);
+  assert.ok(index.nodes['FD-900']);
+});
+
+test('index survives a reload', async () => {
+  const { root, first: { index } } = await fixtureFolder();
+  store.save(root, index);
+  assert.equal(store.indexPath(root), path.join(root, '.lumen', 'program-map', 'index.json'));
+  assert.deepEqual(store.load(root), index);
+  fs.writeFileSync(store.indexPath(root), JSON.stringify({ version: 0 }));
+  assert.equal(store.load(root), null);
+  store.save(root, index);
+});
+
+test('incremental', async () => {
+  const { root, first: { index } } = await fixtureFolder();
+  fs.appendFileSync(path.join(root, 'Design.md'), 'More detail on the upload.\n');
+  const second = await build(root, { previous: index });
+  assert.deepEqual(second.changed, ['Design.md']);
+  assert.deepEqual(second.removed, []);
+  assert.equal(Object.keys(second.index.nodes).length, Object.keys(index.nodes).length);
+  assert.ok(!second.index.files['.lumen/program-map/index.json']);
+  fs.rmSync(path.join(root, 'Broken.docx'));
+  const third = await build(root, { previous: second.index });
+  assert.deepEqual(third.changed, []);
+  assert.deepEqual(third.removed, ['Broken.docx']);
+});
