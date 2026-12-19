@@ -1,0 +1,337 @@
+// Onboarding (plan 31): reading paths per role through the program's own documents, and the ten-minute version.
+// Paths come from defaults/onboarding-paths.json (seeded into the store as `onboarding-paths`). Which file a step means
+// follows D5: a Knowledge Inventory workbook first (Approved or Current rows preferred), else file names per step, with the
+// Knowledge/ folder first and the newest first. A "(proposed)" or "(updated)" copy is never picked over its original.
+// The ten-minute version is a computed skeleton (D6): every fact is read by code and carries its site; the AI only
+// supplies the optional "In short" text per section, labelled "Summary written by Lumen".
+
+const fs = require('fs');
+const path = require('path');
+const ExcelJS = require('exceljs');
+const governance = require('./governance');
+const project = require('./project');
+const status = require('./status');
+const release = require('./release');
+const { readPeople, scrub } = require('./people');
+const { readTerms } = require('./terms');
+const { citePath } = require('./confine');
+
+const PATHS_FILE = path.join(__dirname, '..', 'defaults', 'onboarding-paths.json');
+const DOC_EXT = /\.(md|markdown|txt|docx|doc|pdf|pptx|xlsx|xlsm|csv|xml|mpp|vtt)$/i;
+const COPY = /\s*\((proposed|updated)\)/i;
+const TEMPLATES = /(^|\/)templates?\//i;
+const KNOWLEDGE = /(^|\/)knowledge\//i;
+const INVENTORY_NAME = /knowledge inventory|source register/i;
+const PREFERRED = /\b(approved|current|final|published|baselined?|signed[- ]off)\b/i;
+const RETIRED = /\b(superseded|retired|withdrawn|archived|obsolete|deprecated|replaced)\b/i;
+const NOT_FOUND = 'Not found in this notebook';
+const LABEL = 'Summary written by Lumen';
+const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
+
+// ------------------------------------------------------------------ paths
+/** The built-in reading paths, as shipped. */
+const loadPaths = () => JSON.parse(fs.readFileSync(PATHS_FILE, 'utf8'));
+
+/** A path by id or name (case-insensitive), from `paths` or the shipped ones. */
+function findPath(role, paths = loadPaths()) {
+  const q = String(role || '').trim().toLowerCase();
+  return paths.find((p) => p.id.toLowerCase() === q || p.name.toLowerCase() === q) || null;
+}
+
+const compile = (patterns) => (patterns || []).map((p) => { try { return new RegExp(p, 'i'); } catch { return null; } }).filter(Boolean);
+const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const versionOf = (name) => { const m = /\bv(?:ersion)?\s*(\d+(?:\.\d+)*)/i.exec(name); return m ? m[1].split('.').map(Number) : []; };
+const cmpVersion = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; } return 0; };
+
+/** The notebook's documents and the folders that hold them: { files: [{ abs, rel, name, mtime, copy }], dirs: [...] }. */
+function catalogue(root) {
+  const all = governance.listFiles(root, DOC_EXT).map((abs) => ({ abs, rel: citePath(root, abs), name: path.basename(abs) }))
+    .filter((f) => !TEMPLATES.test(f.rel));
+  const have = new Set(all.map((f) => f.abs.toLowerCase()));
+  const files = [];
+  for (const f of all) {
+    const copy = COPY.test(f.name);
+    // A "(proposed)" or "(updated)" copy is left out when its original is there.
+    if (copy && have.has(path.join(path.dirname(f.abs), f.name.replace(COPY, '')).toLowerCase())) continue;
+    let mtime = 0;
+    try { mtime = Math.floor(fs.statSync(f.abs).mtimeMs / 1000); } catch { /* gone */ }
+    files.push({ ...f, mtime, copy });
+  }
+  const dirs = new Map();
+  for (const f of all) {
+    for (let d = path.dirname(f.abs); d.length > root.length && d.startsWith(root + path.sep); d = path.dirname(d)) {
+      if (!dirs.has(d)) dirs.set(d, { abs: d, rel: citePath(root, d), name: path.basename(d), mtime: 0, copy: false });
+    }
+  }
+  return { files, dirs: [...dirs.values()] };
+}
+
+const byPreference = (a, b) => (a.copy - b.copy) || ((KNOWLEDGE.test(a.rel) ? 0 : 1) - (KNOWLEDGE.test(b.rel) ? 0 : 1))
+  || (b.mtime - a.mtime) || cmpVersion(versionOf(b.name), versionOf(a.name)) || a.rel.split('/').length - b.rel.split('/').length || a.rel.localeCompare(b.rel);
+
+/** Files (or folders, for a `*-folder` kind) whose name matches the step's patterns, best first. */
+function nameMatches(cat, find, ext) {
+  const res = compile(find && find.patterns);
+  const pool = /-folder$/.test((find && find.kind) || '') ? cat.dirs : cat.files.filter((f) => !ext || ext.test(f.name));
+  return pool.filter((f) => res.some((re) => re.test(f.name))).sort(byPreference);
+}
+
+/** The catalogue entry an inventory row points at, or null. */
+function inventoryTarget(root, cat, row, invDir) {
+  if (row.file) {
+    for (const base of [root, invDir]) {
+      const abs = path.resolve(base, row.file);
+      const hit = cat.files.find((f) => f.abs.toLowerCase() === abs.toLowerCase());
+      if (hit) return hit;
+    }
+  }
+  for (const want of [row.file && path.basename(row.file), row.document].filter(Boolean)) {
+    const w = want.toLowerCase(), n = norm(want);
+    const hit = cat.files.find((f) => f.name.toLowerCase() === w) || cat.files.find((f) => norm(f.name.replace(/\.[^.]+$/, '')) === n)
+      || (n.length >= 6 ? cat.files.filter((f) => norm(f.name).startsWith(n)).sort(byPreference)[0] : null);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const statusRank = (s) => (PREFERRED.test(s) ? 0 : RETIRED.test(s) ? 2 : 1);
+
+/** One step resolved against the catalogue and the inventory. */
+function resolveStep(root, cat, step, inventory, ext) {
+  const find = step.find || {};
+  const byName = nameMatches(cat, find, ext);
+  let chosen = null, via = null;
+  if (inventory && inventory.length && !/-folder$/.test(find.kind || '')) {
+    const res = compile(find.patterns);
+    const rows = inventory.map((r, i) => ({ r, i })).filter(({ r }) => res.some((re) => re.test(r.document) || (r.file && re.test(path.basename(r.file)))))
+      .sort((a, b) => statusRank(a.r.status) - statusRank(b.r.status) || a.i - b.i);
+    const invDir = path.dirname(path.resolve(root, inventory.file || '.'));
+    for (const { r } of rows) {
+      const hit = inventoryTarget(root, cat, r, invDir);
+      if (hit && (!ext || ext.test(hit.name))) { chosen = hit; via = { file: inventory.file, at: r.at, status: r.status }; break; }
+    }
+  }
+  if (!chosen) chosen = byName[0] || null;
+  const alternatives = byName.filter((f) => f !== chosen).map((f) => f.rel).slice(0, 5);
+  return { ...step, ...(chosen ? { file: chosen.rel } : {}), status: chosen ? 'found' : 'missing', alternatives, ...(via ? { inventory: via } : {}), _abs: chosen && chosen.abs };
+}
+
+const INV_FIELDS = {
+  document: [/^(document|document name|title|artefact|artifact|name)$/i, /document|artefact|artifact/i],
+  file: [/^(file|file name|filename|path|location|link)$/i, /\b(file|path|location|link)\b/i],
+  status: [/status/i],
+  owner: [/owner/i],
+  version: [/^(version|ver\.?)$/i],
+};
+const cellString = (v) => (v instanceof Date ? project.iso(v) : String(v ?? '').trim());
+
+/**
+ * The first workbook named like a Knowledge Inventory or source register: [{ document, file?, status, owner?, version?, at }],
+ * with the workbook's own path as the (non-enumerable) `file` of the list. Null when there is none or it can't be read.
+ */
+async function readInventory(root) {
+  root = path.resolve(root);
+  const book = governance.listFiles(root, /\.xlsx$/i).filter((f) => INVENTORY_NAME.test(path.basename(f)))
+    .sort((a, b) => citePath(root, a).localeCompare(citePath(root, b)))[0];
+  if (!book) return null;
+  try {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(book);
+    const sheet = release.readSheet(wb, INV_FIELDS, ['document', 'status']) || release.readSheet(wb, INV_FIELDS, ['file', 'status']);
+    if (!sheet) return null;
+    const rows = [];
+    for (const o of sheet.rows) {
+      const file = cellString(o.fileLink || o.file);
+      const document = cellString(o.document) || (file ? path.basename(file) : '');
+      if (!document) continue;
+      const row = { document: scrub(document) };
+      if (file) row.file = file;
+      row.status = scrub(cellString(o.status));
+      const owner = scrub(cellString(o.owner)), version = cellString(o.version);
+      if (owner) row.owner = owner;
+      if (version) row.version = version;
+      row.at = o.at;
+      rows.push(row);
+    }
+    Object.defineProperty(rows, 'file', { value: citePath(root, book), enumerable: false });
+    return rows;
+  } catch { return null; }
+}
+
+/**
+ * A role's reading path with a file for each step: { steps: [{ ...step, file?, status: 'found'|'missing', alternatives,
+ * inventory? }] }. `inventory` is read from the folder when not given; pass null to go by file names only.
+ */
+async function resolvePath(root, rolePath, { inventory } = {}) {
+  if (!rolePath || !Array.isArray(rolePath.steps)) throw friendly('Choose a role for the reading path.');
+  root = path.resolve(root);
+  if (inventory === undefined) inventory = await readInventory(root);
+  const cat = catalogue(root);
+  return { steps: rolePath.steps.map((s) => { const { _abs, ...step } = resolveStep(root, cat, s, inventory); return step; }) };
+}
+
+// ------------------------------------------------------------------ the ten-minute version
+const SECTIONS = [
+  ['purpose', 'Why the program exists'], ['dates', 'Key dates'], ['how-we-work', 'How we work'], ['architecture', 'How it is built'],
+  ['decisions', 'Decisions already made'], ['risks', 'Top risks'], ['people', "Who's who"], ['terms', "Terms you'll hear"], ['path', 'Your reading path'],
+];
+
+/** The find spec the shipped paths use for a kind (so the pack and the paths agree on what "the PID" is). */
+const specFor = (paths, kind) => (paths.flatMap((p) => p.steps).find((s) => s.find && s.find.kind === kind) || {}).find;
+
+const clean = (site) => Object.fromEntries(Object.entries(site).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, k === 'heading' ? scrub(v) : v]));
+const fact = (text, site) => ({ text: scrub(text), ...(site ? { site: clean(site) } : {}) });
+
+function headingFacts(root, abs, maxLevel = 2) {
+  const file = citePath(root, abs);
+  let text;
+  try { text = governance.readText(abs); } catch { return { text: '', facts: [fact(`See ${path.basename(abs)}`, { file })] }; }
+  const facts = governance.scan(text).headings.filter((h) => h.level <= maxLevel).map((h) => fact(h.text.replace(/[*_`]/g, ''), { file, heading: h.text, line: h.line }));
+  return { text, facts: facts.length ? facts : [fact(`See ${path.basename(abs)}`, { file })] };
+}
+
+/** "Definition of Ready" and "Definition of Done" items under their headings. */
+function readinessFacts(root, abs, text) {
+  const file = citePath(root, abs);
+  const out = [];
+  const scanned = governance.scan(text);
+  for (const h of scanned.headings.filter((x) => /definition of (ready|done)/i.test(x.text))) {
+    const items = scanned.lines.filter((l) => l.heading === h.text && l.line > h.line).map((l) => ({ l, m: /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(l.text) })).filter((x) => x.m).slice(0, 6);
+    for (const { l, m } of items) out.push(fact(`${h.text}: ${m[1].replace(/[*_`]/g, '')}`, { file, heading: h.text, line: l.line }));
+  }
+  return out;
+}
+
+function dateFacts(root, abs, warnings) {
+  let plan;
+  try { plan = project.readPlan(abs); } catch (e) { warnings.push(scrub(`${path.basename(abs)}: ${e.message || e}`)); return { facts: [] }; }
+  const file = citePath(root, abs);
+  const today = plan.statusDate || project.iso(new Date());
+  const milestones = plan.tasks.filter((t) => t.type === 'milestone' && t.finish).sort((a, b) => a.finish.localeCompare(b.finish));
+  const next = milestones.filter((t) => t.finish >= today && t.percentComplete < 100).slice(0, 6);
+  const goLive = milestones.find((t) => /go[- ]?live|launch|cut-?over/i.test(t.name));
+  if (goLive && !next.includes(goLive)) next.push(goLive);
+  const facts = next.map((t) => fact(`${t.name}: ${t.finish}${t.baselineFinish && t.baselineFinish !== t.finish ? ` (baseline ${t.baselineFinish})` : ''}${t === goLive && !/go[- ]?live/i.test(t.name) ? ' (go-live)' : ''}`, { file, at: `Task ${t.id}` }));
+  if (plan.finish) {
+    const last = plan.tasks.filter((t) => t.finish === plan.finish).pop();
+    facts.push(fact(`Forecast finish: ${plan.finish}`, { file, at: last ? `Task ${last.id}` : undefined }));
+  }
+  return { project: plan.project, facts };
+}
+
+function decisionFacts(root, adrDir, raidFile, raidItems, warnings) {
+  const facts = [];
+  if (adrDir) {
+    try {
+      const accepted = governance.readAdrs(adrDir, { root }).index.filter((a) => a.status === 'Accepted')
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id))).slice(0, 5);
+      for (const a of accepted) facts.push(fact(`${a.id ? `${a.id}: ` : ''}${a.title} (accepted${a.date ? ` ${a.date}` : ''})`, { file: a.file, heading: a.title }));
+    } catch (e) { warnings.push(scrub(`${path.basename(adrDir)}: ${e.message || e}`)); }
+  }
+  const decisions = raidItems.filter((x) => x.kind === 'decision');
+  const dated = decisions.some((d) => d.date);
+  const last = (dated ? [...decisions].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))) : [...decisions].reverse()).slice(0, 5);
+  for (const d of last) facts.push(fact(`${d.id}: ${d.title}${d.date || d.owner ? ` (${[d.date, d.owner && `by ${d.owner}`].filter(Boolean).join(' ')})` : ''}`, { file: citePath(root, raidFile), at: d.source && d.source.ref }));
+  return facts;
+}
+
+function riskFacts(root, raidFile, raidItems) {
+  return raidItems.filter((x) => x.kind === 'risk' && x.open).sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+    .slice(0, 5).map((r) => fact(`${r.id}: ${r.title} (${r.score != null ? `score ${r.score}` : `${r.severity.toLowerCase()} severity`}, owner ${r.owner || 'not named'})`, { file: citePath(root, raidFile), at: r.source && r.source.ref }));
+}
+
+const resolveOpt = (root, p, what) => {
+  const abs = path.resolve(root, p);
+  if (!fs.existsSync(abs)) throw friendly(`Can't find the ${what} "${p}" in this notebook.`);
+  return abs;
+};
+
+/**
+ * The ten-minute version for a role: { schemaVersion: 1, role, roleName, project, builtAt, sections, path, missing, warnings }.
+ * opts: { role (id, name or a path object), plan?, raid? (files to use instead of the ones found), narrative?: { <section id>: text } }.
+ */
+async function buildPack(root, { role, plan, raid, narrative = {}, paths = loadPaths() } = {}) {
+  const rolePath = role && typeof role === 'object' ? role : findPath(role, paths);
+  if (!rolePath) throw friendly(`There is no reading path for "${role}". Choose one of: ${paths.map((p) => p.name).join(', ')}.`);
+  root = path.resolve(root);
+  const warnings = [];
+  const inventory = await readInventory(root);
+  const cat = catalogue(root);
+  const source = (kind, ext) => { const spec = specFor(paths, kind); return spec ? resolveStep(root, cat, { find: spec }, inventory, ext)._abs : null; };
+  const pathSteps = rolePath.steps.map((s) => { const { _abs, ...step } = resolveStep(root, cat, s, inventory); return step; });
+
+  const facts = {};
+  const pid = source('pid');
+  let pidTitle = null;
+  if (pid) { facts.purpose = headingFacts(root, pid).facts; pidTitle = ((facts.purpose.find((f) => f.site && f.site.line === 1) || {}).text || '').replace(/\s*[—–-]\s*(project initiation document|PID|(project )?charter)\s*$/i, '') || null; }
+
+  const planFile = plan ? resolveOpt(root, plan, 'plan') : source('plan', /\.(xml|mpp)$/i);
+  let projectName = null;
+  if (planFile) { const r = dateFacts(root, planFile, warnings); projectName = r.project || null; if (r.facts.length) facts.dates = r.facts; }
+
+  const wow = source('wow');
+  if (wow) { const r = headingFacts(root, wow); facts['how-we-work'] = [...r.facts, ...readinessFacts(root, wow, r.text)]; }
+
+  const blueprint = source('blueprint');
+  if (blueprint) facts.architecture = headingFacts(root, blueprint).facts;
+
+  const raidFile = raid ? resolveOpt(root, raid, 'RAID log') : source('raid', /\.(xlsx|xlsm|csv)$/i);
+  let raidItems = [];
+  if (raidFile) { try { raidItems = await status.readRaid(raidFile); warnings.push(...(raidItems.warnings || [])); } catch (e) { warnings.push(scrub(`${path.basename(raidFile)}: ${e.message || e}`)); } }
+  const adrDir = source('adr-folder');
+  const dec = decisionFacts(root, adrDir, raidFile, raidItems, warnings);
+  if (dec.length) facts.decisions = dec;
+  const risks = raidFile ? riskFacts(root, raidFile, raidItems) : [];
+  if (risks.length) facts.risks = risks;
+
+  try {
+    const { people } = await readPeople(root);
+    const top = people.filter((p) => p.areas.length).sort((a, b) => b.areas.length - a.areas.length || a.name.localeCompare(b.name)).slice(0, 8);
+    if (top.length) facts.people = top.map((p) => fact(`${p.name}${p.roles.length ? ` (${p.roles.join(', ')})` : ''}: ${[...new Set(p.areas.map((a) => a.topic).filter((t) => t && !p.roles.some((r) => r.toLowerCase() === t.toLowerCase())))].slice(0, 3).join('; ') || 'named in the program files'}`, p.areas[0].site));
+  } catch (e) { warnings.push(scrub(`People: ${e.message || e}`)); }
+
+  try {
+    const { terms } = await readTerms(root);
+    const top = terms.filter((t) => t.sources.length).sort((a, b) => b.sources.length - a.sources.length || a.term.localeCompare(b.term)).slice(0, 25);
+    if (top.length) facts.terms = top.map((t) => fact(`${t.term}: ${t.conflict ? 'has more than one meaning in this notebook' : t.expansion || t.definition || ''}`, t.sources[0]));
+  } catch (e) { warnings.push(scrub(`Terms: ${e.message || e}`)); }
+
+  if (pathSteps.some((s) => s.status === 'found')) {
+    facts.path = pathSteps.map((s, i) => (s.file ? fact(`${i + 1}. ${s.title} (${s.minutes} min)`, { file: s.file }) : fact(`${i + 1}. ${s.title} (${s.minutes} min): Not in this notebook yet`)));
+  }
+
+  const missing = [];
+  const sections = SECTIONS.map(([id, title]) => {
+    const has = facts[id] && facts[id].length;
+    if (!has) missing.push(id);
+    const sec = { id, title, facts: has ? facts[id] : [fact(NOT_FOUND)] };
+    const text = narrative && typeof narrative[id] === 'string' ? scrub(narrative[id]) : '';
+    if (text) sec.summary = { text, label: LABEL };
+    return sec;
+  });
+  return {
+    schemaVersion: 1, role: rolePath.id, roleName: rolePath.name, project: projectName || pidTitle || path.basename(root), builtAt: new Date().toISOString(),
+    sections, path: pathSteps, missing, warnings,
+  };
+}
+
+const cite = (s) => (s && s.file ? ` (${[s.file, s.at, s.line ? `line ${s.line}` : ''].filter(Boolean).join(', ')})` : '');
+
+/** The ten-minute version as Markdown: one heading per section, each fact with where it was found. */
+function renderPackMarkdown(pack) {
+  const out = [`# The ten-minute version: ${pack.project}`, '', `For: ${pack.roleName || pack.role} · Built ${String(pack.builtAt || '').slice(0, 10)}`, '',
+    "Every fact below was read from the program's own files and says where it was found.", ''];
+  for (const s of pack.sections) {
+    out.push(`## ${s.title}`, '');
+    if (s.summary) out.push(`> **In short** (${s.summary.label}): ${s.summary.text}`, '');
+    for (const f of s.facts) out.push(`- ${f.text}${cite(f.site)}`);
+    out.push('');
+  }
+  if (pack.missing && pack.missing.length) {
+    const titles = new Map(pack.sections.map((s) => [s.id, s.title]));
+    out.push(`## ${NOT_FOUND}`, '', ...pack.missing.map((id) => `- ${titles.get(id) || id}`), '');
+  }
+  return out.join('\n');
+}
+
+module.exports = { loadPaths, findPath, readInventory, resolvePath, buildPack, renderPackMarkdown, SECTIONS };
