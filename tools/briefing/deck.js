@@ -18,6 +18,10 @@ const { DEFAULT_SAY } = require('./say');
 const voiceTools = require('./voice'); // called as voiceTools.x so tests can stand in for the speech engine
 const { toVtt, toSrt, slideSeconds, GAP } = require('./captions');
 const { hasPowerPoint } = require('./video');
+const wav = require('./wav');
+
+const SILENT_SECONDS = 6; // as voice.js: a slide without narration keeps 6 seconds
+const NO_FRENCH_VOICE = 'No French voice is installed in Windows, so this briefing has no narration. Add a French voice in Windows Settings > Time & language > Speech.';
 
 const MEDIA_REL = 'http://schemas.microsoft.com/office/2007/relationships/media';
 const AUDIO_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio';
@@ -144,7 +148,10 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
   fs.mkdirSync(audioDir, { recursive: true });
   const jobs = briefing.slides.map((s, i) => ({ text: s.say, out: path.join(audioDir, `${String(i + 1).padStart(2, '0')}.wav`) }));
   for (const j of jobs) snapshot.beforeWrite(j.out);
-  const speech = await voiceTools.synthesise(jobs, { voice: useVoice, fallback: 'silence' });
+  // French with no French voice: an English voice would read French badly, so there is no narration (silent timings).
+  const speech = language === 'fr' && !useVoice
+    ? { files: jobs.map((j) => { fs.writeFileSync(j.out, wav.silence(SILENT_SECONDS)); return { out: j.out, seconds: SILENT_SECONDS }; }), warning: NO_FRENCH_VOICE }
+    : await voiceTools.synthesise(jobs, { voice: useVoice, fallback: 'silence' });
   briefing.slides.forEach((s, i) => { s.seconds = speech.files[i].seconds; s.audio = `audio/${path.basename(jobs[i].out)}`; });
 
   // Without speech the WAVs are silence: the deck then has no narration, only the timings.

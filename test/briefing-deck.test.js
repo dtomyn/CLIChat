@@ -177,3 +177,14 @@ test('a French briefing uses the Settings voice only when it is French', { timeo
   assert.equal(await voiceUsed('fr-explicit', { language: 'fr', voice: 'Microsoft Mark', settings: { voice: 'Microsoft Paul' } }), 'Microsoft Mark'); // explicit input always wins
   assert.equal(await voiceUsed('en-conf', { settings: { voice: 'Microsoft Paul' } }), 'Microsoft Paul'); // English keeps the Settings voice
 });
+
+test('a French briefing with no French voice has no narration and never uses an English voice', { timeout: 120000 }, async () => {
+  const seen = [];
+  const out = await withVoice({ listVoices: async () => [{ name: 'Microsoft Mark', culture: 'en-US' }], synthesise: fakeSynth(seen) }, () => run(demoCopy('fr-none'), { language: 'fr', settings: { voice: 'Microsoft Mark' } }));
+  const b = briefingJson(out);
+  assert.equal(b.narration, false);
+  assert.match(b.warning, /No French voice is installed/);
+  assert.equal(out.warning, b.warning);
+  assert.deepEqual(seen, []); // the speech engine is never asked, so no English voice reads French
+  assert.ok(b.slides.every((s) => s.seconds === 6));
+});

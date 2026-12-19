@@ -66,7 +66,10 @@ apostrophes and dollar signs survive). The voice is the `voice` given, else the 
 else "Microsoft Mark", else the first English voice. French uses a French voice: the given one, the saved one if it is
 French, else the first French voice installed. The run is stopped after 120 seconds.
 
-**No narration.** When Windows speech can't run, or the named voice isn't installed, the briefing is still saved:
+**No narration.** When a French briefing is asked for and no French voice is installed (and no `voice` was given), no
+voice is used at all, because an English voice would read French badly: the briefing is saved without narration with the
+warning "No French voice is installed in Windows, so this briefing has no narration. Add a French voice in Windows
+Settings > Time & language > Speech." When Windows speech can't run, or the named voice isn't installed, the briefing is still saved:
 `briefing.json` records `"narration": false` and a `warning` ("Windows speech isn't available on this computer, so the
 briefing was saved as a deck without narration." or the same for a named voice), every slide gets 6 seconds, and the
 deck has no audio. The tool returns the `warning` for the agent to pass on. The player shows "This briefing has no
