@@ -181,4 +181,11 @@ async function build(root, { folders = [], previous = store.load(root), limit = 
   return { index: { version: store.VERSION, root, builtAt: new Date().toISOString(), files, nodes, edges }, changed, removed, errors };
 }
 
-module.exports = { build, EXTENSIONS, LIMIT };
+/** build() and save the result. A folder that can't be written still gets the fresh map back. */
+async function refresh(root, opts) {
+  const r = await build(root, opts);
+  try { store.save(root, r.index); } catch { /* an unwritable folder still answers from the fresh result */ }
+  return r;
+}
+
+module.exports = { build, refresh, EXTENSIONS, LIMIT };

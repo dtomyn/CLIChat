@@ -654,6 +654,52 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .insights-runs-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; }
 .insights-runs { margin: 0; padding-left: 20px; line-height: 1.9; }
 .insights-runs a { color: var(--accent-text); }
+/* Program map (plan 28) */
+.map-page .muted { color: var(--muted); }
+.map-head-actions { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.map-error { color: var(--danger); font-size: 14px; margin: 0 2px 14px; }
+.map-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+.map-count { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--text-2); background: var(--panel); border: 1px solid var(--border); cursor: pointer; }
+.map-count b { color: var(--text); font-variant-numeric: tabular-nums; }
+.map-count:hover:not(:disabled) { border-color: var(--border-strong); }
+.map-count.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.map-count:disabled { opacity: .5; cursor: default; }
+.map-search { display: flex; gap: 8px; align-items: center; margin: 0 0 14px; }
+.map-search .input { flex: 1; }
+.map-none { font-size: 14px; margin: 4px 2px; }
+.map-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin: 0 0 8px; }
+.map-card-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.map-id { font-size: 18px; }
+.map-card-title { color: var(--text-2); }
+.map-card h4 { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 16px 0 6px; }
+.map-def { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; padding: 2px 0; }
+.map-group { margin: 0 0 8px; }
+.map-group-head { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 0 0 2px; }
+.map-group ul, .map-gaps ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.8; }
+.map-look { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; }
+.map-title { color: var(--text-2); }
+.map-site { color: var(--muted); font-size: 12.5px; }
+.map-card-actions { display: flex; gap: 8px; margin: 16px 0 0; flex-wrap: wrap; }
+.map-ripple { border-top: 1px solid var(--border); margin: 16px 0 0; padding: 4px 0 0; }
+.map-layer { margin: 6px 0 10px calc(var(--depth, 0) * 22px); padding-left: 12px; border-left: 2px solid var(--accent-soft); }
+.map-layer-head { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 0 0 2px; }
+.map-ripple-item { font-size: 14px; line-height: 1.8; }
+.map-others { margin: 12px 0 0; font-size: 13px; display: flex; gap: 8px; flex-wrap: wrap; }
+.map-hint { font-weight: 400; font-size: 12.5px; }
+.map-columns-wrap { max-height: 560px; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+.map-columns { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(130px, 1fr); gap: 36px; padding: 14px 16px; min-width: min-content; }
+.map-lines { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
+.map-lines path { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: .8; }
+.map-col { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.map-col-head { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 0 0 4px; white-space: nowrap; position: sticky; top: 0; }
+.map-chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); border: 1px solid transparent; cursor: pointer; white-space: nowrap; transition: opacity .12s; }
+.map-chip:hover, .map-chip.here { border-color: var(--accent); }
+.map-columns.hovering .map-chip:not(.lit) { opacity: .25; }
+.map-more { font-size: 12px; }
+.map-gaps section { margin: 0 0 22px; }
+.map-gaps h3 { font-size: 15px; margin: 0 2px 4px; display: flex; align-items: center; gap: 8px; }
+.map-gaps p { font-size: 13px; margin: 0 2px 6px; }
+.map-gaps .btn.sm { height: 26px; padding: 0 8px; }
 .pinned-strip { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 8px; }
 .pinned-label { font-size:12px; color:var(--text-2); }
 .pinned-strip .missing { opacity:.7; }

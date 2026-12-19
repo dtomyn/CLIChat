@@ -28,7 +28,6 @@ const openapi = require('./openapi');
 const drift = require('./drift');
 const confine = require('./confine');
 const programMap = require('./program-map/build');
-const mapStore = require('./program-map/store');
 const mapQuery = require('./program-map/query');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
@@ -88,9 +87,7 @@ const write = (fn) => (READ_ONLY ? () => { throw Object.assign(new Error('Editin
 // The program map is Lumen's own cache under <folder>/.lumen/program-map/, never a user document, so refreshing it is
 // allowed even when OFFICE_MCP_READONLY=1 (it does not go through write()). Each map tool refreshes it first.
 async function freshMap() {
-  const r = await programMap.build(ROOT, { folders: ROOTS.slice(1) });
-  try { mapStore.save(ROOT, r.index); } catch { /* an unwritable folder still answers from the fresh result */ }
-  return r.index;
+  return (await programMap.refresh(ROOT, { folders: ROOTS.slice(1) })).index;
 }
 const MAP_LIST_CAP = 50;
 const capped = (list) => ({ count: list.length, shown: list.slice(0, MAP_LIST_CAP) });
