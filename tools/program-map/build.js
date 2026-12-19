@@ -132,10 +132,18 @@ async function build(root, { folders = [], previous = store.load(root), limit = 
     },
   };
 
-  const files = {}, changed = [];
+  const extract = async (f, rel, hash, base) => {
+    try {
+      const r = await extractFile(f.full, rel, path.extname(f.full).toLowerCase(), shared);
+      return { hash, ...base, extractor: r.extractor, nodes: [docNode(rel), ...r.nodes], edges: r.edges };
+    } catch (e) {
+      return { hash, ...base, extractor: null, nodes: [], edges: [], error: String((e && e.message) || e) };
+    }
+  };
+
+  const files = {}, changed = [], dependent = [];
   for (const f of candidates) {
     const rel = citePath(root, f.full);
-    const ext = path.extname(f.full).toLowerCase();
     const base = { size: f.size, mtimeMs: f.mtimeMs };
     if (older.has(f.full)) { files[rel] = { ...base, extractor: null, nodes: [], edges: [], superseded: citePath(root, older.get(f.full)) }; continue; }
     if (f.size > limit.bytes) {
@@ -146,18 +154,29 @@ async function build(root, { folders = [], previous = store.load(root), limit = 
     try { fp = await snapshot.fingerprint(f.full); } catch (e) { files[rel] = { ...base, extractor: null, nodes: [], edges: [], error: e.message }; continue; }
     if (!fp) { files[rel] = { ...base, extractor: null, nodes: [], edges: [], error: 'The file could not be read.' }; continue; }
     const prev = prevFiles[rel];
-    if (prev && !prev.superseded && prev.hash === fp.hash) { files[rel] = { ...prev, ...base }; continue; }
-    changed.push(rel);
-    try {
-      const r = await extractFile(f.full, rel, ext, shared);
-      files[rel] = { hash: fp.hash, ...base, extractor: r.extractor, nodes: [docNode(rel), ...r.nodes], edges: r.edges };
-    } catch (e) {
-      files[rel] = { hash: fp.hash, ...base, extractor: null, nodes: [], edges: [], error: String((e && e.message) || e) };
+    if (prev && !prev.superseded && prev.hash === fp.hash) {
+      files[rel] = { ...prev, ...base };
+      if (prev.extractor === 'sctm') dependent.push({ f, rel, hash: fp.hash, base });
+      continue;
     }
+    changed.push(rel);
+    files[rel] = await extract(f, rel, fp.hash, base);
+  }
+  const removed = Object.keys(prevFiles).filter((rel) => !files[rel]);
+
+  // An SCTM's links also depend on other files: the design documents its references name and the evidence files it
+  // lists. When any other file was changed, added, removed or superseded, or a listed evidence file is gone, an
+  // unchanged SCTM is read again; it counts as changed only when its items or links come out different.
+  const others = changed.length || removed.length || Object.keys(files).some((rel) => !!files[rel].superseded !== !!(prevFiles[rel] && prevFiles[rel].superseded));
+  const gone = (entry) => entry.edges.some((e) => e.type === 'evidences' && !tops.some((top) => byPath.has(key(path.resolve(top, e.from.slice(4))))));
+  for (const d of dependent) {
+    if (!others && !gone(files[d.rel])) continue;
+    const fresh = await extract(d.f, d.rel, d.hash, d.base);
+    const before = files[d.rel];
+    if (JSON.stringify([fresh.nodes, fresh.edges, fresh.error]) !== JSON.stringify([before.nodes, before.edges, before.error])) changed.push(d.rel);
+    files[d.rel] = fresh;
   }
   for (const [rel, f] of Object.entries(files)) if (f.error) errors.push({ file: rel, message: f.error });
-
-  const removed = Object.keys(prevFiles).filter((rel) => !files[rel]);
   const { nodes, edges } = merge(files);
   return { index: { version: store.VERSION, root, builtAt: new Date().toISOString(), files, nodes, edges }, changed, removed, errors };
 }

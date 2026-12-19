@@ -168,3 +168,37 @@ test('incremental', async () => {
   assert.deepEqual(third.changed, []);
   assert.deepEqual(third.removed, ['Broken.docx']);
 });
+
+test('SCTM links follow design and evidence changes', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-sctm-'));
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('SCTM');
+    ws.addRow(['Control ID', 'Control title', 'Implementation statement', 'Design reference', 'Evidence references', 'Status']);
+    ws.addRow(['SC-28', 'Protection at rest', 'Storage is encrypted.', 'Technical Design - Security > Encryption at rest', 'SC-28 - storage settings.md', 'Implemented']);
+    await wb.xlsx.writeFile(path.join(root, 'SCTM.xlsx'));
+    const design = path.join(root, 'Technical Design - Security.md');
+    fs.writeFileSync(design, '# Technical Design - Security\n\n## Encryption at rest\nAES-256.\n');
+    fs.mkdirSync(path.join(root, 'Evidence'));
+    const evidence = path.join(root, 'Evidence', 'SC-28 - storage settings.md');
+    fs.writeFileSync(evidence, 'Encryption is on.\n');
+    const sctmEdges = (index) => index.edges.filter((e) => e.site.file === 'SCTM.xlsx').map((e) => `${e.type} ${e.from} -> ${e.to}`).sort();
+
+    const first = await build(root, { previous: null });
+    assert.equal(first.index.files['SCTM.xlsx'].extractor, 'sctm');
+    assert.deepEqual(sctmEdges(first.index), ['evidences DOC:Evidence/SC-28 - storage settings.md -> SC-28', 'traces SC-28 -> DOC:Technical Design - Security.md']);
+
+    // Nothing changed: the SCTM is reused as it is.
+    const same = await build(root, { previous: first.index });
+    assert.deepEqual(same.changed, []);
+
+    // The heading is renamed and the evidence file deleted; the SCTM itself is unchanged.
+    fs.writeFileSync(design, '# Technical Design - Security\n\n## Key storage\nAES-256.\n');
+    fs.rmSync(evidence);
+    const second = await build(root, { previous: same.index });
+    assert.deepEqual(sctmEdges(second.index), []);
+    assert.ok(!second.index.nodes['DOC:Evidence/SC-28 - storage settings.md']);
+    assert.deepEqual(second.changed.sort(), ['SCTM.xlsx', 'Technical Design - Security.md']);
+    assert.deepEqual(second.removed, ['Evidence/SC-28 - storage settings.md']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
