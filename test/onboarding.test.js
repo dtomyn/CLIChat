@@ -222,37 +222,37 @@ test('keepsSupported', async () => {
 });
 
 test('paraphraseDropped', async () => {
-  const { file } = quizDoc();
-  const r = await onboarding.checkQuiz(file, [ask({ quote: "People older than 65 don't pay" })]);
+  const { root, file } = quizDoc();
+  const r = await onboarding.checkQuiz(file, [ask({ quote: "People older than 65 don't pay" })], { root });
   assert.deepEqual(r, { kept: [], dropped: [{ n: 1, reason: 'QUOTE_NOT_FOUND' }] });
 });
 
 test('answerNotSupported', async () => {
-  const { file } = quizDoc();
-  const r = await onboarding.checkQuiz(file, [ask({ answer: 1 }), ask({ q: 'Another?', choices: ['Applicants over 70', 'Students', 'Everyone', 'Nobody'] })]);
+  const { root, file } = quizDoc();
+  const r = await onboarding.checkQuiz(file, [ask({ answer: 1 }), ask({ q: 'Another?', choices: ['Applicants over 70', 'Students', 'Everyone', 'Nobody'] })], { root });
   assert.deepEqual(r.dropped, [{ n: 1, reason: 'ANSWER_NOT_SUPPORTED' }, { n: 2, reason: 'ANSWER_NOT_SUPPORTED' }], 'a number that is not in the quote fails too');
 });
 
 test('badShape and duplicates', async () => {
-  const { file } = quizDoc();
+  const { root, file } = quizDoc();
   const r = await onboarding.checkQuiz(file, [
     ask({ choices: ['Applicants over 65', 'Students', 'Everyone'] }), ask({ answer: 4 }), ask({ choices: ['Applicants over 65', 'applicants over 65!', 'Everyone', 'Nobody'] }),
     ask(), ask({ q: ' who has renewal fees waived ' }),
-  ]);
+  ], { root });
   assert.deepEqual(r.dropped.map((d) => d.reason), ['BAD_SHAPE', 'BAD_SHAPE', 'BAD_SHAPE', 'DUPLICATE']);
   assert.equal(r.kept.length, 1);
 });
 
 test('contact details are not saved with a question', async () => {
-  const { file } = quizDoc();
-  const r = await onboarding.checkQuiz(file, [ask({ q: 'Who has renewal fees waived? Ask dana@contoso.com or 613-555-0100' })]);
+  const { root, file } = quizDoc();
+  const r = await onboarding.checkQuiz(file, [ask({ q: 'Who has renewal fees waived? Ask dana@contoso.com or 613-555-0100' })], { root });
   assert.equal(r.kept.length, 1);
   assert.doesNotMatch(JSON.stringify(r.kept), /@|555/);
 });
 
 test('needsThree', async () => {
   const { root, file } = quizDoc();
-  const { kept } = await onboarding.checkQuiz(file, [ask(), ask({ q: 'Q2?' })]);
+  const { kept } = await onboarding.checkQuiz(file, [ask(), ask({ q: 'Q2?' })], { root });
   assert.equal(kept.length, 2);
   assert.throws(() => onboarding.saveQuiz(root, file, kept), (e) => e.friendly && /Only 2 questions could be checked against the document; a quiz needs at least 3\./.test(e.message));
   assert.ok(!fs.existsSync(path.join(root, 'Onboarding')), 'nothing is written');
@@ -262,12 +262,46 @@ test('savesUnderOnboarding', async () => {
   const { root, file } = quizDoc();
   const { kept } = await onboarding.checkQuiz(file, [ask(), ask({ q: 'Q2?' }), ask({ q: 'Q3?' })], { root });
   const r = onboarding.saveQuiz(root, file, kept);
-  assert.deepEqual(r, { saved: 'Onboarding/Quizzes/Fee Rules.json', updated: false });
+  assert.deepEqual(r, { saved: 'Onboarding/Quizzes/Fee Rules.json' });
   const saved = JSON.parse(fs.readFileSync(path.join(root, r.saved), 'utf8'));
   assert.equal(saved.questions.length, 3);
   assert.equal(saved.source, 'Knowledge/Fee Rules.md');
-  // A second save never replaces the first: it goes to an "(updated)" copy.
-  const again = onboarding.saveQuiz(root, file, kept.slice(0, 3));
-  assert.deepEqual(again, { saved: 'Onboarding/Quizzes/Fee Rules (updated).json', updated: true });
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, r.saved), 'utf8')).questions.length, 3);
+  // A second save replaces the first, in place.
+  assert.deepEqual(onboarding.saveQuiz(root, file, [...kept, ask({ q: 'Q4?' })]), r);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, r.saved), 'utf8')).questions.length, 4);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'Onboarding', 'Quizzes')), ['Fee Rules.json']);
+});
+
+test('findQuiz tells apart two documents with the same stem', async () => {
+  const { root, file } = quizDoc();
+  const other = path.join(root, 'Knowledge', 'Fee Rules.txt');
+  fs.writeFileSync(other, DOC);
+  assert.equal(onboarding.findQuiz(root, file), null);
+  const qs = (n) => Array.from({ length: 3 }, (_, i) => ask({ q: `Q${n}.${i}?` }));
+  const a = onboarding.saveQuiz(root, file, (await onboarding.checkQuiz(file, qs('a'), { root })).kept);
+  const b = onboarding.saveQuiz(root, other, (await onboarding.checkQuiz(other, qs('b'), { root })).kept);
+  assert.equal(a.saved, 'Onboarding/Quizzes/Fee Rules.json');
+  assert.equal(b.saved, 'Onboarding/Quizzes/Fee Rules (txt).json');
+  assert.equal(onboarding.findQuiz(root, file).questions[0].q, 'Qa.0?');
+  assert.equal(onboarding.findQuiz(root, other).questions[0].q, 'Qb.0?');
+  assert.equal(onboarding.findQuiz(root, other).path, b.saved);
+  assert.equal(onboarding.saveQuiz(root, other, qs('c')).saved, b.saved, 'saving again keeps each in its own file');
+  assert.equal(onboarding.findQuiz(root, file).questions[0].q, 'Qa.0?');
+});
+
+test('polarity, negation and plurals', async () => {
+  const { root, file } = quizDoc();
+  const dir = path.join(root, 'Knowledge');
+  const doc2 = path.join(dir, 'Other.md');
+  fs.writeFileSync(doc2, 'We ship releases and notes every month.\nOur policies are reviewed yearly.\nFees are not waived for students.\n');
+  const reasons = async (f, qs) => (await onboarding.checkQuiz(f, qs, { root })).dropped.map((d) => d.reason);
+  assert.deepEqual(await reasons(file, [ask({ choices: ['Applicants under 65', 'Students', 'Everyone', 'Nobody'] })]), ['ANSWER_NOT_SUPPORTED']);
+  assert.deepEqual(await reasons(doc2, [{ q: 'Who pays?', choices: ['Students are waived', 'Staff', 'Everyone', 'Nobody'], answer: 0, quote: 'Fees are not waived for students.' }]), ['ANSWER_NOT_SUPPORTED']);
+  assert.deepEqual(await reasons(doc2, [{ q: 'Who is waived?', choices: ['Students', 'Staff', 'Everyone', 'Nobody'], answer: 1, quote: 'Fees are not waived for students.' }]), ['ANSWER_NOT_SUPPORTED']);
+  assert.deepEqual(await reasons(doc2, [{ q: 'Who is not waived?', choices: ['Students are not waived', 'Staff', 'Everyone', 'Nobody'], answer: 0, quote: 'Fees are not waived for students.' }]), []);
+  assert.deepEqual(await reasons(doc2, [
+    { q: 'What do we ship?', choices: ['Release notes', 'Staff', 'Everyone', 'Nobody'], answer: 0, quote: 'We ship releases and notes every month.' },
+    { q: 'What is reviewed?', choices: ['Each policy', 'Staff', 'Everyone', 'Nobody'], answer: 0, quote: 'Our policies are reviewed yearly.' },
+  ]), []);
+  await assert.rejects(onboarding.checkQuiz(file, [ask()]), /root/);
 });
