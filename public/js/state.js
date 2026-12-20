@@ -23,11 +23,11 @@ const MY_AGENTS = 'My agents';
 // Agents that run in Microsoft Foundry cannot answer until the project address is set up.
 const isFoundryAgent = (a) => !!a?.foundry?.agent;
 const foundryReady = () => !!(S.providers || []).find((p) => p.id === 'foundry')?.available;
-// The agents a picker offers: Foundry agents only when Foundry is set up, or the agent is pinned or already in use.
-// `main` keeps today's A to Z order; `foundry` comes last, under its own heading.
+// The agents a picker offers: Foundry agents only when Foundry is set up, even when pinned or already in use (plan 32;
+// a chat whose Contoso agent can't run is answered by its regular twin). `main` keeps today's A to Z order; `foundry`
+// comes last, under its own heading. The arguments are kept for the callers.
 function pickableAgents(currentId, pins = []) {
-  const shown = (a) => !isFoundryAgent(a) || foundryReady() || a.id === currentId || pins.includes(a.id);
-  return { main: S.assistants.filter((a) => !isFoundryAgent(a)), foundry: S.assistants.filter((a) => isFoundryAgent(a) && shown(a)) };
+  return { main: S.assistants.filter((a) => !isFoundryAgent(a)), foundry: foundryReady() ? S.assistants.filter(isFoundryAgent) : [] };
 }
 // <option>s for an agent <select>, with the Foundry agents last in their own group.
 function agentOptionsHTML(currentId, pins = []) {

@@ -9,7 +9,7 @@ reading every task.
 - Prompt **Project health check** 🩺 (category *Project plans*, agent **Schedule Analyst**, access `read`).
 - Agent **Schedule Analyst** 📅 (starter "Give me a health check of my project plan"), or any agent with the
   **Microsoft Project plans** skill (`ms-project`: **Lumen**, **Project Partner**, **Budget Controller**, **Test
-  Planner**, **Release Readiness**). Attaching a `.mpp` or `.xml` turns the skill on for the chat.
+  Planner**, **Release Manager**). Attaching a `.mpp` or `.xml` turns the skill on for the chat.
 - Tool `analyze_project_plan` (progress step "Analyzing schedule in <file>"); `read_project_plan` for the full task list.
 
 ## Inputs & controls

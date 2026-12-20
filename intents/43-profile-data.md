@@ -6,7 +6,8 @@ break counted and located by row, so that data quality problems are fixed at the
 before migration.
 
 ## Where
-- Agent **Data Profiler** 📊.
+- Agent **Data Engineer** 🧱 (starter "Profile the applications extract"), or any agent with the `data-engineering`
+  skill.
 - Prompt **Profile a dataset** (category **Data**).
 - **Data sample** button on the home screen installs `Permit Applications (data sample)` with the data agents
   (see [04](04-install-demo-and-samples.md)).
@@ -42,7 +43,7 @@ The prompt runs with **Create & edit files** so it can save the report.
   type (a birth date or phone number column gives none).
 - Problems the tool can't check (no matching entity, no file for a foreign key, invalid regex) are listed as warnings.
 - The agent reports exactly what the tool found, never reads the raw rows to get around the caps, and suggests a fix or
-  pipeline DQ rule per High finding.
+  pipeline DQ rule per High finding (the skill's **profile_data rules**).
 - **Saving**: the prompt saves `DQ findings - <extract name>.md` with a Word copy through `save_draft_document`, labelled
   **Draft (AI) for review**, with the PySpark and SQL scripts and the extract and dictionary as sources. Never
   overwrites (numbered copy).
@@ -82,6 +83,6 @@ The prompt runs with **Create & edit files** so it can save the report.
 `tools/data.js` (`profileTable`, `readTable`, `cellValue`, `parseCsv`, `kindOf`, `dateKey`, `lookupFile`,
 `looksPersonal`, `mask`, `profilingScripts`, `readSchema`), `tools/text-decode.js` (`decodeText`), `tools/confine.js`
 (`outsideRoot`), `tools/office-mcp.js` (`profile_data`, `save_draft_document`), `tools/change.js` (`saveDraft`),
-`agents/<id>.json` (agent **Data Profiler**), `defaults/recipes.json` (prompt **Profile a dataset**),
-`skills/data-engineering/SKILL.md`, `samples/data/` (`Applications - source extract.csv`,
+`agents/<id>.json` (agent **Data Engineer**), `defaults/recipes.json` (prompt **Profile a dataset**),
+`skills/data-engineering/SKILL.md` (**profile_data rules**), `samples/data/` (`Applications - source extract.csv`,
 `Data Dictionary - Applications.xlsx`), `lib/server/exports.js` (`PACKS.data`).

@@ -1,7 +1,7 @@
 // Lumen front-end: Sidebar: pinned agents and the chats list.
 import { icon } from './icons.js';
 import { $, api, esc, timeAgo, toast } from './utils.js';
-import { S, assistantById, isFoundryAgent } from './state.js';
+import { S, assistantById, foundryReady, isFoundryAgent } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
 import { openMenu } from './menu.js';
@@ -12,8 +12,10 @@ import { noteConvs } from './notify.js';
 // Pinned agents, like the agent list in Microsoft 365 Copilot. Until someone pins their own, show the agents they
 // used most recently (topped up with the first built-ins).
 function pinnedAgentIds() {
-  if (Array.isArray(S.settings.pinnedAgents)) return S.settings.pinnedAgents.filter((id) => S.assistants.some((a) => a.id === id));
-  const recent = [...new Set(S.convs.map((c) => c.assistantId))].filter((id) => id !== 'lumen' && S.assistants.some((a) => a.id === id));
+  // Microsoft Foundry agents are left out until Foundry is set up, pinned or not (plan 32); the pins stay in Settings.
+  const usable = (id) => S.assistants.some((a) => a.id === id && (foundryReady() || !isFoundryAgent(a)));
+  if (Array.isArray(S.settings.pinnedAgents)) return S.settings.pinnedAgents.filter(usable);
+  const recent = [...new Set(S.convs.map((c) => c.assistantId))].filter((id) => id !== 'lumen' && usable(id));
   // The top-up follows the shipped order and leaves out Lumen and Microsoft Foundry agents (they need a project set up first).
   const fill = S.assistantOrder.filter((id) => id !== 'lumen' && !recent.includes(id) && S.assistants.some((a) => a.id === id && !isFoundryAgent(a)));
   return [...recent, ...fill].slice(0, 4);

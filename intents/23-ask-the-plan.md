@@ -6,9 +6,10 @@ As a project manager or delivery lead, I want to ask "what's late in Testing?", 
 Microsoft Project by hand.
 
 ## Where
-- Agent **Ask the Plan** 🔎 (skill `ms-project`, access `read`), starters "What is late or behind in Testing?", "What
-  does Go-live depend on that has not started yet?", "What is Aisha working on in the next two weeks?", "What changed
-  since the last version of the plan?". Any agent with the `ms-project` skill can use the same tools.
+- Any agent with the **Microsoft Project plans** skill (`ms-project`: **Lumen**, **Schedule Analyst**, **Project
+  Partner**, **Budget Controller**, **Test Planner**, **Release Manager**); the question rules come with the skill.
+  **Schedule Analyst** 📅 (access `read`) has the starter "What is late or behind in Testing?". (The former **Ask the
+  Plan** agent was merged into Schedule Analyst; old chats with it continue there, see [101](101-retired-agents.md).)
 - Prompt **Weekly look-ahead** 🔭 (category *Project plans*, agent **Schedule Analyst**, access `read`).
 - Tools `query_plan` ("Looking up tasks in <file>") and `plan_lookahead` ("Looking ahead in <file>").
 
@@ -43,9 +44,11 @@ Microsoft Project by hand.
   with a "Showing the first N of M" note.
 - Each row: ID, WBS, task, start, finish, baseline finish, slip, % complete, expected %, status, float, resources,
   predecessors, plus `linksAway` or `change` when relevant. The result lists the `filters` applied and any `warnings`.
-- The **Ask the Plan** instructions: use `query_plan` for every question (`analyze_project_plan` only for an overall
-  health check), answer in one or two sentences then a table, always state the filters used, never estimate dates or
-  counts, state any assumption and offer one follow-up question.
+- The skill's **query_plan rules** (`skills/ms-project/SKILL.md`, followed by every agent with the skill): use
+  `query_plan` for every question, combining filters rather than reading the whole plan (`analyze_project_plan` only for
+  an overall health check), answer in one or two sentences then a short table, always state the filters used and pass
+  on warnings, never estimate or round dates or counts, and when the question is ambiguous state the assumption made
+  and offer the alternative.
 - **Look-ahead** groups unfinished leaf tasks by workstream (the summary one level under the project root, or the top
   level when there are several): starting, finishing, milestones, late carry-overs (with working days late) and
   `waitingOn` (unfinished predecessors from another workstream or already overdue, with owner). The prompt asks the
@@ -76,5 +79,5 @@ filters used and a follow-up suggestion; for the look-ahead, a one-page per-work
 
 ## Source
 `tools/project.js` (`queryPlan`, `taskFacts`, `related`, `findTask`, `lookahead`, `workstreamOf`),
-`tools/office-mcp.js` (`query_plan`, `plan_lookahead`), `skills/ms-project/SKILL.md`, `agents/<id>.json`
-(agent **Ask the Plan**), `defaults/recipes.json` (prompt **Weekly look-ahead**, `plan-lookahead`).
+`tools/office-mcp.js` (`query_plan`, `plan_lookahead`), `skills/ms-project/SKILL.md` (**query_plan rules**),
+`agents/schedule-analyst.json` (agent **Schedule Analyst**), `defaults/recipes.json` (prompt **Weekly look-ahead**, `plan-lookahead`).

@@ -736,14 +736,16 @@ ones once on start-up (`lib/store.js`), and one the user deleted is not brought 
 | Workflow (id) | Stages (agent) | Shows |
 |---|---|---|
 | Requirements to stories (`aidlc`) | Refine requirements (Requirements Refiner), Functional design (Functional Designer), Technical design (Technical Designer), Stories (Story Writer), Test cases (Test Designer, optional) | Word templates, traceability check |
-| Change request triage (`change-triage`) | Assess the change (Change Impact Analyst, decides **Minor** or **Major**), then for Major only: Architecture review (Architecture Reviewer), Decision record (ADR & Reuse Advisor), then Stories (Story Writer), Test cases (Test Designer, optional) | Decision and conditions: approving Minor skips the two Major-only stages |
-| Release readiness to hypercare (`release`) | Readiness check (Release Readiness, decides **Go** or **No go**), then for Go only: Cutover plan (Cutover Coordinator), Runbook (Runbook Writer), Hypercare plan (Hypercare Analyst) | Go/no-go branch |
-| Architecture review to decisions (`architecture`) | Architecture review (Architecture Reviewer) and Security controls (Security Control Mapper) side by side, then Decision records (ADR & Reuse Advisor, after both), Gate pack (Gate Pack Assembler) | Side-by-side stages, a stage waiting on two |
-| Source to target (`data-mapping`) | Profile the data (Data Profiler), Mapping (Mapping Analyst), Pipeline code (Data Engineer), Pipeline readiness (Pipeline & Environment Readiness) | Long sequential chain |
+| Change request triage (`change-triage`) | Assess the change (Change Impact Analyst, decides **Minor** or **Major**), then for Major only: Architecture review (Architecture Advisor), Decision record (Architecture Advisor), then Stories (Story Writer), Test cases (Test Designer, optional) | Decision and conditions: approving Minor skips the two Major-only stages |
+| Release readiness to hypercare (`release`) | Readiness check (Release Manager, decides **Go** or **No go**), then for Go only: Cutover plan (Release Manager), Runbook (Runbook & Hypercare), Hypercare plan (Runbook & Hypercare) | Go/no-go branch |
+| Architecture review to decisions (`architecture`) | Architecture review (Architecture Advisor) and Security controls (Security Assessor) side by side, then Decision records (Architecture Advisor, after both), Gate pack (Gate Pack Assembler) | Side-by-side stages, a stage waiting on two |
+| Source to target (`data-mapping`) | Profile the data (Data Engineer), Mapping (Data Engineer), Pipeline code (Data Engineer), Pipeline readiness (Pipeline & Environment Readiness) | Long sequential chain |
 | Change impact to training (`change-training`) | Change impacts (Change Impact Analyst), Training materials (Training Content), Bilingual review (Bilingual Reviewer, optional) | Optional stage |
 
 Small source files to try them are in `samples/workflows/` (made by `scripts/make-workflow-samples.js`); Source to target
-uses `samples/data/`. The new workflows set no Word template because no sample template exists for their outputs.
+uses `samples/data/`. The new workflows set no Word template because no sample template exists for their outputs. A
+saved workflow or run whose stage names a retired agent id keeps working: the id resolves to the agent that took over
+([101](101-retired-agents.md)).
 
 The prompts name a tool only for the input it reads, and say what to do without it: the release checklist sample is
 Markdown, so **Readiness check** reads it and runs `check_readiness` only on a workbook; **Cutover plan**,

@@ -88,23 +88,30 @@ const openAgents = async (page) => {
 
 test('agents come with a category, also when asked through the API', async ({ request }) => {
   const agents = await (await request.get('/api/assistants')).json();
-  expect(agents.length).toBeGreaterThanOrEqual(62);
+  expect(agents.length).toBeGreaterThanOrEqual(50);
   for (const a of agents) expect(typeof a.category).toBe('string');
   expect(agents.find((a) => a.id === 'schedule-analyst').category).toBe('Project plans');
 });
 
-test('without Foundry: All has no Contoso agents, the Microsoft Foundry tab has them with a set-up line', async ({ page }) => {
+test('without Foundry: no Microsoft Foundry tab and no Contoso card anywhere, search included', async ({ page }) => {
   await foundryOff(page);
   await openAgents(page);
   await expect(page.locator('.agent-tabs .tab.active')).toHaveText('All');
   await expect(cardNames(page).filter({ hasText: '(Contoso)' })).toHaveCount(0);
-  expect(await cardNames(page).count()).toBeGreaterThanOrEqual(39);
+  expect(await cardNames(page).count()).toBeGreaterThanOrEqual(27);
   await expect(page.locator('.agent-tabs .tab', { hasText: 'Security' })).toHaveCount(1);
-  await page.locator('.agent-tabs .tab', { hasText: 'Microsoft Foundry' }).click();
-  await expect(cardNames(page)).toHaveCount(23);
-  await expect(page.locator('.foundry-note')).toContainText('Add its address in Settings');
-  await page.locator('.foundry-note [data-open-settings]').click();
-  await expect(page.locator('#sFoundry')).toBeVisible();
+  await expect(page.locator('.agent-tabs .tab', { hasText: 'Microsoft Foundry' })).toHaveCount(0);
+  await expect(page.locator('[data-open-settings]')).toHaveCount(0);
+  await page.locator('#agentSearch').fill('Contoso');
+  await expect(page.locator('.a-card:not(.new-card):visible')).toHaveCount(0);
+});
+
+test('with Foundry set up, the Microsoft Foundry tab lists the 23 Contoso agents', async ({ page }) => {
+  await openAgents(page);
+  await expect(async () => {
+    await page.locator('.agent-tabs .tab', { hasText: 'Microsoft Foundry' }).click({ timeout: 1500 });
+    await expect(cardNames(page)).toHaveCount(23, { timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
 });
 
 test('typing in the search box on a category tab switches to All and finds agents from other tabs', async ({ page }) => {
@@ -159,6 +166,36 @@ test('the agent pill lists no Foundry agent when Foundry is not set up', async (
   }).toPass({ timeout: 15_000 });
   await expect(page.locator('.menu-search .menu-item').filter({ hasText: 'Budget Controller' })).toHaveCount(1);
   await expect(page.locator('.menu-search .menu-item').filter({ hasText: '(Contoso)' })).toHaveCount(0);
+});
+
+test('without Foundry, a pinned or recently used Contoso agent is in neither the sidebar nor the agent pill', async ({ page }) => {
+  await page.route('**/api/conversations', (route) => route.fulfill({ json: [{ id: 'c1', title: 'Old status', assistantId: 'contoso-raid-capture', updatedAt: Date.now() }] }));
+  await page.route('**/api/status*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.settings.pinnedAgents = ['contoso-program-status-report', 'project-partner'];
+    body.providers = (body.providers || []).map((p) => (p.id === 'foundry' ? { ...p, available: false } : p));
+    await route.fulfill({ response: res, json: body });
+  });
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
+  await page.goto('/');
+  await checked;
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+  await expect(page.locator('#agentList .agent-item .conv-title')).toHaveText(['Project Partner']);
+  await page.locator('#assistantPill').click();
+  await expect(page.locator('.menu-filter')).toBeFocused();
+  await expect(page.locator('.menu-search .menu-item').filter({ hasText: '(Contoso)' })).toHaveCount(0);
+});
+
+test('with Foundry set up, a pinned Contoso agent is back in the sidebar', async ({ page }) => {
+  await page.route('**/api/status*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.settings.pinnedAgents = ['contoso-program-status-report', 'project-partner'];
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto('/');
+  await expect(page.locator('#agentList .agent-item .conv-title')).toHaveText(['Program Status Report (Contoso)', 'Project Partner'], { timeout: 15_000 });
 });
 
 test('with Foundry set up, the agent pill lists Foundry agents last under their own heading', async ({ page }) => {

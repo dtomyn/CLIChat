@@ -6,7 +6,8 @@ statements that cite real design headings, the control evidence checked for gaps
 drafted, so that the assessor gets a traceable, honest package and gaps become tracked remediation work.
 
 ## Where
-- Agents **Security Control Mapper** 🛡️, **Security Documentation** 📘 and **CAE Evidence** 🗂️.
+- Agent **Security Assessor** 🛡️ (control mapping, the Security Design Document and CAE evidence), or any agent with
+  the `security-saa` skill.
 - Prompts **Draft the SCTM**, **Security design document** and **Evidence gap check** (category **Security**).
 
 ## Inputs & controls
@@ -94,6 +95,6 @@ All three run with **Create & edit files**. `analyze_controls` also takes `docum
 ## Source
 `tools/controls.js` (`readControlCatalogue`, `readSctm`, `writeSctm`, `citation`, `statusOf`, `indexEvidence`,
 `analyzeControls`, `proposeSctm`), `tools/confine.js` (`outsideRoot`), `tools/office-mcp.js` (`analyze_controls`, `write_sctm`, `save_draft_document`, `create_spreadsheet`),
-`lib/tool-labels.js`, `agents/<id>.json` (agents **Security Control Mapper**, **Security Documentation**,
-**CAE Evidence**), `defaults/recipes.json` (prompts **Draft the SCTM**, **Security design document**, **Evidence gap
-check**), `skills/security-saa/SKILL.md`, `samples/security/`.
+`lib/tool-labels.js`, `agents/<id>.json` (agent **Security Assessor**), `defaults/recipes.json` (prompts **Draft the SCTM**, **Security
+design document**, **Evidence gap check**), `skills/security-saa/SKILL.md` (**analyze_controls rules for evidence
+(CAE)**, **save_draft_document rules for the Security Design Document**), `samples/security/`.

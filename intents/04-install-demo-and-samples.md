@@ -30,10 +30,10 @@ own documents.
 - **Packs** (`PACKS` in `lib/server/exports.js`):
   | Pack | Copied from | Folder name | Agents whose VS Code files are written |
   |---|---|---|---|
-  | `crm` | `demo/` | `Contoso CRM Migration (demo)` | `schedule-analyst`, `ask-the-plan`, `budget-controller`, `project-partner` |
+  | `crm` | `demo/` | `Contoso CRM Migration (demo)` | `schedule-analyst`, `budget-controller`, `project-partner` |
   | `aidlc` | `samples/aidlc/` | `Online Permit Renewal (AIDLC sample)` | `requirements-refiner`, `functional-designer`, `technical-designer`, `story-writer`, `traceability-analyst` |
-  | `data` | `samples/data/` | `Permit Applications (data sample)` | `data-profiler`, `mapping-analyst`, `data-engineer` |
-  | `security` | `samples/security/` | `Permit Renewal Security (SA&A sample)` | `security-control-mapper`, `security-documentation`, `cae-evidence` |
+  | `data` | `samples/data/` | `Permit Applications (data sample)` | `data-engineer` |
+  | `security` | `samples/security/` | `Permit Renewal Security (SA&A sample)` | `security-control-mapper` |
   | `change` | `samples/change/` | `Permit Renewal Change (change sample)` | `change-impact-analyst`, `training-content`, `bilingual-reviewer` |
 - **Where it goes** (`installDemo`): into a subfolder of the current notebook folder named as above. If the current
   folder is already one of the pack folders, the new pack goes next to it instead, so packs never nest.
@@ -43,8 +43,8 @@ own documents.
   `.claude/skills`, `.github/agents`, `.github/skills`, `.mcp.json`, `.vscode/mcp.json`; see
   [21](21-use-in-vscode.md)).
 - After install the server sets `workspace` to the pack folder plus `demoInstalled` and `demoPack`. The UI picks the
-  pack's starting agent (**Schedule Analyst** for `crm`, **Traceability Analyst** for `aidlc`, **Data Profiler** for
-  `data`, **Security Control Mapper** for `security`, **Change Impact Analyst** for `change`), sets access to **Read my files**, shows confetti and the toast **Demo ready — your project folder is now
+  pack's starting agent (**Schedule Analyst** for `crm`, **Traceability Analyst** for `aidlc`, **Data Engineer** for
+  `data`, **Security Assessor** for `security`, **Change Impact Analyst** for `change`), sets access to **Read my files**, shows confetti and the toast **Demo ready — your project folder is now
   "<folder>"** (**Sample ready …** for the other packs), and goes to the home screen.
 - The pack names, summaries, starting agents and quick prompts come from one list, `SAMPLE_PACKS` in `public/js/`.
 - **In-pack banner** (`demoBanner`, shown while `workspace` equals `demoInstalled`; the same prompts show on the

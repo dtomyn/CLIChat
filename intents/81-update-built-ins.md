@@ -49,6 +49,10 @@ without losing the ones I changed or created, so that I never have to choose bet
   on with the new version. The demo sample's items are not built-ins.
 - **Deleted built-ins stay deleted** (`*.removed.json`), as before; the plan skips any built-in the install does not
   have.
+- **Retired built-ins** (an agent Lumen no longer ships because another one does its work, [101](101-retired-agents.md))
+  are handled right after this check: a saved copy the user never changed is removed (and listed in
+  `assistants.removed.json`), a changed one becomes the user's own agent under **My agents**, and the Agents page says
+  so once.
 - **The note** "12 built-in agents and prompts were updated." ("1 built-in agent or prompt was updated.") shows once
   per start as a toast (6 seconds), from `builtinsUpdated: { count, at }` in `GET /api/status`; the page remembers `at`
   in `localStorage` so a reload does not repeat it. A start that updated nothing sends no note.

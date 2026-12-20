@@ -158,7 +158,7 @@ function assistantInner(m, a, live, conv = S.current) {
   const isLast = !live && S.current?.messages?.[S.current.messages.length - 1] === m;
   const steps = isLast ? suggestedNextSteps(S.current) : [];
   return `
-    ${contextNoteHTML(m)}
+    ${fallbackNoteHTML(m)}${contextNoteHTML(m)}
     ${tools.length ? `<div class="steps ${open ? 'open' : ''}" data-steps="${m.id}">
       <button class="steps-head" data-toggle-steps="${m.id}">${stepsHead}${icon('chevron', 'caret')}</button>
       <div class="steps-list">${tools.map((t) => `<div class="step ${t.ok === false ? 'fail' : ''}"><span class="step-state">${t.ok === undefined && live ? '<span class="spinner"></span>' : icon(t.ok === false ? 'x' : 'check')}</span>${icon(t.icon)}<span>${esc(t.label)}</span></div>`).join('')}</div>
@@ -183,6 +183,12 @@ const CONTEXT_NOTES = {
 function contextNoteHTML(m) {
   const text = CONTEXT_NOTES[m.contextNote]; if (!text) return '';
   return `<div class="context-note" data-context-note="${esc(m.contextNote)}">${icon('book')}<span>${esc(text)}</span>${m.contextNote === 'summary' ? '<button class="link-btn" data-see-summary>See the summary</button>' : ''}</div>`;
+}
+
+// A Contoso agent asked while Microsoft Foundry isn't set up: its regular twin answered (plan 32). Stored on the reply.
+function fallbackNoteHTML(m) {
+  if (!m.fallback?.to) return '';
+  return `<div class="context-note" data-fallback-note>${icon('refresh')}<span>Microsoft Foundry isn't set up, so <b>${esc(m.fallback.to)}</b> answered instead of <b>${esc(m.fallback.from)}</b>.</span></div>`;
 }
 
 const feedbackButtons = (m) => {

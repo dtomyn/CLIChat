@@ -6,7 +6,7 @@ fields match, which types need a decision and what is left over on each side, so
 instead of eyeballing two documents.
 
 ## Where
-- Agent **Mapping Analyst** 🔀.
+- Agent **Data Engineer** 🧱 (starter "Compare the source DDL with the Silver model").
 - Prompt **Compare schemas** (category **Data**).
 - The comparison also feeds **Draft the STTM** ([44](44-sttm-and-pipeline-code.md)) and `write_openapi`
   component schemas ([47](47-openapi.md)).
@@ -76,6 +76,6 @@ The prompt runs with **Read my files**; it changes no files.
 ## Source
 `tools/data.js` (`readSchema`, `parseDdl`, `parseJsonSchema`, `readDictionary`, `compareSchemas`, `nameSimilarity`,
 `typeFamily`, `typeCompatibility`), `tools/office-mcp.js` (`read_schema`, `compare_schemas`), `tools/governance.js`
-(`readDataModel` uses `readSchema`), `agents/<id>.json` (agent **Mapping Analyst**), `defaults/recipes.json`
+(`readDataModel` uses `readSchema`), `agents/<id>.json` (agent **Data Engineer**), `defaults/recipes.json`
 (prompt **Compare schemas**), `skills/data-engineering/SKILL.md`, `samples/data/Source DDL - Applications.sql`,
 `samples/data/Silver - Canonical Application.schema.json`, `samples/data/Gold - Application model.sql`.

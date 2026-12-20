@@ -1174,7 +1174,6 @@ body { font-size: 14.5px; }
 /* The web is off for a chat: a small mark on the access pill and a line under the message box. */
 .pill .no-web { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--amber, #b7791f) 18%, transparent); color: inherit; margin-left: 2px; }
 .composer-hint .web-note { margin-left: 8px; font-weight: 600; }
-.foundry-note { margin: -8px 0 16px; }
 
 /* Find (public/js/find.js): the sidebar button beside New chat, and the dialog that Ctrl+K opens */
 .sidebar-actions { display: flex; gap: 6px; }

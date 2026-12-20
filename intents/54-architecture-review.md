@@ -6,7 +6,7 @@ and the API specs compared for names, standards, ADR references and data model u
 deviation log and a remediation backlog with evidence for every finding.
 
 ## Where
-- Agent **Architecture Reviewer** 🏛️.
+- Agent **Architecture Advisor** 🏛️.
 - Prompt **Architecture review** (category **Architecture**).
 - Any chat with the `architecture` skill can call `check_consistency`.
 
@@ -86,5 +86,5 @@ deviation log and a remediation backlog with evidence for every finding.
 - `tools/governance.js` (`checkConsistency`, `extractNames`, `mentions`, `scan`, `adrRefs`, `readDataModel`, `readText`).
 - `tools/data.js` (`readSchema`); `tools/office-mcp.js` (tool `check_consistency`).
 - `skills/architecture/SKILL.md`.
-- `agents/<id>.json` (agent **Architecture Reviewer**); `defaults/recipes.json` (prompt **Architecture review**).
+- `agents/architecture-reviewer.json` (agent **Architecture Advisor**); `defaults/recipes.json` (prompt **Architecture review**).
 - `samples/aidlc/Knowledge/`, `samples/aidlc/Architecture/ADRs/`.

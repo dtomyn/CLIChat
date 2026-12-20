@@ -114,6 +114,7 @@ function foldEvent(ev, live) {
     Object.assign(msg, { content: ev.message.content || '', tools: ev.message.tools || [], files: ev.message.files || [], approvals: ev.message.approvals || [] });
     if (ev.message.error) msg.error = ev.message.error;
     if (ev.message.contextNote) msg.contextNote = ev.message.contextNote;
+    if (ev.message.fallback) msg.fallback = ev.message.fallback;
     live.snapshot = true;
     schedulePaint(live);
   }
@@ -124,6 +125,7 @@ function foldEvent(ev, live) {
   else if (ev.type === 'approval') { msg.approvals = [...new Set([...(msg.approvals || []), ev.id])]; schedulePaint(live); }
   else if (ev.type === 'error') { msg.error = ev.message; schedulePaint(live); }
   else if (ev.type === 'notice') { msg.contextNote = ev.kind; schedulePaint(live); } // intent 82: written from a summary, or the last 12 messages
+  else if (ev.type === 'fallback') { msg.fallback = { from: ev.from, to: ev.to }; schedulePaint(live); } // a Contoso agent's regular twin answered (plan 32)
   else if (ev.type === 'done') {
     live.done = true;
     if (!ev.message) return; // joined a chat that was not replying

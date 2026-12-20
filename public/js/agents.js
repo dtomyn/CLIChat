@@ -11,7 +11,6 @@ import { currentWorkspace } from './composer.js';
 import { lumenOnlyBadge } from './home.js';
 import { rerenderCurrent } from './chat-actions.js';
 import { pickFolder } from './folder.js';
-import { openSettings } from './settings.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
 import { makeOwnCopy, newSharedNote, shareWithTeam, sharedBadge, teamReady } from './team-library.js';
 
@@ -34,14 +33,14 @@ async function dismissRetiredNotice() {
   S.retiredNotice = [];
   renderAssistantsPage();
 }
-const visibleAgents = () => S.assistants.filter((a) => foundryReady() || !isFoundryAgent(a)); // Foundry agents wait for their own tab until Foundry is set up
+const visibleAgents = () => S.assistants.filter((a) => foundryReady() || !isFoundryAgent(a)); // Foundry agents are hidden everywhere until Foundry is set up (plan 32)
 function agentTabs() {
   const shown = visibleAgents();
   const cats = [...new Set(shown.map(agentCategory).filter((c) => c !== MY_AGENTS && c !== 'Other' && c !== SHARED_TAB))].sort((a, b) => a.localeCompare(b));
-  return ['All', ...cats, ...(shown.some((a) => agentCategory(a) === 'Other') ? ['Other'] : []), ...(shown.some(isMine) ? [MY_AGENTS] : []), ...(shown.some((a) => a.shared) ? [SHARED_TAB] : []), FOUNDRY_TAB];
+  return ['All', ...cats, ...(shown.some((a) => agentCategory(a) === 'Other') ? ['Other'] : []), ...(shown.some(isMine) ? [MY_AGENTS] : []), ...(shown.some((a) => a.shared) ? [SHARED_TAB] : []), ...(foundryReady() && S.assistants.some(isFoundryAgent) ? [FOUNDRY_TAB] : [])];
 }
 function agentsInTab(tab) {
-  if (tab === FOUNDRY_TAB) return S.assistants.filter(isFoundryAgent);
+  if (tab === FOUNDRY_TAB) return foundryReady() ? S.assistants.filter(isFoundryAgent) : [];
   if (tab === 'All') return visibleAgents();
   if (tab === MY_AGENTS) return visibleAgents().filter(isMine);
   if (tab === SHARED_TAB) return visibleAgents().filter((a) => a.shared);
@@ -65,7 +64,6 @@ function renderAssistantsPage() {
       </div>
       ${newSharedNote('assistants', S.assistants)}${retiredNoticeHTML()}
       <div class="tabs agent-tabs" role="tablist">${tabs.map((c) => `<button class="tab ${c === S.agentTab ? 'active' : ''}" role="tab" aria-selected="${c === S.agentTab}" data-agent-tab="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-      ${S.agentTab === FOUNDRY_TAB && !foundryReady() ? '<p class="help foundry-note">These agents run in your organisation\'s Microsoft Foundry project. Add its address in Settings to use them. <button class="link" data-open-settings>Open Settings</button></p>' : ''}
       <p class="agent-search-empty" hidden>No agents match your search.</p>
       <div class="card-grid">
         ${sortedAgents().filter((a) => inTab.has(a.id)).map((a, i) => `
@@ -93,7 +91,7 @@ function renderAssistantsPage() {
     S.agentSearch = search.value;
     // A search looks at every agent, so it leaves the tab. The exception is the Microsoft Foundry tab while Foundry is not set up:
     // All would hide those agents, so the search stays on that tab and filters its cards.
-    if (S.agentTab !== 'All' && !(S.agentTab === FOUNDRY_TAB && !foundryReady()) && search.value.trim()) {
+    if (S.agentTab !== 'All' && search.value.trim()) {
       S.agentTab = 'All'; renderAssistantsPage();
       const again = $('#agentSearch'); again.focus(); again.setSelectionRange(again.value.length, again.value.length);
       return;
@@ -104,10 +102,9 @@ function renderAssistantsPage() {
   filterAgentCards();
   setTimeout(() => { if (pageMayFocus()) search.focus(); }, 50);
   $('#view').firstElementChild.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant],[data-retired-dismiss]'); if (!t) return;
+    const t = e.target.closest('[data-agent-tab],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant],[data-retired-dismiss]'); if (!t) return;
     if (t.dataset.builtinUpdate) openBuiltinUpdate('assistants', assistantById(t.dataset.builtinUpdate), reloadAssistants);
     else if (t.dataset.agentTab) { S.agentTab = t.dataset.agentTab; renderAssistantsPage(); }
-    else if ('openSettings' in t.dataset) openSettings('foundry');
     else if ('retiredDismiss' in t.dataset) dismissRetiredNotice();
     else if ('exportAll' in t.dataset) exportToCopilot(null, t);
     else if ('exportEngineering' in t.dataset) exportEngineeringPacks();

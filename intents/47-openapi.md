@@ -6,7 +6,8 @@ checked against the program API standards, and turned into a static mock and cod
 traces to a requirement and development starts from a spec with no errors.
 
 ## Where
-- Agent **API Designer** 🧾.
+- Agent **Integration Designer** 🔌 (starters "Design an API for the notification interface", "Review the OpenAPI spec
+  against the API standards", "Generate a mock and scaffolding from the spec").
 - Prompts **Design an API**, **Review an OpenAPI spec** and **Generate API scaffolding** (category **Integration**).
 
 ## Inputs & controls
@@ -94,7 +95,7 @@ like "C# on .NET 8") and `outDir`.
 `tools/openapi.js` (`parseYaml`, `toYaml`, `parseStandards`, `readStandards`, `validateSpec`, `validateOpenApi`,
 `schemasFromModel`, `writeOpenApi`, `generateScaffold`, `scaffoldFiles`, `STACKS`), `tools/data.js` (`readSchema`),
 `tools/office-mcp.js` (`validate_openapi`, `write_openapi`, `generate_api_scaffold`), `lib/tool-labels.js`,
-`agents/<id>.json` (agent **API Designer**), `defaults/recipes.json` (prompts **Design an API**, **Review an
-OpenAPI spec**, **Generate API scaffolding**), `skills/integration-design/SKILL.md`,
+`agents/<id>.json` (agent **Integration Designer**), `defaults/recipes.json` (prompts **Design an API**, **Review an
+OpenAPI spec**, **Generate API scaffolding**), `skills/integration-design/SKILL.md` (**write_openapi rules**),
 `samples/aidlc/Integration/permit-renewal-api.yaml`, `samples/aidlc/Knowledge/API Standards.md`,
 `samples/aidlc/Knowledge/Solution Blueprint - Permit Renewal.md`.

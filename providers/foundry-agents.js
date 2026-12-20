@@ -42,6 +42,9 @@ module.exports = {
   usesReplay: false,
   agentOnly: true,
 
+  // Whether the project address is set up and looks right (detect also checks the sign-in).
+  configured: () => client.validEndpoint(endpoint()),
+
   async detect() {
     if (!endpoint()) return { available: false, message: 'Add your Microsoft Foundry project address in Settings to use the Contoso agents.' };
     if (!client.validEndpoint(endpoint())) return { available: false, message: 'The Microsoft Foundry project address in Settings doesn\'t look right.' };

@@ -7,8 +7,9 @@ numbers it quotes and the files it hands back.
 
 ## Where
 - Skill **Excel workbooks** 📗 (`excel`), on agents **Lumen**, **Project Partner**, **Schedule Analyst**, **Budget
-  Controller**, **Data Explorer** and most delivery agents. Attaching or pinning a `.xlsx`, `.xlsm` or `.csv` turns it
-  on for the chat (see [08](08-attach-and-reference-files.md), [09](09-pin-files-to-chat.md)).
+  Controller**, **Architecture Advisor** and most delivery agents. Attaching or pinning a `.xlsx`, `.xlsm` or `.csv`
+  turns it on for the chat (see [08](08-attach-and-reference-files.md), [09](09-pin-files-to-chat.md)).
+- Quick prompts **What's in my spreadsheets?** and **Outliers and why** (group *Data*, agent **Lumen**).
 - Tools `list_office_files`, `read_spreadsheet` ("Reading <file> › <sheet>"), `create_spreadsheet` ("Creating
   <file>"), `update_spreadsheet` ("Updating <file>").
 
@@ -87,4 +88,5 @@ Answers that cite cells; new or updated workbooks as file cards in the reply; fo
 `snapshotBeforeOverwrite`, `styleSheet`, `coerce`, `FORMATS`, `recalc`, `save`), `tools/office-mcp.js` (`list_office_files`,
 `read_spreadsheet`, `create_spreadsheet`, `update_spreadsheet`, `resolveIn`, `outputIn`, `walk`, `write`),
 `tools/confine.js` (`outsideRoot`, `realOf`), `skills/excel/SKILL.md`, `lib/skills.js` (`resolve`, `toolConfig`), `lib/server/chat.js`
-(`LUMEN_SNAPSHOT_DIR`), `agents/<id>.json` (agents **Data Explorer**, **Budget Controller**).
+(`LUMEN_SNAPSHOT_DIR`), `agents/<id>.json` (agents **Lumen**, **Budget Controller**),
+`defaults/prompts.json` (`qp-whats-in-my-spreadsheets`, `qp-outliers`).
