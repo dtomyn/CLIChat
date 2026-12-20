@@ -18,7 +18,7 @@ function setAssistants(list) {
   S.assistants = [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
 }
 // Agent categories: the same names as the guided tasks, and the same list as lib/builtin-agents.js (test/agent-files.test.js checks).
-const AGENT_CATEGORIES = ['Analysis', 'Architecture', 'Azure DevOps', 'Budgets & Excel', 'Change & training', 'Data', 'Delivery lifecycle', 'Engineering', 'Everyday', 'Integration', 'Project plans', 'Projects', 'Quality engineering', 'Release', 'Security', 'Writing'];
+const AGENT_CATEGORIES = ['Architecture', 'Azure DevOps', 'Budgets & Excel', 'Change & training', 'Data', 'Delivery lifecycle', 'Engineering', 'Everyday', 'Integration', 'Project plans', 'Projects', 'Quality engineering', 'Release', 'Security'];
 const MY_AGENTS = 'My agents';
 // Agents that run in Microsoft Foundry cannot answer until the project address is set up.
 const isFoundryAgent = (a) => !!a?.foundry?.agent;

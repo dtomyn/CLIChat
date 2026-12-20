@@ -133,3 +133,33 @@ test('the notice lists kept copies once, with where their work went, and clears'
   assert.deepEqual(out.before, [{ id: 'old-helper', name: 'Old Helper', to: 'project-partner', toName: 'Project Partner' }]);
   assert.deepEqual(out.after, []);
 });
+
+// ---- shipped content names no retired agent
+
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+test('no shipped file other than retired-agents.json names a retired agent', () => {
+  const files = ['agents', 'defaults', 'lib', 'public', 'tour'].flatMap((d) => walk(path.join(ROOT, d)))
+    .filter((f) => /\.(js|json|html|css)$/.test(f) && path.basename(f) !== 'retired-agents.json');
+  for (const id of Object.keys(RETIRED)) {
+    const quoted = new RegExp(`["'\`/]${id}["'\`.]`);
+    const hits = files.filter((f) => quoted.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f));
+    assert.deepEqual(hits, [], `${id} is still named`);
+  }
+});
+
+test('every shipped prompt, guided task and workflow stage names an agent that ships', () => {
+  const shipped = new Set(builtinAgents.all().map((a) => a.id));
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'defaults', f), 'utf8'));
+  for (const p of read('prompts.json')) assert.ok(!p.agentId || shipped.has(p.agentId), `prompt ${p.id}: ${p.agentId}`);
+  for (const r of read('recipes.json')) assert.ok(!r.assistantId || shipped.has(r.assistantId), `guided task ${r.id}: ${r.assistantId}`);
+  for (const w of read('pipelines.json')) {
+    for (const s of w.stages || []) assert.ok(!s.assistantId || shipped.has(s.assistantId), `workflow ${w.id} stage ${s.id}: ${s.assistantId}`);
+    if (w.gateCheck?.assistantId) assert.ok(shipped.has(w.gateCheck.assistantId), `workflow ${w.id} check: ${w.gateCheck.assistantId}`);
+  }
+});
+
+test('the prompts that replace the persona agents are there', () => {
+  const ids = JSON.parse(fs.readFileSync(path.join(ROOT, 'defaults', 'prompts.json'), 'utf8')).map((p) => p.id);
+  for (const id of ['qp-more-confident', 'qp-executive-update', 'qp-polite-follow-up', 'qp-stories-for-a-feature', 'qp-gaps-and-risks', 'qp-map-a-process', 'qp-whats-in-my-spreadsheets', 'qp-outliers']) assert.ok(ids.includes(id), id);
+});

@@ -52,7 +52,7 @@
     {
       "target": ".rail [data-nav=\"assistants\"]",
       "text": "Click Agents on the left.",
-      "why": "Agents are specialists, like a Requirements Coach or a Schedule Analyst, each with its own expertise.",
+      "why": "Agents are specialists, like a Requirements Refiner or a Schedule Analyst, each with its own expertise.",
       "action": { "click": ".rail [data-nav=\"assistants\"]" },
       "until": { "hash": "#/assistants" }
     },

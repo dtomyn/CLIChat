@@ -1,1 +1,20 @@
-{}
+{
+  "writing-polisher": {
+    "to": "lumen",
+    "since": "2026-12-20",
+    "kind": "prompt",
+    "name": "Writing Polisher"
+  },
+  "requirements-coach": {
+    "to": "requirements-refiner",
+    "since": "2026-12-20",
+    "kind": "prompt",
+    "name": "Requirements Coach"
+  },
+  "data-explorer": {
+    "to": "lumen",
+    "since": "2026-12-20",
+    "kind": "prompt",
+    "name": "Data Explorer"
+  }
+}

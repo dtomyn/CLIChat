@@ -143,7 +143,7 @@ test('sidebar default on a fresh install is four agents that can answer straight
   await checked;
   const items = page.locator('#agentList .agent-item .conv-title');
   await expect(items).toHaveCount(4, { timeout: 15_000 });
-  expect(await items.allTextContents()).toEqual(['Requirements Coach', 'Project Partner', 'Schedule Analyst', 'Ask the Plan']);
+  expect(await items.allTextContents()).toEqual(['Requirements Refiner', 'Project Partner', 'Schedule Analyst', 'Story Writer']);
 });
 
 test('the agent pill lists no Foundry agent when Foundry is not set up', async ({ page }) => {

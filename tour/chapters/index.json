@@ -1,7 +1,7 @@
 {
   "chapters": [
     { "id": "01-find-your-way", "file": "01-find-your-way.json", "title": "Find your way around", "blurb": "Set Lumen up, then meet home, agents, guided tasks, your notebook and Find.", "minutes": 4 },
-    { "id": "02-chat-and-stream", "file": "02-chat-and-stream.json", "title": "Chat and watch the answer stream", "blurb": "Ask the Requirements Coach for user stories, watch the reply arrive, then find it again by a word inside it.", "minutes": 4 },
+    { "id": "02-chat-and-stream", "file": "02-chat-and-stream.json", "title": "Chat and watch the answer stream", "blurb": "Ask Lumen for user stories, watch the reply arrive, then find it again by a word inside it.", "minutes": 4 },
     { "id": "03-plan-questions", "file": "03-plan-questions.json", "title": "Ask about a project plan", "blurb": "Attach a Microsoft Project plan and ask which tasks are running late.", "minutes": 3 },
     { "id": "04-update-and-tracker", "file": "04-update-and-tracker.json", "title": "Update the plan and build an Excel tracker", "blurb": "Apply this week's progress, see what changed, undo and redo it, then get an Excel tracker with a Gantt chart.", "minutes": 6 },
     { "id": "05-guided-tasks", "file": "05-guided-tasks.json", "title": "Guided tasks and the Prompt Lab", "blurb": "Browse ready-made prompts, then run a project health check from a short form.", "minutes": 4 },

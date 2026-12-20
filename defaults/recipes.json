@@ -231,9 +231,9 @@
     "id": "user-stories",
     "name": "Write user stories",
     "emoji": "🧩",
-    "category": "Analysis",
+    "category": "Delivery lifecycle",
     "description": "Turn a feature idea into user stories with acceptance criteria.",
-    "assistantId": "requirements-coach",
+    "assistantId": "lumen",
     "builtin": true,
     "fields": [
       {
@@ -331,9 +331,9 @@
     "id": "draft-email",
     "name": "Draft an email",
     "emoji": "✉️",
-    "category": "Writing",
+    "category": "Everyday",
     "description": "Describe what you need to say — get a polished email.",
-    "assistantId": "writing-polisher",
+    "assistantId": "lumen",
     "builtin": true,
     "fields": [
       {
@@ -439,7 +439,7 @@
     "id": "save-as-doc",
     "name": "Create a document",
     "emoji": "🗂️",
-    "category": "Writing",
+    "category": "Everyday",
     "description": "Have Lumen write a file into your project folder.",
     "assistantId": "lumen",
     "builtin": true,
