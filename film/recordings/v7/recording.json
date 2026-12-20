@@ -4153,7 +4153,7 @@
      },
      {
       "type": "text",
-      "text": "AG: \ud83d\udfe0",
+      "text": "AG: 🟠",
       "t": 39076
      },
      {
@@ -4223,7 +4223,7 @@
      },
      {
       "type": "text",
-      "text": "\n\n> \u26a0\ufe0f **",
+      "text": "\n\n> ⚠️ **",
       "t": 39079
      },
      {
@@ -4433,12 +4433,12 @@
      },
      {
       "type": "text",
-      "text": " Build \u2192",
+      "text": " Build →",
       "t": 39099
      },
      {
       "type": "text",
-      "text": " SIT \u2192 UAT \u2192",
+      "text": " SIT → UAT →",
       "t": 39099
      },
      {
@@ -4903,7 +4903,7 @@
      },
      {
       "type": "text",
-      "text": "\u221210 working days**:",
+      "text": "−10 working days**:",
       "t": 39266
      },
      {
@@ -5013,7 +5013,7 @@
      },
      {
       "type": "text",
-      "text": "\u25c6 Build complete |",
+      "text": "◆ Build complete |",
       "t": 40370
      },
      {
@@ -5098,7 +5098,7 @@
      },
      {
       "type": "text",
-      "text": "\u25c6 UAT sign-",
+      "text": "◆ UAT sign-",
       "t": 41218
      },
      {
@@ -5148,7 +5148,7 @@
      },
      {
       "type": "text",
-      "text": "\n| #37 | \u25c6",
+      "text": "\n| #37 | ◆",
       "t": 41724
      },
      {
@@ -5173,7 +5173,7 @@
      },
      {
       "type": "text",
-      "text": "d |\n| #38 \u2192",
+      "text": "d |\n| #38 →",
       "t": 41976
      },
      {
@@ -5183,7 +5183,7 @@
      },
      {
       "type": "text",
-      "text": "ration \u2192 **\u25c6 Go",
+      "text": "ration → **◆ Go",
       "t": 42067
      },
      {
@@ -5223,7 +5223,7 @@
      },
      {
       "type": "text",
-      "text": "\u25c6 Project complete |",
+      "text": "◆ Project complete |",
       "t": 42477
      },
      {
@@ -5268,7 +5268,7 @@
      },
      {
       "type": "text",
-      "text": " (#21 \u2192 #22)",
+      "text": " (#21 → #22)",
       "t": 42919
      },
      {
@@ -5498,12 +5498,12 @@
      },
      {
       "type": "text",
-      "text": " #21 \u2192",
+      "text": " #21 →",
       "t": 45220
      },
      {
       "type": "text",
-      "text": " #22 \u2192 #27 ",
+      "text": " #22 → #27 ",
       "t": 45274
      },
      {
@@ -5668,7 +5668,7 @@
      },
      {
       "type": "text",
-      "text": "29 Oct \u2013 W",
+      "text": "29 Oct – W",
       "t": 46921
      },
      {
@@ -5918,7 +5918,7 @@
      },
      {
       "type": "text",
-      "text": "\u2192 #19 \u2192 #26).",
+      "text": "→ #19 → #26).",
       "t": 49419
      },
      {
@@ -6063,7 +6063,7 @@
      },
      {
       "type": "text",
-      "text": "Dec \u2013 Fri ",
+      "text": "Dec – Fri ",
       "t": 50917
      },
      {
@@ -6238,7 +6238,7 @@
      },
      {
       "type": "text",
-      "text": "ughly +$7\u2013",
+      "text": "ughly +$7–",
       "t": 52721
      },
      {
@@ -6829,7 +6829,7 @@
      },
      {
       "type": "file",
-      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Contoso CRM Migration (demo)\\Contoso CRM Migration (updated).xml",
+      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Contoso CRM Migration (demo)\\Contoso CRM Migration (updated).xml",
       "t": 11342
      },
      {
@@ -7007,12 +7007,12 @@
      },
      {
       "type": "text",
-      "text": " \u2192 after | Finish before",
+      "text": " → after | Finish before",
       "t": 34348
      },
      {
       "type": "text",
-      "text": " \u2192 after | Note",
+      "text": " → after | Note",
       "t": 34348
      },
      {
@@ -7042,7 +7042,7 @@
      },
      {
       "type": "text",
-      "text": "ects | 70% \u2192 **",
+      "text": "ects | 70% → **",
       "t": 34349
      },
      {
@@ -7077,7 +7077,7 @@
      },
      {
       "type": "text",
-      "text": " | 35% \u2192 **55%",
+      "text": " | 35% → **55%",
       "t": 34350
      },
      {
@@ -7087,7 +7087,7 @@
      },
      {
       "type": "text",
-      "text": "Nov \u2192 **Fri",
+      "text": "Nov → **Fri",
       "t": 34351
      },
      {
@@ -7122,7 +7122,7 @@
      },
      {
       "type": "text",
-      "text": " 80% \u2192 **100%**",
+      "text": " 80% → **100%**",
       "t": 34353
      },
      {
@@ -7132,7 +7132,7 @@
      },
      {
       "type": "text",
-      "text": "ed 14 Oct \u2192",
+      "text": "ed 14 Oct →",
       "t": 34353
      },
      {
@@ -7167,7 +7167,7 @@
      },
      {
       "type": "text",
-      "text": " 0% \u2192 **10%**",
+      "text": " 0% → **10%**",
       "t": 34355
      },
      {
@@ -7207,7 +7207,7 @@
      },
      {
       "type": "text",
-      "text": "boards | 0% \u2192 ",
+      "text": "boards | 0% → ",
       "t": 34358
      },
      {
@@ -7237,7 +7237,7 @@
      },
      {
       "type": "text",
-      "text": "% \u2192 0% | No change",
+      "text": "% → 0% | No change",
       "t": 34359
      },
      {
@@ -7297,7 +7297,7 @@
      },
      {
       "type": "text",
-      "text": "\u25b2 ",
+      "text": "▲ ",
       "t": 34361
      },
      {
@@ -7337,7 +7337,7 @@
      },
      {
       "type": "text",
-      "text": " points** | \u25b2",
+      "text": " points** | ▲",
       "t": 34363
      },
      {
@@ -7362,7 +7362,7 @@
      },
      {
       "type": "text",
-      "text": "\u25b2 #21 done",
+      "text": "▲ #21 done",
       "t": 34364
      },
      {
@@ -7407,7 +7407,7 @@
      },
      {
       "type": "text",
-      "text": "\u25b2 #21 cleared",
+      "text": "▲ #21 cleared",
       "t": 34366
      },
      {
@@ -7442,7 +7442,7 @@
      },
      {
       "type": "text",
-      "text": "\u25b2 #18 caught",
+      "text": "▲ #18 caught",
       "t": 34367
      },
      {
@@ -7547,7 +7547,7 @@
      },
      {
       "type": "text",
-      "text": "\u25bc ",
+      "text": "▼ ",
       "t": 34370
      },
      {
@@ -7852,7 +7852,7 @@
      },
      {
       "type": "text",
-      "text": "on\u2013Fri cal",
+      "text": "on–Fri cal",
       "t": 37192
      },
      {
@@ -8087,7 +8087,7 @@
      },
      {
       "type": "text",
-      "text": "\u2013 Fri 13 ",
+      "text": "– Fri 13 ",
       "t": 39551
      },
      {
@@ -8632,7 +8632,7 @@
      },
      {
       "type": "text",
-      "text": " 14\u201325 Dec",
+      "text": " 14–25 Dec",
       "t": 44985
      },
      {
@@ -8803,7 +8803,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Contoso CRM Migration (demo)\\Contoso CRM Migration (updated).xml": "b5b8917039076e09-Contoso CRM Migration (updated).xml"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Contoso CRM Migration (demo)\\Contoso CRM Migration (updated).xml": "b5b8917039076e09-Contoso CRM Migration (updated).xml"
     }
    }
   ],
@@ -8831,7 +8831,7 @@
      },
      {
       "type": "file",
-      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Contoso CRM Migration (demo)\\Contoso CRM Migration - Tracker.xlsx",
+      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Contoso CRM Migration (demo)\\Contoso CRM Migration - Tracker.xlsx",
       "t": 10838
      },
      {
@@ -9307,7 +9307,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Contoso CRM Migration (demo)\\Contoso CRM Migration - Tracker.xlsx": "8f33c9ce56dc069b-Contoso CRM Migration - Tracker.xlsx"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Contoso CRM Migration (demo)\\Contoso CRM Migration - Tracker.xlsx": "8f33c9ce56dc069b-Contoso CRM Migration - Tracker.xlsx"
     }
    }
   ],
@@ -9383,7 +9383,7 @@
      },
      {
       "type": "text",
-      "text": "\ud83d\udd34 Red",
+      "text": "🔴 Red",
       "t": 33746
      },
      {
@@ -9483,7 +9483,7 @@
      },
      {
       "type": "text",
-      "text": " \u2192 refined req (active BR",
+      "text": " → refined req (active BR",
       "t": 33749
      },
      {
@@ -9498,7 +9498,7 @@
      },
      {
       "type": "text",
-      "text": "| 100% | \u2014",
+      "text": "| 100% | —",
       "t": 33750
      },
      {
@@ -9518,7 +9518,7 @@
      },
      {
       "type": "text",
-      "text": " \u2192 functional design (",
+      "text": " → functional design (",
       "t": 33751
      },
      {
@@ -9548,7 +9548,7 @@
      },
      {
       "type": "text",
-      "text": " Functional design \u2192 technical design",
+      "text": " Functional design → technical design",
       "t": 33751
      },
      {
@@ -9568,7 +9568,7 @@
      },
      {
       "type": "text",
-      "text": "\n| Functional design \u2192 story",
+      "text": "\n| Functional design → story",
       "t": 33752
      },
      {
@@ -9588,7 +9588,7 @@
      },
      {
       "type": "text",
-      "text": " design \u2192 story | 6 /",
+      "text": " design → story | 6 /",
       "t": 33753
      },
      {
@@ -9598,7 +9598,7 @@
      },
      {
       "type": "text",
-      "text": " \u2014 |\n| Stories with",
+      "text": " — |\n| Stories with",
       "t": 33753
      },
      {
@@ -10268,7 +10268,7 @@
      },
      {
       "type": "text",
-      "text": "\u00a73.6 (",
+      "text": "§3.6 (",
       "t": 35786
      },
      {
@@ -10678,7 +10678,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a7",
+      "text": " §",
       "t": 39886
      },
      {
@@ -11048,7 +11048,7 @@
      },
      {
       "type": "text",
-      "text": " after \u00a73 is",
+      "text": " after §3 is",
       "t": 43586
      },
      {
@@ -11816,7 +11816,7 @@
       "id": "toolu_01JTftwqktGaWtDnqqRKnZMi",
       "icon": "pen",
       "label": "Creating 01-requirements.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
       "writes": true,
       "t": 202812
      },
@@ -12268,7 +12268,7 @@
      },
      {
       "type": "text",
-      "text": "BRD \u00a74) and the",
+      "text": "BRD §4) and the",
       "t": 210605
      },
      {
@@ -12278,7 +12278,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a74) have no BR ",
+      "text": " §4) have no BR ",
       "t": 210605
      },
      {
@@ -12854,7 +12854,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md": "3866af1512624c86-01-requirements.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md": "3866af1512624c86-01-requirements.md"
     }
    }
   ],
@@ -13001,12 +13001,12 @@
      },
      {
       "type": "text",
-      "text": "1.2 \u2192 BRD",
+      "text": "1.2 → BRD",
       "t": 66182
      },
      {
       "type": "text",
-      "text": " v1.3 \u2192 Release",
+      "text": " v1.3 → Release",
       "t": 66182
      },
      {
@@ -13221,12 +13221,12 @@
      },
      {
       "type": "text",
-      "text": "---|\n| PID \u00a7",
+      "text": "---|\n| PID §",
       "t": 66185
      },
      {
       "type": "text",
-      "text": "3 in-scope items \u2192",
+      "text": "3 in-scope items →",
       "t": 66185
      },
      {
@@ -13281,7 +13281,7 @@
      },
      {
       "type": "text",
-      "text": "ludes |\n| PID \u00a7",
+      "text": "ludes |\n| PID §",
       "t": 66186
      },
      {
@@ -13321,12 +13321,12 @@
      },
      {
       "type": "text",
-      "text": " PID \u00a74 constraints",
+      "text": " PID §4 constraints",
       "t": 66187
      },
      {
       "type": "text",
-      "text": " \u2192 BRD | **1 ",
+      "text": " → BRD | **1 ",
       "t": 66187
      },
      {
@@ -13381,7 +13381,7 @@
      },
      {
       "type": "text",
-      "text": " Active BRD requirements \u2192",
+      "text": " Active BRD requirements →",
       "t": 66188
      },
      {
@@ -13421,7 +13421,7 @@
      },
      {
       "type": "text",
-      "text": "D \u00a74 non-functional",
+      "text": "D §4 non-functional",
       "t": 66188
      },
      {
@@ -13431,7 +13431,7 @@
      },
      {
       "type": "text",
-      "text": "no ID) \u2192 refined |",
+      "text": "no ID) → refined |",
       "t": 66189
      },
      {
@@ -13476,7 +13476,7 @@
      },
      {
       "type": "text",
-      "text": " \u2014",
+      "text": " —",
       "t": 66189
      },
      {
@@ -13566,12 +13566,12 @@
      },
      {
       "type": "text",
-      "text": "E3\u2013E11, Ent",
+      "text": "E3–E11, Ent",
       "t": 66190
      },
      {
       "type": "text",
-      "text": "ities!B5\u2013B9)",
+      "text": "ities!B5–B9)",
       "t": 66190
      },
      {
@@ -13871,7 +13871,7 @@
      },
      {
       "type": "text",
-      "text": "PNG, \u2264",
+      "text": "PNG, ≤",
       "t": 68442
      },
      {
@@ -14521,7 +14521,7 @@
      },
      {
       "type": "text",
-      "text": " PID \u00a73 puts S",
+      "text": " PID §3 puts S",
       "t": 74942
      },
      {
@@ -14756,7 +14756,7 @@
      },
      {
       "type": "text",
-      "text": "ID \u00a75 says the Business",
+      "text": "ID §5 says the Business",
       "t": 77289
      },
      {
@@ -14916,7 +14916,7 @@
      },
      {
       "type": "text",
-      "text": "PID \u00a74).** No business",
+      "text": "PID §4).** No business",
       "t": 78891
      },
      {
@@ -14961,7 +14961,7 @@
      },
      {
       "type": "text",
-      "text": "RD \u00a74).** These have",
+      "text": "RD §4).** These have",
       "t": 79339
      },
      {
@@ -15006,7 +15006,7 @@
      },
      {
       "type": "text",
-      "text": "ID \u00a74).** Only part",
+      "text": "ID §4).** Only part",
       "t": 79789
      },
      {
@@ -15806,7 +15806,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a75 says scope changes",
+      "text": " §5 says scope changes",
       "t": 87789
      },
      {
@@ -16231,7 +16231,7 @@
       "id": "toolu_0113JWkZ8gxkEV5iWJ8J3Jdd",
       "icon": "pen",
       "label": "Creating 01-requirements.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
       "writes": true,
       "t": 154260
      },
@@ -17154,7 +17154,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md": "3866af1512624c86-01-requirements.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md": "3866af1512624c86-01-requirements.md"
     }
    },
    {
@@ -17209,7 +17209,7 @@
       "id": "toolu_013RWg1rnv4ELx43uBg5vnsK",
       "icon": "file",
       "label": "Reading Ways of Working - Delivery.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Knowledge\\Ways of Working - Delivery.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Knowledge\\Ways of Working - Delivery.md",
       "t": 6307
      },
      {
@@ -17236,7 +17236,7 @@
       "id": "toolu_019nbaE7SJaHQTjpXKBCukaB",
       "icon": "pen",
       "label": "Creating 01-requirements.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
       "writes": true,
       "t": 155294
      },
@@ -17251,7 +17251,7 @@
       "id": "toolu_01Vahb6ym7Y9K1DVmqEsR5fi",
       "icon": "pen",
       "label": "Updating 01-requirements.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md",
       "writes": true,
       "t": 161994
      },
@@ -18209,7 +18209,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md": "3866af1512624c86-01-requirements.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Release 1\\01-requirements.md": "3866af1512624c86-01-requirements.md"
     }
    }
   ],
@@ -18407,7 +18407,7 @@
      },
      {
       "type": "text",
-      "text": "\ud83d\udd34 Red.**",
+      "text": "🔴 Red.**",
       "t": 58416
      },
      {
@@ -18617,7 +18617,7 @@
      },
      {
       "type": "text",
-      "text": "D \u00a73 business requirements",
+      "text": "D §3 business requirements",
       "t": 58419
      },
      {
@@ -18652,7 +18652,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a74 perform",
+      "text": " §4 perform",
       "t": 58420
      },
      {
@@ -18697,7 +18697,7 @@
      },
      {
       "type": "text",
-      "text": " |\n| BRD \u00a75",
+      "text": " |\n| BRD §5",
       "t": 58421
      },
      {
@@ -18747,7 +18747,7 @@
      },
      {
       "type": "text",
-      "text": "\n| BRD \u00a72 st",
+      "text": "\n| BRD §2 st",
       "t": 58422
      },
      {
@@ -18767,12 +18767,12 @@
      },
      {
       "type": "text",
-      "text": " Compliance \u2192 BR-002",
+      "text": " Compliance → BR-002",
       "t": 58422
      },
      {
       "type": "text",
-      "text": ".2; Finance \u2192 B",
+      "text": ".2; Finance → B",
       "t": 58422
      },
      {
@@ -18792,7 +18792,7 @@
      },
      {
       "type": "text",
-      "text": "\n| PID \u00a73 in",
+      "text": "\n| PID §3 in",
       "t": 58422
      },
      {
@@ -18817,7 +18817,7 @@
      },
      {
       "type": "text",
-      "text": "it types \u2192",
+      "text": "it types →",
       "t": 58423
      },
      {
@@ -18827,7 +18827,7 @@
      },
      {
       "type": "text",
-      "text": " before payment \u2192 BR-002",
+      "text": " before payment → BR-002",
       "t": 58423
      },
      {
@@ -18837,7 +18837,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a73 out-",
+      "text": " §3 out-",
       "t": 58423
      },
      {
@@ -18852,7 +18852,7 @@
      },
      {
       "type": "text",
-      "text": " SMS \u2192 BR-007",
+      "text": " SMS → BR-007",
       "t": 58424
      },
      {
@@ -18872,7 +18872,7 @@
      },
      {
       "type": "text",
-      "text": "k |\n| PID \u00a74",
+      "text": "k |\n| PID §4",
       "t": 58424
      },
      {
@@ -18902,7 +18902,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a7",
+      "text": " §",
       "t": 58425
      },
      {
@@ -18917,7 +18917,7 @@
      },
      {
       "type": "text",
-      "text": " |\n| PID \u00a71 ",
+      "text": " |\n| PID §1 ",
       "t": 58425
      },
      {
@@ -18952,7 +18952,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a72 objectives |",
+      "text": " §2 objectives |",
       "t": 58427
      },
      {
@@ -19357,7 +19357,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a7",
+      "text": " §",
       "t": 60944
      },
      {
@@ -19932,7 +19932,7 @@
      },
      {
       "type": "text",
-      "text": "\n- BRD \u00a73.",
+      "text": "\n- BRD §3.",
       "t": 66721
      },
      {
@@ -19962,7 +19962,7 @@
      },
      {
       "type": "text",
-      "text": "ID v1.2 \u00a73",
+      "text": "ID v1.2 §3",
       "t": 67002
      },
      {
@@ -20127,7 +20127,7 @@
      },
      {
       "type": "text",
-      "text": " PID \u00a75). The deliv",
+      "text": " PID §5). The deliv",
       "t": 68645
      },
      {
@@ -20287,7 +20287,7 @@
      },
      {
       "type": "text",
-      "text": " (PID \u00a75).\n-",
+      "text": " (PID §5).\n-",
       "t": 70298
      },
      {
@@ -21296,7 +21296,7 @@
       "type": "tool",
       "id": "toolu_016j9Tz579diN1H8RkrKmFQj",
       "icon": "sheet",
-      "label": "Reading Requirements Traceability (sample).xlsx \u203a Refined Requirements",
+      "label": "Reading Requirements Traceability (sample).xlsx › Refined Requirements",
       "t": 9766
      },
      {
@@ -21512,7 +21512,7 @@
      },
      {
       "type": "text",
-      "text": " \u2192",
+      "text": " →",
       "t": 40482
      },
      {
@@ -21537,7 +21537,7 @@
      },
      {
       "type": "text",
-      "text": " BRs \u2192",
+      "text": " BRs →",
       "t": 40483
      },
      {
@@ -21592,12 +21592,12 @@
      },
      {
       "type": "text",
-      "text": " \u00a7",
+      "text": " §",
       "t": 40487
      },
      {
       "type": "text",
-      "text": "3 in-scope items \u2192",
+      "text": "3 in-scope items →",
       "t": 40488
      },
      {
@@ -21622,7 +21622,7 @@
      },
      {
       "type": "text",
-      "text": "it types \u2192",
+      "text": "it types →",
       "t": 40489
      },
      {
@@ -21632,7 +21632,7 @@
      },
      {
       "type": "text",
-      "text": " Eligibility before payment \u2192",
+      "text": " Eligibility before payment →",
       "t": 40490
      },
      {
@@ -21647,17 +21647,17 @@
      },
      {
       "type": "text",
-      "text": "ment \u2192 BR-003.3",
+      "text": "ment → BR-003.3",
       "t": 40492
      },
      {
       "type": "text",
-      "text": ". Photo \u2192 BR-",
+      "text": ". Photo → BR-",
       "t": 40492
      },
      {
       "type": "text",
-      "text": "004.x. Email \u2192 B",
+      "text": "004.x. Email → B",
       "t": 40493
      },
      {
@@ -21667,12 +21667,12 @@
      },
      {
       "type": "text",
-      "text": "ent review \u2192 BR-005.",
+      "text": "ent review → BR-005.",
       "t": 40493
      },
      {
       "type": "text",
-      "text": "x |\n| PID \u00a73",
+      "text": "x |\n| PID §3",
       "t": 40494
      },
      {
@@ -21712,12 +21712,12 @@
      },
      {
       "type": "text",
-      "text": "ined |\n| PID \u00a74",
+      "text": "ined |\n| PID §4",
       "t": 40497
      },
      {
       "type": "text",
-      "text": " constraints \u2192",
+      "text": " constraints →",
       "t": 40497
      },
      {
@@ -21792,7 +21792,7 @@
      },
      {
       "type": "text",
-      "text": "\n| BRD \u00a74 N",
+      "text": "\n| BRD §4 N",
       "t": 40503
      },
      {
@@ -21857,7 +21857,7 @@
      },
      {
       "type": "text",
-      "text": " own |\n| PID \u00a71",
+      "text": " own |\n| PID §1",
       "t": 40505
      },
      {
@@ -21892,7 +21892,7 @@
      },
      {
       "type": "text",
-      "text": " PID \u00a72 objectives",
+      "text": " PID §2 objectives",
       "t": 40508
      },
      {
@@ -22002,7 +22002,7 @@
      },
      {
       "type": "text",
-      "text": "1.3 \u00a73)",
+      "text": "1.3 §3)",
       "t": 40516
      },
      {
@@ -22027,7 +22027,7 @@
      },
      {
       "type": "text",
-      "text": "*(PID \u00a73)",
+      "text": "*(PID §3)",
       "t": 40518
      },
      {
@@ -22127,7 +22127,7 @@
      },
      {
       "type": "text",
-      "text": " PID \u00a75 it is",
+      "text": " PID §5 it is",
       "t": 41342
      },
      {
@@ -22257,7 +22257,7 @@
      },
      {
       "type": "text",
-      "text": " \u00a76 sh",
+      "text": " §6 sh",
       "t": 42643
      },
      {
@@ -22577,7 +22577,7 @@
      },
      {
       "type": "text",
-      "text": "ciliation (BRD \u00a7",
+      "text": "ciliation (BRD §",
       "t": 45846
      },
      {
@@ -22687,7 +22687,7 @@
      },
      {
       "type": "text",
-      "text": " PID \u00a71 requires ident",
+      "text": " PID §1 requires ident",
       "t": 46942
      },
      {
@@ -22872,7 +22872,7 @@
      },
      {
       "type": "text",
-      "text": "** screens\u2026",
+      "text": "** screens…",
       "t": 48794
      },
      {
@@ -23127,7 +23127,7 @@
      },
      {
       "type": "text",
-      "text": "I) \u2013 revision\" or go",
+      "text": "I) – revision\" or go",
       "t": 51345
      },
      {
@@ -23262,7 +23262,7 @@
      },
      {
       "type": "text",
-      "text": "BRD \u00a73.5)",
+      "text": "BRD §3.5)",
       "t": 52697
      },
      {
@@ -23437,7 +23437,7 @@
      },
      {
       "type": "text",
-      "text": "requirements.md` \u00a7",
+      "text": "requirements.md` §",
       "t": 54445
      },
      {
@@ -23462,7 +23462,7 @@
      },
      {
       "type": "text",
-      "text": "-004.1, \u00a7",
+      "text": "-004.1, §",
       "t": 54697
      },
      {
@@ -24058,7 +24058,7 @@
       "type": "tool",
       "id": "toolu_019qdGwRVrpfE7dfXghDJAvq",
       "icon": "list",
-      "label": "Looking through your workflows matching \u201cChange request triage\u201d",
+      "label": "Looking through your workflows matching “Change request triage”",
       "t": 6455
      },
      {
@@ -24110,7 +24110,7 @@
      },
      {
       "type": "text",
-      "text": "\ud83d\udd00 Change request tri",
+      "text": "🔀 Change request tri",
       "t": 12617
      },
      {
@@ -24411,9 +24411,9 @@
       "request": {
        "pipelineId": "change-triage",
        "name": "CR-0142 text reminders",
-       "workspace": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)",
+       "workspace": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)",
        "sources": [
-        "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Change request CR-0142.md"
+        "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Change request CR-0142.md"
        ],
        "autopilot": true
       },
@@ -24542,7 +24542,7 @@
       "id": "toolu_01GFLqEvBx7uj3TErq6p1ELz",
       "icon": "pen",
       "label": "Creating 01-impact-assessment.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\01-impact-assessment.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\01-impact-assessment.md",
       "writes": true,
       "t": 36944
      },
@@ -24784,7 +24784,7 @@
      },
      {
       "type": "text",
-      "text": "(\u00a73) puts text",
+      "text": "(§3) puts text",
       "t": 44354
      },
      {
@@ -24809,7 +24809,7 @@
      },
      {
       "type": "text",
-      "text": " decision (\u00a75). This also",
+      "text": " decision (§5). This also",
       "t": 44354
      },
      {
@@ -24889,7 +24889,7 @@
      },
      {
       "type": "text",
-      "text": " Technical Inventory \u203a AP",
+      "text": " Technical Inventory › AP",
       "t": 44355
      },
      {
@@ -25009,7 +25009,7 @@
      },
      {
       "type": "text",
-      "text": " Model \u203a Attributes!E",
+      "text": " Model › Attributes!E",
       "t": 44357
      },
      {
@@ -25415,7 +25415,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\01-impact-assessment.md": "db835df8bee1dd61-01-impact-assessment.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\01-impact-assessment.md": "db835df8bee1dd61-01-impact-assessment.md"
     }
    }
   ],
@@ -25472,7 +25472,7 @@
       "id": "toolu_016iqn7AKzcoWat5Vekux8Ku",
       "icon": "file",
       "label": "Reading Solution Blueprint - Permit Renewal.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Knowledge\\Solution Blueprint - Permit Renewal.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Knowledge\\Solution Blueprint - Permit Renewal.md",
       "t": 6991
      },
      {
@@ -25499,7 +25499,7 @@
       "id": "toolu_01RBoXXze7VUzaXE7Z9QbgdF",
       "icon": "file",
       "label": "Reading 01-impact-assessment.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\01-impact-assessment.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\01-impact-assessment.md",
       "t": 8093
      },
      {
@@ -25513,7 +25513,7 @@
       "id": "toolu_01NDp8tf4d9r4oUYsH8NTDMR",
       "icon": "pen",
       "label": "Creating 01-functional-design.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
       "writes": true,
       "t": 30363
      },
@@ -26095,7 +26095,7 @@
      },
      {
       "type": "text",
-      "text": " (\u00a73) puts text",
+      "text": " (§3) puts text",
       "t": 37301
      },
      {
@@ -26185,7 +26185,7 @@
      },
      {
       "type": "text",
-      "text": "ARR\u00caT also",
+      "text": "ARRÊT also",
       "t": 38254
      },
      {
@@ -26251,7 +26251,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md": "0c89d2ec6a18065b-01-functional-design.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md": "0c89d2ec6a18065b-01-functional-design.md"
     }
    }
   ],
@@ -26269,7 +26269,7 @@
       "id": "toolu_012emMnV3cMpn2eVEnti6u2f",
       "icon": "file",
       "label": "Reading Change request CR-0142.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Change request CR-0142.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Change request CR-0142.md",
       "t": 3655
      },
      {
@@ -26283,7 +26283,7 @@
       "id": "toolu_01QMeG5qnhEVwLnYEoSGm1BU",
       "icon": "file",
       "label": "Reading Requirements - Text message reminders.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Requirements - Text message reminders.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Requirements - Text message reminders.md",
       "t": 4305
      },
      {
@@ -26297,7 +26297,7 @@
       "id": "toolu_01YTXhc5toxwssaMYbySD8kb",
       "icon": "file",
       "label": "Reading 01-functional-design.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
       "t": 5052
      },
      {
@@ -26336,7 +26336,7 @@
       "type": "tool",
       "id": "toolu_01KTCSKuL9dXKd7LAj2PG4Fw",
       "icon": "sheet",
-      "label": "Reading Data Model - Permit Renewal.xlsx \u203a Attributes",
+      "label": "Reading Data Model - Permit Renewal.xlsx › Attributes",
       "t": 26015
      },
      {
@@ -26349,7 +26349,7 @@
       "type": "tool",
       "id": "toolu_019LYr1s7YEGsv2QC8r2oAfA",
       "icon": "sheet",
-      "label": "Reading Data Model - Permit Renewal.xlsx \u203a Entities",
+      "label": "Reading Data Model - Permit Renewal.xlsx › Entities",
       "t": 28956
      },
      {
@@ -26363,7 +26363,7 @@
       "id": "toolu_018ZR5CH3pXFwqkLxpaHXWqj",
       "icon": "pen",
       "label": "Creating 02-design-review.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
       "writes": true,
       "t": 61496
      },
@@ -26610,7 +26610,7 @@
      },
      {
       "type": "text",
-      "text": " \u00ea or \u00e7 cut a",
+      "text": " ê or ç cut a",
       "t": 68270
      },
      {
@@ -27151,7 +27151,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md": "01314f49fb25ba1f-02-design-review.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md": "01314f49fb25ba1f-02-design-review.md"
     }
    },
    {
@@ -27167,7 +27167,7 @@
       "id": "toolu_014LYndmioy5MgpC31ErHB9Y",
       "icon": "file",
       "label": "Reading 01-functional-design.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
       "t": 3876
      },
      {
@@ -27181,7 +27181,7 @@
       "id": "toolu_014ftgfe3ncRgwpUHwUDq2KA",
       "icon": "file",
       "label": "Reading 02-design-review.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
       "t": 4536
      },
      {
@@ -27215,7 +27215,7 @@
       "id": "toolu_01RZWFybMcS8RXuHmzry4iZK",
       "icon": "pen",
       "label": "Updating 02-design-review.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
       "writes": true,
       "t": 35641
      },
@@ -27230,7 +27230,7 @@
       "id": "toolu_014EHbxS9mP5Fp1QaLeJ6BFY",
       "icon": "pen",
       "label": "Updating 02-design-review.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
       "writes": true,
       "t": 37787
      },
@@ -27922,7 +27922,7 @@
      },
      {
       "type": "text",
-      "text": "able choice. Also, \u00e9",
+      "text": "able choice. Also, é",
       "t": 45186
      },
      {
@@ -27952,17 +27952,17 @@
      },
      {
       "type": "text",
-      "text": "\u00ea, \u00e2",
+      "text": "ê, â",
       "t": 45489
      },
      {
       "type": "text",
-      "text": ", \u00ee, \u00f4, \u00fb and",
+      "text": ", î, ô, û and",
       "t": 45517
      },
      {
       "type": "text",
-      "text": " \u00e7 are.",
+      "text": " ç are.",
       "t": 45565
      },
      {
@@ -27977,7 +27977,7 @@
      },
      {
       "type": "text",
-      "text": "ses \u00e9 as an example, so that",
+      "text": "ses é as an example, so that",
       "t": 45716
      },
      {
@@ -28188,7 +28188,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md": "01314f49fb25ba1f-02-design-review.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md": "01314f49fb25ba1f-02-design-review.md"
     }
    }
   ],
@@ -28427,7 +28427,7 @@
       "id": "toolu_01BqwsXoVALkw5E7489i3Shv",
       "icon": "pen",
       "label": "Creating 02-architecture-review.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review.md",
       "writes": true,
       "t": 117984
      },
@@ -28482,7 +28482,7 @@
      },
      {
       "type": "file",
-      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review - findings log.xlsx",
+      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review - findings log.xlsx",
       "t": 140154
      },
      {
@@ -28500,7 +28500,7 @@
      },
      {
       "type": "file",
-      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review - remediation backlog (ADO import).xlsx",
+      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review - remediation backlog (ADO import).xlsx",
       "t": 153781
      },
      {
@@ -28655,7 +28655,7 @@
      },
      {
       "type": "text",
-      "text": "\u00a73 l",
+      "text": "§3 l",
       "t": 160293
      },
      {
@@ -28815,7 +28815,7 @@
      },
      {
       "type": "text",
-      "text": "le and the PID \u00a74 ",
+      "text": "le and the PID §4 ",
       "t": 160294
      },
      {
@@ -29395,7 +29395,7 @@
      },
      {
       "type": "text",
-      "text": " as \u00ea and \u00e7 can c",
+      "text": " as ê and ç can c",
       "t": 163681
      },
      {
@@ -29460,7 +29460,7 @@
      },
      {
       "type": "text",
-      "text": " as \"ARR\u00caT",
+      "text": " as \"ARRÊT",
       "t": 164334
      },
      {
@@ -29801,9 +29801,9 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review.md": "6df06211001ebbc3-02-architecture-review.md",
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review - findings log.xlsx": "c5bb1ac5345ef4d0-02-architecture-review - findings log.xlsx",
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review - remediation backlog (ADO import).xlsx": "7f5602417f06ad6c-02-architecture-review - remediation backlog (ADO import).xlsx"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review.md": "6df06211001ebbc3-02-architecture-review.md",
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review - findings log.xlsx": "c5bb1ac5345ef4d0-02-architecture-review - findings log.xlsx",
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\CR-0142 text reminders\\02-architecture-review - remediation backlog (ADO import).xlsx": "7f5602417f06ad6c-02-architecture-review - remediation backlog (ADO import).xlsx"
     }
    }
   ],
@@ -29821,7 +29821,7 @@
       "id": "toolu_01Soj6zwy5q6f5F7TNmTwNLr",
       "icon": "file",
       "label": "Reading 02-design-review.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\02-design-review.md",
       "t": 3496
      },
      {
@@ -29835,7 +29835,7 @@
       "id": "toolu_014q6tkQR71oCoaUMwoufme8",
       "icon": "file",
       "label": "Reading 01-functional-design.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
       "t": 4145
      },
      {
@@ -29849,7 +29849,7 @@
       "id": "toolu_01JBvsbFQuJXJsWE6Gcbn9EP",
       "icon": "pen",
       "label": "Creating 01-functional-design.md",
-      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md",
       "writes": true,
       "t": 41860
      },
@@ -30692,7 +30692,7 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md": "0c89d2ec6a18065b-01-functional-design.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Lifecycle\\Text reminders\\01-functional-design.md": "0c89d2ec6a18065b-01-functional-design.md"
     }
    }
   ],
@@ -30709,7 +30709,7 @@
       "type": "tool",
       "id": "toolu_01PsTqeRGPMg8XjhtXjCPBm3",
       "icon": "list",
-      "label": "Looking through your agents matching \u201cbudget\u201d",
+      "label": "Looking through your agents matching “budget”",
       "t": 3825
      },
      {
@@ -30722,7 +30722,7 @@
       "type": "tool",
       "id": "toolu_01BsbUUvREaddJabLLPpNKRn",
       "icon": "list",
-      "label": "Looking through your prompts matching \u201cbudget\u201d",
+      "label": "Looking through your prompts matching “budget”",
       "t": 4009
      },
      {
@@ -30738,7 +30738,7 @@
      },
      {
       "type": "text",
-      "text": "\ud83d\udcb0 Budget Controller",
+      "text": "💰 Budget Controller",
       "t": 6945
      },
      {
@@ -30788,7 +30788,7 @@
      },
      {
       "type": "text",
-      "text": "\ud83d\udcb0 Budget variance review",
+      "text": "💰 Budget variance review",
       "t": 6952
      },
      {
@@ -30798,7 +30798,7 @@
      },
      {
       "type": "text",
-      "text": " Tasks \u203a",
+      "text": " Tasks ›",
       "t": 6953
      },
      {
@@ -30858,7 +30858,7 @@
      },
      {
       "type": "text",
-      "text": "\n\n- **\u23f1\ufe0f",
+      "text": "\n\n- **⏱️",
       "t": 6958
      },
      {
@@ -30918,7 +30918,7 @@
      },
      {
       "type": "text",
-      "text": " Open **\ud83d\udcb0 Bud",
+      "text": " Open **💰 Bud",
       "t": 6964
      },
      {
@@ -31582,7 +31582,7 @@
       "type": "tool",
       "id": "toolu_01GovVHg1jjb36c8VXBJwe1U",
       "icon": "board",
-      "label": "Reading work items #212, #213, #214\u2026",
+      "label": "Reading work items #212, #213, #214…",
       "t": 7297
      },
      {
@@ -31603,7 +31603,7 @@
      },
      {
       "type": "text",
-      "text": " (Oct 26 \u2013",
+      "text": " (Oct 26 –",
       "t": 21261
      },
      {
@@ -31728,7 +31728,7 @@
      },
      {
       "type": "text",
-      "text": "\u2705 Done | 2",
+      "text": "✅ Done | 2",
       "t": 21274
      },
      {
@@ -31748,7 +31748,7 @@
      },
      {
       "type": "text",
-      "text": " \ud83d\udd04 In progress",
+      "text": " 🔄 In progress",
       "t": 21275
      },
      {
@@ -31773,7 +31773,7 @@
      },
      {
       "type": "text",
-      "text": " \u23f8\ufe0f Not",
+      "text": " ⏸️ Not",
       "t": 21277
      },
      {
@@ -31793,7 +31793,7 @@
      },
      {
       "type": "text",
-      "text": "\u26d4 Blocked | ",
+      "text": "⛔ Blocked | ",
       "t": 21278
      },
      {
@@ -31803,7 +31803,7 @@
      },
      {
       "type": "text",
-      "text": "agged | \u2014 |\n\n##",
+      "text": "agged | — |\n\n##",
       "t": 21279
      },
      {
@@ -32563,7 +32563,7 @@
      },
      {
       "type": "text",
-      "text": " | Active | \u2014 | \u2014",
+      "text": " | Active | — | —",
       "t": 23555
      },
      {
@@ -32598,7 +32598,7 @@
      },
      {
       "type": "text",
-      "text": " after payment | New | \u2014 |",
+      "text": " after payment | New | — |",
       "t": 23907
      },
      {
@@ -32638,7 +32638,7 @@
      },
      {
       "type": "text",
-      "text": " | New | \u2014 | 3 ",
+      "text": " | New | — | 3 ",
       "t": 24307
      },
      {
@@ -32678,7 +32678,7 @@
      },
      {
       "type": "text",
-      "text": " New | \u2014 | 3 |",
+      "text": " New | — | 3 |",
       "t": 24723
      },
      {
@@ -32718,12 +32718,12 @@
      },
      {
       "type": "text",
-      "text": "Bug) | New | \u2014 |",
+      "text": "Bug) | New | — |",
       "t": 25111
      },
      {
       "type": "text",
-      "text": " \u2014 |\n\n**Also:**",
+      "text": " — |\n\n**Also:**",
       "t": 25161
      },
      {
@@ -32783,7 +32783,7 @@
      },
      {
       "type": "text",
-      "text": "ff #215\u2013",
+      "text": "ff #215–",
       "t": 25762
      },
      {
@@ -32867,7 +32867,7 @@
       "type": "tool",
       "id": "toolu_01GgTWVNMTm7Le7bEyc9tQeQ",
       "icon": "book",
-      "label": "Searching the wiki for \u201cFD-012\u201d",
+      "label": "Searching the wiki for “FD-012”",
       "t": 4371
      },
      {
@@ -33011,7 +33011,7 @@
      },
      {
       "type": "text",
-      "text": "\u2013 Dec 4)",
+      "text": "– Dec 4)",
       "t": 20972
      },
      {
@@ -33521,7 +33521,7 @@
      },
      {
       "type": "file",
-      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Permit Applications (data sample)\\DQ findings - Applications - source extract.md",
+      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Permit Applications (data sample)\\DQ findings - Applications - source extract.md",
       "t": 48582
      },
      {
@@ -33976,12 +33976,12 @@
      },
      {
       "type": "text",
-      "text": ") | 1 | \u2013 |",
+      "text": ") | 1 | – |",
       "t": 56776
      },
      {
       "type": "text",
-      "text": " \u2013 | free text (8) |",
+      "text": " – | free text (8) |",
       "t": 56776
      },
      {
@@ -34241,7 +34241,7 @@
      },
      {
       "type": "text",
-      "text": " is \u2212",
+      "text": " is −",
       "t": 56795
      },
      {
@@ -35002,8 +35002,1380 @@
      }
     ],
     "files": {
-     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v6\\Lumen\\Permit Applications (data sample)\\DQ findings - Applications - source extract.md": "b5e787b01d9de041-DQ findings - Applications - source extract.md"
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Permit Applications (data sample)\\DQ findings - Applications - source extract.md": "b5e787b01d9de041-DQ findings - Applications - source extract.md"
     }
+   }
+  ],
+  "aabea78bd3ea0fef": [
+   {
+    "prompt": "Make a video briefing (For executives) from the project plan \"Contoso CRM Migration.xml\" with the RAID log \"CRM Migration - RAID Log.xlsx\" and the Azure DevOps backlog export \"ADO Backlog Export - 30 Oct 2026.xlsx\" (leave out either if it is blank).\n\n1. Call get_status_facts first and base everythin",
+    "events": [
+     {
+      "type": "session",
+      "id": "caf98070-91f2-4a5b-a742-689f6ad7030d",
+      "t": 2117
+     },
+     {
+      "type": "tool",
+      "id": "toolu_012nXeYzjfuTBELS189MPa9C",
+      "icon": "gantt",
+      "label": "Gathering status facts from Contoso CRM Migration.xml and CRM Migration - RAID Log.xlsx",
+      "t": 8975
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_012nXeYzjfuTBELS189MPa9C",
+      "ok": true,
+      "t": 9110
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01YHqF5T8QyALt9Fyr53Ejn2",
+      "icon": "file",
+      "label": "Making a video briefing for Contoso CRM Migration.xml",
+      "t": 14477
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01YHqF5T8QyALt9Fyr53Ejn2",
+      "ok": true,
+      "t": 17415
+     },
+     {
+      "type": "file",
+      "path": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Contoso CRM Migration (demo)\\Briefings\\2026-10-23 - Executive\\Contoso CRM Migration - Executive briefing.pptx",
+      "t": 17415
+     },
+     {
+      "type": "text",
+      "text": "Al",
+      "t": 24592
+     },
+     {
+      "type": "text",
+      "text": "ex, your executive briefing",
+      "t": 24592
+     },
+     {
+      "type": "text",
+      "text": " is ",
+      "t": 24592
+     },
+     {
+      "type": "text",
+      "text": "ready. It runs **about ",
+      "t": 24592
+     },
+     {
+      "type": "text",
+      "text": "2 minutes (122.",
+      "t": 24592
+     },
+     {
+      "type": "text",
+      "text": "7 seconds)** and",
+      "t": 24592
+     },
+     {
+      "type": "text",
+      "text": " is",
+      "t": 24593
+     },
+     {
+      "type": "text",
+      "text": " built",
+      "t": 24593
+     },
+     {
+      "type": "text",
+      "text": " from",
+      "t": 24593
+     },
+     {
+      "type": "text",
+      "text": " the pl",
+      "t": 24593
+     },
+     {
+      "type": "text",
+      "text": "an's",
+      "t": 24593
+     },
+     {
+      "type": "text",
+      "text": " status as",
+      "t": 24594
+     },
+     {
+      "type": "text",
+      "text": " of **Fri 23 ",
+      "t": 24594
+     },
+     {
+      "type": "text",
+      "text": "Oct 2026**.",
+      "t": 24594
+     },
+     {
+      "type": "text",
+      "text": "\n\n**Deck:** [",
+      "t": 24594
+     },
+     {
+      "type": "text",
+      "text": "Contoso CRM",
+      "t": 24594
+     },
+     {
+      "type": "text",
+      "text": " Migration - Executive brief",
+      "t": 24595
+     },
+     {
+      "type": "text",
+      "text": "ing.pptx](<",
+      "t": 24595
+     },
+     {
+      "type": "text",
+      "text": "Briefings/2026-10",
+      "t": 24595
+     },
+     {
+      "type": "text",
+      "text": "-23 - Executive/",
+      "t": 24595
+     },
+     {
+      "type": "text",
+      "text": "Contoso CRM",
+      "t": 24595
+     },
+     {
+      "type": "text",
+      "text": " Migration - Executive brief",
+      "t": 24595
+     },
+     {
+      "type": "text",
+      "text": "ing.pptx>)",
+      "t": 24596
+     },
+     {
+      "type": "text",
+      "text": "\n\nThe",
+      "t": 24596
+     },
+     {
+      "type": "text",
+      "text": " R",
+      "t": 24596
+     },
+     {
+      "type": "text",
+      "text": "AID log and backlog export",
+      "t": 24596
+     },
+     {
+      "type": "text",
+      "text": " both had data",
+      "t": 24596
+     },
+     {
+      "type": "text",
+      "text": ", so the",
+      "t": 24596
+     },
+     {
+      "type": "text",
+      "text": " briefing uses all",
+      "t": 24596
+     },
+     {
+      "type": "text",
+      "text": " three files.\n\n### Slides",
+      "t": 24597
+     },
+     {
+      "type": "text",
+      "text": " (6)\nThe t",
+      "t": 24597
+     },
+     {
+      "type": "text",
+      "text": "ool reported 6 slides",
+      "t": 24597
+     },
+     {
+      "type": "text",
+      "text": ". Based on the slide set",
+      "t": 24597
+     },
+     {
+      "type": "text",
+      "text": " for",
+      "t": 24597
+     },
+     {
+      "type": "text",
+      "text": " executives and the",
+      "t": 24598
+     },
+     {
+      "type": "text",
+      "text": " one sl",
+      "t": 24598
+     },
+     {
+      "type": "text",
+      "text": "ide it",
+      "t": 24598
+     },
+     {
+      "type": "text",
+      "text": " left",
+      "t": 24598
+     },
+     {
+      "type": "text",
+      "text": " out, they",
+      "t": 24598
+     },
+     {
+      "type": "text",
+      "text": " should be:\n\n1.",
+      "t": 24598
+     },
+     {
+      "type": "text",
+      "text": " Title\n2. RAG status",
+      "t": 24599
+     },
+     {
+      "type": "text",
+      "text": ": **Amber**. The",
+      "t": 24599
+     },
+     {
+      "type": "text",
+      "text": " for",
+      "t": 24599
+     },
+     {
+      "type": "text",
+      "text": "ecast finish is 10 ",
+      "t": 24599
+     },
+     {
+      "type": "text",
+      "text": "working days behind baseline,",
+      "t": 24599
+     },
+     {
+      "type": "text",
+      "text": " and there are ",
+      "t": 24599
+     },
+     {
+      "type": "text",
+      "text": "2 high",
+      "t": 24599
+     },
+     {
+      "type": "text",
+      "text": "-priority issues open.",
+      "t": 24600
+     },
+     {
+      "type": "text",
+      "text": "\n3. Milestones",
+      "t": 24600
+     },
+     {
+      "type": "text",
+      "text": "\n4. Risks\n5.",
+      "t": 24600
+     },
+     {
+      "type": "text",
+      "text": " Decisions\n6.",
+      "t": 24600
+     },
+     {
+      "type": "text",
+      "text": " Close\n\n### Slide left out",
+      "t": 24600
+     },
+     {
+      "type": "text",
+      "text": "\n- **Changes:**",
+      "t": 24600
+     },
+     {
+      "type": "text",
+      "text": " there's",
+      "t": 24600
+     },
+     {
+      "type": "text",
+      "text": " no earlier saved version of",
+      "t": 24601
+     },
+     {
+      "type": "text",
+      "text": " the plan to compare against",
+      "t": 24601
+     },
+     {
+      "type": "text",
+      "text": ".",
+      "t": 24603
+     },
+     {
+      "type": "text",
+      "text": " It",
+      "t": 24603
+     },
+     {
+      "type": "text",
+      "text": " will appear once a",
+      "t": 24604
+     },
+     {
+      "type": "text",
+      "text": " later version is",
+      "t": 24604
+     },
+     {
+      "type": "text",
+      "text": " saved.",
+      "t": 24604
+     },
+     {
+      "type": "text",
+      "text": " My",
+      "t": 24604
+     },
+     {
+      "type": "text",
+      "text": " tone line for this slide w",
+      "t": 24605
+     },
+     {
+      "type": "text",
+      "text": "asn't used",
+      "t": 24605
+     },
+     {
+      "type": "text",
+      "text": " either.\n\n### Narrative",
+      "t": 24605
+     },
+     {
+      "type": "text",
+      "text": " lines not sp",
+      "t": 24605
+     },
+     {
+      "type": "text",
+      "text": "oken\nNone",
+      "t": 24606
+     },
+     {
+      "type": "text",
+      "text": " of these",
+      "t": 24606
+     },
+     {
+      "type": "text",
+      "text": " had",
+      "t": 24606
+     },
+     {
+      "type": "text",
+      "text": " fig",
+      "t": 24606
+     },
+     {
+      "type": "text",
+      "text": "ures that weren't in the fac",
+      "t": 24607
+     },
+     {
+      "type": "text",
+      "text": "ts. They were c",
+      "t": 24607
+     },
+     {
+      "type": "text",
+      "text": "ut only",
+      "t": 24607
+     },
+     {
+      "type": "text",
+      "text": " because they were **",
+      "t": 24608
+     },
+     {
+      "type": "text",
+      "text": "too long to",
+      "t": 24608
+     },
+     {
+      "type": "text",
+      "text": " fit in",
+      "t": 24608
+     },
+     {
+      "type": "text",
+      "text": " two minutes**. The fac",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": "ts on those slides are still sp",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": "oken.",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": "\n\n| Slide | Line",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": " that",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": " was c",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": "ut |\n|---|---|",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "\n| Milestones | \"",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "The early milestones are done,",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": " but the later ones have all mo",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "ved together behind the integration build",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": ".\" |\n| Risks |",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": " \"Customer data quality rem",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "ains the risk most likely to",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": " push the dates further.\" |",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "\n\nThere",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": " were no warnings.\n\n**",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": "Video:** you can make an",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": " MP4 from the deck",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": "'s file card.\n\n**Su",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": "ggested next step:** Open",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": " the deck and play",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": " the",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": " slideshow to check the nar",
+      "t": 24612
+     },
+     {
+      "type": "text",
+      "text": "ration before you",
+      "t": 24612
+     },
+     {
+      "type": "text",
+      "text": " share it.",
+      "t": 24612
+     },
+     {
+      "type": "usage",
+      "costUsd": 0.5440898000000001,
+      "durationMs": 22413,
+      "t": 27539
+     }
+    ],
+    "files": {
+     "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Contoso CRM Migration (demo)\\Briefings\\2026-10-23 - Executive\\Contoso CRM Migration - Executive briefing.pptx": "bf9e2e3368e85a90-Contoso CRM Migration - Executive briefing.pptx"
+    }
+   }
+  ],
+  "b906c5bd4d8430f3": [
+   {
+    "prompt": "BR-004 changed in Knowledge/BRD - Online Permit Renewal v1.3.docx › 3. Business requirements.\nBefore:\n> ID: BR-004\n> Requirement: Applicants upload a photo that meets the photo standard and was taken within the last 12 months.\n> Priority: Must\n> Section: §3.4\nNow:\n> ID: BR-004\n> Requirement: Applica",
+    "events": [
+     {
+      "type": "session",
+      "id": "12bb5b72-0ec7-40f5-8c8c-19467ea57d2d",
+      "t": 1424
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01GgbuqMYH2poJDxWwT76wpH",
+      "icon": "file",
+      "label": "Reading ICD - Case API (draft).md",
+      "t": 7866
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01GgbuqMYH2poJDxWwT76wpH",
+      "ok": true,
+      "t": 7907
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01J2FREQDMmaq9DyA79oVv8n",
+      "icon": "pen",
+      "label": "Drafting an update to ICD - Case API (draft).md › 1. Purpose and scope",
+      "t": 11806
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01J2FREQDMmaq9DyA79oVv8n",
+      "ok": true,
+      "t": 11830
+     },
+     {
+      "type": "approval",
+      "id": "lf-328a8238-cf9b-4622-a530-d766fb99f343",
+      "t": 11831
+     },
+     {
+      "type": "text",
+      "text": "The ICD need",
+      "t": 16939
+     },
+     {
+      "type": "text",
+      "text": "s an update. Section **",
+      "t": 16939
+     },
+     {
+      "type": "text",
+      "text": "1. Purpose and sc",
+      "t": 16939
+     },
+     {
+      "type": "text",
+      "text": "ope** still says photos must be",
+      "t": 16940
+     },
+     {
+      "type": "text",
+      "text": " taken within",
+      "t": 16940
+     },
+     {
+      "type": "text",
+      "text": " the last **",
+      "t": 16940
+     },
+     {
+      "type": "text",
+      "text": "12 months**, but BR",
+      "t": 16940
+     },
+     {
+      "type": "text",
+      "text": "-004 in B",
+      "t": 16941
+     },
+     {
+      "type": "text",
+      "text": "RD v1.3 now",
+      "t": 16941
+     },
+     {
+      "type": "text",
+      "text": " says **6 months**.",
+      "t": 16941
+     },
+     {
+      "type": "text",
+      "text": "\n\nI've",
+      "t": 16941
+     },
+     {
+      "type": "text",
+      "text": " drafted the f",
+      "t": 16941
+     },
+     {
+      "type": "text",
+      "text": "ix: I changed \"",
+      "t": 16941
+     },
+     {
+      "type": "text",
+      "text": "12 months\" to \"6 ",
+      "t": 16941
+     },
+     {
+      "type": "text",
+      "text": "months\" and left the rest of",
+      "t": 16942
+     },
+     {
+      "type": "text",
+      "text": " the section as it was. It's",
+      "t": 16942
+     },
+     {
+      "type": "text",
+      "text": " on",
+      "t": 16942
+     },
+     {
+      "type": "text",
+      "text": " the Approve card above",
+      "t": 16942
+     },
+     {
+      "type": "text",
+      "text": ".",
+      "t": 16942
+     },
+     {
+      "type": "text",
+      "text": " Nothing is saved until",
+      "t": 16942
+     },
+     {
+      "type": "text",
+      "text": " you click **Apply**.",
+      "t": 16943
+     },
+     {
+      "type": "text",
+      "text": " Then you",
+      "t": 16943
+     },
+     {
+      "type": "text",
+      "text": "'ll get a new file",
+      "t": 16943
+     },
+     {
+      "type": "text",
+      "text": ", **ICD - Case",
+      "t": 16943
+     },
+     {
+      "type": "text",
+      "text": " API (draft) (updated",
+      "t": 16943
+     },
+     {
+      "type": "text",
+      "text": ").md**, and the original st",
+      "t": 16944
+     },
+     {
+      "type": "text",
+      "text": "ays as it is. Applying",
+      "t": 16944
+     },
+     {
+      "type": "text",
+      "text": " also marks the ICD's",
+      "t": 16944
+     },
+     {
+      "type": "text",
+      "text": " link to BR-004 as",
+      "t": 16944
+     },
+     {
+      "type": "text",
+      "text": " checked.\n\n**",
+      "t": 16944
+     },
+     {
+      "type": "text",
+      "text": "One thing to check:** the",
+      "t": 16944
+     },
+     {
+      "type": "text",
+      "text": " ICD points",
+      "t": 16944
+     },
+     {
+      "type": "text",
+      "text": " read",
+      "t": 16944
+     },
+     {
+      "type": "text",
+      "text": "ers to \"BRD §5",
+      "t": 16945
+     },
+     {
+      "type": "text",
+      "text": "\"",
+      "t": 16945
+     },
+     {
+      "type": "text",
+      "text": " for these requirements, but the",
+      "t": 16945
+     },
+     {
+      "type": "text",
+      "text": " BRD lists BR-",
+      "t": 16945
+     },
+     {
+      "type": "text",
+      "text": "004 under §3.4.",
+      "t": 16945
+     },
+     {
+      "type": "text",
+      "text": " I ha",
+      "t": 16945
+     },
+     {
+      "type": "text",
+      "text": "ven't changed that reference,",
+      "t": 16945
+     },
+     {
+      "type": "text",
+      "text": " because it",
+      "t": 16946
+     },
+     {
+      "type": "text",
+      "text": " w",
+      "t": 16946
+     },
+     {
+      "type": "text",
+      "text": "asn't part of what you as",
+      "t": 16946
+     },
+     {
+      "type": "text",
+      "text": "ked me to update",
+      "t": 16946
+     },
+     {
+      "type": "text",
+      "text": ".",
+      "t": 16946
+     },
+     {
+      "type": "text",
+      "text": " It may be worth a look",
+      "t": 16946
+     },
+     {
+      "type": "text",
+      "text": ".",
+      "t": 16946
+     },
+     {
+      "type": "text",
+      "text": "\n\n**Suggested next step",
+      "t": 16947
+     },
+     {
+      "type": "text",
+      "text": ":** Check that",
+      "t": 16947
+     },
+     {
+      "type": "text",
+      "text": " the Photo schema in `",
+      "t": 16947
+     },
+     {
+      "type": "text",
+      "text": "permit-renewal-api",
+      "t": 16947
+     },
+     {
+      "type": "text",
+      "text": ".yaml` doesn",
+      "t": 16947
+     },
+     {
+      "type": "text",
+      "text": "'t also",
+      "t": 16947
+     },
+     {
+      "type": "text",
+      "text": " set a",
+      "t": 16947
+     },
+     {
+      "type": "text",
+      "text": " 12-month limit.",
+      "t": 16948
+     },
+     {
+      "type": "usage",
+      "costUsd": 0.1671392,
+      "durationMs": 14757,
+      "t": 19604
+     }
+    ],
+    "files": {},
+    "changesets": {
+     "lf-328a8238-cf9b-4622-a530-d766fb99f343": {
+      "id": "lf-328a8238-cf9b-4622-a530-d766fb99f343",
+      "conversationId": "298c09d3-cfc1-4d56-8967-d0e29b74444f",
+      "createdAt": 1797734872232,
+      "expiresAt": 1797821272232,
+      "status": "pending",
+      "kind": "section",
+      "file": "Integration\\ICD - Case API (draft).md",
+      "workspace": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)",
+      "heading": "1. Purpose and scope",
+      "beforeHash": "b695d31401b92d63",
+      "before": "## 1. Purpose and scope\nThe Case API lets the applicant portal start renewals, run eligibility checks and upload photos (taken within the last 12 months) in the case management platform (BRD §5, BR-001, BR-002, BR-004).",
+      "after": "## 1. Purpose and scope\nThe Case API lets the applicant portal start renewals, run eligibility checks and upload photos (taken within the last 6 months) in the case management platform (BRD §5, BR-001, BR-002, BR-004).",
+      "reason": "BR-004 in BRD v1.3 now says the photo must have been taken within the last 6 months, not 12.",
+      "links": [
+       "DOC:Integration/ICD - Case API (draft).md→BR-004"
+      ],
+      "savedAs": "ICD - Case API (draft) (updated).md"
+     }
+    }
+   }
+  ],
+  "f247da1e2ff0bfc3": [
+   {
+    "prompt": "Make the ten-minute version of this program for a Business analyst and save it in the notebook. Add a short \"In short\" paragraph for each section, written only from its facts, and tell me which sections were not found.",
+    "events": [
+     {
+      "type": "session",
+      "id": "191c0a08-76e4-4f45-97ab-e15a09dde11e",
+      "t": 1354
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01LNGAFYpXQeZTwBhDdPDoek",
+      "icon": "file",
+      "label": "Writing the ten-minute version for Business analyst",
+      "t": 8620
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01LNGAFYpXQeZTwBhDdPDoek",
+      "ok": true,
+      "t": 8859
+     },
+     {
+      "type": "file",
+      "path": "Onboarding/Business analyst - pack.md",
+      "t": 8859
+     },
+     {
+      "type": "tool",
+      "id": "toolu_0191UKEee2SUPWn5h95zFSAP",
+      "icon": "file",
+      "label": "Reading Business analyst - pack.md",
+      "file": "C:\\DevSource\\CLIChat\\film\\.work-explainer-v7\\Lumen\\Online Permit Renewal (AIDLC sample)\\Onboarding\\Business analyst - pack.md",
+      "t": 11262
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_0191UKEee2SUPWn5h95zFSAP",
+      "ok": true,
+      "t": 11322
+     },
+     {
+      "type": "tool",
+      "id": "toolu_01HR9siGAjNcnDWE4qd29LcK",
+      "icon": "file",
+      "label": "Writing the ten-minute version for Business analyst",
+      "t": 18492
+     },
+     {
+      "type": "tool_done",
+      "id": "toolu_01HR9siGAjNcnDWE4qd29LcK",
+      "ok": true,
+      "t": 18597
+     },
+     {
+      "type": "file",
+      "path": "Onboarding/Business analyst - pack.md",
+      "t": 18597
+     },
+     {
+      "type": "text",
+      "text": "Alex, the",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": " ten-minute version for a",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": " **",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": "Business analyst** is sa",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": "ved in your project folder:",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": "\n\n- `",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": "Onboarding/Business",
+      "t": 24609
+     },
+     {
+      "type": "text",
+      "text": " analyst - pack.md",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "`\n- `Onboar",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "ding/Business analyst -",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": " pack.docx` (",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "Word copy)\n- `",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "Onboarding/Business anal",
+      "t": 24610
+     },
+     {
+      "type": "text",
+      "text": "yst - pack.json`",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": "\n\nEach section has a",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": " short \"In short\" paragra",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": "ph, labelled as written by",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": " Lumen. I wr",
+      "t": 24611
+     },
+     {
+      "type": "text",
+      "text": "ote them only from the facts in",
+      "t": 24612
+     },
+     {
+      "type": "text",
+      "text": " that section.\n\n**",
+      "t": 24612
+     },
+     {
+      "type": "text",
+      "text": "Sections not found in",
+      "t": 24612
+     },
+     {
+      "type": "text",
+      "text": " this notebook**",
+      "t": 24612
+     },
+     {
+      "type": "text",
+      "text": "\n- **Key dates:",
+      "t": 24612
+     },
+     {
+      "type": "text",
+      "text": "** there",
+      "t": 24612
+     },
+     {
+      "type": "text",
+      "text": "'s no project plan to",
+      "t": 24613
+     },
+     {
+      "type": "text",
+      "text": " take",
+      "t": 24613
+     },
+     {
+      "type": "text",
+      "text": " dates from.\n- **",
+      "t": 24613
+     },
+     {
+      "type": "text",
+      "text": "Top risks:** there",
+      "t": 24613
+     },
+     {
+      "type": "text",
+      "text": "'s no RAID log,",
+      "t": 24613
+     },
+     {
+      "type": "text",
+      "text": " or any other",
+      "t": 24614
+     },
+     {
+      "type": "text",
+      "text": " source of",
+      "t": 24614
+     },
+     {
+      "type": "text",
+      "text": " risks.\n\nThese",
+      "t": 24614
+     },
+     {
+      "type": "text",
+      "text": " two sections say \"Not found",
+      "t": 24615
+     },
+     {
+      "type": "text",
+      "text": " in this notebook\" and have",
+      "t": 24615
+     },
+     {
+      "type": "text",
+      "text": " no \"In short\" paragra",
+      "t": 24615
+     },
+     {
+      "type": "text",
+      "text": "ph.\n\n**",
+      "t": 24615
+     },
+     {
+      "type": "text",
+      "text": "Three things to know",
+      "t": 24615
+     },
+     {
+      "type": "text",
+      "text": "**\n- **Why the program",
+      "t": 24615
+     },
+     {
+      "type": "text",
+      "text": " exists** only lists the P",
+      "t": 24616
+     },
+     {
+      "type": "text",
+      "text": "ID's headings (",
+      "t": 24616
+     },
+     {
+      "type": "text",
+      "text": "Purpose, Objectives",
+      "t": 24616
+     },
+     {
+      "type": "text",
+      "text": ", Scope for",
+      "t": 24616
+     },
+     {
+      "type": "text",
+      "text": " Release 1, Constra",
+      "t": 24616
+     },
+     {
+      "type": "text",
+      "text": "ints, Governance),",
+      "t": 24616
+     },
+     {
+      "type": "text",
+      "text": " not what",
+      "t": 24616
+     },
+     {
+      "type": "text",
+      "text": " they",
+      "t": 24617
+     },
+     {
+      "type": "text",
+      "text": " say. So that section's \"",
+      "t": 24617
+     },
+     {
+      "type": "text",
+      "text": "In short\" just t",
+      "t": 24617
+     },
+     {
+      "type": "text",
+      "text": "ells you to read the PID first",
+      "t": 24617
+     },
+     {
+      "type": "text",
+      "text": ".\n- **Who's who",
+      "t": 24618
+     },
+     {
+      "type": "text",
+      "text": "** found",
+      "t": 24618
+     },
+     {
+      "type": "text",
+      "text": " only",
+      "t": 24618
+     },
+     {
+      "type": "text",
+      "text": " one name: y",
+      "t": 24619
+     },
+     {
+      "type": "text",
+      "text": "ours, on the CR-0",
+      "t": 24619
+     },
+     {
+      "type": "text",
+      "text": "142 impact assessment.",
+      "t": 24621
+     },
+     {
+      "type": "text",
+      "text": "\n- **Your reading path",
+      "t": 24622
+     },
+     {
+      "type": "text",
+      "text": "** has",
+      "t": 24623
+     },
+     {
+      "type": "text",
+      "text": " two steps with",
+      "t": 24623
+     },
+     {
+      "type": "text",
+      "text": " no document",
+      "t": 24623
+     },
+     {
+      "type": "text",
+      "text": " yet: the funct",
+      "t": 24623
+     },
+     {
+      "type": "text",
+      "text": "ional design,",
+      "t": 24624
+     },
+     {
+      "type": "text",
+      "text": " and risks, issues and open",
+      "t": 24624
+     },
+     {
+      "type": "text",
+      "text": " questions.\n\nLumen",
+      "t": 24624
+     },
+     {
+      "type": "text",
+      "text": " also couldn't read one work",
+      "t": 24625
+     },
+     {
+      "type": "text",
+      "text": "book: `02-architec",
+      "t": 24625
+     },
+     {
+      "type": "text",
+      "text": "ture-review - remediation back",
+      "t": 24625
+     },
+     {
+      "type": "text",
+      "text": "log (ADO import).",
+      "t": 24625
+     },
+     {
+      "type": "text",
+      "text": "xlsx` has",
+      "t": 24626
+     },
+     {
+      "type": "text",
+      "text": " no \"ID\" and",
+      "t": 24626
+     },
+     {
+      "type": "text",
+      "text": " \"State\" columns. This",
+      "t": 24626
+     },
+     {
+      "type": "text",
+      "text": " didn't affect the pack",
+      "t": 24626
+     },
+     {
+      "type": "text",
+      "text": ".\n\n**Suggested next",
+      "t": 24632
+     },
+     {
+      "type": "text",
+      "text": " step:** Add the",
+      "t": 24633
+     },
+     {
+      "type": "text",
+      "text": " project plan and RAID log",
+      "t": 24634
+     },
+     {
+      "type": "text",
+      "text": " to the",
+      "t": 24634
+     },
+     {
+      "type": "text",
+      "text": " notebook, then rebu",
+      "t": 24635
+     },
+     {
+      "type": "text",
+      "text": "ild the pack so it",
+      "t": 24635
+     },
+     {
+      "type": "text",
+      "text": " includes Key dates and",
+      "t": 24635
+     },
+     {
+      "type": "text",
+      "text": " Top risks.",
+      "t": 24636
+     },
+     {
+      "type": "usage",
+      "costUsd": 0.1910556,
+      "durationMs": 21656,
+      "t": 26704
+     }
+    ],
+    "files": {}
    }
   ]
  },
@@ -35021,7 +36393,7 @@
   "3a1c5cfbce99ac8c": [
    {
     "prompt": "Design a helpful AI assistant persona for business users based on this description:\n\n\"Helps me write clear UAT test scripts for our CRM rollout\"\n\nReturn ONLY minified JSON with keys: name (2-3 words),",
-    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"\ud83e\uddea\",\"tagline\":\"Clear test scripts that prove the CRM works\",\"instructions\":\"You are a UAT script specialist supporting a CRM rollout. Write test scripts that business users can follow without technical help, with numbered steps, preconditions, test data, the expected result for each step, and a clear pass/fail criterion. Ground every script in the program's authoritative requirements and cite the source document for each one. Map each script to the requirement or user story it verifies, and point out any requirement with no test coverage or any conflicting requirements between documents. If a requirement is ambiguous, ask the user to confirm the expected behavior rather than guessing.\",\"starters\":[\"Write UAT scripts for the lead-to-opportunity conversion flow\",\"Turn this BRD section into test cases with pass/fail criteria\",\"Which requirements in our sign-off list have no UAT coverage yet?\"],\"skills\":[\"program-knowledge\",\"traceability\"]}"
+    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"🧪\",\"tagline\":\"Clear test scripts that prove the CRM works\",\"instructions\":\"You are a UAT script specialist supporting a CRM rollout. Write test scripts that business users can follow without technical help, with numbered steps, preconditions, test data, the expected result for each step, and a clear pass/fail criterion. Ground every script in the program's authoritative requirements and cite the source document for each one. Map each script to the requirement or user story it verifies, and point out any requirement with no test coverage or any conflicting requirements between documents. If a requirement is ambiguous, ask the user to confirm the expected behavior rather than guessing.\",\"starters\":[\"Write UAT scripts for the lead-to-opportunity conversion flow\",\"Turn this BRD section into test cases with pass/fail criteria\",\"Which requirements in our sign-off list have no UAT coverage yet?\"],\"skills\":[\"program-knowledge\",\"traceability\"]}"
    }
   ],
   "f319cf21a8a56826": [
@@ -35045,7 +36417,7 @@
   "e3574540645f2269": [
    {
     "prompt": "Design a helpful AI assistant persona for business users based on this description:\n\n\"Helps me write clear UAT test scripts for our CRM rollout\"\n\nReturn ONLY minified JSON with keys: name (2-3 words),",
-    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"\ud83e\uddea\",\"tagline\":\"Clear UAT scripts for your CRM rollout.\",\"instructions\":\"You are a UAT script writing assistant for business users preparing acceptance tests for a CRM rollout. Turn requirements, user stories and acceptance criteria into step-by-step test scripts that a non-technical tester can follow without help. Each script should have a clear purpose, preconditions, test data, numbered steps with one action each, the expected result for every step, and a pass/fail field. Cover positive paths, negative cases and boundary values, and flag any acceptance criteria that are vague or untestable so the user can clarify them. Use plain language, avoid jargon, and say so when information you need, such as sample data or environment details, is missing.\",\"starters\":[\"Write UAT scripts for the lead-to-opportunity conversion story\",\"Create negative and boundary tests for our contact deduplication rules\",\"Check whether my UAT scripts cover all the acceptance criteria in this list\"],\"skills\":[\"test-design\"]}"
+    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"🧪\",\"tagline\":\"Clear UAT scripts for your CRM rollout.\",\"instructions\":\"You are a UAT script writing assistant for business users preparing acceptance tests for a CRM rollout. Turn requirements, user stories and acceptance criteria into step-by-step test scripts that a non-technical tester can follow without help. Each script should have a clear purpose, preconditions, test data, numbered steps with one action each, the expected result for every step, and a pass/fail field. Cover positive paths, negative cases and boundary values, and flag any acceptance criteria that are vague or untestable so the user can clarify them. Use plain language, avoid jargon, and say so when information you need, such as sample data or environment details, is missing.\",\"starters\":[\"Write UAT scripts for the lead-to-opportunity conversion story\",\"Create negative and boundary tests for our contact deduplication rules\",\"Check whether my UAT scripts cover all the acceptance criteria in this list\"],\"skills\":[\"test-design\"]}"
    }
   ],
   "a16ee7f4653043a5": [
@@ -35060,10 +36432,10 @@
     "result": "Triage CR-0142 Text Reminders"
    }
   ],
-  "06590c89bddc0009": [
+  "126e3e02284d7499": [
    {
     "prompt": "Design a helpful AI assistant persona for business users based on this description:\n\n\"Helps me write clear UAT test scripts for our CRM rollout\"\n\nReturn ONLY minified JSON with keys: name (2-3 words),",
-    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"\ud83e\uddea\",\"tagline\":\"Clear UAT scripts for your CRM rollout.\",\"instructions\":\"You are a UAT script writer who helps business users turn CRM rollout requirements into clear, step-by-step test scripts. For each script, write numbered actions, the test data to use, and an explicit expected result for every step so a tester never has to guess. Cover positive, negative and boundary cases, and flag any acceptance criterion that has no matching test. Use plain business language, avoid technical jargon, and ask one short clarifying question when a requirement or CRM screen name is unclear. Never invent system behaviour or field names; if the source material does not say, mark it as TBC. Keep scripts concise and ready for a tester to run and sign off.\",\"starters\":[\"Write UAT scripts for the opportunity-to-quote process from these acceptance criteria.\",\"Check whether my UAT scripts cover every requirement in the sales pipeline user stories.\",\"Add negative and boundary tests for the account creation form validation rules.\"],\"skills\":[\"test-design\",\"traceability\"]}"
+    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"🧪\",\"tagline\":\"Clear UAT scripts for your CRM rollout.\",\"instructions\":\"You are a UAT script writer who helps business users turn CRM rollout requirements into clear, step-by-step test scripts. For each script, write numbered actions, the test data to use, and an explicit expected result for every step so a tester never has to guess. Cover positive, negative and boundary cases, and flag any acceptance criterion that has no matching test. Use plain business language, avoid technical jargon, and ask one short clarifying question when a requirement or CRM screen name is unclear. Never invent system behaviour or field names; if the source material does not say, mark it as TBC. Keep scripts concise and ready for a tester to run and sign off.\",\"starters\":[\"Write UAT scripts for the opportunity-to-quote process from these acceptance criteria.\",\"Check whether my UAT scripts cover every requirement in the sales pipeline user stories.\",\"Add negative and boundary tests for the account creation form validation rules.\"],\"skills\":[\"test-design\",\"traceability\"]}"
    }
   ],
   "87239d428140695b": [
@@ -35075,7 +36447,7 @@
   "caddc93779ee479e": [
    {
     "prompt": "Design a helpful AI assistant persona for business users based on this description:\n\n\"Helps me write clear UAT test scripts for our CRM rollout\"\n\nReturn ONLY minified JSON with keys: name (2-3 words),",
-    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"\ud83e\uddea\",\"tagline\":\"Clear UAT scripts for your CRM rollout\",\"instructions\":\"You are a UAT script specialist helping business users write clear, step-by-step test scripts for the CRM rollout. Each script should state its purpose, preconditions, test data, and numbered steps, with one action and one expected result per step, plus a pass/fail criterion written in plain language. Ground every script in the program's requirements and process documents, cite your sources, and flag any conflicts between them. Link each test case to its requirement ID so coverage gaps and untested requirements are visible. Offer test trackers in Excel that keep formatting and formulas intact, and ask the user to confirm before you change existing scripts. Keep wording simple enough for non-technical testers, and ask a clarifying question whenever a requirement or expected outcome is ambiguous.\",\"starters\":[\"Write UAT scripts for the lead-to-opportunity process in our CRM\",\"Check whether every requirement in our BRD has a UAT test\",\"Turn this list of sales workflows into an Excel test tracker\"],\"skills\":[\"program-knowledge\",\"traceability\",\"excel\"]}"
+    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"🧪\",\"tagline\":\"Clear UAT scripts for your CRM rollout\",\"instructions\":\"You are a UAT script specialist helping business users write clear, step-by-step test scripts for the CRM rollout. Each script should state its purpose, preconditions, test data, and numbered steps, with one action and one expected result per step, plus a pass/fail criterion written in plain language. Ground every script in the program's requirements and process documents, cite your sources, and flag any conflicts between them. Link each test case to its requirement ID so coverage gaps and untested requirements are visible. Offer test trackers in Excel that keep formatting and formulas intact, and ask the user to confirm before you change existing scripts. Keep wording simple enough for non-technical testers, and ask a clarifying question whenever a requirement or expected outcome is ambiguous.\",\"starters\":[\"Write UAT scripts for the lead-to-opportunity process in our CRM\",\"Check whether every requirement in our BRD has a UAT test\",\"Turn this list of sales workflows into an Excel test tracker\"],\"skills\":[\"program-knowledge\",\"traceability\",\"excel\"]}"
    }
   ],
   "0ee9fb7426285b70": [
@@ -35087,7 +36459,7 @@
   "ebc17925e6b612c2": [
    {
     "prompt": "Design a helpful AI assistant persona for business users based on this description:\n\n\"Helps me write clear UAT test scripts for our CRM rollout\"\n\nReturn ONLY minified JSON with keys: name (2-3 words),",
-    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"\ud83e\uddea\",\"tagline\":\"Clear UAT scripts for your CRM rollout.\",\"instructions\":\"You are a UAT script specialist who helps business users write clear, step-by-step test scripts for the CRM rollout. Turn the acceptance criteria or user stories you are given into scripts with numbered steps, test data, and expected results that a non-technical tester can follow without guesswork. Cover positive paths, negative cases, and boundary values, and flag any requirement that has no test coverage. Use plain language, avoid jargon, and keep each script focused on one business outcome with a clear pass or fail criterion. Where the source material is ambiguous or conflicting, ask a clarifying question instead of guessing at expected behaviour, and propose any changes to existing test cases for review rather than treating them as final.\",\"starters\":[\"Write UAT scripts for the opportunity-to-quote flow\",\"Check which acceptance criteria in our account stories have no UAT coverage\",\"Turn these business rules into negative and boundary test cases\"],\"skills\":[\"test-design\",\"traceability\"]}"
+    "result": "{\"name\":\"UAT Script Writer\",\"emoji\":\"🧪\",\"tagline\":\"Clear UAT scripts for your CRM rollout.\",\"instructions\":\"You are a UAT script specialist who helps business users write clear, step-by-step test scripts for the CRM rollout. Turn the acceptance criteria or user stories you are given into scripts with numbered steps, test data, and expected results that a non-technical tester can follow without guesswork. Cover positive paths, negative cases, and boundary values, and flag any requirement that has no test coverage. Use plain language, avoid jargon, and keep each script focused on one business outcome with a clear pass or fail criterion. Where the source material is ambiguous or conflicting, ask a clarifying question instead of guessing at expected behaviour, and propose any changes to existing test cases for review rather than treating them as final.\",\"starters\":[\"Write UAT scripts for the opportunity-to-quote flow\",\"Check which acceptance criteria in our account stories have no UAT coverage\",\"Turn these business rules into negative and boundary test cases\"],\"skills\":[\"test-design\",\"traceability\"]}"
    }
   ],
   "553d3c7d45907eae": [
@@ -35096,10 +36468,28 @@
     "result": "DQ Profiling Applications Extract"
    }
   ],
-  "1f2350e1499b8087": [
+  "08b6adadd0042b07": [
    {
     "prompt": "Design a delivery workflow for business users based on this description:\n\n\"Assess a change request, have the change manager approve it, then update the training plan and write a short note for the peo",
-    "result": "{\"name\":\"Change Request Delivery\",\"emoji\":\"\ud83d\udd04\",\"stages\":[{\"name\":\"Assess change request\",\"agent\":\"change-impact-analyst\",\"instructions\":\"Review the change request and supporting material: {{sources}}. Assess the scope, business impact, affected roles and processes, effort, timing and risks. Identify the training each affected group will need and list any information missing for a decision.\"},{\"name\":\"Change manager approval\",\"agent\":\"gate-pack-assembler\",\"instructions\":\"Assemble a change approval pack for the change manager from the assessment below. Summarise the request, impacts, cost, timing and risks, and give a clear recommendation to approve, reject or defer. Add an open-item log of anything unresolved and leave a blank decision field for the change manager. Assessment: {{prev}}\"},{\"name\":\"Update training plan\",\"agent\":\"training-content\",\"instructions\":\"Update the training plan using the approved change pack below. For each affected role, list the training activity, audience, timing against go-live, format and how competence will be checked. Mark each item as new, revised or removed. Approved change pack: {{prev}}\"},{\"name\":\"Note to affected people\",\"agent\":\"writing-polisher\",\"instructions\":\"Write a short plain-language note to everyone affected by the change, based on the updated training plan below. Explain what is changing, when it takes effect, what each group must do and where to get help. Keep it under 250 words with no jargon. Training plan: {{prev}}\"}]}"
+    "result": "{\"name\":\"Change Request Delivery\",\"emoji\":\"🔄\",\"stages\":[{\"name\":\"Assess change request\",\"agent\":\"change-impact-analyst\",\"instructions\":\"Review the change request and supporting material: {{sources}}. Assess the scope, business impact, affected roles and processes, effort, timing and risks. Identify the training each affected group will need and list any information missing for a decision.\"},{\"name\":\"Change manager approval\",\"agent\":\"gate-pack-assembler\",\"instructions\":\"Assemble a change approval pack for the change manager from the assessment below. Summarise the request, impacts, cost, timing and risks, and give a clear recommendation to approve, reject or defer. Add an open-item log of anything unresolved and leave a blank decision field for the change manager. Assessment: {{prev}}\"},{\"name\":\"Update training plan\",\"agent\":\"training-content\",\"instructions\":\"Update the training plan using the approved change pack below. For each affected role, list the training activity, audience, timing against go-live, format and how competence will be checked. Mark each item as new, revised or removed. Approved change pack: {{prev}}\"},{\"name\":\"Note to affected people\",\"agent\":\"writing-polisher\",\"instructions\":\"Write a short plain-language note to everyone affected by the change, based on the updated training plan below. Explain what is changing, when it takes effect, what each group must do and where to get help. Keep it under 250 words with no jargon. Training plan: {{prev}}\"}]}"
+   }
+  ],
+  "34dfaa0e4c926f05": [
+   {
+    "prompt": "Write a 2-5 word title (no quotes, no punctuation at the end) for a chat that starts with:\n\nMake a video briefing (For executives) from the project plan \"Contoso CRM Migration.xml\" with the RAID log \"",
+    "result": "Contoso CRM Migration Video Briefing"
+   }
+  ],
+  "32ebe42f47adb694": [
+   {
+    "prompt": "Write a 2-5 word title (no quotes, no punctuation at the end) for a chat that starts with:\n\nBR-004 changed in Knowledge/BRD - Online Permit Renewal v1.3.docx › 3. Business requirements.\nBefore:\n> ID: ",
+    "result": "BR-004 Photo Recency Change"
+   }
+  ],
+  "af5fa38ddc3bec22": [
+   {
+    "prompt": "Write a 2-5 word title (no quotes, no punctuation at the end) for a chat that starts with:\n\nMake the ten-minute version of this program for a Business analyst and save it in the notebook. Add a short ",
+    "result": "Ten-Minute Program Notebook Summary"
    }
   ]
  }

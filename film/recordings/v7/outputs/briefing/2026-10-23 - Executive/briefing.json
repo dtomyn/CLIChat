@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "kind": "status",
+  "audience": "executive",
+  "language": "en",
+  "project": "Contoso CRM Migration",
+  "statusDate": "2026-10-23",
+  "generatedAt": "2026-12-20T02:45:39.574Z",
+  "voice": null,
+  "sources": [
+    {
+      "kind": "plan",
+      "file": "Contoso CRM Migration.xml",
+      "statusDate": "2026-10-23",
+      "modified": "2026-11-08T02:26:00.781Z",
+      "sha256": "74b93cf418e7b038"
+    },
+    {
+      "kind": "RAID log",
+      "file": "CRM Migration - RAID Log.xlsx",
+      "modified": "2026-11-08T02:27:00.356Z",
+      "sha256": "430ee2bf5b010af2"
+    },
+    {
+      "kind": "Backlog export",
+      "file": "ADO Backlog Export - 30 Oct 2026.xlsx",
+      "modified": "2026-11-08T13:52:34.413Z",
+      "sha256": "cb05a78dcad15eed"
+    }
+  ],
+  "slides": [
+    {
+      "id": "title",
+      "title": "Contoso CRM Migration",
+      "layout": "title",
+      "bullets": [
+        {
+          "text": "Contoso CRM Migration"
+        },
+        {
+          "text": "Status at 23 Oct 2026"
+        },
+        {
+          "text": "Overall: Amber"
+        }
+      ],
+      "say": "Here is where the CRM migration stands this week. Contoso CRM Migration: status briefing for 23 October 2026. Overall, the project is Amber.",
+      "text": "Here is where the CRM migration stands this week. Contoso CRM Migration: status briefing for 23 Oct 2026. Overall, the project is Amber.",
+      "sayFrom": "narrative",
+      "facts": [
+        "23 Oct 2026"
+      ],
+      "tone": {
+        "text": "Here is where the CRM migration stands this week.",
+        "say": "Here is where the CRM migration stands this week."
+      },
+      "seconds": 13.9095,
+      "audio": "audio/01.wav"
+    },
+    {
+      "id": "rag",
+      "title": "Overall status",
+      "layout": "rag",
+      "bullets": [
+        {
+          "text": "Overall: Amber"
+        },
+        {
+          "text": "Forecast finish is 10 working days behind baseline."
+        },
+        {
+          "text": "1 task is past finish and not complete."
+        },
+        {
+          "text": "1 person is over-allocated in the next 6 weeks."
+        },
+        {
+          "text": "And 3 more in the report"
+        }
+      ],
+      "say": "We are holding at amber, with recovery in reach if the integration work gets back on track. The rating is Amber. Forecast finish is 10 working days behind baseline. 1 task is past finish and not complete. 1 person is over-allocated in the next 6 weeks. And 3 more in the report.",
+      "text": "We are holding at amber, with recovery in reach if the integration work gets back on track. The rating is Amber. Forecast finish is 10 working days behind baseline. 1 task is past finish and not complete. 1 person is over-allocated in the next 6 weeks. And 3 more in the report.",
+      "sayFrom": "narrative",
+      "facts": [
+        "10",
+        "1",
+        "6",
+        "3"
+      ],
+      "tone": {
+        "text": "We are holding at amber, with recovery in reach if the integration work gets back on track.",
+        "say": "We are holding at amber, with recovery in reach if the integration work gets back on track."
+      },
+      "seconds": 21.5995,
+      "audio": "audio/02.wav"
+    },
+    {
+      "id": "milestones",
+      "title": "Milestones",
+      "layout": "milestones",
+      "bullets": [
+        {
+          "text": "Build complete: 24 Nov (10 working days late)",
+          "source": {
+            "type": "plan",
+            "ref": "task #23"
+          }
+        },
+        {
+          "text": "UAT sign-off: 22 Dec (10 working days late)",
+          "source": {
+            "type": "plan",
+            "ref": "task #30"
+          }
+        },
+        {
+          "text": "Go / no-go decision: 1 Jan 2027 (10 working days late)",
+          "source": {
+            "type": "plan",
+            "ref": "task #37"
+          }
+        },
+        {
+          "text": "Go-live: 5 Jan 2027 (10 working days late)",
+          "source": {
+            "type": "plan",
+            "ref": "task #39"
+          }
+        },
+        {
+          "text": "Project complete: 29 Jan 2027 (10 working days late)",
+          "source": {
+            "type": "plan",
+            "ref": "task #42"
+          }
+        }
+      ],
+      "say": "Next milestones, against baseline: Build complete, 24 November, 10 working days late; U A T sign-off, 22 December, 10 working days late; Go / no-go decision, 1 January 2027, 10 working days late; Go-live, 5 January 2027, 10 working days late; Project complete, 29 January 2027, 10 working days late.",
+      "text": "Next milestones, against baseline: Build complete, 24 Nov, 10 working days late; UAT sign-off, 22 Dec, 10 working days late; Go / no-go decision, 1 Jan 2027, 10 working days late; Go-live, 5 Jan 2027, 10 working days late; Project complete, 29 Jan 2027, 10 working days late.",
+      "sayFrom": "template",
+      "facts": [
+        "24 Nov",
+        "10",
+        "22 Dec",
+        "1 Jan 2027",
+        "5 Jan 2027",
+        "29 Jan 2027"
+      ],
+      "seconds": 32.1795,
+      "audio": "audio/03.wav"
+    },
+    {
+      "id": "risks",
+      "title": "Top risks and issues",
+      "layout": "bullets",
+      "bullets": [
+        {
+          "text": "R-02 Duplicate and incomplete customer records delay data migration (Ben Carter, score 9)",
+          "source": {
+            "type": "raid",
+            "ref": "Risks!A3"
+          }
+        },
+        {
+          "text": "R-01 ERP vendor API changes break the integration late in testing (Aisha Khan, score 6)",
+          "source": {
+            "type": "raid",
+            "ref": "Risks!A2"
+          }
+        },
+        {
+          "text": "R-03 Sales reps resist the new CRM during quarter-end (Marcus Lee, score 6)",
+          "source": {
+            "type": "raid",
+            "ref": "Risks!A4"
+          }
+        },
+        {
+          "text": "And 6 more in the report"
+        }
+      ],
+      "say": "Top risks and issues: Duplicate and incomplete customer records delay data migration, owned by Ben Carter; ERP vendor API changes break the integration late in testing, owned by Aisha Khan; Sales reps resist the new CRM during quarter-end, owned by Marcus Lee. And 6 more in the report.",
+      "text": "Top risks and issues: Duplicate and incomplete customer records delay data migration, owned by Ben Carter; ERP vendor API changes break the integration late in testing, owned by Aisha Khan; Sales reps resist the new CRM during quarter-end, owned by Marcus Lee. And 6 more in the report.",
+      "sayFrom": "template",
+      "facts": [
+        "R-02",
+        "9",
+        "R-01",
+        "6",
+        "R-03"
+      ],
+      "seconds": 21.1945,
+      "audio": "audio/04.wav"
+    },
+    {
+      "id": "decisions",
+      "title": "Decisions",
+      "layout": "bullets",
+      "bullets": [
+        {
+          "text": "DEC-01 Go-live will be phased: Enterprise sales first, then SMB two weeks later",
+          "source": {
+            "type": "raid",
+            "ref": "Decisions!A2"
+          }
+        },
+        {
+          "text": "DEC-02 Use middleware (Fabrikam) rather than point-to-point ERP integration",
+          "source": {
+            "type": "raid",
+            "ref": "Decisions!A3"
+          }
+        },
+        {
+          "text": "DEC-03 No custom mobile app in phase 1",
+          "source": {
+            "type": "raid",
+            "ref": "Decisions!A4"
+          }
+        }
+      ],
+      "say": "We need steering support to protect integration and testing capacity. Open decisions in the raid log: Go-live will be phased: Enterprise sales first, then SMB two weeks later; Use middleware rather than point-to-point ERP integration; No custom mobile app in phase 1.",
+      "text": "We need steering support to protect integration and testing capacity. Open decisions in the RAID log: Go-live will be phased: Enterprise sales first, then SMB two weeks later; Use middleware rather than point-to-point ERP integration; No custom mobile app in phase 1.",
+      "sayFrom": "narrative",
+      "facts": [
+        "DEC-01",
+        "two",
+        "DEC-02",
+        "DEC-03",
+        "1"
+      ],
+      "tone": {
+        "text": "We need steering support to protect integration and testing capacity.",
+        "say": "We need steering support to protect integration and testing capacity."
+      },
+      "seconds": 19.0345,
+      "audio": "audio/05.wav"
+    },
+    {
+      "id": "close",
+      "title": "More detail",
+      "layout": "bullets",
+      "bullets": [
+        {
+          "text": "Full figures: the report from the Weekly executive status prompt"
+        }
+      ],
+      "say": "Thank you, and the full status pack is available for anyone who wants the detail. The full figures are in the report from the Weekly executive status prompt.",
+      "text": "Thank you, and the full status pack is available for anyone who wants the detail. The full figures are in the report from the Weekly executive status prompt.",
+      "sayFrom": "narrative",
+      "facts": [],
+      "tone": {
+        "text": "Thank you, and the full status pack is available for anyone who wants the detail.",
+        "say": "Thank you, and the full status pack is available for anyone who wants the detail."
+      },
+      "seconds": 10.0295,
+      "audio": "audio/06.wav"
+    }
+  ],
+  "dropped": [
+    {
+      "slide": "changes",
+      "reason": "No earlier saved version of the plan to compare with."
+    }
+  ],
+  "rejected": [
+    {
+      "slide": "milestones",
+      "unknown": [],
+      "reason": "Too long to fit the two-minute briefing."
+    },
+    {
+      "slide": "risks",
+      "unknown": [],
+      "reason": "Too long to fit the two-minute briefing."
+    }
+  ],
+  "aiToneLines": [
+    {
+      "slide": "title",
+      "text": "Here is where the CRM migration stands this week."
+    },
+    {
+      "slide": "rag",
+      "text": "We are holding at amber, with recovery in reach if the integration work gets back on track."
+    },
+    {
+      "slide": "decisions",
+      "text": "We need steering support to protect integration and testing capacity."
+    },
+    {
+      "slide": "close",
+      "text": "Thank you, and the full status pack is available for anyone who wants the detail."
+    }
+  ],
+  "narration": true
+}

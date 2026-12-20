@@ -1,4 +1,4 @@
-"""Checks for the overview film, explainer v6 (film/make_overview.py). Run from the repository root:
+"""Checks for the overview film, explainer v7 (film/make_overview.py). Run from the repository root:
   .venv\\Scripts\\python -m unittest discover -s film -p "test_*.py" -v
 """
 import json
@@ -31,11 +31,12 @@ class OverviewTests(unittest.TestCase):
 
     def test_own_files(self):
         import make_overview as ov
-        self.assertEqual(ov.NAME, "lumen-explainer-v6")
-        self.assertEqual(ov.WORK.name, ".work-explainer-v6")
+        self.assertEqual(ov.NAME, "lumen-explainer-v7")
+        self.assertEqual(ov.WORK.name, ".work-explainer-v7")
         self.assertEqual(ov.WORKSPACE.parent, ov.WORK)
-        self.assertEqual(ov.REC.parent.name, "v6")
-        self.assertEqual(ov.VO.name, "v6")
+        self.assertEqual(ov.REC.parent.name, "v7")
+        self.assertEqual(ov.OUTPUTS.parent, ov.REC.parent)
+        self.assertEqual(ov.VO.name, "v7")
         self.assertEqual([p.parent.name for p in ov.SEEDS], ["v5", "whats-new"])
         self.assertFalse(ov.TEAM.is_relative_to(ov.FILM.parent))  # Lumen refuses a team library inside its own folder
 
@@ -62,6 +63,35 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual([a["events"][0]["t"] for a in got["runs"]["k1"]], [1, 2])
         self.assertEqual(len(got["completes"]["c1"]), 1)
         self.assertEqual(len(got["completes"]["c2"]), 1)
+
+    def test_map_setup_changes_only_the_photo_rule(self):
+        # The film's map check sees the requirements document's photo rule as before the sample's change, then as shipped.
+        import zipfile
+        import make_overview as ov
+        brd = ov.mv.ROOT / "samples" / "aidlc" / ov.BRD
+        with zipfile.ZipFile(brd) as z:
+            body = z.read("word/document.xml").decode("utf-8")
+        self.assertEqual(body.count(ov.PHOTO_NOW), 1)
+        self.assertEqual(body.count(ov.PHOTO_BEFORE), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "brd.docx"
+            copy.write_bytes(brd.read_bytes())
+            ov.set_docx_text(copy, ov.PHOTO_NOW, ov.PHOTO_BEFORE)
+            with zipfile.ZipFile(brd) as a, zipfile.ZipFile(copy) as b:
+                self.assertEqual(a.namelist(), b.namelist())
+                for name in a.namelist():
+                    if name != "word/document.xml":
+                        self.assertEqual(a.read(name), b.read(name), name)
+                self.assertEqual(b.read("word/document.xml").decode("utf-8"), body.replace(ov.PHOTO_NOW, ov.PHOTO_BEFORE))
+        icd = (ov.mv.ROOT / "samples" / "aidlc" / ov.ICD).read_text(encoding="utf-8")
+        self.assertEqual(icd.count(ov.ICD_NOW), 1)
+
+    def test_quiz_quotes_are_lines_of_the_document(self):
+        import make_overview as ov
+        doc = (ov.mv.ROOT / "samples" / "aidlc" / ov.WOW).read_text(encoding="utf-8")
+        for q in ov.QUIZ:
+            self.assertIn(q["quote"], doc, q["q"])
+            self.assertEqual(len(q["choices"]), 4)
 
     def test_wording(self):
         import filmcut

@@ -1,32 +1,40 @@
-"""Lumen explainer v6: the overview, one chapter per capability, with the latest update's features where they belong.
+"""Lumen explainer v7: the overview, one chapter per capability, with each update's features where they belong.
 
-  python film/make_overview.py --storyboard  Write film/out/lumen-explainer-v6-storyboard.html (scenes, narration, lengths).
+  python film/make_overview.py --storyboard  Write film/out/lumen-explainer-v7-storyboard.html (scenes, narration, lengths).
   python film/make_overview.py --check       Rehearse every scene in replay mode (no capture, no narration) and list every
-                                             request the recording doesn't have yet. Builds film/recordings/v6 from the v5
+                                             request the recording doesn't have yet. Builds film/recordings/v7 from the v5
                                              and what's new recordings first if it doesn't exist. Exits non-zero if anything
                                              is missing.
   python film/make_overview.py --record --resume   Replay what is recorded and send only the missing requests to the real
                                              AI engine (Claude Code), saving them.
   python film/make_overview.py --voice       Make the narration only (Kokoro, local) and print each line's length.
   python film/make_overview.py               Film the app (replaying the recording), then mix and encode
-                                             film/out/lumen-explainer-v6.mp4 (plus .srt, .vtt, chapters and thumbnail).
+                                             film/out/lumen-explainer-v7.mp4 (plus .srt, .vtt, chapters and thumbnail).
   python film/make_overview.py --stills      Film, then save a contact sheet of frames instead of encoding.
   python film/make_overview.py --keep-frames Film and encode, but keep the frames so --refinish can re-run the edit.
   python film/make_overview.py --refinish    Re-run only the edit (trim, cold open, audio, captions, encode) from kept frames.
   --headed shows the browser window.
 
-v5 (make_explainer.py) was filmed before the latest update; v6 films the same capabilities from today's app and weaves in
-what the update added (the "What's new" film, make_whats_new.py): Find and search inside chats, agent categories, replies
-that keep going in the background, the shared team library, undo of a reply's file changes, deleted chats, backup and
-restore, "Draft it" in the workflow editor, the web switch, plain help when an engine isn't set up, the welcome again and
-built-ins that update themselves.
+v5 (make_explainer.py) was filmed before the "What's new" update; v6 filmed the same capabilities from the app of that
+time and wove in what that update added (the "What's new" film, make_whats_new.py): Find and search inside chats, agent
+categories, replies that keep going in the background, the shared team library, undo of a reply's file changes, deleted
+chats, backup and restore, "Draft it" in the workflow editor, the web switch, plain help when an engine isn't set up, the
+welcome again and built-ins that update themselves. v7 adds the next update: the program map and its "Possibly out of
+date" alerts with drafted updates (own chapter), video briefings (in the guided tasks chapter, with their Settings), and
+the "New here?" onboarding page with the Program guide (own chapter).
 
-The viewer is "you" and the name on screen is Alex, as in v5. Every AI answer is a genuine Claude Code answer from the v5
-and what's new recordings, replayed. Azure DevOps is the offline stand-in in film/ado-demo.js (ADO_MOCK). The team
-library is a throw-away folder beside the repository ("Lumen film\\Team library"; Lumen refuses one inside its own folder).
-Lumen runs without GitHub Copilot in view (so Settings shows its real "isn't set up yet" help), and is restarted once
-under a chapter card as if it had been updated, on the same data and still replaying. The shared pipeline lives in
-make_video.py; main() points it at this film's files, so importing this module changes nothing there.
+The viewer is "you" and the name on screen is Alex, as in v5. Every AI answer is a genuine Claude Code answer, from the
+v5 and what's new recordings or recorded once for v7 (the drafted update, the video briefing and the ten-minute version),
+replayed. A briefing's captions and slide text and the ten-minute version's saved pack sit beside the file a reply names,
+so the recording keeps them too (film/recordings/v7/outputs) and the replay puts them back. The film steps through the
+briefing without playing it, so its narration is kept as silence (in those files and in the recorded deck), which keeps
+the recording small. Azure DevOps is the offline
+stand-in in film/ado-demo.js (ADO_MOCK). The team library is a throw-away folder beside the repository ("Lumen
+film\\Team library"; Lumen refuses one inside its own folder). Lumen runs without GitHub Copilot in view (so Settings shows
+its real "isn't set up yet" help), and is restarted once under a chapter card as if it had been updated, on the same data
+and still replaying. The program map's ten-minute check is off (LUMEN_NO_MAP_WATCH), so the map is checked only when the
+film asks. The shared pipeline lives in make_video.py; main() points it at this film's files, so importing this module
+changes nothing there.
 """
 import argparse
 import html
@@ -45,11 +53,12 @@ import make_video as mv  # noqa: E402
 import make_workflow_tour as wt  # noqa: E402
 
 FILM = mv.FILM
-NAME = "lumen-explainer-v6"
-REC = FILM / "recordings" / "v6" / "recording.json"
-WORK = FILM / ".work-explainer-v6"
+NAME = "lumen-explainer-v7"
+REC = FILM / "recordings" / "v7" / "recording.json"
+OUTPUTS = REC.parent / "outputs"  # files a reply made beside the one the recording keeps
+WORK = FILM / ".work-explainer-v7"
 WORKSPACE = WORK / "Lumen"
-VO = FILM / "vo" / "v6"
+VO = FILM / "vo" / "v7"
 # The what's new recording was seeded from v5's, so most answers are in both: build_seed() keeps one copy of each.
 SEEDS = [FILM / "recordings" / "v5" / "recording.json", FILM / "recordings" / "whats-new" / "recording.json"]
 RERECORD = []
@@ -61,7 +70,7 @@ PORT = mv.PORT
 api = mv.api
 COLD_TITLE = "Lumen at a glance"
 # Marks logged by the scenes, and how much each is sped up in the cold open.
-COLD = [("find", 1.8), ("picker", 2.5), ("draft", 2.4), ("approval", 3.0), ("export", 3.0)]
+COLD = [("find", 1.8), ("map", 2.0), ("draft", 2.4), ("briefing", 2.2), ("approval", 3.0), ("export", 3.0)]
 SERVER = None  # the running Lumen server (restarted by the "Always up to date" chapter)
 MODE = "film"
 
@@ -75,6 +84,8 @@ CHAPTERS = {
     "safety": "Safety nets",
     "prompts": "Prompts and guided tasks",
     "lifecycle": "Lifecycles and workflows",
+    "onboarding": "New to a program",
+    "map": "See how it all connects",
     "connectors": "Connectors and engines",
     "export": "Find it again and export it",
     "updates": "Always up to date",
@@ -88,10 +99,10 @@ LINES = {
     "intro1": "Everyone on the team now has V S Code, GitHub Copilot, and the Claude command line. Powerful tools. But not everyone wants to live in a terminal.",
     "intro2": "Meet Lumen. The same AI agents and skills, behind a friendly chat window that runs on your own computer.",
     "home1": "Lumen greets you by name. Pick an agent right in the message box, or start from one of the quick prompts underneath.",
-    "home2": "Along the left, the same rail as Microsoft 365 Copilot. Chat, agents, prompts, and tasks, your notebook, a guided lifecycle, insights, and samples.",
+    "home2": "Along the left, the same rail as Microsoft 365 Copilot. Chat, agents, prompts, and tasks, your notebook, a program map, a guided lifecycle, insights, and samples.",
     "find1": "Or skip the menus. Press Control K from anywhere, and one box searches your agents, guided tasks, prompts, workflows, and chats.",
     "find2": "Pick a result, and Lumen takes you straight there, with the agent ready in the message box.",
-    "agents1": "Agents are specialists, each with its own instructions and skills. Sixty two come built in, grouped by the kind of work they do. Project plans, security, data, and more. Or search them by what they do.",
+    "agents1": "Agents are specialists, each with its own instructions and skills. Sixty three come built in, grouped by the kind of work they do. Project plans, security, data, and more. Or search them by what they do.",
     "agents2": "Pin the ones you use most, and they wait for you in the sidebar.",
     "agents3": "Pick an agent, like the Requirements Coach, and it offers starter prompts. Send one, and the answer streams in.",
     "bg1": "You don't have to sit and watch. Start something else, and the reply keeps going.",
@@ -116,6 +127,9 @@ LINES = {
     "prompts1": "Prompts has ready made prompts you can change before sending, like the Prompt Lab in Microsoft 365 Copilot. And you can save your own.",
     "prompts2": "Guided tasks go further. Answer a few simple questions, pick your files, and the right agent produces a finished deliverable.",
     "prompts3": "Need it every week? Set it to repeat. It waits under Tasks, and Lumen runs it while it's open.",
+    "brief1": "Need to brief people who won't read a report? Video briefing turns this week's status into a narrated PowerPoint that plays itself, in a voice built into Windows.",
+    "brief2": "Play it right here, with captions. Sources shows where each fact came from, and every number, date, and reference the narration speaks is checked against them. PowerPoint can save it as a video to share.",
+    "brief3": "In Settings, choose the voice, and teach it how to say your team's acronyms.",
     "life1": "For bigger work, there's the guided delivery lifecycle. One click sets up the lifecycle sample, a program with requirements, designs, and a change request to work from.",
     "life2": "Six workflows come built in, from requirements to stories, to change request triage and release readiness. Each one is yours to copy.",
     "wf1": "Or build your own. Describe your process in a sentence, and Draft it suggests the stages.",
@@ -124,6 +138,15 @@ LINES = {
     "life5": "On autopilot, ready stages start by themselves, and the run stops wherever a person's approval is needed.",
     "life6": "An agent's decision comes with its reason. And Lumen counts facts in the output itself, in code, each pointing to its file and line.",
     "life7": "Approve, and your name and the time are stamped on the document. Autopilot carries on, and the run's history records who did what.",
+    "ob1": "Joining a program? Home offers New here. Pick your role, and Lumen lays out a reading path through the program's own documents, with the minutes each one takes, and Done ticks as you go.",
+    "ob2": "Quiz yourself on a document. Every answer is backed by a sentence copied from it, so a wrong answer shows you exactly where to read.",
+    "ob3": "Ask for the ten-minute version, and the new Program guide agent writes it, each fact followed by where it was found. It can even become a narrated video.",
+    "ob4": "Terms lists the program's acronyms, each with where it's defined. Who to ask finds who looks after what, from the program's own files, and Lumen never contacts anyone.",
+    "map1": "The program map reads every file in your notebook and links each requirement, design, story, test, and decision, noting the file and the cell or heading where each link is written.",
+    "map2": "Look one up, and What depends on this follows every link downstream, each with where it's cited.",
+    "map3": "Gaps lists what's mentioned but never defined, defined in more than one place, or not referred to at all.",
+    "stale1": "And when something changes, Lumen notices. Here, the photo rule in the requirements document has changed, so everything that refers to it shows as Possibly out of date, with a count in the rail. See what changed shows the text before and after.",
+    "stale2": "If an item still holds, mark it Still correct, and your name is recorded. If not, Draft an update, and an agent drafts the new section. Nothing is written until you click Apply, and then to an updated copy, never the original.",
     "conn1": "Connectors bring in your team's systems. Connect Azure DevOps once, and agents can read work items, sprints, and the wiki.",
     "conn2": "Ask how the sprint is going, and the answer comes straight from the board.",
     "conn3": "Agents can propose changes too, like a new story. It shows up as a card, and nothing is written to Azure DevOps until you click Apply.",
@@ -146,11 +169,11 @@ LINES = {
 
 # ------------------------------------------------------------------ storyboard: (chapter, what's on screen, narration keys)
 SCENES = [
-    ("Lumen at a glance", "Montage, sped up: Find filling as \"budget\" is typed · the Agents page and its categories · Draft it filling in a "
-     "workflow's stages · an Azure DevOps change card being applied · a reply saved as Word.", ["cold"]),
+    ("Lumen at a glance", "Montage, sped up: Find filling as \"budget\" is typed · the program map drawing a requirement's links · Draft it "
+     "filling in a workflow's stages · a video briefing playing · an Azure DevOps change card being applied · a reply saved as Word.", ["cold"]),
     ("Why Lumen", "Title card: Lumen logo, \"AI agents for everyone at work\".", ["intro1", "intro2"]),
     ("Around the home screen", "Home screen, \"Good morning, Alex\". Zoom: the agent picker in the message box, the quick prompt tabs and a prompt.", ["home1"]),
-    ("Around the home screen", "Hover down the rail: Chat, Agents, Prompts, Tasks, Notebook, Lifecycle, Insights, Samples.", ["home2"]),
+    ("Around the home screen", "Hover down the rail: Chat, Agents, Prompts, Tasks, Notebook, Program map, Lifecycle, Insights, Samples.", ["home2"]),
     ("Around the home screen", "Hover Find (Ctrl K) → Control K → the Find dialog; type \"budget\": Agents, Guided tasks and Prompts fill in. Zoom.", ["find1"]),
     ("Around the home screen", "Arrow keys, Enter on Budget Controller → the home screen with Budget Controller in the message box. Zoom.", ["find2"]),
     ("Agents", "Agents page: zoom on the category tabs; Project plans, Security, Data, All. Search \"test\": the testing agents with their skill chips.", ["agents1"]),
@@ -183,6 +206,10 @@ SCENES = [
     ("Prompts and guided tasks", "Prompts page: zoom, click through three sections; hover New prompt.", ["prompts1"]),
     ("Prompts and guided tasks", "Tasks page: the category tabs; open Plan health check: its questions and file pickers. Zoom.", ["prompts2"]),
     ("Prompts and guided tasks", "Repeat → weekly, Mondays → Save schedule → the Scheduled tab. Zoom.", ["prompts3"]),
+    ("Prompts and guided tasks", "Project plans tab → Video briefing: the plan, RAID log and backlog export picked, For executives. Zoom → Send. "
+     "The steps run; the briefing deck's file card with Play here and Make a video (MP4). Zoom.", ["brief1"]),
+    ("Prompts and guided tasks", "Play here → the player: slide and caption; Next slide twice; Sources opens beside it. Zoom. Hover Make a video back in the chat.", ["brief2"]),
+    ("Prompts and guided tasks", "Settings → 🎬 Video briefings: the Voice list; Add a word → \"SaaS\" said as \"sass\". Zoom. Close.", ["brief3"]),
     ("Lifecycles and workflows", "Samples → Use this sample on the lifecycle pack → its banner. Zoom.", ["life1"]),
     ("Lifecycles and workflows", "Lifecycle page: hover the six built-in workflows, then Copy.", ["life2"]),
     ("Lifecycles and workflows", "Create workflow → type a one-sentence process into \"Describe your process\" → Draft it → the name and stages fill in. Zoom.", ["wf1"]),
@@ -191,6 +218,26 @@ SCENES = [
     ("Lifecycles and workflows", "The run: Autopilot on; the flow diagram as stages start.", ["life5"]),
     ("Lifecycles and workflows", "The stage waits for review: the agent's decision and the counted facts (shown, not enlarged).", ["life6"]),
     ("Lifecycles and workflows", "Approve → \"Approved by Alex\" stamp; the next stage starts; History tab. Zoom.", ["life7"]),
+    ("New to a program", "Home: the card \"New to this program? Start here\". Zoom → Start here → New here?; Your role → Business analyst: the reading "
+     "path, each step with its minutes and the document found. Tick Done on the PID: the bar moves. Zoom.", ["ob1"]),
+    ("New to a program", "Quiz me on the Ways of Working (three questions, each checked against a sentence of the document): a wrong choice → "
+     "\"Not quite. The document says:\" with the sentence and Open at this place. Zoom → Next question → the right one: \"Right.\"", ["ob2"]),
+    ("New to a program", "Ten-minute version tab → Make it → a chat with the Program guide; the answer. Back to New here?: the ten-minute version in "
+     "sections, each fact with where it was found. Zoom; hover Make a video.", ["ob3"]),
+    ("New to a program", "Terms tab: Terms with more than one meaning here, each meaning with its source. Zoom. Who to ask: \"API\" → the "
+     "Integration Analyst and the Integration Architect (the sample names roles, not people), each with where. Zoom.", ["ob4"]),
+    ("See how it all connects", "(Off camera, when the lifecycle sample was set up: its map was first checked while the requirements document's photo "
+     "rule, BR-004, still said 12 months, as before the sample's change to 6; the draft interface document still says 12.) "
+     "Program map in the rail: the count chips (Requirements, Design, Stories, Tests, Decisions, Work items). Zoom. Hover BR-004 "
+     "in the columns: its links are drawn, the rest dims.", ["map1"]),
+    ("See how it all connects", "Search \"BR-004\" → its card: defined in the BRD › 3. Business requirements. What depends on this? → the items "
+     "that refer to it, each \"cited in <file> › <cell or heading>\". Zoom.", ["map2"]),
+    ("See how it all connects", "Gaps tab: Mentioned but not defined anywhere · Defined in more than one place · Nothing refers to these yet. Zoom.", ["map3"]),
+    ("See how it all connects", "Zoom on the rail badge. Possibly out of date tab: \"BR-004 changed in BRD - Online Permit Renewal v1.3.docx\" with "
+     "what refers to it → See what changed: the row before (12 months) and now (6). Zoom.", ["stale1"]),
+    ("See how it all connects", "Still correct on ADR-003 (it already says 6 months): it leaves the list and the badge goes down. Draft an update on "
+     "the ICD - Case API (draft) → a new chat with Lumen, the two files attached → the Approve card: the section before and after, saved as "
+     "\"ICD - Case API (draft) (updated).md\". Zoom → Apply.", ["stale2"]),
     ("Connectors and engines", "Settings → Azure DevOps: organisation, project, team, wiki (the offline stand-in). Save.", ["conn1"]),
     ("Connectors and engines", "New chat with the Backlog Helper → \"How is the current sprint going?\" → the answer from the board.", ["conn2"]),
     ("Connectors and engines", "Create & edit files → ask for a new story → the proposed change card. Zoom → Apply → the result.", ["conn3"]),
@@ -210,7 +257,7 @@ SCENES = [
     ("Insights and Ask about Lumen", "Insights: the agents and prompts tables with this film's thumbs up. Zoom.", ["ins1"]),
     ("Insights and Ask about Lumen", "New chat with the Lumen agent: \"Which agent should I use to check our budget against actuals?\" → the answer.", ["ask1"]),
     ("A person at every gate", "Card: \"Agents propose. Lumen counts. People decide.\" with pills.", ["close"]),
-    ("End", "End card: Lumen, the capability pills, \"Try it yourself in your browser, nothing to install · dtomyn.github.io/CLIChat\".", ["end"]),
+    ("End", "End card: Lumen, the capability pills (now with the program map, New here? and video briefings), \"Try it yourself in your browser, nothing to install · dtomyn.github.io/CLIChat\".", ["end"]),
 ]
 
 # ------------------------------------------------------------------ requests (all replay from the v5 and what's new recordings)
@@ -222,6 +269,32 @@ DESCRIBE = "Assess a change request, have the change manager approve it, then up
 SEARCH = "help desk"  # in the Requirements Coach's recorded answer, not in any chat title
 NEW_AGENT = "Helps me write clear UAT test scripts for our CRM rollout"  # v5
 AIDLC = WORKSPACE / "Online Permit Renewal (AIDLC sample)"
+CRM = WORKSPACE / "Contoso CRM Migration (demo)"
+
+# "See how it all connects": the sample's own change to the photo rule (BR-004, 12 → 6 months; see its START HERE.md),
+# made to happen after the map's first check. The draft interface document is given the old rule, so its update is real.
+BRD = "Knowledge/BRD - Online Permit Renewal v1.3.docx"
+PHOTO_NOW, PHOTO_BEFORE = "taken within the last 6 months.", "taken within the last 12 months."
+ICD = "Integration/ICD - Case API (draft).md"
+ICD_NOW = "and upload photos in the case management platform"
+ICD_FILM = "and upload photos (taken within the last 12 months) in the case management platform"
+ICD_ID = f"DOC:{ICD}"
+STILL_CORRECT = "ADR-003"  # it already gives the new rule
+
+# "New to a program": a quiz on the Ways of Working, checked by Lumen's own code against the document (each quote is a
+# line of it), as e2e/onboarding.spec.js does; the role chosen; and who to ask about what.
+WOW = "Knowledge/Ways of Working - Delivery.md"
+QUIZ = [
+    {"q": "How big can a story be and still be Ready?", "choices": ["8 points", "13 points", "20 points", "40 points"], "answer": 0,
+     "quote": "Small enough to finish in one sprint (≤ 8 points)."},
+    {"q": "How soon are linked design elements reviewed after a requirement changes?",
+     "choices": ["Within 5 business days", "Within 10 business days", "Within 1 business day", "Within 20 business days"], "answer": 0,
+     "quote": "All linked design elements and stories are reviewed within 5 business days."},
+    {"q": "How is AI-generated content marked until someone signs it off?", "choices": ["Draft (AI)", "Final", "Approved", "Published"], "answer": 0,
+     "quote": 'AI-generated content is marked "Draft (AI)" until a named approver signs it off.'},
+]
+ROLE = "Business analyst"
+ASK_WHO = "API"  # the sample names owners by role: the Integration Analyst (ICD) and the Integration Architect (API Standards)
 
 # The team library: what a colleague, Priya, has shared (fictional; as in the what's new film).
 SHARED_BY, SHARED_AT = "Priya", "2026-12-09T15:20:00.000Z"
@@ -276,7 +349,7 @@ def server_env(replay=True):
     """The recording or the replay; or (replay=False) neither, and no GitHub Copilot in view: the replay reports every
     engine as installed, so Settings shows its "isn't set up yet" help only without it. Nothing is asked of the AI
     engine while Lumen runs that way."""
-    env = {**os.environ, "PORT": str(PORT), "LUMEN_DATA": str(WORK / "data"), "ADO_MOCK": str(ADO_MOCK)}
+    env = {**os.environ, "PORT": str(PORT), "LUMEN_DATA": str(WORK / "data"), "ADO_MOCK": str(ADO_MOCK), "LUMEN_NO_MAP_WATCH": "1"}
     if not replay:
         return without_copilot(env)
     if MODE == "record":
@@ -373,6 +446,91 @@ def age_builtins():
     rec.setdefault("agents", {}).pop(OLDER_AGENT, None)
     rec["agents"][MINE_AGENT] = "0000000000000000"  # the shipped version it was changed from, before this "update"
     book.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+
+
+def set_docx_text(path, old, new):
+    """Replace one sentence in a Word file's body (it sits whole in one run in the sample's BRD)."""
+    import zipfile
+    src = pathlib.Path(path)
+    tmp = src.with_suffix(".tmp")
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "word/document.xml":
+                text = data.decode("utf-8")
+                if text.count(old) != 1:
+                    raise RuntimeError(f"{src.name}: expected {old!r} once")
+                data = text.replace(old, new).encode("utf-8")
+            zout.writestr(item, data)
+    tmp.replace(src)
+
+
+def prepare_map():
+    """Off camera, right after the lifecycle sample is set up: the map's first check sees the requirements document as it
+    was before the sample's change to the photo rule (12 months), then the document is put back as shipped (6 months), so
+    opening the Program map notices the change. The draft interface document keeps the old rule, for "Draft an update"."""
+    icd = AIDLC / ICD
+    text = icd.read_text(encoding="utf-8")
+    if ICD_NOW not in text:
+        raise RuntimeError(f"{ICD}: the sentence to change has moved")
+    icd.write_text(text.replace(ICD_NOW, ICD_FILM, 1), encoding="utf-8")
+    set_docx_text(AIDLC / BRD, PHOTO_NOW, PHOTO_BEFORE)
+    api("POST", "/api/map/build", {})
+    shutil.copyfile(mv.ROOT / "samples" / "aidlc" / BRD, AIDLC / BRD)
+
+
+def seed_quiz():
+    """A quiz on the Ways of Working, through Lumen's own check (each quote must be a line of the document) and save."""
+    script = ("const o = require('./tools/onboarding'); const [root, file, qs] = JSON.parse(process.argv[1]);"
+              "o.checkQuiz(file, qs, { root }).then(({ kept }) => { if (kept.length !== qs.length) throw new Error('quiz: ' + kept.length + ' kept');"
+              "o.saveQuiz(root, file, kept); console.log(kept.length); }).catch((e) => { console.error(e.message); process.exit(1); });")
+    subprocess.run(["node", "-e", script, json.dumps([str(AIDLC), WOW, QUIZ])], cwd=mv.ROOT, check=True, capture_output=True, text=True)
+
+
+def save_outputs(name, folder):
+    """Record mode: keep a copy of what a reply made beside the file the recording keeps (a briefing's captions and
+    slide text, the ten-minute version's pack), the first time only. The deck is in the recording already, and the
+    narration is kept as a second of silence per slide: the film steps through the slides and never plays it."""
+    store = OUTPUTS / name
+    if MODE == "record" and not store.exists() and pathlib.Path(folder).exists():
+        shutil.copytree(folder, store, ignore=shutil.ignore_patterns("*.pptx"))
+        for wav in store.rglob("*.wav"):
+            silence(wav)
+        for deck in (REC.parent / "artifacts").glob("*.pptx"):  # the recording's copy of the deck: its narration too
+            silent_deck(deck)
+
+
+def silent_deck(path):
+    """A deck's embedded narration (ppt/media/*.wav) as a second of silence each; everything else is kept as it is."""
+    import io
+    import zipfile
+    src = pathlib.Path(path)
+    tmp = src.with_suffix(".tmp")
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename.startswith("ppt/media/") and item.filename.lower().endswith(".wav"):
+                buf = io.BytesIO()
+                silence(buf)
+                data = buf.getvalue()
+            zout.writestr(item, data)
+    tmp.replace(src)
+
+
+def silence(path, seconds=1, rate=8000):
+    import wave
+    with wave.open(path if hasattr(path, "write") else str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\0\0" * rate * seconds)
+
+
+def restore_outputs(name, folder):
+    """Put a reply's kept outputs back (a replayed answer brings back only the file it names)."""
+    store = OUTPUTS / name
+    if store.exists():
+        shutil.copytree(store, folder, dirs_exist_ok=True)
 
 
 def restart_without_replay(log=None):
@@ -495,7 +653,7 @@ def home(d):
     d.wait_voice()
     d.unzoom(800)
     d.say("home2")
-    for nav in ["home", "assistants", "prompts", "recipes", "files", "runs", "insights", "samples"]:
+    for nav in ["home", "assistants", "prompts", "recipes", "files", "map", "runs", "insights", "samples"]:
         sel = f'.rail-item[data-nav="{nav}"]' if nav != "files" else "#filesNavBtn"
         if d.exists(sel):
             d.hover(sel, 380)
@@ -887,7 +1045,7 @@ def safety(d):
     d.click("#settingsBtn")
     page.wait_for_selector("#sBackup", state="attached")
     page.wait_for_timeout(900)
-    d.click("details.advanced > summary")
+    d.click("details.advanced:not(#briefingField) > summary")  # Advanced, not Video briefings
     d.wait(0.3)
     d.reveal("#backupField", "center", 0.5)
     d.zoom("#backupField", 1.5, 700, pad=30)
@@ -956,6 +1114,68 @@ def prompts(d):
     d.wait_voice()
     d.unzoom(600)
 
+    # Video briefings: the guided task, the deck's file card, the player, and its Settings
+    d.click('[data-tab="Project plans"]', 450)
+    d.wait(0.4)
+    d.say("brief1")
+    d.click('.recipe-grid [data-recipe="video-briefing"]')
+    page.wait_for_selector('.modal [data-file-select="plan"] option[selected]', state="attached", timeout=30000)
+    d.wait(0.6)
+    d.zoom(".modal", 1.25, 800, pad=20)
+    d.wait(1.0)
+    d.unzoom(500)
+    restore_outputs("briefing", CRM / "Briefings")  # a replayed answer brings back only the deck
+    before = d.replies()
+    d.click(".modal-foot .btn.grad")
+    d.wait_reply(before)
+    save_outputs("briefing", CRM / "Briefings")
+    d.stamp("Make a video briefing")
+    page.wait_for_selector(".msg.assistant:last-child .briefing-card [data-briefing-play]", timeout=30000)
+    d.reveal(".msg.assistant:last-child .briefing-card", "center", 0.7)
+    d.zoom(".msg.assistant:last-child .file-cards", 1.6, 800, pad=40)
+    d.wait_voice()
+    d.unzoom(500)
+    d.say("brief2")
+    d.click(".msg.assistant:last-child [data-briefing-play]")
+    page.wait_for_selector(".briefing-slide", timeout=30000)
+    d.mark("briefing", "start")
+    d.wait(1.2)
+    for _ in range(2):
+        d.click('[data-brief="next"]', 500)
+        d.wait(1.3)
+    d.mark("briefing", "end")
+    d.click('[data-brief="sources"]', 500)
+    page.wait_for_selector(".briefing-sources:not([hidden])")
+    d.wait(0.4)
+    d.zoom(".briefing-stage", 1.2, 800, pad=10)
+    d.wait(1.4)
+    d.unzoom(500)
+    page.go_back()  # back to the chat with the deck's file card
+    page.wait_for_selector(".msg.assistant:last-child [data-briefing-video]", timeout=30000)
+    d.reveal(".msg.assistant:last-child .briefing-card", "center", 0.5)
+    d.hover(".msg.assistant:last-child [data-briefing-video]", 600)
+    d.wait_voice()
+    d.say("brief3")
+    d.click("#settingsBtn")
+    page.wait_for_selector("#briefingField > summary")
+    page.wait_for_timeout(900)
+    d.reveal("#briefingField", "center", 0.5)
+    d.click("#briefingField > summary", 500)
+    page.wait_for_selector("#sSayAdd")
+    d.wait(0.5)
+    d.reveal("#briefingField", "center", 0.5)
+    d.zoom("#briefingField", 1.4, 800, pad=20)
+    d.hover("#sVoice", 500)
+    d.wait(0.4)
+    d.click("#sSayAdd", 500)  # focuses the new row's written word
+    d.type("SaaS", 0.08)
+    d.key("Tab")
+    d.type("sass", 0.08)
+    d.wait_voice()
+    d.unzoom(500)
+    d.click("#briefingField > summary", 400)  # closed again, so Settings opens as before later in the film
+    close_modal(d)
+
 
 def lifecycle(d):
     """The AIDLC sample, the six workflows, Draft it, then CR-0142 started from a chat, on autopilot to its gate."""
@@ -972,6 +1192,8 @@ def lifecycle(d):
     d.click('[data-install-demo="aidlc"]')
     page.wait_for_selector(".demo-banner")
     wt.prepare_change_request(AIDLC)  # the change request, its requirements (and a workflow this film doesn't open)
+    seed_quiz()  # for "New to a program"
+    prepare_map()  # for "See how it all connects" (its first check, before the photo rule's change)
     d.wait(0.8)
     d.zoom(".demo-banner", 1.45, 800, pad=30)
     d.wait_voice()
@@ -1085,6 +1307,208 @@ def lifecycle(d):
     run_click(d, '[data-run-tab="stages"]')
     d.wait(0.3)
     return rid
+
+
+def onboarding(d):
+    """New here? on the lifecycle sample: the Home card, a business analyst's reading path, a quiz, the ten-minute
+    version made by the Program guide, the terms and who to ask."""
+    page = d.page
+    chapter_card(d, "onboarding")
+    d.click("#newChatBtn")
+    page.wait_for_selector(".greeting")
+    page.wait_for_selector(".ob-home-card", timeout=30000)
+    d.wait(0.4)
+    d.say("ob1")
+    d.reveal(".ob-home-card", "center", 0.5)
+    d.zoom(".ob-home-card", 1.6, 800, pad=30)
+    d.wait(1.0)
+    d.unzoom(500)
+    d.click('.ob-home-card [data-go="onboarding"]')
+    page.wait_for_selector("#obRole")
+    d.wait(0.6)
+    d.hover("#obRole", 500)
+    page.select_option("#obRole", label=ROLE)
+    d.log("click")
+    page.wait_for_selector(".ob-step")
+    d.wait(0.6)
+    d.zoom(".ob-steps", 1.2, 800, pad=10)
+    d.wait(1.2)
+    d.unzoom(500)
+    d.click('.ob-step[data-step="pid"] input[data-ob-done]', 600)
+    page.wait_for_selector('.ob-step.done[data-step="pid"]')
+    d.wait(0.4)
+    d.reveal(".ob-progress", "center", 0.5)
+    d.zoom(".ob-progress", 1.8, 700, pad=30)
+    d.wait_voice()
+    d.unzoom(500)
+
+    d.say("ob2")
+    quiz = '.ob-step[data-step="wow"] [data-ob-quiz]'
+    d.reveal(quiz, "center", 0.6)
+    d.click(quiz, 600)
+    page.wait_for_selector(".ob-quiz [data-ob-choice]")
+    d.wait(0.6)
+    d.reveal(".ob-quiz", "center", 0.5)
+    d.click('.ob-quiz [data-ob-choice="1"]', 600)  # a wrong answer: the document's sentence
+    page.wait_for_selector(".ob-quiz .ob-quote")
+    d.wait(0.4)
+    d.zoom(".ob-quiz", 1.4, 800, pad=20)
+    d.wait(1.6)
+    d.unzoom(500)
+    d.click(".ob-quiz [data-ob-next]", 500)
+    page.wait_for_selector('.ob-quiz:has-text("Question 2 of")')
+    d.wait(0.6)
+    d.click('.ob-quiz [data-ob-choice="0"]', 600)
+    page.wait_for_selector(".ob-quiz .ob-right")
+    d.wait(0.5)
+    d.zoom(".ob-quiz", 1.4, 700, pad=20)
+    d.wait_voice()
+    d.unzoom(500)
+    d.click(".ob-quiz [data-ob-quiz-close]", 500)
+    d.wait(0.3)
+
+    d.say("ob3")
+    d.reveal(".ob-page .tabs", "start", 0.5)
+    d.click('[data-ob-tab="pack"]', 500)
+    page.wait_for_selector("[data-ob-make-pack]")
+    d.wait(0.5)
+    d.click("[data-ob-make-pack]", 600)
+    page.wait_for_function("() => location.hash.includes('c/')", timeout=30000)
+    d.wait_reply(0)
+    save_outputs("pack", AIDLC / "Onboarding")
+    restore_outputs("pack", AIDLC / "Onboarding")  # a replayed answer brings back only the file it names
+    d.stamp("Make the ten-minute version")
+    hold_answer(d, 2.0)
+    d.click("#newChatBtn")
+    page.wait_for_selector('.ob-section-links [data-go="onboarding"]')
+    d.click('.ob-section-links [data-go="onboarding"]', 500)
+    page.wait_for_selector("#obRole")
+    if not d.exists('[data-ob-tab="pack"].active'):
+        d.click('[data-ob-tab="pack"]', 500)
+    page.wait_for_selector(".ob-pack .ob-sec", timeout=30000)
+    d.wait(0.6)
+    d.zoom(".ob-pack", 1.2, 800, pad=10)
+    d.wait(1.4)
+    d.unzoom(500)
+    d.hover("[data-ob-make-video]", 600)
+    d.wait_voice()
+
+    d.say("ob4")
+    d.click('[data-ob-tab="terms"]', 500)
+    page.wait_for_selector(".ob-terms, .ob-conflicts", timeout=30000)
+    d.wait(0.6)
+    d.zoom(".ob-conflicts" if d.exists(".ob-conflicts") else ".ob-terms", 1.3, 800, pad=20)
+    d.wait(1.4)
+    d.unzoom(500)
+    d.click('[data-ob-tab="people"]', 500)
+    page.wait_for_selector("#obPeopleQ")
+    d.click("#obPeopleQ", 500)
+    d.type(ASK_WHO, 0.08)
+    d.click("[data-ob-people-find]", 500)
+    page.wait_for_selector(".ob-person, #obBody .ob-none", timeout=30000)
+    d.wait(0.6)
+    d.zoom("#obBody", 1.25, 800, pad=10)
+    d.wait_voice()
+    d.unzoom(500)
+
+
+def program_map(d):
+    """The lifecycle sample's program map: the counts, a requirement's links, a look-up with what depends on it and the
+    gaps; then the photo rule's change as Possibly out of date, Still correct, and a drafted update applied."""
+    page = d.page
+    chapter_card(d, "map")
+    go(d, "map")
+    page.wait_for_selector(".map-count", timeout=60000)
+    page.wait_for_selector(".map-chip", timeout=60000)
+    d.wait(0.5)
+    d.say("map1")
+    d.zoom(".map-counts", 1.5, 800, pad=30)
+    d.wait(1.2)
+    d.unzoom(500)
+    chip = '.map-chip[data-map-id="BR-004"]'
+    d.reveal(chip, "center", 0.8)
+    d.mark("map", "start")
+    d.hover(chip, 700)
+    page.wait_for_selector(".map-columns.hovering")
+    d.wait(1.6)
+    d.hover('.map-chip[data-map-id="FD-012"]', 700)
+    d.wait(1.2)
+    d.mark("map", "end")
+    d.hover("#mapSearch", 600)  # off the columns: the lines clear
+    d.wait_voice()
+
+    d.say("map2")
+    d.reveal("#mapSearch", "center", 0.5)
+    d.click("#mapSearch", 500)
+    d.type("BR-004", 0.09)
+    d.key("Enter")
+    page.wait_for_selector(".map-card .map-def", timeout=30000)
+    d.wait(0.5)
+    d.reveal(".map-card", "center", 0.6)
+    d.zoom(".map-card", 1.4, 800, pad=20)
+    d.wait(1.0)
+    d.unzoom(500)
+    d.click(".map-card [data-map-ripple]", 500)
+    page.wait_for_selector(".map-ripple-item", timeout=30000)
+    d.wait(0.5)
+    d.reveal(".map-ripple", "center", 0.6)
+    d.zoom(".map-ripple", 1.3, 800, pad=20)
+    d.wait_voice()
+    d.unzoom(500)
+
+    d.say("map3")
+    d.click('[data-map-tab="gaps"]', 500)
+    page.wait_for_selector(".map-gaps h3")
+    d.wait(0.5)
+    d.zoom(".map-gaps", 1.25, 800, pad=20)
+    d.wait_voice()
+    d.unzoom(500)
+
+    # Possibly out of date: the photo rule changed after the map's first check (prepare_map)
+    d.say("stale1")
+    page.wait_for_selector("#mapBadge:not([hidden])", timeout=30000)
+    d.zoom('.rail-item[data-nav="map"]', 2.4, 700, pad=30)
+    d.wait(0.8)
+    d.unzoom(400)
+    d.click('[data-map-tab="stale"]', 500)
+    group = '.map-stale-group[data-stale-source="BR-004"]'
+    page.wait_for_selector(group, timeout=30000)
+    d.wait(0.5)
+    d.zoom(group, 1.2, 800, pad=20)
+    d.wait(1.0)
+    d.unzoom(400)
+    d.click(f"{group} [data-stale-diff]", 500)
+    page.wait_for_selector(f"{group} .map-stale-diff")
+    d.wait(0.4)
+    d.reveal(f"{group} .map-stale-diff", "center", 0.6)
+    d.zoom(f"{group} .map-stale-diff", 1.4, 800, pad=20)
+    d.wait_voice()
+    d.unzoom(500)
+
+    d.say("stale2")
+    ok = f'{group} li[data-stale-item="{STILL_CORRECT}"]'
+    d.reveal(ok, "center", 0.6)
+    d.click(f"{ok} [data-stale-ok]", 600)
+    page.wait_for_selector(ok, state="detached", timeout=30000)
+    d.wait(0.6)
+    item = f'{group} li[data-stale-item="{ICD_ID}"]'
+    d.reveal(item, "center", 0.6)
+    d.hover(f"{item} .map-stale-what", 500)
+    d.click(f"{item} [data-stale-draft]", 600)
+    page.wait_for_function("() => location.hash.includes('c/')", timeout=30000)
+    d.wait_reply(0)
+    page.wait_for_selector(".msg.assistant:last-child .approval-card [data-ap-apply]", timeout=60000)
+    d.stamp("BR-004 changed in")
+    d.reveal(".msg.assistant:last-child .approval-card", "center", 0.7)
+    d.zoom(".msg.assistant:last-child .approval-card", 1.2, 800, pad=30)
+    d.wait(1.4)
+    d.unzoom(500)
+    d.reveal(".msg.assistant:last-child [data-ap-apply]", "center", 0.6)
+    d.click(".msg.assistant:last-child [data-ap-apply]", 600)
+    page.wait_for_selector(".msg.assistant:last-child .approval-card .ap-result", timeout=30000)
+    d.reveal(".msg.assistant:last-child .approval-card .ap-result", "center", 0.6)
+    d.wait(1.0)
+    d.wait_voice()
 
 
 def connectors(d, log=None):
@@ -1363,14 +1787,16 @@ def close(d):
     page.evaluate("Film.hideCursor(true)")
     d.card('<div class="kicker rise">Always in a person\'s hands</div><h1 class="rise" style="animation-delay:.15s;font-size:68px">Agents <em>propose</em>. Lumen <em>counts</em>. People <em>decide</em>.</h1>'
            '<div class="pills rise" style="animation-delay:.5s"><span>✅ Gates wait for a person</span><span>💬 Chat only proposes</span><span>🧮 Facts counted in code</span>'
-           '<span>📜 Every action recorded</span><span>🔷 Nothing written to Azure DevOps until you apply</span><span>↩️ Undo what a reply changed</span></div>')
+           '<span>📜 Every action recorded</span><span>🔷 Nothing written to Azure DevOps until you apply</span><span>📝 Drafted updates wait for Apply</span>'
+           '<span>🔢 Every number a briefing speaks is checked</span><span>↩️ Undo what a reply changed</span></div>')
     d.say("close")
     d.wait_voice(0.3)
     d.card(f'<div class="logo rise">{LOGO}</div><h1 class="rise" style="animation-delay:.2s"><em>Lumen</em></h1>'
            f'<p class="rise" style="animation-delay:.4s">The power of AI agents, made friendly for everyone on the team.</p>'
-           f'<div class="pills rise" style="animation-delay:.7s"><span>🔎 Find with Ctrl K</span><span>🧭 Agent library</span><span>🛠️ Build your own agents</span>'
+           f'<div class="pills rise" style="animation-delay:.7s"><span>🔎 Find with Ctrl K</span><span>🛠️ Agents, built in or your own</span>'
            f'<span>👥 Team library</span><span>🧩 Skills for Excel, Project, Word &amp; PowerPoint</span><span>📦 Sample projects</span>'
-           f'<span>🛟 Undo, deleted chats &amp; backup</span><span>💡 Prompts &amp; guided tasks</span><span>🧬 Lifecycle workflows</span><span>✨ Draft a workflow</span>'
+           f'<span>🛟 Undo, deleted chats &amp; backup</span><span>💡 Prompts &amp; guided tasks</span><span>🎬 Video briefings</span><span>🧬 Lifecycle workflows</span>'
+           f'<span>🗺️ Program map</span><span>🧭 New here? onboarding</span>'
            f'<span>🔷 Azure DevOps · Microsoft 365</span><span>🔌 Claude · Copilot</span><span>📤 Exports to Word, VS Code &amp; M365 Copilot</span></div>'
            f'<p class="rise" style="animation-delay:1s;font-size:24px">Try it yourself in your browser, nothing to install · dtomyn.github.io/CLIChat</p>')
     d.say("end")
@@ -1388,6 +1814,8 @@ def run_film(d, log=None):
     safety(d)
     prompts(d)
     rid = lifecycle(d)
+    onboarding(d)  # before the map: its drafted update adds an "(updated)" copy of the interface document
+    program_map(d)
     connectors(d, log)
     export(d, rid)
     updates(d, log)
@@ -1411,7 +1839,7 @@ def write_storyboard():
                     f'<div class="vo">{"".join(f"<p><b>{k}</b> {html.escape(LINES[k])}</p>" for k in keys)}</div></div></section>')
         t += dur
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lumen overview (explainer v6): storyboard</title><style>
+<title>Lumen overview (explainer v7): storyboard</title><style>
 :root {{ --bg:#0e0b1d; --card:#17132c; --ink:#ece9f7; --mut:rgba(236,233,247,.66); --acc:#ffb08f; --vio:#b8a6ff; }}
 body {{ margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 'Segoe UI',system-ui,sans-serif; }}
 main {{ max-width:1180px; margin:0 auto; padding:40px 24px 80px; }}
@@ -1426,11 +1854,12 @@ h2 {{ font:500 28px/1.2 Georgia,serif; margin:40px 0 16px; }} h2 .len {{ font:40
 .what {{ margin:0; color:var(--mut); font-size:15px; }} .vo p {{ margin:0 0 8px; }} .vo b {{ color:var(--vio); font:600 12px Consolas,monospace; margin-right:6px; }}
 </style></head><body><main>
 <h1>Lumen <em>overview</em></h1>
-<p class="sub">Storyboard for the main explainer, v6: what Lumen can do, one chapter per capability, with the latest update's features woven into the chapter where they belong · audience: BAs, PMs and delivery leads · real app, throw-away data · every AI answer is a recorded Claude Code answer from the v5 and "What's new" films, replayed · generated by film/make_overview.py --storyboard</p>
+<p class="sub">Storyboard for the main explainer, v7: what Lumen can do, one chapter per capability, with each update's features woven into the chapter where they belong · audience: BAs, PMs and delivery leads · real app, throw-away data · every AI answer is a recorded Claude Code answer (from the v5 and "What's new" films, plus three recorded for v7), replayed · generated by film/make_overview.py --storyboard</p>
 <div class="facts"><span>Viewer: "you", name on screen Alex</span><span>Samples: Contoso CRM Migration, Online Permit Renewal (demo)</span><span>Team library: shared by Priya (fictional)</span>
 <span>Azure DevOps: offline stand-in</span><span>New since v5: Find · search in chats · categories · background replies · team library · undo file changes · deleted chats · backup · Draft it · web switch · engine help · welcome again · self-updating built-ins</span>
+<span>New since v6: program map · Possibly out of date and Draft an update · video briefings and their Settings · New here? (reading path, quiz, ten-minute version, terms, who to ask) · Program guide agent</span>
 <span>Left out: long-chat memory, attach errors, schedule editing, page fonts (in the closing pills only where they matter)</span></div>
-<h2>Lumen overview <span class="len">{NAME}.mp4 · narration {int(t // 60)} min {int(t % 60)} s · target 11 to 13 min on screen</span></h2>
+<h2>Lumen overview <span class="len">{NAME}.mp4 · narration {int(t // 60)} min {int(t % 60)} s · target 14 to 16 min on screen</span></h2>
 {"".join(rows)}
 </main></body></html>"""
     out = mv.OUT / f"{NAME}-storyboard.html"
