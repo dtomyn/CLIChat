@@ -180,6 +180,13 @@ Open questions (asked one at a time; answers recorded here):
   tab is open when Foundry stops being ready (address removed), the page falls back to **All**. Tests: no Foundry tab
   and no Contoso card anywhere on the Agents page, search included, without an address; the tab and its 23 cards with
   one. Update intents 73 and 76.
+- Q2: while Foundry is not set up, do Contoso agents the user pinned or used before still show in the sidebar and in
+  the pickers (as the current agent of a chat, workflow stage or guided task)? **Answer: hide them everywhere.**
+  `pinnedAgentIds` (sidebar, recently used included) and `pickableAgents` / `agentOptionsHTML` (`public/js/state.js`)
+  leave out every Foundry agent unless `foundryReady()`, with no exception for pinned or current. Pins are kept in
+  settings, not removed, so they come back when Foundry is set up again. Old chats with a Contoso agent still open and
+  can be read. Tests: with a pinned and a recently used Contoso agent and no address, neither is in the sidebar or any
+  picker; with an address, both are back.
 
 ## Risks
 - **Merged agents do each job less well.** D8 and Phase 2 address this. Check by running each old agent's starters
