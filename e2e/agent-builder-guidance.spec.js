@@ -52,12 +52,12 @@ test('Save as a prompt instead opens the prompt dialog filled in', async ({ page
   const check = checkDialog(page);
   await expect(check).toContainText('Prompts are quicker to reuse from the prompt gallery. You can still make it an agent.');
   await check.getByRole('button', { name: 'Save as a prompt instead' }).click();
-  await expect(builder).toBeHidden();
   const editor = page.locator('.modal', { has: page.locator('h2', { hasText: 'Save a prompt' }) });
   await expect(editor.locator('[data-pe="title"]')).toHaveValue('Sponsor summary');
   await expect(editor.locator('[data-pe="text"]')).toHaveValue('Summarize this document in five bullets for my sponsor.');
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.toast').filter({ hasText: 'Saved to Your saved prompts' })).toBeVisible();
+  await expect(builder).toBeHidden();
   const agents = await page.evaluate(() => fetch('/api/assistants').then((r) => r.json()));
   expect(agents.some((a) => a.name === 'Sponsor summary')).toBe(false);
 });
@@ -97,4 +97,21 @@ test('a capability skips the check', async ({ page }) => {
   await createBtn(builder).click();
   await expect(page.locator('.toast').filter({ hasText: 'Sheet summary is ready!' })).toBeVisible();
   await expect(checkDialog(page)).toHaveCount(0);
+});
+
+test('cancelling the prompt dialog goes back to the builder as typed', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await fillPromptLike(builder, 'Changed my mind');
+  await createBtn(builder).click();
+  await checkDialog(page).getByRole('button', { name: 'Save as a prompt instead' }).click();
+  const editor = page.locator('.modal', { has: page.locator('h2', { hasText: 'Save a prompt' }) });
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(builder).toBeVisible();
+  await expect(builder.locator('#fName')).toHaveValue('Changed my mind');
+});
+
+test('the file access choices are named for screen readers', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await expect(builder.getByRole('group', { name: 'File access' })).toBeVisible();
 });

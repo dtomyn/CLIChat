@@ -277,7 +277,7 @@ function openAssistantBuilder(existing) {
               <span class="switch"></span>
             </button>`).join('')}</div></div>` : ''}
         <div class="field"><label>File access</label>
-          <div class="seg" id="fAccess">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
+          <div class="seg" id="fAccess" role="group" aria-label="File access">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
         </div>
         <div class="field"><label>Starter prompts <span style="color:var(--muted);font-weight:400">(shown as suggestions)</span></label>${a.starters.slice(0, 3).map((s, i) => `<input class="input" data-starter-i="${i}" value="${esc(s)}" placeholder="Example ${i + 1}" aria-label="Starter prompt ${i + 1}" style="margin-bottom:8px">`).join('')}</div>
         <div class="field"><label>Icon</label><div class="emoji-grid" id="fEmojis">${EMOJIS.map((e) => `<button class="emoji-opt ${e === a.emoji ? 'active' : ''}" data-set-emoji="${e}">${e}</button>`).join('')}</div></div>
@@ -294,7 +294,7 @@ function openAssistantBuilder(existing) {
       if (!existing && looksLikePrompt(a)) {
         modal({ title: 'This looks like a one-off prompt', sub: 'Prompts are quicker to reuse from the prompt gallery. You can still make it an agent.',
           actions: [{ label: 'Create agent anyway', run: async () => { await save(); m.close(); } },
-            { label: 'Save as a prompt instead', primary: true, run: () => { m.close(); openPromptEditor(null, { title: a.name.trim(), text: a.instructions.trim(), agentId: 'lumen' }); } }] });
+            { label: 'Save as a prompt instead', primary: true, run: () => { openPromptEditor(null, { title: a.name.trim(), text: a.instructions.trim(), agentId: 'lumen' }, () => m.close()); } }] });
         return false;
       }
       await save();

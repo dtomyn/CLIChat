@@ -34,8 +34,8 @@ The fields come in that order: what the agent does first, how it looks last. A l
   access is **Use my default**, no starter prompt is filled in and the instructions are 300 characters or fewer and
   start with a task word (Summarize, Write, Turn, Draft, Create, List, … optionally after "Please"), a dialog says
   **This looks like a one-off prompt** — "Prompts are quicker to reuse from the prompt gallery. You can still make it an
-  agent." **Save as a prompt instead** closes the builder and opens **Save a prompt** with the name as title and the
-  instructions as the prompt; **Create agent anyway** saves the agent. Closing the dialog goes back to the form as typed.
+  agent." **Save as a prompt instead** opens **Save a prompt** with the name as title and the instructions as the
+  prompt; the builder closes once the prompt is saved, and **Cancel** goes back to it as typed; **Create agent anyway** saves the agent. Closing the dialog goes back to the form as typed.
   **Save changes** on an existing agent never asks.
 - Saving with an empty name is refused ("Give your agent a name"). Empty instructions become
   `You are <name>, a helpful assistant. <description>`. Blank starters are dropped.
