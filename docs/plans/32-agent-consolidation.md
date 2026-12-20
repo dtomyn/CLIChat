@@ -216,7 +216,7 @@ Open questions (asked one at a time; answers recorded here):
 | integrated-plan-qa, schedule-variance, delivery-scenario | ask-the-plan (resolves to Schedule Analyst), schedule-analyst, schedule-analyst |
 | program-status-report, raid-capture, ado-to-plan-progress | project-partner |
 | ado-backlog-qa-update | backlog-helper |
-| knowledge-layer, knowledge-publishing-freshness | program-guide (the only regular agent with `program-knowledge` and no other job). Defaults; change on review. |
+| knowledge-layer, knowledge-publishing-freshness | program-guide (it answers from the program's own documents through `program-knowledge`). Default; change on review. |
 
 ## Risks
 - **Merged agents do each job less well.** D8 and Phase 2 address this. Check by running each old agent's starters
