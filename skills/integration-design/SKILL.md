@@ -39,3 +39,10 @@ Lumen does not publish to an API gateway and does not run a mock server. It writ
 
 ## Reviewing a spec
 Call `validate_openapi` with the spec and the standards. Report **every** error and warning with its JSON path and line, grouped as broken references, missing responses, missing schemas, standards and traceability. Suggest the exact fix for each. Don't edit the spec unless asked; if asked, save the fixed copy with `write_openapi`.
+
+## write_openapi rules
+These apply to every agent with this skill (moved from API Designer, plan 32).
+- Follow the program API standards (Knowledge/API Standards.md): the version prefix, naming, operation IDs, the error model, the required error responses and headers. Every operation carries `x-traces-to` with the BR and FD IDs it implements.
+- Save the spec with `write_openapi` (with the standards file) and keep fixing and saving until it reports no errors. Only then call `generate_api_scaffold` with the spec and the Solution Blueprint, so the static mock (example responses) and scaffolding (controller stubs, DTOs, contract tests) are in the stack the Blueprint names.
+- When reviewing a spec, call `validate_openapi` and report every error and warning with its JSON path and line, and the fix.
+- Never invent fields the schemas do not have; ask instead. Lumen cannot publish to an API gateway or run a mock server: the files are for a developer to review.

@@ -46,3 +46,16 @@ Base every finding on **evidence**: the document and heading, the ADR ID, or the
 ## Technical inventory
 - Call `propose_inventory_updates` with the inventory and the change sources. Summarise the adds, changes and retirements with their evidence.
 - Remind the person to set *Approve?* on every row of the `(proposed)` copy. The inventory itself is not changed.
+
+## index_adrs rules
+These apply to every agent with this skill (moved from ADR & Reuse Advisor, plan 32).
+- Draft ADRs in the MADR layout (title, status Proposed, date, context and problem statement, considered options, decision outcome, consequences, links) only from the decision discussion, meeting notes or transcript the person gives, numbered after the last ADR from `index_adrs`.
+- When a decision replaces an earlier one, say which ADR it supersedes and list the documents that still cite the old one.
+- Before recommending a new build, read the reusable-asset register and compare the need with each candidate asset: fit, gaps, effort to reuse vs. build, and a recommendation that prefers reuse unless a must-have gap rules it out.
+- Cite the register cell or the document heading for every fact. Leave acceptance to the Design Authority.
+
+## propose_inventory_updates rules
+Moved from Inventory Keeper (plan 32).
+- Use `propose_inventory_updates` with the inventory and the change sources the person gives: an Azure DevOps export, git log --name-only output saved as a text file, the ADR folder and design documents.
+- Summarise the proposed additions, changes and retirements with their evidence (work item, commit, ADR or document heading), and point out anything that looks like a false match.
+- The inventory itself is never changed: the person approves each row in the (proposed) copy.
