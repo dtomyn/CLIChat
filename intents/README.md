@@ -25,6 +25,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 91 | Show the page before the engine check finishes | [91-faster-start.md](91-faster-start.md) |
 | 93 | Run the welcome again | [93-rerun-welcome.md](93-rerun-welcome.md) |
 | 95 | Settings in plain language | [95-plain-language-settings.md](95-plain-language-settings.md) |
+| 100 | Get useful in days: a reading path, the ten-minute version, terms, who to ask and quizzes | [100-onboarding-tutor.md](100-onboarding-tutor.md) |
 
 ### Chat
 | # | Intent | File |
@@ -75,6 +76,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 25 | Build an Excel tracker with a variance Gantt | [25-excel-tracker-and-variance-gantt.md](25-excel-tracker-and-variance-gantt.md) |
 | 26 | Read, create and update Excel workbooks | [26-work-with-excel.md](26-work-with-excel.md) |
 | 27 | Produce the weekly executive status pack | [27-weekly-executive-status.md](27-weekly-executive-status.md) |
+| 99 | Send a two-minute video briefing made from this week's status | [99-video-briefings.md](99-video-briefings.md) |
 | 28 | Turn a meeting transcript into RAID log updates | [28-huddle-to-raid.md](28-huddle-to-raid.md) |
 | 29 | Model alternative delivery scenarios | [29-model-delivery-scenarios.md](29-model-delivery-scenarios.md) |
 | 30 | Check capacity, budget variance and timesheets | [30-capacity-budget-timesheets.md](30-capacity-budget-timesheets.md) |
@@ -90,8 +92,6 @@ extracted from what the application *currently implements* (not from a wish list
 | 35 | Check requirements traceability and change impact | [35-requirements-traceability.md](35-requirements-traceability.md) |
 | 97 | See how everything in the program connects (program map) | [97-program-map.md](97-program-map.md) |
 | 98 | Be told when something I depend on has changed (possibly out of date) | [98-stale-document-alerts.md](98-stale-document-alerts.md) |
-| 99 | Send a two-minute video briefing made from this week's status | [99-video-briefings.md](99-video-briefings.md) |
-| 100 | Get useful in days: a reading path, the ten-minute version, terms, who to ask and quizzes | [100-onboarding-tutor.md](100-onboarding-tutor.md) |
 | 36 | Save drafts in the program's Word and PowerPoint templates | [36-save-in-program-templates.md](36-save-in-program-templates.md) |
 
 ### Work with Azure DevOps
