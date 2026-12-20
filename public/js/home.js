@@ -12,6 +12,7 @@ import { openAssistantBuilder } from './agents.js';
 import { openRecipeRunner } from './prompts.js';
 import { celebrate } from './onboarding.js';
 import { bindPromptTabs, promptTabsHTML } from './prompt-lab.js';
+import { hideCardPatch, homeCardHTML } from './onboarding-path.js';
 
 function greetingWord() { const h = new Date().getHours(); return h < 5 ? 'Burning the midnight oil' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
 
@@ -32,7 +33,9 @@ function renderHome() {
 
         ${demoBanner()}
 
-        <div class="section-label"><span>Guided delivery ${lumenOnlyBadge()}</span><a href="#/runs" data-go="runs">View workflows</a></div>
+        ${homeCardHTML()}
+
+        <div class="section-label"><span>Guided delivery ${lumenOnlyBadge()}</span><span class="ob-section-links"><a href="#/onboarding" data-go="onboarding" title="A reading path for your role through this folder's documents">New here?</a><a href="#/runs" data-go="runs">View workflows</a></span></div>
         ${S.pipelines.slice(0, 3).map((p) => `<button class="starter" data-go="runs"><span>${esc(p.emoji || '🔄')} ${esc(p.name)} · ${p.stages.length} guided stages</span>${icon('right')}</button>`).join('') || '<p>No workflows yet.</p>'}
       </div>
     </div>`;
@@ -143,10 +146,11 @@ async function leaveSample() {
 }
 
 function homeClicks(e) {
-  const t = e.target.closest('[data-pick-assistant],[data-new-assistant],[data-starter],[data-recipe],[data-go],[data-install-demo],[data-dismiss-demo],[data-open-drawer],[data-leave-sample]');
+  const t = e.target.closest('[data-pick-assistant],[data-new-assistant],[data-starter],[data-recipe],[data-go],[data-install-demo],[data-dismiss-demo],[data-open-drawer],[data-leave-sample],[data-ob-hide-card]');
   if (!t) return;
   if ('leaveSample' in t.dataset) leaveSample();
   else if ('installDemo' in t.dataset) installDemo(t);
+  else if ('obHideCard' in t.dataset) { saveSettings(hideCardPatch(S.settings.workspace || '')).then(renderHome, (err) => toast(err.message, 'alert')); }
   else if ('dismissDemo' in t.dataset) { saveSettings({ demoDismissed: true }).then(renderHome, (err) => toast(err.message, 'alert')); }
   else if ('openDrawer' in t.dataset) openDrawer();
   else if (t.dataset.pickAssistant) { S.draft.assistantId = t.dataset.pickAssistant; const a = assistantById(t.dataset.pickAssistant); S.draft.access = a.access || null; renderHome(); }

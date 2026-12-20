@@ -14,6 +14,7 @@ import { openSettings } from './settings.js';
 import { showReloadNote } from './backup.js';
 import { openOnboarding } from './onboarding.js';
 import { pollRuns, updateRunsBadge } from './runs.js';
+import { pollMapBadge } from './map.js';
 import { openFind } from './find.js';
 import { noteConvs } from './notify.js';
 
@@ -35,7 +36,10 @@ async function boot() {
   setInterval(pollSchedules, 60000);
   // Runs move on while you do other work (autopilot), so the Lifecycle badge is refreshed every half minute.
   setInterval(pollRuns, 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollRuns(); }); // catch up when the tab comes back
+  // The Program map badge: how many links in the notebook folder may be out of date, every minute (plan 29).
+  pollMapBadge();
+  setInterval(pollMapBadge, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollRuns(); pollMapBadge(); } }); // catch up when the tab comes back
   if (!S.settings.onboarded) openOnboarding();
   builtinsNote(status.builtinsUpdated);
   showReloadNote(); // after a restore or Restore defaults (intent 79)
@@ -82,7 +86,7 @@ function refreshView() {
   if (busy || chatBusy) { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshView, 400); return; }
   clearTimeout(refreshTimer); refreshTimer = null;
   const inBox = a?.id === 'input';
-  if (['home', 'runs', 'prompts', 'recipes', 'assistants', 'samples', 'insights'].includes(S.view)) route({ redraw: true });
+  if (['home', 'runs', 'prompts', 'recipes', 'assistants', 'samples', 'insights', 'map', 'onboarding'].includes(S.view)) route({ redraw: true });
   else if (S.view === 'chat') { markRedrawn(); rerenderCurrent(); }
   // The empty message box had the focus: give it to the new box at once, so a key pressed right now is not lost.
   if (inBox && !$('#modalRoot').children.length) $('#input')?.focus();

@@ -27,6 +27,16 @@ const data = require('./data');
 const openapi = require('./openapi');
 const drift = require('./drift');
 const confine = require('./confine');
+const programMap = require('./program-map/build');
+const mapQuery = require('./program-map/query');
+const mapChanges = require('./program-map/changes');
+const fileProposals = require('../lib/file-proposals');
+const briefingDeck = require('./briefing/deck');
+const peopleTools = require('./people');
+const termTools = require('./terms');
+const onboarding = require('./onboarding');
+const mapStore = require('./program-map/store');
+const snapshot = require('./snapshot');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
 // Every folder this chat can use: the project folder first, then the chat's other folders.
@@ -80,9 +90,218 @@ function walk(dir, depth = 0, out = []) {
 }
 const statOf = (f) => { try { return fs.statSync(f); } catch { return null; } }; // null for a broken link
 
+// settings.briefing ({ voice, say }) from Lumen's data folder (LUMEN_DATA, else data/ beside Lumen, as
+// onboarding.storedPaths does); older installs (and a server run outside Lumen) have none.
+function briefingSettings() {
+  try {
+    const s = JSON.parse(fs.readFileSync(path.join(process.env.LUMEN_DATA || path.join(__dirname, '..', 'data'), 'settings.json'), 'utf8'));
+    return s && s.briefing && typeof s.briefing === 'object' ? s.briefing : {};
+  } catch { return {}; }
+}
+
 const write = (fn) => (READ_ONLY ? () => { throw Object.assign(new Error('Editing files is turned off for this chat. Switch "What can Lumen do?" to "Create & edit files".'), { friendly: true }); } : fn);
 
+// The program map is Lumen's own cache under <folder>/.lumen/program-map/, never a user document, so refreshing it is
+// allowed even when OFFICE_MCP_READONLY=1 (it does not go through write()). Each map tool refreshes it first.
+// Only the notebook's own map is saved; the chat's other folders are read in memory for each answer and merged into
+// `index` (never written into the notebook). `own` is the notebook's map alone: what is out of date is about it.
+async function freshMap() {
+  const r = await programMap.refresh(ROOT, { folders: ROOTS.slice(1) });
+  return { index: r.index, own: r.own };
+}
+const MAP_LIST_CAP = 50;
+const capped = (list) => ({ count: list.length, shown: list.slice(0, MAP_LIST_CAP) });
+
+// Drafted updates to one section of a Markdown or text file (plan 29) are staged for a person to apply in the chat
+// (lib/file-proposals.js, data/file-pending/<LUMEN_CONVERSATION_ID>/); nothing is written here. FILE_NO_PROPOSALS=1 (a
+// scheduled run: nobody is there to approve) leaves the tool out.
+const NO_FILE_PROPOSALS = process.env.FILE_NO_PROPOSALS === '1';
+// "<citing item>→<cited item>": the citing item may be a document, "DOC:<path>", whose path can hold spaces.
+const LINK_KEY = /^[^→\n]{1,400}→[^\s→]{1,80}$/;
+function proposeSectionUpdate(a) {
+  const file = resolveIn(a.path);
+  if (!fileProposals.EXTENSIONS.includes(path.extname(file).toLowerCase())) throw friendly(`"${path.basename(file)}" isn't a Markdown or text file (.md, .markdown, .txt). For a workbook row use the matching propose tool; for a Word document, give the new text for the person to paste.`);
+  const heading = String(a.heading || '').trim();
+  if (!heading) throw friendly('Give the heading of the section to update.');
+  if (typeof a.text !== 'string' || !a.text.trim()) throw friendly('Give the whole new section as text.');
+  if (a.text.length > 50000) throw friendly('The new section is too long to propose as one update (more than 50,000 characters).');
+  // An "(updated)" copy that is a link leading out of the chat's folders is never read (the draft comes from the file).
+  const { base, target } = fileProposals.targets(file, { usable: (f) => !outsideRoot(f) });
+  const section = fileProposals.findSection(fs.readFileSync(base, 'utf8'), heading);
+  if (section.duplicate) throw friendly(`The heading "${heading}" appears ${section.duplicate.length} times in "${shown(base)}" (lines ${section.duplicate.join(', ')}), so Lumen can't tell which section to update. Give the new text for the person to paste instead.`);
+  if (section.missing) throw friendly(`There is no heading "${heading}" in "${shown(base)}".${section.missing.length ? ` Its headings are: ${section.missing.slice(0, 20).map((h) => `"${h}"`).join(', ')}${section.missing.length > 20 ? ', …' : ''}.` : ' It has no headings.'}`);
+  const after = fileProposals.newSection(section, a.text);
+  if (after === section.text) return `The new text is the same as the section "${section.heading}" now, so there is nothing to propose.`;
+  const links = (Array.isArray(a.links) ? a.links : []).map((k) => String(k).trim()).filter((k) => LINK_KEY.test(k)).slice(0, 50);
+  const p = fileProposals.stage(process.env.LUMEN_CONVERSATION_ID, { file: shown(file), workspace: ROOT, heading: section.heading, before: section.text, after, reason: String(a.reason || '').slice(0, 1000), links, savedAs: target });
+  const onto = base === file ? '' : ` It goes onto "${path.basename(base)}", where earlier updates to this document were saved.`;
+  return `Drafted the update to "${section.heading}" in ${shown(file)}. Nothing is written until the person clicks Apply on the card; then it is saved as "${path.basename(target)}" and the original stays as it is.${onto} Tell the person in a sentence or two what you changed and why.\n{"pending": "${p.id}"}`;
+}
+
+// ---- onboarding (plan 31). Every path the AI gives is confined with resolveIn before the library sees it.
+// What the write tools save goes under <notebook>/Onboarding/: refused when that folder is a link or junction leading
+// out of the notebook, since writing would follow it.
+// Also checks every destination given (the Quizzes folder, the quiz file, each pack file), relative to the notebook.
+function onboardingFolder(...rels) {
+  const dests = [path.join(ROOT, 'Onboarding'), ...rels.map((r) => path.join(ROOT, r))];
+  const bad = dests.find((d) => confine.outsideRoot(ROOT, d));
+  if (bad) throw friendly(`"${path.relative(ROOT, bad).replace(/\\/g, '/')}" in ${ROOT} leads outside the project folder, so Lumen won't save there. The "Onboarding" folder needs to be an ordinary folder, with no links in it that lead elsewhere.`);
+}
+const ID_IN_QUERY = /\b[A-Za-z]{1,6}-\d+\b/;
+async function whoToAsk(a) {
+  const query = String(a.query || '').trim();
+  if (!query) throw friendly('Say what you want to know who to ask about.');
+  const { people, roleOwners, warnings } = await peopleTools.readPeople(ROOT);
+  const map = ID_IN_QUERY.test(query) ? mapStore.load(ROOT) : null;
+  const results = peopleTools.whoToAsk(people, query, map ? { map } : {});
+  const roles = peopleTools.rolesToAsk(roleOwners, query);
+  return { query, results, roles, ...(results.length || roles.length ? {} : { note: "No one is named for that in the program's own files." }), ...(warnings && warnings.length ? { warnings: warnings.slice(0, 10) } : {}) };
+}
+async function programTerms(a) {
+  const { terms, conflicts, warnings } = await termTools.readTerms(ROOT);
+  const q = String(a.query || '').trim();
+  const extra = warnings && warnings.length ? { warnings: warnings.slice(0, 10) } : {};
+  if (q) return { query: q, terms: termTools.lookupTerm(terms, q), conflicts: conflicts.filter((c) => termTools.lookupTerm([c], q).length), ...extra };
+  return { count: terms.length, terms: terms.slice(0, 100), conflicts, ...extra };
+}
+async function buildOnboardingPack(a) {
+  onboardingFolder();
+  const pack = await onboarding.buildPack(ROOT, { role: a.role, plan: a.plan ? resolveIn(a.plan) : undefined, raid: a.raid ? resolveIn(a.raid) : undefined, narrative: a.narrative && typeof a.narrative === 'object' ? a.narrative : {} });
+  const { md: mdRel, docx: docxRel, json: jsonRel } = onboarding.packPath(pack.roleName || pack.role);
+  const markdown = onboarding.renderPackMarkdown(pack);
+  const tpl = path.join(ROOT, 'Templates', 'Onboarding Template.dotx');
+  const template = fs.existsSync(tpl) ? tpl : undefined;
+  const word = await require('./md-export').toDocx(markdown, { title: `The ten-minute version: ${pack.project}`, template, fields: template ? { date: pack.builtAt.slice(0, 10) } : {}, properties: { Status: 'Draft', Role: pack.roleName || pack.role } });
+  onboardingFolder(path.dirname(mdRel), mdRel, docxRel, jsonRel);
+  const out = {};
+  for (const [rel, body] of [[mdRel, markdown], [docxRel, word.buffer], [jsonRel, JSON.stringify(pack, null, 2)]]) {
+    const full = path.join(ROOT, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    snapshot.beforeWrite(full);
+    fs.writeFileSync(full, body);
+  }
+  out.saved = mdRel.replace(/\\/g, '/');
+  return { saved: out.saved, docx: docxRel.replace(/\\/g, '/'), json: jsonRel.replace(/\\/g, '/'), missing: pack.missing, ...(word.warning ? { warning: word.warning } : {}), ...(pack.warnings && pack.warnings.length ? { warnings: pack.warnings.slice(0, 10) } : {}) };
+}
+async function saveQuiz(a) {
+  const file = resolveIn(a.path);
+  const quizRel = onboarding.quizPath(ROOT, file);
+  onboardingFolder(path.dirname(quizRel), quizRel);
+  const { kept, dropped } = await onboarding.checkQuiz(file, a.questions, { root: ROOT });
+  const reply = { kept: kept.length, dropped: dropped.length, droppedQuestions: dropped };
+  if (kept.length < 3) return { ...reply, note: `Only ${kept.length} question${kept.length === 1 ? '' : 's'} could be checked against the document, and a quiz needs at least 3, so no quiz was saved. Tell the person, and offer to try again with quotes copied word for word from the document.` };
+  snapshot.beforeWrite(path.join(ROOT, onboarding.quizPath(ROOT, file)));
+  // No `saved`: that would make a file card that opens the answers. The quiz is taken on the New here? page.
+  const quiz = onboarding.saveQuiz(ROOT, file, kept).saved;
+  return { quiz, ...reply, note: `The quiz is ready on the New here? page: "Quiz me" appears under "${path.basename(file)}" when it is a step of the reading path. Tell the person how many questions were kept and where to take it; don't show the answers.` };
+}
+// The ten-minute version as a video (plan 31, task 7): always the saved pack (given, or the role's at
+// onboarding.packPath), never one built on the fly, so the video matches what the New here? page shows.
+function onboardingVideo(a) {
+  let file;
+  if (a.pack) file = resolveIn(a.pack);
+  else if (a.role) {
+    const rolePath = onboarding.findPath(a.role);
+    if (!rolePath) throw friendly(`There is no reading path for "${a.role}". Choose one of: ${onboarding.storedPaths().map((p) => p.name).join(', ')}.`);
+    file = path.join(ROOT, onboarding.packPath(rolePath.name).json);
+    if (!fs.existsSync(file)) throw friendly(`There is no ten-minute version for ${rolePath.name} in this notebook yet. Make it with build_onboarding_pack first, then make the video.`);
+  } else throw friendly('Say which ten-minute version to narrate: give pack ("Onboarding/<Role> - pack.json") or role.');
+  return briefingDeck.buildVideoBriefing(null, {
+    kind: 'onboarding', pack: file, root: rootOf(file), voice: a.voice, language: a.language === 'fr' ? 'fr' : 'en',
+    narrative: a.narrative, settings: briefingSettings(),
+  });
+}
+
 const TOOLS = [
+  {
+    name: 'who_to_ask',
+    description: "Find who to ask about a topic, from the program's own files only: document owner lines, approval stamps, the publishing log, RAID owners, plan resources, capacity roles, control owners and backlog assignments. Returns up to 5 names with their roles and, for each, why (`why[]`: the topic, how it was found, and the file and cell, heading or line; `why[].how` can be `role` when the person's role matches the question), plus `roles`: owners given only as a role (for example the Licensing Business Owner) with where that was found. Names and roles only; no email addresses or phone numbers are ever returned. Never contacts anyone. Say where each name was found; never add a name this tool did not return.",
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'A topic or an ID, such as "fee rules" or FD-012' } }, required: ['query'] },
+    run: whoToAsk,
+  },
+  {
+    name: 'program_terms',
+    description: "The program's own terms and acronyms, read from its documents: each with its expansion or definition, any French equivalent, and where it was found. With `query` it looks one up (exact term, then by prefix, then by words in the expansion). Without it it returns the first 100 terms plus the conflicts: a term whose meanings disagree: two expansions, two definitions, or a definition against an expansion; each meaning is in `meanings` with its kind and sources (such a term has `meanings` instead of one definition). Never invent a definition that is not returned.",
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'A term or acronym, such as HIP. Leave out to list the terms.' } } },
+    run: programTerms,
+  },
+  {
+    name: 'onboarding_path',
+    description: "The reading path for a role (Business analyst, Delivery lead / PM, Developer, Tester, Change and training, Security, Executive sponsor, or a path of the person's own): the steps in order with why, minutes and the file found in this notebook (or status missing, with the patterns tried and any alternatives). Documents come from a Knowledge Inventory workbook when there is one, else by file name, newest first.",
+    inputSchema: { type: 'object', properties: { role: { type: 'string', description: 'A role id or name, such as "tester" or "Business analyst"' } }, required: ['role'] },
+    run: async (a) => {
+      const rolePath = onboarding.findPath(a.role);
+      if (!rolePath) throw friendly(`There is no reading path for "${a.role}". Choose one of: ${onboarding.storedPaths().map((p) => p.name).join(', ')}.`);
+      return { role: rolePath.id, name: rolePath.name, ...(await onboarding.resolvePath(ROOT, rolePath)) };
+    },
+  },
+  {
+    name: 'build_onboarding_pack',
+    description: 'Write the ten-minute version of the program for a role into "Onboarding/<Role> - pack.md" (with a Word copy and pack.json). Code fills every fact from the notebook, each with the file and place it came from: why the program exists, the next dates, how the team works, the architecture, recent decisions, top risks, who owns what, the terms cited most, and the reading path. Sections with no source say "Not found in this notebook" and are listed in `missing`. You may add one short "In short" paragraph per section in `narrative` (section ids: purpose, dates, how-we-work, architecture, decisions, risks, people, terms, path), shown labelled as written by Lumen; use no numbers, dates or IDs that are not in the facts.',
+    inputSchema: { type: 'object', properties: {
+      role: { type: 'string', description: 'A role id or name, such as "ba" or "Tester"' },
+      plan: { type: 'string', description: 'Optional project plan to use for the dates' },
+      raid: { type: 'string', description: 'Optional RAID log workbook' },
+      narrative: { type: 'object', additionalProperties: { type: 'string' }, description: '{ "<section id>": "one short paragraph" }' },
+    }, required: ['role'] },
+    run: write(buildOnboardingPack),
+  },
+  {
+    name: 'save_quiz',
+    description: "Check and save a quiz on one document. Each question has `q`, four distinct `choices`, `answer` (0 to 3) and `quote`: one sentence copied word for word from a single line of the document. Code keeps a question only when the quote is found in the document and the correct choice is supported by it; the rest are dropped with a reason (QUOTE_NOT_FOUND, ANSWER_NOT_SUPPORTED, BAD_SHAPE, DUPLICATE). A quiz needs at least 3 kept questions to be saved, in \"Onboarding/Quizzes/\" (returned as `quiz`; it is taken on the New here? page, never opened as a file). The reply says how many were kept and dropped; tell the person.",
+    inputSchema: { type: 'object', properties: {
+      path: { type: 'string', description: 'The document the questions are about' },
+      questions: { type: 'array', items: { type: 'object', properties: { q: { type: 'string' }, choices: { type: 'array', items: { type: 'string' }, description: 'Exactly 4 different choices' }, answer: { type: 'number', description: 'Index 0 to 3 of the correct choice' }, quote: { type: 'string', description: 'One sentence copied exactly from one line of the document that supports the answer' } }, required: ['q', 'choices', 'answer', 'quote'] } },
+    }, required: ['path', 'questions'] },
+    run: write(saveQuiz),
+  },
+  {
+    name: 'map_lookup',
+    description: 'Look up one item (a requirement, design section, story, test, plan task, RAID item, control, decision or work item) in the program map by its ID or by words from its title. Returns where it is defined and every item that refers to it or that it refers to, each with its file and cell or heading. The map is refreshed from the files before answering.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'An ID such as FD-012 or R-007, or words from a title' } }, required: ['query'] },
+    run: async (a) => mapQuery.lookup((await freshMap()).index, String(a.query || '')),
+  },
+  {
+    name: 'map_ripple',
+    description: 'Follow what depends on an item (direction "down", the default: everything that refers to it, directly or through others) or what it depends on (direction "up"), in layers. Every item comes with the file and cell or heading that links it. Use this for "what moves if this changes or slips?". The map is refreshed from the files before answering.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ID to start from, such as FD-012' }, direction: { type: 'string', enum: ['down', 'up'], description: 'down = what depends on it (default); up = what it depends on' }, depth: { type: 'number', description: 'How many steps to follow, 1 to 6 (default 6)' } }, required: ['id'] },
+    run: async (a) => {
+      return mapQuery.ripple((await freshMap()).index, String(a.id || ''), { direction: a.direction === 'up' ? 'up' : 'down', maxDepth: mapQuery.clampDepth(a.depth) });
+    },
+  },
+  {
+    name: 'map_findings',
+    description: 'List the gaps in the program map: IDs mentioned but not defined anywhere, IDs defined in more than one file, and requirements or design items that nothing refers to yet. Shows the first 50 of each list plus the full counts. The map is refreshed from the files before answering.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => {
+      const f = mapQuery.findings((await freshMap()).index);
+      const d = capped(f.dangling), u = capped(f.duplicates), n = capped(f.uncited);
+      return { counts: { dangling: d.count, duplicates: u.count, uncited: n.count }, dangling: d.shown, duplicates: u.shown, uncited: n.shown };
+    },
+  },
+  {
+    name: 'map_stale',
+    description: 'List what in the notebook may be out of date: items (design sections, stories, tests, controls, documents) that refer to a requirement, design section or control whose text changed since the link was last checked. Grouped by the item that changed, newest first, each with its old and new text and the items that refer to it, with their file and cell or heading and whether they were edited since the change. Shows the first 50 groups plus the full count of links. The map is refreshed from the files before answering. Reading this never marks anything as checked.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => {
+      const { own: index } = await freshMap();
+      const links = mapChanges.staleLinks(index, mapChanges.loadChecks(ROOT));
+      const groups = capped(mapChanges.staleGroups(index, links));
+      return { count: links.length, sources: groups.count, groups: groups.shown };
+    },
+  },
+  {
+    name: 'propose_section_update',
+    description: 'Draft an update to one section of a Markdown or text file (.md, .markdown, .txt) for the person to approve: the section under `heading` (up to the next heading of the same or a higher level) is replaced by `text`, the whole new section (start it with the heading line to keep or change the heading). The heading must appear exactly once in the file. Nothing is written now: an Approve card shows the change, and Apply saves "<name> (updated)<ext>" with only that section replaced, never changing the original. Pass `links` (program map links such as "FD-012→BR-004": the item in this section → the changed item it refers to) so Apply records them as checked. For workbook rows use the matching propose tool; for Word documents give the new text to paste.',
+    inputSchema: { type: 'object', properties: {
+      path: { type: 'string', description: 'The Markdown or text file' },
+      heading: { type: 'string', description: 'The heading of the section to replace, as written in the file (without the # marks)' },
+      text: { type: 'string', description: 'The whole new section' },
+      reason: { type: 'string', description: 'Why it needs changing, in one sentence (shown on the card)' },
+      links: { type: 'array', items: { type: 'string' }, description: 'Optional program map links this update answers, as "<item in this section>→<changed item>"' },
+    }, required: ['path', 'heading', 'text', 'reason'] },
+    run: write(proposeSectionUpdate),
+  },
   {
     name: 'list_office_files',
     description: 'List the documents (.docx/.md/.txt/.pdf), Excel workbooks (.xlsx/.xlsm/.csv) and Microsoft Project plans (.mpp/.xml) and OpenAPI specs (.yaml/.yml) in the project folder and any other folders this chat can use, with size and last-modified date.',
@@ -252,6 +471,35 @@ const TOOLS = [
     description: 'Write the weekly status pack into "Status reports/<status date>/": status.json (the status model, with a Delivery progress block when a backlog export is given), a detailed status report (Markdown, which can be saved as Word) and a one-page executive dashboard (HTML, with milestones you can open to see the work they depend on). All facts are calculated from the files. Your narrative and decisionsNeeded are shown separately and labelled as AI-written; if the narrative names a different RAG rating from the calculated one, the pack flags it. Everything is saved as a Draft for PMO review.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The project plan' }, raid: { type: 'string', description: 'Optional RAID log workbook' }, backlog: { type: 'string', description: 'Optional Azure DevOps work-item export, for the Delivery progress section' }, tagPrefix: { type: 'string' }, statusDate: { type: 'string' }, narrative: { type: 'string', description: '3 to 5 sentences for executives, based only on get_status_facts' }, decisionsNeeded: { type: 'array', items: { type: 'string' }, description: 'Decisions or support needed from leadership, each citing the task or RAID ID' } }, required: ['path'] },
     run: write((a) => { const f = resolveIn(a.path); return status.buildReport(f, { raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, tagPrefix: a.tagPrefix, root: rootOf(f), statusDate: a.statusDate, narrative: a.narrative, decisionsNeeded: a.decisionsNeeded }); }),
+  },
+  {
+    name: 'build_video_briefing',
+    description: 'Make a two-minute narrated briefing from the status facts of a Microsoft Project plan (and optional RAID log): a self-running PowerPoint deck with the narration spoken by Windows speech, saved in "Briefings/<status date> - <Executive|Team|Decisions>/" with briefing.json, the narration (audio/NN.wav) and captions (.vtt, .srt). Code writes every spoken fact from the status model. You may give one sentence of tone per slide in narrative (slide ids: title, rag, milestones, changes, risks, decisions, late, actions, next, close) without numbers, dates or IDs: a line with a number, date or ID that is not on that slide is rejected (narrativeRejected) and never spoken; report rejected lines to the person. kind "decisions" briefs the decisions taken since a date, from the RAID log and an ADR folder; its slide ids are title, decisions-1, decisions-2, decisions-3 (up to three decisions each) and close. kind "onboarding" narrates a saved ten-minute version (about four minutes, saved in "Briefings/<date made> - Onboarding <Role>/"): give pack (the saved "Onboarding/<Role> - pack.json") or role, and no plan; make the ten-minute version first with build_onboarding_pack if there is none. Its slide ids are title, purpose, dates, how-we-work, decisions, people, path, close; each section\'s "In short" summary is spoken only when its numbers, dates and IDs are on that slide. Tell the person which slides were dropped and why. video says whether an MP4 can be made from the deck later (it needs PowerPoint).',
+    inputSchema: { type: 'object', properties: {
+      plan: { type: 'string', description: 'The project plan (.mpp/.xml); required unless kind is onboarding' },
+      raid: { type: 'string', description: 'Optional RAID log workbook' },
+      backlog: { type: 'string', description: 'Optional Azure DevOps work-item export' },
+      kind: { type: 'string', enum: ['status', 'decisions', 'onboarding'], description: 'status (default), decisions, or onboarding (the ten-minute version)' },
+      pack: { type: 'string', description: 'For kind onboarding: the saved ten-minute version, "Onboarding/<Role> - pack.json"' },
+      role: { type: 'string', description: 'For kind onboarding, instead of pack: the role (id or name) whose saved ten-minute version to use' },
+      audience: { type: 'string', enum: ['executive', 'team'], description: 'executive (default) or team' },
+      since: { type: 'string', description: 'YYYY-MM-DD: for kind decisions, decisions taken on or after this date' },
+      adrs: { type: 'string', description: 'Optional ADR folder, for kind decisions' },
+      voice: { type: 'string', description: 'Optional Windows voice name; default from Settings, else Microsoft Mark or the first English voice (a French voice for language fr)' },
+      language: { type: 'string', enum: ['en', 'fr'], description: 'en (default) or fr' },
+      narrative: { type: 'object', additionalProperties: { type: 'string' }, description: '{ "<slide id>": "one sentence of tone, no numbers" }' },
+      statusDate: { type: 'string', description: 'YYYY-MM-DD; defaults to the plan status date' },
+    } },
+    run: write((a) => {
+      if (a.kind === 'onboarding') return onboardingVideo(a);
+      if (!a.plan) throw friendly('Give the project plan (.mpp or .xml) for the briefing.');
+      const f = resolveIn(a.plan);
+      return briefingDeck.buildVideoBriefing(f, {
+        raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, adrs: a.adrs ? resolveIn(a.adrs) : null, root: rootOf(f),
+        kind: a.kind === 'decisions' ? 'decisions' : 'status', audience: a.audience === 'team' ? 'team' : 'executive', since: a.since, voice: a.voice,
+        language: a.language === 'fr' ? 'fr' : 'en', narrative: a.narrative, statusDate: a.statusDate, settings: briefingSettings(),
+      });
+    }),
   },
   {
     name: 'read_transcript',
@@ -744,7 +992,7 @@ const TOOLS = [
     }, required: ['sources'] },
     run: write((a) => publish.publishSnapshot((a.sources || []).map((s) => resolveIn(s)), { root: ROOT, library: a.library, formats: a.formats, approver: a.approver, version: a.version, template: a.template ? resolveIn(a.template) : undefined, force: !!a.force })),
   },
-];
+].filter((t) => !(NO_FILE_PROPOSALS && t.name === 'propose_section_update'));
 
 // ------------------------------------------------------------------ JSON-RPC over stdio
 if (require.main === module) {

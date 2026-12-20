@@ -1,0 +1,119 @@
+[
+  {
+    "id": "ba", "name": "Business analyst", "emoji": "🧩", "builtin": true,
+    "steps": [
+      { "id": "pid", "title": "Why the program exists and what is in scope", "why": "Everything else hangs off the purpose, objectives and scope agreed at the start.", "minutes": 20,
+        "find": { "kind": "pid", "patterns": ["\\bPID\\b", "project initiation", "charter"] } },
+      { "id": "brd", "title": "The business requirements", "why": "These are the needs you will refine, trace and test against.", "minutes": 40,
+        "find": { "kind": "brd", "patterns": ["\\bBRD\\b", "business requirements"] } },
+      { "id": "wow", "title": "How the team works", "why": "Definitions of Ready and Done, change control and where things live.", "minutes": 15,
+        "find": { "kind": "wow", "patterns": ["ways of working"] } },
+      { "id": "rtm", "title": "How requirements trace to design and tests", "why": "Shows which requirements are covered, and where the gaps are.", "minutes": 15,
+        "find": { "kind": "rtm", "patterns": ["traceab", "\\bRTM\\b", "\\bTRM\\b"] } },
+      { "id": "fdd", "title": "The functional design", "why": "How each requirement is meant to behave on screen and in the process.", "minutes": 30,
+        "find": { "kind": "fdd", "patterns": ["\\bFDD\\b", "functional design", "functional spec"] } },
+      { "id": "raid", "title": "Risks, issues and open questions", "why": "What could go wrong, and what is waiting on a decision.", "minutes": 15,
+        "find": { "kind": "raid", "patterns": ["\\bRAID\\b", "risk (log|register)"] } },
+      { "id": "decisions", "title": "Decisions already made", "why": "Saves you reopening questions the program has already settled.", "minutes": 15,
+        "find": { "kind": "adr-folder", "patterns": ["ADRs?$", "decision records?"] } }
+    ]
+  },
+  {
+    "id": "delivery", "name": "Delivery lead / PM", "emoji": "📋", "builtin": true,
+    "steps": [
+      { "id": "pid", "title": "Why the program exists and what is in scope", "why": "The purpose, scope, governance and tolerances you are accountable for.", "minutes": 20,
+        "find": { "kind": "pid", "patterns": ["\\bPID\\b", "project initiation", "charter"] } },
+      { "id": "plan", "title": "The plan and its milestones", "why": "Where the dates come from, what is on the critical path and who is doing what.", "minutes": 25,
+        "find": { "kind": "plan", "patterns": ["\\.mpp$", "\\.xml$"] } },
+      { "id": "raid", "title": "Risks, issues and open questions", "why": "The top risks and who owns them, so you know what to chase first.", "minutes": 20,
+        "find": { "kind": "raid", "patterns": ["\\bRAID\\b", "risk (log|register)"] } },
+      { "id": "wow", "title": "How the team works", "why": "Ceremonies, Definitions of Ready and Done, and change control.", "minutes": 15,
+        "find": { "kind": "wow", "patterns": ["ways of working"] } },
+      { "id": "capacity", "title": "Who is on the team and how much time they have", "why": "Roles, allocations and the gaps you may need to fill.", "minutes": 10,
+        "find": { "kind": "capacity", "patterns": ["capacity", "resource plan"] } },
+      { "id": "decisions", "title": "Decisions already made", "why": "What has been agreed, so you can hold the line on it.", "minutes": 15,
+        "find": { "kind": "adr-folder", "patterns": ["ADRs?$", "decision records?"] } },
+      { "id": "status", "title": "The latest status report", "why": "Where the program says it is today, in its own words.", "minutes": 10,
+        "find": { "kind": "status", "patterns": ["status report", "progress update", "weekly (status|progress)", "status update"] } }
+    ]
+  },
+  {
+    "id": "developer", "name": "Developer", "emoji": "💻", "builtin": true,
+    "steps": [
+      { "id": "blueprint", "title": "The solution at a glance", "why": "The main components, how they connect and which platforms they run on.", "minutes": 25,
+        "find": { "kind": "blueprint", "patterns": ["blueprint", "solution architecture"] } },
+      { "id": "tdd", "title": "The technical design", "why": "How the parts you will build are meant to work in detail.", "minutes": 40,
+        "find": { "kind": "tdd", "patterns": ["\\bTDD\\b", "technical design"] } },
+      { "id": "api-standards", "title": "The API standards", "why": "Naming, versioning, errors and security rules every interface must follow.", "minutes": 15,
+        "find": { "kind": "api-standards", "patterns": ["API standards?", "API guidelines?"] } },
+      { "id": "adr", "title": "Architecture decisions", "why": "Why things are built the way they are, and what was ruled out.", "minutes": 20,
+        "find": { "kind": "adr-folder", "patterns": ["ADRs?$", "decision records?"] } },
+      { "id": "data-model", "title": "The data model", "why": "The entities, their fields and how they relate.", "minutes": 20,
+        "find": { "kind": "data-model", "patterns": ["data model"] } },
+      { "id": "wow", "title": "How the team works", "why": "Definitions of Ready and Done, branching and change control.", "minutes": 15,
+        "find": { "kind": "wow", "patterns": ["ways of working"] } },
+      { "id": "dev-pack", "title": "The developer notes", "why": "Set-up, environments and the practical details for getting started.", "minutes": 15,
+        "find": { "kind": "dev-pack", "patterns": ["dev(eloper)?[ -]?pack", "developer (guide|notes?|onboarding)"] } }
+    ]
+  },
+  {
+    "id": "tester", "name": "Tester", "emoji": "🧪", "builtin": true,
+    "steps": [
+      { "id": "brd", "title": "The business requirements", "why": "What the system must do, which is what your tests prove.", "minutes": 40,
+        "find": { "kind": "brd", "patterns": ["\\bBRD\\b", "business requirements"] } },
+      { "id": "rtm", "title": "How requirements trace to tests", "why": "Which requirements already have tests, and which do not yet.", "minutes": 15,
+        "find": { "kind": "rtm", "patterns": ["traceab", "\\bRTM\\b", "\\bTRM\\b"] } },
+      { "id": "test-cases", "title": "The test cases so far", "why": "How tests are written here, and what is already covered.", "minutes": 20,
+        "find": { "kind": "test-cases", "patterns": ["test cases?", "test scripts?"] } },
+      { "id": "defects", "title": "The defects so far", "why": "Where the problems cluster, and how defects are logged and triaged.", "minutes": 15,
+        "find": { "kind": "defects", "patterns": ["defects?", "\\bbugs?\\b"] } },
+      { "id": "wow", "title": "How the team works", "why": "Definition of Done, environments and how work moves into testing.", "minutes": 15,
+        "find": { "kind": "wow", "patterns": ["ways of working"] } },
+      { "id": "release-checklist", "title": "The release readiness checklist", "why": "What has to be true before go-live, and the evidence for each item.", "minutes": 15,
+        "find": { "kind": "release-checklist", "patterns": ["release readiness", "readiness checklist", "go-live checklist", "release checklist"] } }
+    ]
+  },
+  {
+    "id": "change", "name": "Change and training", "emoji": "🎓", "builtin": true,
+    "steps": [
+      { "id": "pid", "title": "Why the program exists and what is in scope", "why": "The purpose and benefits you will explain to the people affected.", "minutes": 20,
+        "find": { "kind": "pid", "patterns": ["\\bPID\\b", "project initiation", "charter"] } },
+      { "id": "cia", "title": "The change impact assessment", "why": "Who is affected, how much, and what changes for them.", "minutes": 30,
+        "find": { "kind": "cia", "patterns": ["\\bCIA\\b", "change impact", "impact assessment"] } },
+      { "id": "roles", "title": "The roles affected", "why": "The groups of people you will plan communications and training for.", "minutes": 15,
+        "find": { "kind": "roles", "patterns": ["\\broles\\b", "stakeholder"] } },
+      { "id": "training", "title": "The training plan and materials", "why": "What is planned, for whom and when.", "minutes": 20,
+        "find": { "kind": "training", "patterns": ["training"] } },
+      { "id": "glossary", "title": "The program's terms", "why": "The words people will hear, so materials use them the same way.", "minutes": 10,
+        "find": { "kind": "glossary", "patterns": ["glossary", "acronyms", "terminology"] } }
+    ]
+  },
+  {
+    "id": "security", "name": "Security", "emoji": "🛡️", "builtin": true,
+    "steps": [
+      { "id": "blueprint", "title": "The solution at a glance", "why": "The components, data flows and boundaries you will assess.", "minutes": 25,
+        "find": { "kind": "blueprint", "patterns": ["blueprint", "solution architecture"] } },
+      { "id": "sctm", "title": "The security controls traceability matrix", "why": "Which controls apply, who is responsible and how each is met.", "minutes": 25,
+        "find": { "kind": "sctm", "patterns": ["\\bSCTM\\b", "security controls? traceab"] } },
+      { "id": "control-catalogue", "title": "The control catalogue", "why": "The full list of controls the program is measured against.", "minutes": 20,
+        "find": { "kind": "control-catalogue", "patterns": ["control catalog(ue)?", "controls? (library|register)"] } },
+      { "id": "evidence", "title": "The evidence collected so far", "why": "What has already been shown for each control, and what is still owed.", "minutes": 15,
+        "find": { "kind": "evidence-folder", "patterns": ["^evidence$", "security evidence"] } },
+      { "id": "tdd-security", "title": "The security design", "why": "Authentication, encryption, logging and the other protections in detail.", "minutes": 30,
+        "find": { "kind": "tdd-security", "patterns": ["security design", "security architecture", "threat model", "\\bTDD\\b.*security"] } }
+    ]
+  },
+  {
+    "id": "sponsor", "name": "Executive sponsor", "emoji": "🎯", "builtin": true,
+    "steps": [
+      { "id": "pid", "title": "Why the program exists and what is in scope", "why": "The case, the benefits and the tolerances you signed up to.", "minutes": 15,
+        "find": { "kind": "pid", "patterns": ["\\bPID\\b", "project initiation", "charter"] } },
+      { "id": "status", "title": "The latest status report", "why": "Where the program says it is today, and what it needs from you.", "minutes": 10,
+        "find": { "kind": "status", "patterns": ["status report", "progress update", "weekly (status|progress)", "status update"] } },
+      { "id": "raid", "title": "Risks, issues and open questions", "why": "The risks that could change the dates or the budget.", "minutes": 10,
+        "find": { "kind": "raid", "patterns": ["\\bRAID\\b", "risk (log|register)"] } },
+      { "id": "decisions", "title": "Decisions already made", "why": "What has been agreed, and by whom.", "minutes": 10,
+        "find": { "kind": "adr-folder", "patterns": ["ADRs?$", "decision records?"] } }
+    ]
+  }
+]

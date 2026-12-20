@@ -497,4 +497,4 @@ async function proposeSctm(sctmFile, rows = [], { catalogue, documents = [], rem
   };
 }
 
-module.exports = { readControlCatalogue, readSctm, writeSctm, indexEvidence, analyzeControls, proposeSctm, readDesignDocs, citation, normId, idsIn, statusOf, applicabilityOf, SCTM_COLUMNS };
+module.exports = { ID_IN_TEXT, readControlCatalogue, readSctm, writeSctm, indexEvidence, analyzeControls, proposeSctm, readDesignDocs, citation, normId, idsIn, statusOf, applicabilityOf, SCTM_COLUMNS };

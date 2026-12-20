@@ -16,6 +16,7 @@ const store = require('./lib/store');
 const registry = require('./providers');
 const scheduler = require('./lib/scheduler');
 const state = require('./lib/server/state');
+const mapWatch = require('./lib/server/map-watch');
 const { send } = require('./lib/server/http-util');
 const { workspaceFile } = require('./lib/server/workspace');
 const { runTurn, running, markInterrupted } = require('./lib/server/chat');
@@ -36,7 +37,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 // ---------- router ----------
 // Checked in this order; each returns without responding when the request isn't one of its routes.
-const ROUTES = ['core', 'pipelines', 'runs', 'files', 'connections', 'chat', 'schedules', 'library', 'backup'].map((name) => require(`./lib/server/routes/${name}`));
+const ROUTES = ['core', 'pipelines', 'runs', 'files', 'connections', 'chat', 'schedules', 'library', 'backup', 'map', 'briefings', 'onboarding'].map((name) => require(`./lib/server/routes/${name}`));
 
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
@@ -145,11 +146,12 @@ server.listen(PORT, HOST, () => {
   changes.cleanUpAll().catch((e) => console.error(`Lumen couldn't clear old file copies: ${e.message}`));
   teamLibrary.start(); // the shared team library (intent 80): read in the background now and every few minutes, never waited for
   state.scheduleRunner = scheduler.start({ runTurn, store, workspaceFile });
+  if (process.env.LUMEN_NO_MAP_WATCH !== '1') state.mapWatch = mapWatch.start({ store }); // program maps kept current (plan 29); e2e turns it off
   const link = `http://localhost:${server.address().port}`;
   console.log(`\n  ✨ Lumen is running at ${link}\n`);
   if (process.argv.includes('--open')) openPath(link);
 });
-server.on('close', () => state.scheduleRunner?.stop());
+server.on('close', () => { state.scheduleRunner?.stop(); state.mapWatch?.stop(); });
 
 // Closing Lumen (Ctrl+C, closing the window): stop the replies in progress so each one is saved as far as it got
 // (runTurn saves right after it leaves `running`), then exit. A second Ctrl+C, or 5 seconds, exits at once.
@@ -158,7 +160,7 @@ function shutdown() {
   if (closing) process.exit(1);
   closing = true;
   console.log('\n  Lumen is closing…');
-  state.scheduleRunner?.stop(); clearInterval(trashTimer); teamLibrary.stop();
+  state.scheduleRunner?.stop(); state.mapWatch?.stop(); clearInterval(trashTimer); teamLibrary.stop();
   for (const ac of running.values()) ac.abort();
   server.close();
   const since = Date.now();

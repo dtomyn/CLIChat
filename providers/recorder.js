@@ -10,12 +10,15 @@ const crypto = require('crypto');
 
 const keyOf = (prompt) => crypto.createHash('sha1').update(String(prompt).replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 16);
 const load = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return { runs: {}, completes: {} }; } };
-// Azure DevOps proposals (tools/ado/changesets.js) and proposals to start a lifecycle run or stage (lib/workflow-proposals.js,
-// ids starting "lp-") are staged as files that the Approve card reads. Recordings keep a copy, and a replay re-stages it for
-// the new conversation, so Apply works in the film too (against ADO_MOCK, never a real org).
-const isLumen = (id) => String(id).startsWith('lp-');
-const proposalEnv = (opts, id) => (isLumen(id) ? opts.tools?.servers?.lumen?.env : opts.tools?.servers?.ado?.env) || {};
-const pendingFile = (env, id) => path.join(env.LUMEN_DATA || '', isLumen(id) ? 'lumen-pending' : 'ado-pending', String(env.LUMEN_CONVERSATION_ID || '').replace(/[^a-zA-Z0-9-]/g, ''), `${String(id).replace(/[^a-zA-Z0-9-]/g, '')}.json`);
+// Azure DevOps proposals (tools/ado/changesets.js), proposals to start a lifecycle run or stage (lib/workflow-proposals.js,
+// ids starting "lp-") and drafted updates to a file section (lib/file-proposals.js, "lf-") are staged as files that the
+// Approve card reads. Recordings keep a copy, and a replay re-stages it for the new conversation, so Apply works in the
+// film too (against ADO_MOCK, never a real org).
+const kindOf = (id) => (String(id).startsWith('lp-') ? 'lumen' : String(id).startsWith('lf-') ? 'file' : 'ado');
+const PROPOSAL_SERVER = { lumen: 'lumen', file: 'office', ado: 'ado' };
+const PENDING_DIR = { lumen: 'lumen-pending', file: 'file-pending', ado: 'ado-pending' };
+const proposalEnv = (opts, id) => opts.tools?.servers?.[PROPOSAL_SERVER[kindOf(id)]]?.env || {};
+const pendingFile = (env, id) => path.join(env.LUMEN_DATA || '', PENDING_DIR[kindOf(id)], String(env.LUMEN_CONVERSATION_ID || '').replace(/[^a-zA-Z0-9-]/g, ''), `${String(id).replace(/[^a-zA-Z0-9-]/g, '')}.json`);
 const sleep = (ms, signal) => new Promise((resolve) => { const t = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true }); });
 
 function record(provider, file) {

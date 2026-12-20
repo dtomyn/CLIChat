@@ -12,6 +12,7 @@ import { engineCards, useEngineList } from './engine-card.js';
 import { adoReady, openAdoSettings, openWorkiqSettings } from './connections.js';
 import { backupFieldHTML, bindBackup, noteAfterReload } from './backup.js';
 import { bindTeamLibrary, teamFieldHTML } from './team-library.js';
+import { bindBriefing, briefingFieldHTML } from './briefing-settings.js';
 import { askToNotify } from './notify.js';
 
 useEngineList(() => S.providers);
@@ -47,6 +48,7 @@ function openSettings(focus) {
       ${teamFieldHTML()}
       <div class="field"><label>Notifications</label><button type="button" class="option-card skill-toggle ${s.notifyWhenReady ? 'active' : ''}" id="sNotify"><span class="oc-icon">🔔</span><span class="oc-text"><span class="oc-title">Tell me when a reply is ready</span><span class="oc-desc">Shows a notification on your computer when a reply finishes while Lumen is not the tab in front. It names the chat, never the reply. Your browser asks you to allow it the first time.</span></span><span class="switch"></span></button></div>
       <div class="field"><label>Appearance</label><div class="seg" id="sTheme">${[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-v="${k}" class="${(s.theme || 'system') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>
+      ${briefingFieldHTML()}
       <details class="advanced"><summary>${icon('settings')} Advanced</summary>
         <div class="field"><label>Reply details</label><button type="button" class="option-card skill-toggle ${s.showCost ? 'active' : ''}" id="sShowCost"><span class="oc-icon">💲</span><span class="oc-text"><span class="oc-title">Show the cost of each reply</span><span class="oc-desc">When the AI engine reports it. Leave off if you're on a subscription.</span></span><span class="switch"></span></button></div>
         ${backupFieldHTML(icon)}
@@ -55,7 +57,8 @@ function openSettings(focus) {
       <div class="field"><button type="button" class="link" id="sWelcome">Show the welcome again</button><div class="help">Walk through your name, AI engine and notebook folder once more.</div></div>`,
     leftAction: { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => { openShortcuts(); return false; } },
     actions: [{ label: 'Close' }, { label: 'Save', primary: true, run: async (el) => {
-      await saveSettings({ foundry: { endpoint: $('#sFoundry', el).value.trim() }, userName: $('#sName', el).value.trim(), providerId: s.providerId, access: s.access, workspace: s.workspace, theme: s.theme, showCost: !!s.showCost, notifyWhenReady: !!s.notifyWhenReady, web: s.web !== false, model: s.providerId !== S.settings.providerId ? 'default' : S.settings.model });
+      const briefing = readBriefing(); // first: a half-filled pronunciation row stops the save with a plain message
+      await saveSettings({ briefing, foundry: { endpoint: $('#sFoundry', el).value.trim() }, userName: $('#sName', el).value.trim(), providerId: s.providerId, access: s.access, workspace: s.workspace, theme: s.theme, showCost: !!s.showCost, notifyWhenReady: !!s.notifyWhenReady, web: s.web !== false, model: s.providerId !== S.settings.providerId ? 'default' : S.settings.model });
       applyTheme(s.theme); rerenderCurrent(); toast('Settings saved');
     } }],
   });
@@ -89,6 +92,7 @@ function openSettings(focus) {
   $('#sFolderBtn', el).addEventListener('click', async () => { const p = await pickFolder(s.workspace); if (p) { s.workspace = p; $('#sFolder', el).value = p; } });
   bindBackup(el);
   bindTeamLibrary(el);
+  const readBriefing = bindBriefing(el);
   // Restore defaults (intent 81): built-ins go back and deleted ones return; the user's own are kept unless ticked.
   // A backup of what is here is saved first (intent 79); the note after the reload says where.
   $('#sReset', el).addEventListener('click', () => modal({

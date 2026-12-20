@@ -49,6 +49,14 @@ plan before and after, cell by cell or task by task, so that I can check what th
   history (`test/extra-folders-tools.test.js` › an update in another folder keeps its "See changes" copy in that
   folder). The snapshot folder must stay inside the folder that holds the file, even through links. Project plan updates are always written to an
   "(updated)" copy, so they pair by name ([24](24-update-plan-and-track-changes.md)).
+- **Applied drafts**: when a person clicks **Apply** on an Approve card for a drafted update to a Markdown or text section
+  ([98](98-stale-document-alerts.md)), the `<name> (updated).<ext>` file (or the newer `<name> (updated) (n).<ext>` copy
+  it went onto) is added to that reply's record of changes (and its "before" copy kept, once per reply), so it appears in
+  **Files changed in this chat**, **See changes** compares it with the original, and **Undo** removes it, as for any
+  file the reply wrote. Applies on one chat run one at a time, together with its Undo and Redo, so two Applies clicked at
+  once both land in the record and the "before" copy is the file as it was before the first. Apply is refused while
+  any reply in that chat is still running ("Wait for the reply to finish, then click Apply."), since that reply's
+  record is written when it ends, whichever reply it is.
 - **Order**: the "(updated)" file is shown as "after"; otherwise the pair (snapshot or chosen file) is "before" and the
   clicked file "after".
 - **Compare** (`GET /api/diff`, which also returns `kind`: `cells`, `tasks`, `lines` or `paragraphs`): both files must

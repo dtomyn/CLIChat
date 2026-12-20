@@ -10,6 +10,7 @@
   "access": "read",
   "skills": [
     "traceability",
+    "program-map",
     "aidlc-lifecycle",
     "program-knowledge",
     "excel",

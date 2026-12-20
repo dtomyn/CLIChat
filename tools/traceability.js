@@ -69,7 +69,8 @@ function headerRow(ws) {
   return null;
 }
 
-async function analyze(file, { changed = [] } = {}) {
+// Read every layer sheet and matrix of the workbook: the items (with the cell of their ID) and the raw trace tokens.
+async function scan(file) {
   const wb = await open(file);
   const nodes = new Map(); // id -> node
   const dupes = [];
@@ -141,6 +142,24 @@ async function analyze(file, { changed = [] } = {}) {
     }
   }
 
+  return { nodes, dupes, unrecognised, skippedIds, pendingLinks };
+}
+
+/** A traceability workbook as plain data: items { id, layer, title, status, at } and links { from, to, at } between them (each cell cited). */
+async function readTrm(file) {
+  const { nodes, pendingLinks } = await scan(file);
+  const links = [];
+  for (const [n, tokens, at] of pendingLinks) {
+    for (const t of tokens) {
+      const up = nodes.get(t.toUpperCase());
+      if (up) links.push({ from: n.id, to: up.id, at });
+    }
+  }
+  return { nodes: [...nodes.values()].map((n) => ({ id: n.id, layer: n.layer, title: n.title || '', status: n.status || '', at: n.ref })), links };
+}
+
+async function analyze(file, { changed = [] } = {}) {
+  const { nodes, dupes, unrecognised, skippedIds, pendingLinks } = await scan(file);
   for (const [n, tokens, ref] of pendingLinks) {
     for (const t of tokens) {
       const up = nodes.get(t.toUpperCase());
@@ -272,4 +291,4 @@ async function analyze(file, { changed = [] } = {}) {
   };
 }
 
-module.exports = { analyze, LAYERS };
+module.exports = { analyze, readTrm, LAYERS };
