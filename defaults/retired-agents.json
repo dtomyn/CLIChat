@@ -70,5 +70,11 @@
     "since": "2026-12-20",
     "kind": "merged",
     "name": "Inventory Keeper"
+  },
+  "ask-the-plan": {
+    "to": "schedule-analyst",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Ask the Plan"
   }
 }
