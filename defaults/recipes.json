@@ -1743,7 +1743,7 @@
     "emoji": "📊",
     "category": "Data",
     "description": "Profile a CSV or Excel extract against the data dictionary: types, nulls, patterns, outliers and rule breaks with example rows, saved as a DQ findings report with scripts to re-run in Fabric.",
-    "assistantId": "data-profiler",
+    "assistantId": "data-engineer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1769,7 +1769,7 @@
     "emoji": "🔀",
     "category": "Data",
     "description": "Reconcile a source schema with a target or canonical model: matched fields with type checks, fuzzy matches to confirm, and unmatched fields on both sides.",
-    "assistantId": "mapping-analyst",
+    "assistantId": "data-engineer",
     "builtin": true,
     "access": "read",
     "fields": [
@@ -1800,7 +1800,7 @@
     "emoji": "🗺️",
     "category": "Data",
     "description": "Draft the source-to-target mapping workbook from the schema comparison, with transformation and DQ rules, unmatched fields marked Needs input and every row left as Draft for review.",
-    "assistantId": "mapping-analyst",
+    "assistantId": "data-engineer",
     "builtin": true,
     "access": "edit",
     "fields": [

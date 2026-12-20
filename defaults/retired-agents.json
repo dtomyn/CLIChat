@@ -40,5 +40,17 @@
     "since": "2026-12-20",
     "kind": "merged",
     "name": "CAE Evidence"
+  },
+  "data-profiler": {
+    "to": "data-engineer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Data Profiler"
+  },
+  "mapping-analyst": {
+    "to": "data-engineer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Mapping Analyst"
   }
 }

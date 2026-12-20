@@ -64,7 +64,7 @@ test('a built-in the user deleted is not re-added on restart', () => {
 const builtin = require('../lib/builtin-agents');
 
 test('every shipped agent has a category from the list', () => {
-  assert.strictEqual(defaults.length, 56);
+  assert.strictEqual(defaults.length, 54);
   for (const a of defaults) assert.ok(builtin.CATEGORIES.includes(a.category), `${a.id} has category ${JSON.stringify(a.category)}`);
   assert.ok(!builtin.CATEGORIES.includes(builtin.MINE));
   // every category is used, so no tab or builder choice is dead

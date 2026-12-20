@@ -56,7 +56,7 @@ const SAMPLE_PACKS = [
     summary: 'Program documents (BRD, design, Ways of Working) and a traceability workbook for the requirements, design, story and traceability agents.',
     inside: 'Synthetic program documents (PID, BRD, Solution Blueprint, Ways of Working, data model) and a traceability workbook. Try one:',
     prompts: [['aidlc-knowledge-inventory', '📚 Knowledge inventory'], ['aidlc-refine-requirements', '🔬 Refine requirements'], ['aidlc-trace-check', '🔗 Traceability check'], ['aidlc-change-impact', '🌊 Change impact']] },
-  { id: 'data', emoji: '📊', name: 'Data sample', title: 'Permit Applications data sample', agent: 'data-profiler',
+  { id: 'data', emoji: '📊', name: 'Data sample', title: 'Permit Applications data sample', agent: 'data-engineer',
     summary: 'A source extract, schemas and a data dictionary for profiling, mapping and pipeline code.',
     inside: 'A synthetic source extract with seeded data quality problems, the source tables, a Silver canonical model, a Gold model and a data dictionary. Try them in order:',
     prompts: [['data-profile', '📊 Profile a dataset'], ['data-compare-schemas', '🔀 Compare schemas'], ['data-draft-sttm', '🗺️ Draft the STTM'], ['data-generate-code', '🧱 Generate pipeline code']] },

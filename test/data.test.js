@@ -234,7 +234,7 @@ test('data agents, prompts and skill are wired up', () => {
   const { TOOLS } = require('../tools/office-mcp');
   for (const t of [...skill.readTools, ...skill.writeTools]) assert.ok(TOOLS.some((x) => x.name === t), `${t} exists`);
   assert.ok(!skill.readTools.some((t) => ['write_sttm', 'generate_pipeline_code'].includes(t)), 'writing tools need edit access');
-  for (const [id, emoji] of [['data-profiler', '📊'], ['mapping-analyst', '🔀'], ['data-engineer', '🧱']]) {
+  for (const [id, emoji] of [['data-engineer', '🧱']]) {
     const a = assistants.find((x) => x.id === id);
     assert.ok(a, id);
     assert.equal(a.emoji, emoji);
