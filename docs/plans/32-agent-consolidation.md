@@ -174,7 +174,12 @@ every Contoso agent's category is in `CATEGORIES`).
 
 Open questions (asked one at a time; answers recorded here):
 - Q1: while Foundry is not set up, does the **Microsoft Foundry** tab on the Agents page (with its "Add the address in
-  Settings" link) still show, or is it hidden too? *(pending)*
+  Settings" link) still show, or is it hidden too? **Answer: hide it too.** `agentTabs` (`public/js/agents.js`) leaves
+  the tab out unless `foundryReady()`, like any empty tab. The search exception for that tab in intent 76 goes away, and
+  so does its **Open Settings** link: the only way in is **Settings → Microsoft Foundry project**, which stays. If the
+  tab is open when Foundry stops being ready (address removed), the page falls back to **All**. Tests: no Foundry tab
+  and no Contoso card anywhere on the Agents page, search included, without an address; the tab and its 23 cards with
+  one. Update intents 73 and 76.
 
 ## Risks
 - **Merged agents do each job less well.** D8 and Phase 2 address this. Check by running each old agent's starters
