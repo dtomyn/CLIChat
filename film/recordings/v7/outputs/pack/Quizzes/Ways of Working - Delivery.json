@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "source": "Knowledge/Ways of Working - Delivery.md",
+  "savedAt": "2026-12-20T02:46:26.423Z",
+  "questions": [
+    {
+      "q": "How big can a story be and still be Ready?",
+      "choices": [
+        "8 points",
+        "13 points",
+        "20 points",
+        "40 points"
+      ],
+      "answer": 0,
+      "quote": "Small enough to finish in one sprint (≤ 8 points).",
+      "site": {
+        "file": "Knowledge/Ways of Working - Delivery.md",
+        "heading": "Definition of Ready (story)",
+        "line": 19
+      }
+    },
+    {
+      "q": "How soon are linked design elements reviewed after a requirement changes?",
+      "choices": [
+        "Within 5 business days",
+        "Within 10 business days",
+        "Within 1 business day",
+        "Within 20 business days"
+      ],
+      "answer": 0,
+      "quote": "All linked design elements and stories are reviewed within 5 business days.",
+      "site": {
+        "file": "Knowledge/Ways of Working - Delivery.md",
+        "heading": "Change control",
+        "line": 27
+      }
+    },
+    {
+      "q": "How is AI-generated content marked until someone signs it off?",
+      "choices": [
+        "Draft (AI)",
+        "Final",
+        "Approved",
+        "Published"
+      ],
+      "answer": 0,
+      "quote": "AI-generated content is marked \"Draft (AI)\" until a named approver signs it off.",
+      "site": {
+        "file": "Knowledge/Ways of Working - Delivery.md",
+        "heading": "Change control",
+        "line": 27
+      }
+    }
+  ]
+}

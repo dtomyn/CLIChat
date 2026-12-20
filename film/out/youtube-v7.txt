@@ -1,0 +1,54 @@
+TITLE
+Lumen: AI Agents, Skills, Connectors and Guided Workflows for Everyone at Work | Overview
+
+DESCRIPTION
+Try it yourself in your browser, nothing to install: https://dtomyn.github.io/CLIChat/
+
+Your team has VS Code, GitHub Copilot and the Claude command line, but most business analysts, project managers and delivery leads don't want to live in a terminal. Lumen puts the same AI agents and skills behind a friendly chat window that runs on your own computer.
+
+This overview walks through what Lumen can do, one capability at a time, including everything in the two latest updates:
+
+🔎 Find anything: press Ctrl K from anywhere to search agents, guided tasks, prompts, workflows and chats in one box, and search inside your chats to open one at the very message.
+🧭 Agents: sixty-three built-in specialists for business analysis, project management, architecture, testing, data, security and change, grouped by the kind of work they do. Search them, pin your favourites, and act on any reply: retry, branch, rate or export.
+⏳ Replies keep going: start something else while a long reply is written. An unread mark, a count in the browser tab and an optional notification tell you when it's ready.
+🛠️ Build your own agent: describe it in one sentence and Lumen drafts the name, instructions, example requests and the skills it needs. Each agent is a small file you can pass to a colleague.
+👥 Team library: point Lumen at a shared team folder and everyone gets the team's agents, guided tasks and prompts, with a Shared badge. Use them as they are, make your own copy, or share your own with the team.
+📦 Bundled samples: realistic, made-up projects to practise on (project management, delivery lifecycle, data, security and change), set up in one click.
+🧩 Skills and access: skills let agents read and write Excel, Microsoft Project, Word and PowerPoint, trace requirements and work with Azure DevOps. You decide whether Lumen may just chat, read your files, or create and edit them; originals are never touched, and See changes shows what moved.
+🛟 Safety nets: undo (and redo) the file changes of any reply, get a deleted chat back with Undo or from Deleted chats for thirty days, and back up everything to one file that Restore checks before it changes anything.
+💡 Prompts and guided tasks: ready-made prompts you can change, your own saved prompts, guided tasks that produce a finished deliverable, and schedules that repeat them.
+🎬 Video briefings: turn this week's status into a narrated, self-running PowerPoint with captions, in a voice built into Windows. Play it in Lumen with its sources beside it; every number, date and ID it speaks is checked against the plan and RAID log, and PowerPoint can save it as an MP4. Choose the voice and how words are said in Settings.
+🧬 Lifecycles and workflows: six built-in delivery workflows to copy, or describe your process in a sentence and Draft it suggests the stages. Person stages, approval gates, output checks and reviews that send work back. Start a run from a chat, let autopilot run to the next gate, and keep a record of who did what.
+🧭 New to a program: a reading path for your role through the program's own documents, with Done ticks; quizzes whose every answer is backed by a sentence in the document; a ten-minute version written by the new Program guide agent, each fact with where it was found; the program's terms; and who looks after what. Lumen never contacts anyone.
+🗺️ Program map: every requirement, design, story, test, plan task, RAID item and decision in your notebook, linked, with the file and cell or heading where each link is written. Ask what depends on an item, see the gaps, and when something changes, everything that refers to it shows as possibly out of date. Mark it still correct, or let an agent draft the update: nothing is written until you click Apply, and then to an updated copy.
+🔷 Connectors and engines: Azure DevOps (agents read work items and propose changes; nothing is written until you click Apply), Microsoft 365 search, a switch to turn the web off for one chat or all of them, and a choice of Claude Code or GitHub Copilot, with plain step-by-step help when one isn't set up yet.
+📤 Export: replies to Word, PowerPoint or Markdown; agents and prompts to Microsoft 365 Copilot or VS Code; lifecycle run records to Markdown and Word.
+🔄 Always up to date: built-in agents and prompts update themselves when Lumen is updated, and the ones you changed are kept, with a side-by-side comparison of the new version.
+📊 Insights and Ask about Lumen: see which agents and prompts are working, and ask Lumen about itself.
+
+Agents propose, Lumen counts, people decide.
+
+CHAPTERS
+0:00 Lumen at a glance
+0:14 Why Lumen
+0:32 Around the home screen
+1:07 Agents
+2:20 Build and share your own agents
+3:17 Bundled samples
+3:42 Skills and access
+4:57 Safety nets
+5:43 Prompts and guided tasks
+7:01 Lifecycles and workflows
+8:54 New to a program
+9:54 See how it all connects
+10:58 Connectors and engines
+12:43 Find it again and export it
+13:42 Always up to date
+14:15 Insights and Ask about Lumen
+14:45 A person at every gate
+
+ABOUT THIS VIDEO
+Everything on screen is the real Lumen app, and every AI answer is a genuine response from Claude Code, recorded once and replayed at a brisk pace. For the program map, the sample's requirements document is shown changing its photo rule from 12 to 6 months after Lumen first read it (the sample's own built-in scenario), and its draft interface document was given the old rule. The quiz shown was written for this video and checked by Lumen against the document, as any quiz is. Long answers show how long they really took. The Azure DevOps organisation shown is a demo stand-in, not a live organisation, and the team library and the colleague who shared it are made up. The projects, people, plans, documents, change request and figures are fictional demo data. Narration uses a synthetic voice (Kokoro, generated locally).
+
+TAGS
+AI agents, Claude, Claude Code, GitHub Copilot, agent builder, AI skills, prompt library, team library, Microsoft Project, Excel, Word, PowerPoint, project management, business analysis, delivery lifecycle, workflow automation, autopilot, approval gates, human in the loop, audit trail, undo, backup, Azure DevOps, Microsoft 365, Microsoft 365 Copilot, VS Code, video briefing, traceability, impact analysis, onboarding, AI for business, no-code AI, productivity

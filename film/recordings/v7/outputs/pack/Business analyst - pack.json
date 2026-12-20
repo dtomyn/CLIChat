@@ -1,0 +1,467 @@
+{
+  "schemaVersion": 1,
+  "role": "ba",
+  "roleName": "Business analyst",
+  "project": "Online Permit Renewal",
+  "builtAt": "2026-12-20T02:48:42.473Z",
+  "sections": [
+    {
+      "id": "purpose",
+      "title": "Why the program exists",
+      "facts": [
+        {
+          "text": "Online Permit Renewal — Project Initiation Document",
+          "site": {
+            "file": "Knowledge/PID - Online Permit Renewal v1.2.docx",
+            "heading": "Online Permit Renewal — Project Initiation Document",
+            "line": 1
+          }
+        },
+        {
+          "text": "1. Purpose",
+          "site": {
+            "file": "Knowledge/PID - Online Permit Renewal v1.2.docx",
+            "heading": "1. Purpose",
+            "line": 5
+          }
+        },
+        {
+          "text": "2. Objectives",
+          "site": {
+            "file": "Knowledge/PID - Online Permit Renewal v1.2.docx",
+            "heading": "2. Objectives",
+            "line": 9
+          }
+        },
+        {
+          "text": "3. Scope — Release 1",
+          "site": {
+            "file": "Knowledge/PID - Online Permit Renewal v1.2.docx",
+            "heading": "3. Scope — Release 1",
+            "line": 17
+          }
+        },
+        {
+          "text": "4. Constraints",
+          "site": {
+            "file": "Knowledge/PID - Online Permit Renewal v1.2.docx",
+            "heading": "4. Constraints",
+            "line": 43
+          }
+        },
+        {
+          "text": "5. Governance",
+          "site": {
+            "file": "Knowledge/PID - Online Permit Renewal v1.2.docx",
+            "heading": "5. Governance",
+            "line": 51
+          }
+        }
+      ],
+      "summary": {
+        "text": "The Project Initiation Document is where the program explains itself: its purpose, its objectives, what is in scope for Release 1, its constraints and how it is governed. Start there before anything else.",
+        "label": "Summary written by Lumen"
+      }
+    },
+    {
+      "id": "dates",
+      "title": "Key dates",
+      "facts": [
+        {
+          "text": "Not found in this notebook"
+        }
+      ]
+    },
+    {
+      "id": "how-we-work",
+      "title": "How we work",
+      "facts": [
+        {
+          "text": "Ways of Working — Delivery",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Ways of Working — Delivery",
+            "line": 1
+          }
+        },
+        {
+          "text": "Artifacts and where they live",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Artifacts and where they live",
+            "line": 5
+          }
+        },
+        {
+          "text": "Definition of Ready (story)",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Definition of Ready (story)",
+            "line": 16
+          }
+        },
+        {
+          "text": "Definition of Done (story)",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Definition of Done (story)",
+            "line": 22
+          }
+        },
+        {
+          "text": "Change control",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Change control",
+            "line": 26
+          }
+        },
+        {
+          "text": "Definition of Ready (story): Implements at least one approved FD or TD element.",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Definition of Ready (story)",
+            "line": 17
+          }
+        },
+        {
+          "text": "Definition of Ready (story): \"As a… I want… so that…\" plus 3–6 Given/When/Then acceptance criteria.",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Definition of Ready (story)",
+            "line": 18
+          }
+        },
+        {
+          "text": "Definition of Ready (story): Small enough to finish in one sprint (≤ 8 points).",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Definition of Ready (story)",
+            "line": 19
+          }
+        },
+        {
+          "text": "Definition of Ready (story): Bilingual and accessibility impacts noted.",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Definition of Ready (story)",
+            "line": 20
+          }
+        },
+        {
+          "text": "Definition of Done (story): Acceptance criteria pass in the test environment; accessibility checks pass at AA; EN and FR content reviewed.",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Definition of Done (story)",
+            "line": 23
+          }
+        },
+        {
+          "text": "Definition of Done (story): TRM updated (status and links).",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md",
+            "heading": "Definition of Done (story)",
+            "line": 24
+          }
+        }
+      ],
+      "summary": {
+        "text": "The Ways of Working document sets the rules for stories. A story is ready when it implements at least one approved FD or TD element, is written as \"As a… I want… so that…\" with 3–6 Given/When/Then acceptance criteria, fits in one sprint (≤ 8 points) and notes its bilingual and accessibility impacts. It is done when its acceptance criteria pass in the test environment, accessibility checks pass at AA, EN and FR content is reviewed and the TRM is updated.",
+        "label": "Summary written by Lumen"
+      }
+    },
+    {
+      "id": "architecture",
+      "title": "How it is built",
+      "facts": [
+        {
+          "text": "Online Permit Renewal — Solution Blueprint",
+          "site": {
+            "file": "Knowledge/Solution Blueprint - Permit Renewal.md",
+            "heading": "Online Permit Renewal — Solution Blueprint",
+            "line": 1
+          }
+        },
+        {
+          "text": "Target architecture",
+          "site": {
+            "file": "Knowledge/Solution Blueprint - Permit Renewal.md",
+            "heading": "Target architecture",
+            "line": 5
+          }
+        },
+        {
+          "text": "Principles",
+          "site": {
+            "file": "Knowledge/Solution Blueprint - Permit Renewal.md",
+            "heading": "Principles",
+            "line": 16
+          }
+        },
+        {
+          "text": "Open architecture decisions",
+          "site": {
+            "file": "Knowledge/Solution Blueprint - Permit Renewal.md",
+            "heading": "Open architecture decisions",
+            "line": 23
+          }
+        },
+        {
+          "text": "Build stack",
+          "site": {
+            "file": "Knowledge/Solution Blueprint - Permit Renewal.md",
+            "heading": "Build stack",
+            "line": 26
+          }
+        }
+      ],
+      "summary": {
+        "text": "The Solution Blueprint describes the target architecture, the design principles, the build stack and the architecture decisions still open.",
+        "label": "Summary written by Lumen"
+      }
+    },
+    {
+      "id": "decisions",
+      "title": "Decisions already made",
+      "facts": [
+        {
+          "text": "ADR-003: Photo validation as a server-side service (accepted 2026-10-14)",
+          "site": {
+            "file": "Architecture/ADRs/ADR-003-photo-validation-service.md",
+            "heading": "Photo validation as a server-side service"
+          }
+        },
+        {
+          "text": "ADR-001: Run eligibility rules in the case management rules engine (accepted 2026-09-12)",
+          "site": {
+            "file": "Architecture/ADRs/ADR-001-eligibility-rules-in-case-management.md",
+            "heading": "Run eligibility rules in the case management rules engine"
+          }
+        }
+      ],
+      "summary": {
+        "text": "Two architecture decisions are already accepted: eligibility rules run in the case management rules engine (ADR-001), and photo validation is a server-side service (ADR-003).",
+        "label": "Summary written by Lumen"
+      }
+    },
+    {
+      "id": "risks",
+      "title": "Top risks",
+      "facts": [
+        {
+          "text": "Not found in this notebook"
+        }
+      ]
+    },
+    {
+      "id": "people",
+      "title": "Who's who",
+      "facts": [
+        {
+          "text": "Alex: 01-impact-assessment",
+          "site": {
+            "file": "Lifecycle/CR-0142 text reminders/01-impact-assessment.md",
+            "line": 1
+          }
+        }
+      ],
+      "summary": {
+        "text": "Only one name was found so far: Alex, on the CR-0142 impact assessment.",
+        "label": "Summary written by Lumen"
+      }
+    },
+    {
+      "id": "terms",
+      "title": "Terms you'll hear",
+      "facts": [
+        {
+          "text": "HIP: Hybrid Integration Platform",
+          "site": {
+            "file": "Knowledge/API Standards.md",
+            "line": 5,
+            "heading": "API Standards"
+          }
+        },
+        {
+          "text": "ICD: interface control document",
+          "site": {
+            "file": "Knowledge/BRD - Online Permit Renewal v1.3.docx",
+            "line": 37,
+            "heading": "5. Interfaces"
+          }
+        }
+      ],
+      "summary": {
+        "text": "Two acronyms come up most: HIP, the Hybrid Integration Platform, and ICD, an interface control document.",
+        "label": "Summary written by Lumen"
+      }
+    },
+    {
+      "id": "path",
+      "title": "Your reading path",
+      "facts": [
+        {
+          "text": "1. Why the program exists and what is in scope (20 min)",
+          "site": {
+            "file": "Knowledge/PID - Online Permit Renewal v1.2.docx"
+          }
+        },
+        {
+          "text": "2. The business requirements (40 min)",
+          "site": {
+            "file": "Knowledge/BRD - Online Permit Renewal v1.3.docx"
+          }
+        },
+        {
+          "text": "3. How the team works (15 min)",
+          "site": {
+            "file": "Knowledge/Ways of Working - Delivery.md"
+          }
+        },
+        {
+          "text": "4. How requirements trace to design and tests (15 min)",
+          "site": {
+            "file": "Requirements Traceability (sample).xlsx"
+          }
+        },
+        {
+          "text": "5. The functional design (30 min): Not in this notebook yet"
+        },
+        {
+          "text": "6. Risks, issues and open questions (15 min): Not in this notebook yet"
+        },
+        {
+          "text": "7. Decisions already made (15 min)",
+          "site": {
+            "file": "Architecture/ADRs"
+          }
+        }
+      ],
+      "summary": {
+        "text": "Read the PID, then the BRD, then Ways of Working, then the traceability workbook, then the ADRs. The functional design and the risks and issues are not in this notebook yet.",
+        "label": "Summary written by Lumen"
+      }
+    }
+  ],
+  "path": [
+    {
+      "id": "pid",
+      "title": "Why the program exists and what is in scope",
+      "why": "Everything else hangs off the purpose, objectives and scope agreed at the start.",
+      "minutes": 20,
+      "find": {
+        "kind": "pid",
+        "patterns": [
+          "\\bPID\\b",
+          "project initiation",
+          "charter"
+        ]
+      },
+      "file": "Knowledge/PID - Online Permit Renewal v1.2.docx",
+      "status": "found",
+      "alternatives": []
+    },
+    {
+      "id": "brd",
+      "title": "The business requirements",
+      "why": "These are the needs you will refine, trace and test against.",
+      "minutes": 40,
+      "find": {
+        "kind": "brd",
+        "patterns": [
+          "\\bBRD\\b",
+          "business requirements"
+        ]
+      },
+      "file": "Knowledge/BRD - Online Permit Renewal v1.3.docx",
+      "status": "found",
+      "alternatives": []
+    },
+    {
+      "id": "wow",
+      "title": "How the team works",
+      "why": "Definitions of Ready and Done, change control and where things live.",
+      "minutes": 15,
+      "find": {
+        "kind": "wow",
+        "patterns": [
+          "ways of working"
+        ]
+      },
+      "file": "Knowledge/Ways of Working - Delivery.md",
+      "status": "found",
+      "alternatives": []
+    },
+    {
+      "id": "rtm",
+      "title": "How requirements trace to design and tests",
+      "why": "Shows which requirements are covered, and where the gaps are.",
+      "minutes": 15,
+      "find": {
+        "kind": "rtm",
+        "patterns": [
+          "traceab",
+          "\\bRTM\\b",
+          "\\bTRM\\b"
+        ]
+      },
+      "file": "Requirements Traceability (sample).xlsx",
+      "status": "found",
+      "alternatives": []
+    },
+    {
+      "id": "fdd",
+      "title": "The functional design",
+      "why": "How each requirement is meant to behave on screen and in the process.",
+      "minutes": 30,
+      "find": {
+        "kind": "fdd",
+        "patterns": [
+          "\\bFDD\\b",
+          "functional design",
+          "functional spec"
+        ]
+      },
+      "status": "missing",
+      "alternatives": []
+    },
+    {
+      "id": "raid",
+      "title": "Risks, issues and open questions",
+      "why": "What could go wrong, and what is waiting on a decision.",
+      "minutes": 15,
+      "find": {
+        "kind": "raid",
+        "patterns": [
+          "\\bRAID\\b",
+          "risk (log|register)"
+        ]
+      },
+      "status": "missing",
+      "alternatives": []
+    },
+    {
+      "id": "decisions",
+      "title": "Decisions already made",
+      "why": "Saves you reopening questions the program has already settled.",
+      "minutes": 15,
+      "find": {
+        "kind": "adr-folder",
+        "patterns": [
+          "ADRs?$",
+          "decision records?"
+        ]
+      },
+      "file": "Architecture/ADRs",
+      "status": "found",
+      "alternatives": []
+    }
+  ],
+  "missing": [
+    "dates",
+    "risks"
+  ],
+  "warnings": [
+    "02-architecture-review - remediation backlog (ADO import).xlsx: \"02-architecture-review - remediation backlog (ADO import).xlsx\" needs at least \"ID\" and \"State\" columns (the usual Azure DevOps query export)."
+  ]
+}

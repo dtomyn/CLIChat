@@ -1,0 +1,63 @@
+1
+00:00:00,000 --> 00:00:05,443
+Here is where the CRM migration stands this week.
+
+2
+00:00:05,443 --> 00:00:10,886
+Contoso CRM Migration: status briefing for 23 Oct 2026.
+
+3
+00:00:10,886 --> 00:00:13,910
+Overall, the project is Amber.
+
+4
+00:00:14,710 --> 00:00:21,771
+We are holding at amber, with recovery in reach if the integration work gets back on track.
+
+5
+00:00:21,771 --> 00:00:23,432
+The rating is Amber.
+
+6
+00:00:23,432 --> 00:00:26,755
+Forecast finish is 10 working days behind baseline.
+
+7
+00:00:26,755 --> 00:00:30,078
+1 task is past finish and not complete.
+
+8
+00:00:30,078 --> 00:00:33,817
+1 person is over-allocated in the next 6 weeks.
+
+9
+00:00:33,817 --> 00:00:36,309
+And 3 more in the report.
+
+10
+00:00:37,109 --> 00:01:09,289
+Next milestones, against baseline: Build complete, 24 Nov, 10 working days late; UAT sign-off, 22 Dec, 10 working days late; Go / no-go decision, 1 Jan 2027, 10 working days late; Go-live, 5 Jan 2027, 10 working days late; Project complete, 29 Jan 2027, 10 working days late.
+
+11
+00:01:10,089 --> 00:01:28,634
+Top risks and issues: Duplicate and incomplete customer records delay data migration, owned by Ben Carter; ERP vendor API changes break the integration late in testing, owned by Aisha Khan; Sales reps resist the new CRM during quarter-end, owned by Marcus Lee.
+
+12
+00:01:28,634 --> 00:01:31,283
+And 6 more in the report.
+
+13
+00:01:32,083 --> 00:01:36,615
+We need steering support to protect integration and testing capacity.
+
+14
+00:01:36,615 --> 00:01:51,117
+Open decisions in the RAID log: Go-live will be phased: Enterprise sales first, then SMB two weeks later; Use middleware rather than point-to-point ERP integration; No custom mobile app in phase 1.
+
+15
+00:01:51,918 --> 00:01:57,290
+Thank you, and the full status pack is available for anyone who wants the detail.
+
+16
+00:01:57,290 --> 00:02:01,947
+The full figures are in the report from the Weekly executive status prompt.

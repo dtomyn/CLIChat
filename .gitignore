@@ -62,9 +62,13 @@ film/.work-workflow/
 film/.work-workflow-tour/
 film/.work-explainer/
 film/.work-whats-new/
+film/.work-explainer-v6/
 film/vo-e2e/
 film/vo-e2e2/
 film/vo-e2e3/
 film/vo-e2e4/
 film/vo-e2e5/
 film/foundry.local.json
+
+# Overview film work folders (make_overview.py)
+film/.work-*/
