@@ -16,6 +16,7 @@ const { cleanRunName, workspaceFile } = require('../lib/server/workspace');
 const { cleanRunInputs } = require('../lib/server/run-inputs');
 const { describeRequires } = require('../lib/server/output-checks');
 const proposals = require('../lib/workflow-proposals');
+const userSkills = require('../lib/user-skills');
 
 const APP = path.join(__dirname, '..');
 const DATA = path.resolve(process.env.LUMEN_DATA || path.join(APP, 'data'));
@@ -39,6 +40,17 @@ function skillsAll() {
     const meta = {};
     if (m) for (const line of m[1].split('\n')) { const i = line.indexOf(':'); if (i > 0) meta[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
     return { id: meta.name || d.name, title: meta.title || meta.name || d.name, description: meta.description || '', fileTypes: (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) };
+  }).filter(Boolean).concat(mySkills());
+}
+// The person's own skills (plan 32), from <LUMEN_DATA>/skills/my-*/: only what the list shows, never their files.
+function mySkills() {
+  let dirs = [];
+  try { dirs = fs.readdirSync(userSkills.skillsDir(DATA), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink() && userSkills.ID_RE.test(d.name)); } catch { return []; }
+  return dirs.map((d) => {
+    const raw = readText(path.join(userSkills.skillsDir(DATA), d.name, 'SKILL.md'));
+    if (!raw) return null;
+    const { meta } = userSkills.splitSkillMd(raw);
+    return { id: d.name, title: meta.title || d.name, description: meta.description || '', yours: true, fileTypes: /^confirmed$/i.test(meta.autoExtensions || '') ? (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) : [] };
   }).filter(Boolean);
 }
 function readText(file) { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } }
@@ -122,7 +134,7 @@ function scheduleRows() {
 }
 function skillRows() {
   const agents = list('assistants');
-  return skillsAll().map((s) => ({ kind: 'skill', id: s.id, name: s.title, description: s.description, opensFileTypes: s.fileTypes,
+  return skillsAll().map((s) => ({ kind: 'skill', id: s.id, name: s.title, description: s.description, opensFileTypes: s.fileTypes, ...(s.yours ? { madeBy: 'the person using this computer' } : {}),
     usedBy: agents.filter((a) => (a.skills || []).includes(s.id)).map((a) => a.name), _text: `${s.id} ${s.description}` }));
 }
 
@@ -300,6 +312,9 @@ const TOOLS = [
   { name: 'lumen_get_run', description: `One lifecycle run in full: each stage's status, who approved it and when, decisions with their reasons and who made them, the facts Lumen counted, approvals given despite a blocking check, output files, and the run page link. ${ON_RUN_PAGE}`,
     inputSchema: { type: 'object', properties: { run: { type: 'string', description: 'The run id or name (words of the name also work).' } }, required: ['run'] },
     run: ({ run }) => { const { _text, ...row } = runRow(findRun(run), true); return row; } },
+  { name: 'read_skill_file', description: 'Read one file of a skill the person added themselves (ids start with "my-"): a reference, a template or a program, as text. Word, Excel, PowerPoint and PDF files are read too. Use the file path the skill lists, such as "references/checklist.md". Long files come back in pages; call again with startAt to continue. Read-only.',
+    inputSchema: { type: 'object', properties: { skill: { type: 'string', description: 'The skill id, e.g. "my-status-pack".' }, file: { type: 'string', description: 'The file as the skill lists it, e.g. "templates/Status report.docx".' }, startAt: { type: 'number', description: 'Character offset to continue from (default 0).' } }, required: ['skill', 'file'] },
+    run: (a) => userSkills.readSkillFile(a, DATA) },
   { name: 'lumen_how_to', description: 'Search Lumen\'s how-to guides (what each feature does and how to use it). Returns the best matching guides.',
     inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'What the user wants to do, e.g. "schedule a prompt", "export to Copilot".' } }, required: ['topic'] },
     run({ topic }) {

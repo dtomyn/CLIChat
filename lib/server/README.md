@@ -8,7 +8,8 @@ Each file in `routes/` exports `async route(req, res, url, { resource, rid, acti
 
 | Route file | Resources |
 | --- | --- |
-| `core.js` | `status`, `skills`, `demo`, `reset`, `settings`, `insights` |
+| `skills.js` | `skills`: the list, and your own skills' create, update, delete, upload, export and files (intent 101) |
+| `core.js` | `status`, `demo`, `reset`, `settings`, `insights` |
 | `pipelines.js` | `pipelines` (and `draft`: "Draft it" in the workflow editor; intent 77) |
 | `runs.js` | `runs` |
 | `files.js` | `diff`, `file-pair`, `changes` (a reply's file changes, `undo`, `redo`; intent 85), `file-status`, `export`, `upload`, `folder` |

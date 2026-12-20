@@ -37,11 +37,15 @@ const termTools = require('./terms');
 const onboarding = require('./onboarding');
 const mapStore = require('./program-map/store');
 const snapshot = require('./snapshot');
+const userSkills = require('../lib/user-skills');
 
 const ROOT = path.resolve(process.env.OFFICE_MCP_ROOT || process.cwd());
 // Every folder this chat can use: the project folder first, then the chat's other folders.
 const ROOTS = [ROOT, ...confine.otherFolders()];
 const READ_ONLY = process.env.OFFICE_MCP_READONLY === '1';
+// The person's own skills folder (<LUMEN_DATA>/skills, plan 32): use_skill_template copies a template from it. It is never
+// one of ROOTS, so no tool here can write there.
+const SKILLS_DIR = process.env.OFFICE_MCP_SKILLS ? path.resolve(process.env.OFFICE_MCP_SKILLS) : '';
 
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 // Outside every folder the chat can use, as written or once links and junctions are resolved.
@@ -111,6 +115,26 @@ async function freshMap() {
 }
 const MAP_LIST_CAP = 50;
 const capped = (list) => ({ count: list.length, shown: list.slice(0, MAP_LIST_CAP) });
+
+// A template from one of the person's skills, copied into the chat's folders as a new file (never over one: a numbered
+// name instead), so the document tools can fill it in. The skill's folder is only read.
+function useSkillTemplate(a) {
+  if (!SKILLS_DIR) throw friendly('This chat has no skills of yours with templates.');
+  const { id, rel, full } = userSkills.skillFilePath(a.skill, a.template, path.dirname(SKILLS_DIR));
+  if (!rel.startsWith('templates/')) throw friendly(`"${rel}" isn't one of the skill's templates. Give a file from its templates folder, such as "templates/${path.basename(rel)}".`);
+  const wanted = a.saveAs ? outputIn(a.saveAs) : path.join(ROOT, path.basename(rel));
+  if (path.extname(wanted).toLowerCase() !== path.extname(full).toLowerCase()) throw friendly(`Keep the template's file type (${path.extname(full)}) in saveAs.`);
+  fs.mkdirSync(path.dirname(wanted), { recursive: true });
+  const { dir, name, ext } = path.parse(wanted);
+  for (let i = 1; i < 1000; i++) {
+    const target = path.join(dir, i === 1 ? `${name}${ext}` : `${name} (${i})${ext}`);
+    if (fs.existsSync(target)) continue;
+    snapshot.beforeWrite(target);
+    try { fs.copyFileSync(full, target, fs.constants.COPYFILE_EXCL); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+    return { saved: shown(target), from: `${id}/${rel}`, next: 'Fill in the copy with the document tools (for a Word template with {{content}}, save_draft_document with this file as its template). The skill\'s own template is unchanged.' };
+  }
+  throw friendly('Too many copies of that template in the folder. Give a new name with saveAs.');
+}
 
 // Drafted updates to one section of a Markdown or text file (plan 29) are staged for a person to apply in the chat
 // (lib/file-proposals.js, data/file-pending/<LUMEN_CONVERSATION_ID>/); nothing is written here. FILE_NO_PROPOSALS=1 (a
@@ -310,6 +334,12 @@ const TOOLS = [
       const files = everyFile().filter((f) => /\.(xlsx|xlsm|csv|mpp|xml|docx|docm|md|txt|pdf|vtt|yaml|yml|env|properties)$/i.test(f) && !/[\\/]\.?(claude|github|vscode)[\\/]/i.test(f));
       return files.map((f) => { const st = statOf(f); return st && `${shown(f)}  (${Math.round(st.size / 1024)} KB, modified ${new Date(st.mtimeMs).toISOString().slice(0, 10)})`; }).filter(Boolean).join('\n') || 'No documents, workbooks or plans found.';
     },
+  },
+  {
+    name: 'use_skill_template',
+    description: 'Copy a template from one of the person\'s own skills (skill ids start with "my-") into the project folder as a new file, so you can fill it in with the other document tools. Never replaces a file: a numbered copy is saved instead. The skill\'s own template is never changed. Needs "Create & edit files".',
+    inputSchema: { type: 'object', properties: { skill: { type: 'string', description: 'The skill id, e.g. "my-status-pack"' }, template: { type: 'string', description: 'The template as the skill lists it, e.g. "templates/Status report.docx"' }, saveAs: { type: 'string', description: 'Optional path for the copy, relative to the project folder, with the same file type' } }, required: ['skill', 'template'] },
+    run: write(useSkillTemplate),
   },
   {
     name: 'read_document',
