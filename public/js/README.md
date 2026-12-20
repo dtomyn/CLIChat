@@ -40,6 +40,7 @@ The browser UI is made of native ES modules. There is no bundler and no build st
 | `insights.js` | Insights page |
 | `map.js` | Program map page (plan 28): counts by kind, search with the item's card and what depends on it, the columns view, the Gaps tab |
 | `briefing.js` | Video briefings (plan 30): the player (`#/briefing`, `renderBriefing`) and a briefing deck's file card buttons (`briefingCardHTML`: Play here, Make a video (MP4) and its progress) |
+| `onboarding-path.js` | New here? (plan 31, `#/onboarding`, `renderOnboardingPage`): the reading path for a role with Done ticks, quizzes taken one question at a time, the ten-minute version, terms, who to ask; the Home card (`homeCardHTML`) |
 | `settings.js` | Settings dialog |
 | `backup.js` | **Back up and restore** in Settings › Advanced: download a backup, check and restore one, the note shown after the page reloads |
 | `team-library.js` | **Team library** in Settings, the **Shared** badge, **Share with my team**, **Make my own copy** and the "new shared items" note (intent 80) |

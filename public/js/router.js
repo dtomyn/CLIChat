@@ -12,6 +12,7 @@ import { renderPromptsPage } from './prompt-lab.js';
 import { renderInsightsPage } from './insights.js';
 import { renderMapPage } from './map.js';
 import { renderBriefing } from './briefing.js';
+import { renderOnboardingPage } from './onboarding-path.js';
 
 // A page drawn again behind the scenes (`route({ redraw: true })`, refreshView in main.js) leaves the focus where it is
 // when that is outside the page, e.g. on a sidebar button; a page that is opened takes the focus as usual.
@@ -39,6 +40,7 @@ function route(opts) {
   if (h === 'map') return renderMapPage();
   if (h === 'briefing' || h.startsWith('briefing?')) return renderBriefing(new URLSearchParams(h.split('?')[1] || ''));
   if (h === 'samples') return renderSamplesPage();
+  if (h === 'onboarding') return renderOnboardingPage();
   renderHome();
 }
 const go = (h) => { if (location.hash === `#/${h}`) route(); else location.hash = `/${h}`; };

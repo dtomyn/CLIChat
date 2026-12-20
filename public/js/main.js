@@ -86,7 +86,7 @@ function refreshView() {
   if (busy || chatBusy) { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshView, 400); return; }
   clearTimeout(refreshTimer); refreshTimer = null;
   const inBox = a?.id === 'input';
-  if (['home', 'runs', 'prompts', 'recipes', 'assistants', 'samples', 'insights', 'map'].includes(S.view)) route({ redraw: true });
+  if (['home', 'runs', 'prompts', 'recipes', 'assistants', 'samples', 'insights', 'map', 'onboarding'].includes(S.view)) route({ redraw: true });
   else if (S.view === 'chat') { markRedrawn(); rerenderCurrent(); }
   // The empty message box had the focus: give it to the new box at once, so a key pressed right now is not lost.
   if (inBox && !$('#modalRoot').children.length) $('#input')?.focus();

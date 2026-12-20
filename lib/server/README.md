@@ -19,6 +19,7 @@ Each file in `routes/` exports `async route(req, res, url, { resource, rid, acti
 | `backup.js` | `backup` (download a backup, `check` and `restore` one, open the automatic backups `folder`; intent 79) |
 | `map.js` | `map` (the program map of a notebook folder: summary, `build`, `node`, `ripple`, `findings`, `columns`; one build per folder at a time; plan 28) |
 | `briefings.js` | `briefings` (a briefing.json for the player, its narration from `Briefings/**/audio/`, and `video`: making the MP4 with PowerPoint, one job per deck, held in memory; plan 30) |
+| `onboarding.js` | `onboarding` (New here?: the person's progress per notebook folder, the reading path for a role with Done and "Updated since you read it", `pack` (the ten-minute version), `terms`, `people` (who to ask), `quiz` (without the answers) and `quiz/answer` (checked here), `offer` (whether Home shows the card); plan 31) |
 
 To add an API route, put it in the matching file (or add a new file and list it in `ROUTES`). Keep `allowedRequest()` in front of it.
 
