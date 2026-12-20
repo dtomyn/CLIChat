@@ -1511,7 +1511,7 @@
     "emoji": "🧭",
     "category": "Architecture",
     "description": "Draft an architecture decision record (MADR layout, status Proposed) from a decision discussion, numbered after the existing ADRs.",
-    "assistantId": "adr-advisor",
+    "assistantId": "architecture-reviewer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1540,7 +1540,7 @@
     "emoji": "♻️",
     "category": "Architecture",
     "description": "Check the reusable-asset register before building something new: fit, gaps, effort and a recommendation.",
-    "assistantId": "adr-advisor",
+    "assistantId": "architecture-reviewer",
     "builtin": true,
     "access": "read",
     "fields": [
@@ -1605,7 +1605,7 @@
     "emoji": "🗃️",
     "category": "Architecture",
     "description": "Propose additions, changes and retirements to the technical inventory from delivery changes, for the owner to approve.",
-    "assistantId": "inventory-keeper",
+    "assistantId": "architecture-reviewer",
     "builtin": true,
     "access": "edit",
     "fields": [

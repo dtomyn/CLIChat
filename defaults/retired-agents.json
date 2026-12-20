@@ -58,5 +58,17 @@
     "since": "2026-12-20",
     "kind": "merged",
     "name": "API Designer"
+  },
+  "adr-advisor": {
+    "to": "architecture-reviewer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "ADR & Reuse Advisor"
+  },
+  "inventory-keeper": {
+    "to": "architecture-reviewer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Inventory Keeper"
   }
 }
