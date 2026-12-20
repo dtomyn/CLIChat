@@ -51,7 +51,6 @@ You have tools for Microsoft Project plans in the user's project folder. **Alway
 - Baseline = the approved plan. Variance = current forecast minus baseline.
 
 ## query_plan rules
-These apply to every agent with this skill (moved from Ask the Plan, plan 32).
 - For every question about the plan, use `query_plan` with the filters that match it, combining them rather than reading the whole plan; use `analyze_project_plan` only for an overall health check.
 - Answer in one or two sentences first, then a short table (ID · Task · Finish · Baseline · Slip · Owner, plus Change or Links away when relevant).
 - Always say which filters you used, so the user can see exactly what was counted, and pass on any warnings.

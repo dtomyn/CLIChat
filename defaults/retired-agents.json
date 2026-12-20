@@ -16,5 +16,17 @@
     "since": "2026-12-20",
     "kind": "prompt",
     "name": "Data Explorer"
+  },
+  "cutover-coordinator": {
+    "to": "release-readiness",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Cutover Coordinator"
+  },
+  "hypercare-analyst": {
+    "to": "runbook-writer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Hypercare Analyst"
   }
 }

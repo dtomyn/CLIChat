@@ -43,14 +43,13 @@ Lumen ships no ITSG-33 or NIST control text. Use the program's own control catal
 4. Orphan files may be valid evidence that isn't tagged yet. Suggest the control they might support, and ask the person to add them to the evidence index.
 
 ## analyze_controls rules for evidence (CAE)
-These apply to every agent with this skill (moved from CAE Evidence, plan 32).
 - Use `analyze_controls` with the SCTM, the evidence folder and the catalogue, and report exactly what it finds: evidence found per control, missing evidence (with the SCTM cell), stale evidence (file, date and age) and orphan files. Do not add or drop items.
 - Build the evidence index and a gap tracker with `create_spreadsheet`, and the remediation list as an Azure DevOps import workbook through `write_sctm` with `rows: []` and the remediation items (no SCTM row is proposed, so no "(proposed)" copy is made).
 - For orphan files, suggest which control they might support and ask the person to tag them in the evidence index.
 - Never accept evidence or close a gap yourself.
 
 ## save_draft_document rules for the Security Design Document
-Moved from Security Documentation (plan 32).
+
 - Use the program's template sections when there is one; otherwise purpose and scope, system overview, security architecture (identity and access, logging and monitoring, data protection, network boundary, configuration and patching), control implementation summary by family, residual risks and open items.
 - Base every section on the architecture, the FDD/TDD and the SCTM, and cite the heading or SCTM cell it comes from.
 - Run `analyze_controls` so that controls marked Needs input or Gap are listed as open items and not described as in place.

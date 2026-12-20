@@ -105,3 +105,28 @@ test('built-in stages that shipped with a definition later corrected are replace
 test('no built-in prompt tells the agent to save its output with save_draft_document', () => {
   for (const p of DEFAULTS) for (const st of p.stages) assert.doesNotMatch(st.prompt, /Save (it|them) with save_draft_document/, `${p.id}/${st.id}`);
 });
+
+// Plan 32: built-in workflow stages whose agent was merged into another. A saved stage still as it shipped gets the new
+// agent; one the user changed keeps theirs, which still runs through the retired-agent alias (lib/retired-agents.js).
+const { RETIRED } = require('../lib/retired-agents');
+const MERGED_STAGES = [
+  ['change-triage', 'adr', 'adr-advisor'], ['architecture', 'adrs', 'adr-advisor'],
+  ['release', 'cutover', 'cutover-coordinator'], ['release', 'hypercare', 'hypercare-analyst'],
+  ['data-mapping', 'profile', 'data-profiler'], ['data-mapping', 'mapping', 'mapping-analyst'],
+].filter(([, , old]) => RETIRED[old]);
+
+test('a saved workflow from before an agent merge gets the new agent, unless the user changed the stage', () => {
+  assert.ok(MERGED_STAGES.length, 'at least one merged stage to check');
+  for (const [pid, sid, old] of MERGED_STAGES) {
+    const shipped = DEFAULTS.find((p) => p.id === pid);
+    const now = shipped.stages.find((s) => s.id === sid);
+    assert.equal(now.assistantId, RETIRED[old].to, `${pid}/${sid} ships with ${RETIRED[old].to}`);
+    const before = { ...shipped, defaultStagesSeen: shipped.stages.map((s) => s.id), stages: shipped.stages.map((s) => (s.id === sid ? { ...s, assistantId: old } : { ...s })) };
+    const r = migratePipelines([before], DEFAULTS);
+    assert.equal(r.pipelines[0].stages.find((s) => s.id === sid).assistantId, RETIRED[old].to, `${pid}/${sid} as it shipped is upgraded`);
+    const asSaved = { ...before, stages: before.stages.map((s) => ({ ...s, wordTemplate: s.wordTemplate || '' })) };
+    assert.equal(migratePipelines([asSaved], DEFAULTS).pipelines[0].stages.find((s) => s.id === sid).assistantId, RETIRED[old].to, `${pid}/${sid} saved from the editor is upgraded`);
+    const edited = { ...before, stages: before.stages.map((s) => (s.id === sid ? { ...s, prompt: `${s.prompt} Keep it short.` } : s)) };
+    assert.equal(migratePipelines([edited], DEFAULTS).pipelines[0].stages.find((s) => s.id === sid).assistantId, old, `${pid}/${sid} changed by the user keeps its agent`);
+  }
+});

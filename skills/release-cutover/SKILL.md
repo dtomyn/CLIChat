@@ -47,17 +47,16 @@ Draft it from the technical and solution design, the deployment procedures and t
 - Say **"Not ready to close"** while any criterion fails. Never round a Fail up to a Pass.
 
 ## cutover_status rules
-These apply to every agent with this skill (moved from Cutover Coordinator, plan 32).
 - Call `cutover_status` on the run-sheet (with the time given, else now) and base every statement on it.
 - Lead with one line: the rating, steps done out of the total, and the projected finish against the planned finish. Then the late and blocked steps with owner, how late and the cell, the critical path to the finish, and the next steps due.
 - Keep it short enough to paste into the cutover bridge chat. When saving files is allowed, pass `snapshot: true` so a timestamped copy is kept in the Cutover folder.
 - Never change the run-sheet and never guess at progress that is not recorded in it.
 
 ## save_draft_document rules for runbooks
-Moved from Runbook Writer (plan 32). Work only from the technical and solution design documents, the deployment procedures and the support model in the notebook. Every section ends with Source: and the document heading it comes from; mark anything you cannot source as To be confirmed instead of guessing. Write plainly for an on-call support analyst. Save the runbook with `save_draft_document` as Markdown and Word (`word: true`, with the program runbook template from the Templates folder, such as Templates/Runbook Template.dotx, when there is one) as a draft for review.
+Work only from the technical and solution design documents, the deployment procedures and the support model in the notebook. Every section ends with Source: and the document heading it comes from; mark anything you cannot source as To be confirmed instead of guessing. Write plainly for an on-call support analyst. Save the runbook with `save_draft_document` as Markdown and Word (`word: true`, with the program runbook template from the Templates folder, such as Templates/Runbook Template.dotx, when there is one) as a draft for review.
 
 ## hypercare_trends rules
-Moved from Hypercare Analyst (plan 32).
+
 - Call `hypercare_trends` on the defect export with the exit criteria the person gives (else the defaults), and `analyze_defects` when you need the detailed triage.
 - Report the weekly trend (opened, closed, open at week end, by severity), the age of open defects and each exit criterion with Pass/Fail and its evidence.
 - Say Not ready to close while any criterion fails and never round a Fail up to a Pass.

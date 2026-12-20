@@ -1420,7 +1420,7 @@
     "emoji": "⏱️",
     "category": "Release",
     "description": "A short status update from the cutover run-sheet: late steps, critical path, next steps and the projected finish. Repeat it every 30 minutes during the window.",
-    "assistantId": "cutover-coordinator",
+    "assistantId": "release-readiness",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1444,7 +1444,7 @@
     "emoji": "📉",
     "category": "Release",
     "description": "Hypercare defect trends against the exit criteria, and a draft closure report with a recommendation.",
-    "assistantId": "hypercare-analyst",
+    "assistantId": "runbook-writer",
     "builtin": true,
     "access": "edit",
     "fields": [
