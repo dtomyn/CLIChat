@@ -9,6 +9,7 @@ const S = {
   openSteps: new Set(), recipeTab: 'All', promptTab: '', agentTab: 'All',
   editing: null, // id of the user message being edited inline
   jumpTo: null, // { id, messageId }: a search result to scroll to once its chat is drawn
+  retired: {}, retiredNotice: [], // built-in agents Lumen no longer ships: old id -> { name, to } (intent 101)
 };
 // Agents are kept A to Z for the lists and pickers; `assistantOrder` keeps the server's order (built-ins first,
 // Lumen at the top, then the user's own) for the Agents page's "Original order".
@@ -37,7 +38,10 @@ function agentOptionsHTML(currentId, pins = []) {
   return main.map(opt).join('') + (foundry.length ? `<optgroup label="Microsoft Foundry">${foundry.map(opt).join('')}</optgroup>` : '');
 }
 const isLive = (conv) => !!conv && [...S.live.values()].some((l) => l.conv === conv);
-const assistantById = (id) => S.assistants.find((a) => a.id === id) || S.assistants[0] || { id: 'lumen', name: 'Lumen', emoji: '✨', color: 'violet' };
+// A retired built-in agent's id means the agent that took over its work (the server's lib/retired-agents.js resolves it the
+// same way); `retiredAgent` gives { name, to } for an id Lumen no longer ships, for the notes that say where it went.
+const retiredAgent = (id) => (!S.assistants.some((a) => a.id === id) && S.retired && Object.hasOwn(S.retired, id) ? S.retired[id] : null);
+const assistantById = (id) => S.assistants.find((a) => a.id === id) || S.assistants.find((a) => a.id === retiredAgent(id)?.to) || S.assistants[0] || { id: 'lumen', name: 'Lumen', emoji: '✨', color: 'violet' };
 const enginesKnown = () => Array.isArray(S.providers);
 const provider = () => !S.providers ? undefined : S.providers.find((p) => p.id === S.settings.providerId && !p.agentOnly) || S.providers.find((p) => !p.agentOnly) || S.providers[0];
 const ACCESS = {
@@ -81,4 +85,4 @@ function savedTo(file, conv = S.current) {
 const COLORS = ['violet', 'teal', 'amber', 'rose', 'blue', 'green', 'slate'];
 const EMOJIS = ['✨', '🧭', '📋', '🪶', '📊', '🧠', '🚀', '🎯', '💡', '🛠️', '📈', '🧾', '🗂️', '🤝', '🔍', '🧪', '📣', '🏗️', '💬', '🌱', '⚖️', '🗓️', '🦉', '🎨'];
 
-export { AGENT_CATEGORIES, MY_AGENTS, agentOptionsHTML, foundryReady, isFoundryAgent, pickableAgents, ACCESS, COLORS, accessDesc, webOn, EMOJIS, S, assistantById, chatFolders, folderOf, enginesKnown, isLive, pillFolders, provider, savedTo, setAssistants };
+export { AGENT_CATEGORIES, MY_AGENTS, agentOptionsHTML, foundryReady, isFoundryAgent, pickableAgents, ACCESS, COLORS, accessDesc, webOn, EMOJIS, S, assistantById, chatFolders, folderOf, enginesKnown, isLive, pillFolders, provider, retiredAgent, savedTo, setAssistants };

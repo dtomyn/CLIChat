@@ -28,6 +28,7 @@
         "field": "document_b64",
         "nameField": "filename"
       }
-    ]
+    ],
+    "fallback": "requirements-refiner"
   }
 }

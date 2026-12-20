@@ -43,6 +43,7 @@
         "as": "json",
         "field": "requirement_set"
       }
-    ]
+    ],
+    "fallback": "traceability-analyst"
   }
 }

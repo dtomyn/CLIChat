@@ -46,6 +46,7 @@
         "field": "fdd_b64",
         "nameField": "fdd_filename"
       }
-    ]
+    ],
+    "fallback": "technical-designer"
   }
 }

@@ -21,6 +21,7 @@
     "protocol": "invocations",
     "messageField": "question",
     "defaults": {},
-    "inputs": []
+    "inputs": [],
+    "fallback": "inventory-keeper"
   }
 }

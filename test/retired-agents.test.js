@@ -1,0 +1,135 @@
+// Plan 32 / intent 101: built-in agents that were merged into another (or became prompts) keep old chats, workflows,
+// schedules and prompts working through an alias map, and a saved copy is removed or kept as the user's own.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const ROOT = path.join(__dirname, '..');
+const { resolveAgentId, RETIRED } = require('../lib/retired-agents');
+const builtinAgents = require('../lib/builtin-agents');
+
+const fakeStore = (ids) => ({ assistants: { get: (id) => (ids.includes(id) ? { id } : undefined) } });
+
+test('a retired id resolves to the agent that took over its work', () => {
+  const map = { 'adr-advisor': { to: 'architecture-reviewer' } };
+  assert.equal(resolveAgentId('adr-advisor', fakeStore(['lumen', 'architecture-reviewer']), map), 'architecture-reviewer');
+});
+
+test('a saved copy under the old id wins over the alias (D3)', () => {
+  const map = { 'adr-advisor': { to: 'architecture-reviewer' } };
+  assert.equal(resolveAgentId('adr-advisor', fakeStore(['lumen', 'adr-advisor', 'architecture-reviewer']), map), 'adr-advisor');
+});
+
+test('aliases are followed up to three steps; loops and unknown ids give Lumen', () => {
+  const s = fakeStore(['lumen', 'c']);
+  assert.equal(resolveAgentId('a', s, { a: { to: 'b' }, b: { to: 'c' } }), 'c');
+  assert.equal(resolveAgentId('a', s, { a: { to: 'b' }, b: { to: 'a' } }), 'lumen');
+  assert.equal(resolveAgentId('a', s, { a: { to: 'b' }, b: { to: 'x' }, x: { to: 'y' }, y: { to: 'c' } }), 'lumen', 'more than three steps');
+  assert.equal(resolveAgentId('nobody', s, {}), 'lumen');
+  assert.equal(resolveAgentId('', s, {}), 'lumen');
+  assert.equal(resolveAgentId(undefined, s, {}), 'lumen');
+  assert.equal(resolveAgentId('c', s, {}), 'c');
+});
+
+test('every alias names a shipped agent, and no retired id still ships', () => {
+  const shipped = new Set(builtinAgents.all().map((a) => a.id));
+  for (const [id, r] of Object.entries(RETIRED)) {
+    assert.ok(!shipped.has(id), `${id} is retired but still ships`);
+    assert.ok(shipped.has(r.to), `${id} points at ${r.to}, which does not ship`);
+    assert.ok(['merged', 'prompt'].includes(r.kind), `${id} has kind merged or prompt`);
+    assert.ok(typeof r.name === 'string' && r.name, `${id} keeps its old name for the notices`);
+  }
+});
+
+test('every Foundry agent falls back to a regular agent that ships (directly or through an alias)', () => {
+  const all = builtinAgents.all();
+  const shipped = new Set(all.map((a) => a.id));
+  const has = { assistants: { get: (id) => (shipped.has(id) ? { id } : undefined) } };
+  for (const a of all.filter((x) => x.foundry?.agent)) {
+    assert.ok(a.foundry.fallback, `${a.id} has foundry.fallback`);
+    const to = resolveAgentId(a.foundry.fallback, has);
+    assert.ok(shipped.has(to) && to !== 'lumen' || a.foundry.fallback === 'lumen', `${a.id} falls back to ${a.foundry.fallback}, which resolves to ${to}`);
+    assert.ok(!all.find((x) => x.id === to)?.foundry?.agent, `${a.id} falls back to a regular agent`);
+  }
+});
+
+test('every Foundry agent is in a category that exists', () => {
+  for (const a of builtinAgents.all().filter((x) => x.foundry?.agent)) assert.ok(builtinAgents.CATEGORIES.includes(a.category), `${a.id}: ${a.category}`);
+});
+
+// ---- start-up retirement, on a throw-away data folder with a pretend retired agent
+
+const run = (data, code, map) => {
+  const r = spawnSync(process.execPath, ['-e', `const MAP = ${JSON.stringify(map)};\n${code}`], { cwd: ROOT, env: { ...process.env, LUMEN_DATA: data }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim() ? JSON.parse(r.stdout.trim()) : null;
+};
+const MAP = { 'old-helper': { to: 'project-partner', since: 'test', kind: 'merged', name: 'Old Helper' }, 'old-coach': { to: 'lumen', since: 'test', kind: 'prompt', name: 'Old Coach' } };
+const RETIRE = `
+  const store = require('./lib/store');
+  const { retire } = require('./lib/retired-agents');
+  console.log(JSON.stringify(retire(store, MAP)));
+`;
+const seed = (data, items, recorded) => {
+  fs.mkdirSync(path.join(data, 'agents'), { recursive: true });
+  for (const a of items) fs.writeFileSync(path.join(data, 'agents', `${a.id}.json`), JSON.stringify(a));
+  if (recorded) fs.writeFileSync(path.join(data, 'builtins.json'), JSON.stringify({ agents: recorded }));
+};
+
+test('start-up: an unchanged copy goes, a changed one is kept as the user\'s own, and a second start does nothing', () => {
+  const { fingerprint } = require('../lib/builtin-updates');
+  const data = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-retired-')), 'data');
+  const helper = { id: 'old-helper', name: 'Old Helper', builtin: true, category: 'Projects', instructions: 'Shipped text' };
+  const coach = { id: 'old-coach', name: 'Old Coach', builtin: true, category: 'Analysis', instructions: 'Shipped text', updatedAt: 5 };
+  // old-helper was never saved by the user (no updatedAt); old-coach was edited after the shipped one was recorded.
+  seed(data, [helper, { ...coach, instructions: 'My own text' }], { 'old-helper': fingerprint(helper), 'old-coach': fingerprint(coach) });
+  const first = run(data, RETIRE, MAP);
+  assert.deepEqual(first, { removed: ['old-helper'], kept: ['old-coach'] });
+  assert.ok(!fs.existsSync(path.join(data, 'agents', 'old-helper.json')));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'assistants.removed.json'), 'utf8')), ['old-helper']);
+  const kept = JSON.parse(fs.readFileSync(path.join(data, 'agents', 'old-coach.json'), 'utf8'));
+  assert.equal(kept.builtin, false);
+  assert.equal(kept.category, 'My agents');
+  assert.equal(kept.instructions, 'My own text');
+  const recorded = JSON.parse(fs.readFileSync(path.join(data, 'builtins.json'), 'utf8'));
+  assert.deepEqual(recorded.retiredNotice, ['old-coach']);
+  assert.ok(!('old-helper' in recorded.agents) && !('old-coach' in recorded.agents), 'their fingerprints go');
+  assert.deepEqual(run(data, RETIRE, MAP), { removed: [], kept: [] });
+});
+
+test('start-up: a copy edited back to the shipped text counts as unchanged', () => {
+  const { fingerprint } = require('../lib/builtin-updates');
+  const data = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-retired-')), 'data');
+  const helper = { id: 'old-helper', name: 'Old Helper', builtin: true, category: 'Projects', instructions: 'Shipped text' };
+  seed(data, [{ ...helper, updatedAt: 9 }], { 'old-helper': fingerprint(helper) });
+  assert.deepEqual(run(data, RETIRE, MAP), { removed: ['old-helper'], kept: [] });
+});
+
+test('Restore defaults does not bring back a retired agent, and the store never seeds one', () => {
+  const data = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-retired-')), 'data');
+  const ids = run(data, `
+    const store = require('./lib/store');
+    store.assistants.reset();
+    store.assistants.reset({ removeMine: true });
+    console.log(JSON.stringify(store.assistants.all().map((a) => a.id)));
+  `, {});
+  for (const id of Object.keys(RETIRED)) assert.ok(!ids.includes(id), `${id} came back`);
+});
+
+test('the notice lists kept copies once, with where their work went, and clears', () => {
+  const data = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-retired-')), 'data');
+  seed(data, [{ id: 'old-helper', name: 'Old Helper', builtin: true, instructions: 'Mine', updatedAt: 3 }], {});
+  const out = run(data, `
+    const store = require('./lib/store');
+    const r = require('./lib/retired-agents');
+    r.retire(store, MAP);
+    const before = r.notice(store, MAP);
+    r.clearNotice(store);
+    console.log(JSON.stringify({ before, after: r.notice(store, MAP) }));
+  `, MAP);
+  assert.deepEqual(out.before, [{ id: 'old-helper', name: 'Old Helper', to: 'project-partner', toName: 'Project Partner' }]);
+  assert.deepEqual(out.after, []);
+});

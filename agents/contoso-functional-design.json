@@ -40,6 +40,7 @@
         "field": "requirement_set_b64",
         "nameField": "requirement_set_filename"
       }
-    ]
+    ],
+    "fallback": "functional-designer"
   }
 }

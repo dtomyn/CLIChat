@@ -27,6 +27,7 @@
         "as": "object",
         "field": "plan"
       }
-    ]
+    ],
+    "fallback": "ask-the-plan"
   }
 }

@@ -47,6 +47,7 @@
         "as": "json",
         "field": "workstream_inputs"
       }
-    ]
+    ],
+    "fallback": "project-partner"
   }
 }

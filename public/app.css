@@ -197,6 +197,12 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .lab-meta .status-tag.shared-tag { font-size: 10.5px; padding: 1px 6px; vertical-align: middle; }
 .help.team-new { display: flex; align-items: center; gap: 6px; margin: -6px 0 12px; }
 .help.team-new svg { width: 14px; height: 14px; }
+/* A built-in agent Lumen retired, whose changed copy was kept (intent 101). */
+.help.retired-notice { display: flex; align-items: flex-start; gap: 8px; margin: -6px 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.help.retired-notice svg { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 3px; }
+.help.retired-notice > div { flex: 1; }
+.help.retired-notice p { margin: 0; }
+.help.retired-notice p + p { margin-top: 4px; }
 .team-status .help { margin: 6px 0 0; }
 .team-status .team-unreachable { color: var(--warn); }
 .team-skipped ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-2); max-height: 140px; overflow: auto; }

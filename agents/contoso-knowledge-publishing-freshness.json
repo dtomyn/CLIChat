@@ -21,6 +21,7 @@
     "protocol": "invocations",
     "messageField": "message",
     "defaults": {},
-    "inputs": []
+    "inputs": [],
+    "fallback": "program-guide"
   }
 }

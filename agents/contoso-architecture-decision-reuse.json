@@ -46,6 +46,7 @@
         "field": "attachments",
         "textKey": "content"
       }
-    ]
+    ],
+    "fallback": "adr-advisor"
   }
 }

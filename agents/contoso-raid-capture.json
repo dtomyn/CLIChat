@@ -34,6 +34,7 @@
         "field": "transcript_b64",
         "nameField": "filename"
       }
-    ]
+    ],
+    "fallback": "project-partner"
   }
 }

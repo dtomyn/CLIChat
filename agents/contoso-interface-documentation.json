@@ -53,6 +53,7 @@
         "as": "list",
         "field": "contracts"
       }
-    ]
+    ],
+    "fallback": "interface-designer"
   }
 }

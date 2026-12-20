@@ -45,6 +45,7 @@
         "field": "architecture",
         "b64Key": "content_b64"
       }
-    ]
+    ],
+    "fallback": "security-control-mapper"
   }
 }

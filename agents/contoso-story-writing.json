@@ -37,6 +37,7 @@
         "as": "json",
         "field": "requirement_set"
       }
-    ]
+    ],
+    "fallback": "story-writer"
   }
 }

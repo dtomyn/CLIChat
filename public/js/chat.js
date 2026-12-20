@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, extOf, toast } from './utils.js';
 import { highlight, md } from './markdown.js';
-import { assistantById, folderOf, isLive, pillFolders, provider, savedTo, S } from './state.js';
+import { assistantById, folderOf, isLive, pillFolders, provider, retiredAgent, savedTo, S } from './state.js';
 import { classifyError } from './engine-text.js';
 import { go, pageMayFocus, setNav } from './router.js';
 import { deleteConv, refreshConvs, renameConv, renderConvList } from './sidebar.js';
@@ -75,7 +75,7 @@ function renderChat() {
         <button class="icon-btn" id="chatMenuBtn" title="More">${icon('dots')}</button>
       </div>
       <div class="messages ${isLive(c) ? 'is-live' : ''}" id="messages"><div class="messages-inner" id="msgInner">
-        ${forkedFromHTML(c)}
+        ${forkedFromHTML(c)}${retiredNoteHTML(c)}
         ${c.messages.length ? c.messages.map((m) => msgHTML(m, c)).join('') : emptyChatHTML(a)}
       </div></div>
       <div class="chat-foot">${composerHTML({ conv: c })}</div>
@@ -108,6 +108,13 @@ function forkedFromHTML(c) {
   if (!c.forkedFrom) return '';
   const src = S.convs.find((x) => x.id === c.forkedFrom.id);
   return `<div class="forked-from">${icon('branch')}<span>Branched from ${src ? `<a href="#/c/${esc(src.id)}" data-go-conv="${esc(src.id)}">${esc(src.title)}</a>` : `<i>${esc(c.forkedFrom.title || 'a deleted chat')}</i>`}</span></div>`;
+}
+
+// A chat whose agent Lumen retired carries on with the agent that took over its work (intent 101).
+function retiredNoteHTML(c) {
+  const r = retiredAgent(c.assistantId);
+  if (!r) return '';
+  return `<div class="forked-from retired-note">${icon('refresh')}<span><b>${esc(r.name)}</b> is now part of <b>${esc(assistantById(c.assistantId).name)}</b>, which answers in this chat.</span></div>`;
 }
 
 function emptyChatHTML(a) {
