@@ -47,6 +47,13 @@ recommended answer to confirm with the owner before building. Tasks are test-fir
 
 Suggested order: 28 → 29, with 30 and 31 in either order alongside. 31's last task needs 30.
 
+Plan 32 trims the agent catalogue. Lumen ships 63 built-in agents, many of them twins or near-duplicates; the plan
+leaves one agent per kind of job, and a retired agent resolves to its replacement.
+
+| # | Plan | What it adds | Size | Depends on |
+|---|---|---|---|---|
+| 32 | [Fewer, clearer agents](32-agent-consolidation.md) | Retired-agent aliases; tool rules moved from agents into skills; persona agents become prompts; agents on the same skills merged (40 → 27); optional: Foundry as a place to run instead of 22 twin agents | L | none |
+
 ## Ground rules for every plan
 
 - **No new downloads.** `jszip` and `exceljs` are already in `node_modules`. If a plan seems to need a new package, stop and ask the owner first (see the owner's global CLAUDE.md).
