@@ -41,18 +41,32 @@ not installed. While the video is made the card shows a progress bar.
 English or French. The agent's `narrative` is optional tone. Each slide's *facts* are the numbers, dates, percentages
 and IDs written in its on-screen bullets (AI-written bullets, such as the agent's decisions needed, never count).
 `checkSpoken` finds every number, date and ID in a narrative line and rejects the line when any is not one of the
-slide's facts ("1,200" is "1200"; "14 Dec" is "Dec 14" is "14 December"; "R-02" is "R 2"). A rejected line is never
-spoken or shown: the template line is used and the line comes back in `narrativeRejected` with the figures that were not
-facts, for the agent to report. A line that would not fit the length limit is rejected the same way, with a reason.
+slide's facts ("1,200" is "1200"; "14 Dec" is "Dec 14" is "14 December"; "R-02" is "R 2"). Number words count as their
+number, in English and French ("twelve", "twenty-five", "two hundred", "a dozen", "twice"; "douze", "quatre-vingt-dix",
+"cent", "mille", "douzaine"; "half" and "moitié" are 50%), so "about twelve days late" is checked like "about 12 days
+late". "One", "un" and "une" on their own are not numbers ("one concern"), and "the ten-minute version" is a document's
+name. A month named on its own ("Slipping into January", "en janvier") or a quarter ("Q4", "the third quarter",
+"troisième trimestre") passes only when a date on the slide falls in it; a quarter is never matched to a plain number
+such as the "4" of "And 4 more". Email addresses (plain or spelled out, "dana [at] contoso [dot] com") are taken out of
+every narrative line, for every kind, before it is checked. A rejected line is never spoken or shown: the template line
+is used and the line comes back in `narrativeRejected` with the figures that were not facts, for the agent to report. A
+line that would not fit the length limit is rejected the same way, with a reason. An accepted line is spoken and
+captioned like the rest; it is marked as AI-written in the speaker notes ("Tone line written by AI: …") and listed in
+`briefing.json` under `aiToneLines` (`[{ slide, text }]`), and its slide has `tone` (`{ text, say }`).
 
 **The slides** (at most 7; empty ones are left out and listed in `dropped` with the reason, for example "No open
 decisions."; the title and close slides are always kept, and the overall status slide for executives).
 - *Executives*: title (project, status date, overall rating) · overall status (the rating and up to 3 reasons) ·
   milestones (next 5 not complete: forecast and working days late or early) · what changed (up to 5 changes since the
   last saved plan) · top risks and issues (3, by score, with owner) · decisions (up to 3 of the decisions needed, else
-  the open RAID decisions) · close ("Full report: <file>").
+  the open RAID decisions) · close.
 - *Team*: title · late and behind (top 5 tasks with resources) · overdue RAID items (top 5, owner and due date) ·
-  milestones in the next 14 days · what changed · close.
+  milestones coming up (forecast from the status date to 14 days after it; one whose forecast is already past is left
+  out) · what changed · close.
+- *The close slide* of a status briefing names the status report ("Full report: Status reports/<status date>/<Project>
+  - Status report.md") and says "The full report has every figure and its source." only when **Weekly executive
+  status** has saved that report for the same status date. Otherwise it shows "Full figures: the report from the Weekly
+  executive status prompt" and says the full figures are in that prompt's report.
 - *Decisions* (`kind: "decisions"`): the title slide, up to 3 slides of up to 3 decisions each, and the close slide.
   Decisions are decided RAID decisions and Accepted ADRs from the `adrs` folder, dated on or after `since`, newest first.
 - *Onboarding* (`kind: "onboarding"`, plan 31): title (project, role, the date it was made) · why the program exists
@@ -82,23 +96,30 @@ French, else the first French voice installed. The run is stopped after 120 seco
 **No narration.** When a French briefing is asked for and no French voice is installed (and no `voice` was given), no
 voice is used at all, because an English voice would read French badly: the briefing is saved without narration with the
 warning "No French voice is installed in Windows, so this briefing has no narration. Add a French voice in Windows
-Settings > Time & language > Speech." When Windows speech can't run, or the named voice isn't installed, the briefing is still saved:
+Settings > Time & language > Speech." When no voice at all is found (Windows speech is blocked or missing), a French
+briefing gets the "Windows speech isn't available" warning below instead. When Windows speech can't run, or the named
+voice isn't installed, the briefing is still saved:
 `briefing.json` records `"narration": false` and a `warning` ("Windows speech isn't available on this computer, so the
 briefing was saved as a deck without narration." or the same for a named voice), every slide gets 6 seconds, and the
-deck has no audio. The tool returns the `warning` for the agent to pass on. The player shows "This briefing has no
-narration: no speech voice was available. The slides move on by themselves." and moves on the slide timings.
+deck has no audio. The tool returns the `warning` for the agent to pass on. The player shows the saved warning followed
+by "The slides move on by themselves." (an older `briefing.json` with no warning: "This briefing has no narration. The
+slides move on by themselves.") and moves on the slide timings.
 
 **The deck.** Lumen's own PowerPoint writer, with the program's deck template when the folder has one. Each slide with
 narration has the audio set to start automatically with the slide, hidden during the show, and the deck moves on 0.8
 seconds after the narration ends, so it plays as a self-running slide show. The audio and timing markup is copied from a
-deck PowerPoint saved itself. The spoken words are in the speaker notes.
+deck PowerPoint saved itself. The spoken words are in the speaker notes, with an AI-written tone line on its own line
+after the label "Tone line written by AI:" (the label is never spoken, captioned or on the slide).
 
 **What is saved**, in `Briefings/<status date> - <Executive|Team|Decisions>/` of the project folder (the ten-minute
 version: `Briefings/<date made> - Onboarding <Role>/`, the role's name without `/` and the like, as in "Onboarding
 Delivery lead PM"):
-`briefing.json` (the slides, facts, sources, `dropped`, `rejected`, `narration`), `audio/01.wav…`,
+`briefing.json` (the slides, facts, sources, `dropped`, `rejected`, `aiToneLines`, `narration`), `audio/01.wav…`,
 `<Project> - <Audience> briefing.pptx`, and `.vtt` and `.srt` captions (one cue per sentence of the written text, timed
-by the slide's length shared by word count, with the 0.8 second gaps). Existing files are snapshotted first, so
+by the slide's length shared by word count, with the 0.8 second gaps; in the `.vtt`, `&`, `<` and `>` are escaped and
+`-->` becomes `→`). When the `Briefings` folder (or a folder or file in it) is a link leading outside the notebook,
+nothing is written and the tool says "The Briefings folder here links to a place outside this notebook, so the briefing
+wasn't saved." Existing files are snapshotted first, so
 **See changes** and undo work ([13](13-see-file-changes.md), [85](85-undo-file-changes.md)). The tool returns
 `{ saved, folder, seconds, slides, narrativeRejected, dropped, video, warning? }`; `video` is "available" or "needs
 PowerPoint".
@@ -109,13 +130,19 @@ played leaves the slide on its timing. **Sources** lists the source files and ea
 plays at once: nothing is made first.
 
 **The MP4.** Started by **Make a video (MP4)** on the file card, never by the AI. The server makes it in the background,
-one video per deck at a time, and the card shows a progress bar and checks every 3 seconds. It works on a temporary copy
-of the deck, opened read-only and without a window; it closes only that copy; it quits PowerPoint only when it started
-it and nobody has opened a presentation since, so a PowerPoint the person has open, and their own decks, are left alone.
-It saves `<deck name>.mp4` beside the deck (1080 p, 30 frames a second) and the card then shows it as a file card. The
-script gives up by itself after 19 minutes, and the server stops it at 20; the card then says "PowerPoint couldn't make
-the video. Try again, or open the briefing deck and use File > Export." PowerPoint's own error text is only logged. A
-finished MP4 beside the deck counts as done after a restart.
+one video at a time across all decks (two would share one PowerPoint): another deck's video waits its turn and its card
+shows it as being made. The card shows a progress bar and checks every 3 seconds. It works on a temporary copy of the
+deck, opened read-only and without a window; it closes only that copy; it quits PowerPoint only when PowerPoint had no
+presentation open and was not on screen when it started, and nobody has opened a presentation since, so a PowerPoint the
+person has open, and their own decks, are left alone. PowerPoint writes the video under a temporary name beside the deck
+(`<deck name>.lumen-partial-<random>.mp4`), which becomes `<deck name>.mp4` (1080 p, 30 frames a second) only when
+PowerPoint reports it done; a failed or stopped run deletes it, so an unfinished video never counts as done. The card
+then shows the MP4 as a file card. The script gives up by itself after 19 minutes, and the server stops it at 20; the
+card then says "PowerPoint couldn't make the video. Try again, or open the briefing deck and use File > Export."
+PowerPoint's own error text is only logged. A finished MP4 beside the deck counts as done after a restart, unless the
+deck is newer than it; and a video whose deck was made again while (or after) PowerPoint worked on it is not offered as
+current. In both cases the card says "The video is from an earlier version of this briefing. Make a new one." and offers
+**Make a video (MP4)** again.
 
 ## Outputs
 - The deck, narration, captions and `briefing.json` above; the player page; `<deck name>.mp4` when a video is made.
@@ -128,8 +155,9 @@ finished MP4 beside the deck counts as done after a restart.
 ## Acceptance criteria
 - In the executive briefing, every number, date and ID spoken is written on its slide, and a milestone's slip is said in
   working days, as the status facts give it.
-- A narrative line "about 12 days late" when the model says 9 is rejected, listed in `narrativeRejected`, and the
-  template line is spoken.
+- A narrative line "about 12 days late" (or "about twelve days late", "Slipping into January", "Half the milestones
+  have slipped") when the slide does not show those figures is rejected, listed in `narrativeRejected`, and the
+  template line is spoken; a tone line with no numbers ("Delivery is holding, with one concern.") is spoken.
 - A plan with no milestones, risks or decisions saves a briefing with those slides left out, listed in `dropped`, and the
   title, overall status and close slides kept.
 - With no speech voice, the deck, captions and `briefing.json` are still saved, `narration` is `false`, the warning is
@@ -137,7 +165,8 @@ finished MP4 beside the deck counts as done after a restart.
 - A risk titled `Owner's "go/no-go" $5k` is shown and spoken as written, with no error.
 - With PowerPoint open on the person's own decks, **Make a video (MP4)** leaves them open and unchanged.
 - Without PowerPoint the card shows "Needs PowerPoint for a video", disabled, and `POST /api/briefings/video` is refused.
-- A second **Make a video (MP4)** while one is running starts nothing new.
+- A second **Make a video (MP4)** while one is running starts nothing new; a video for another deck waits for the first
+  to finish.
 
 ## Limits
 - **Windows speech only.** The narration uses the voices installed in Windows. There is no other voice engine, so it is
@@ -150,8 +179,10 @@ finished MP4 beside the deck counts as done after a restart.
   is in English, so a French onboarding briefing wraps the English facts in French templates: the French voice reads the
   English fact text (headings, milestone and decision names, people's areas), the dates are given in French, and the
   reasons for dropped slides stay in English.
-- Email addresses and phone numbers are taken out of every "In short" summary and narrative line of an onboarding
-  briefing before it is checked, so what is left can read awkwardly ("Ask Marcus at first").
+- Email addresses are taken out of every narrative line, and for the onboarding briefing phone numbers too (and every
+  "In short" summary), before it is checked, so what is left can read awkwardly ("Ask Marcus first").
+- Number words, months and quarters are recognised in English and French only; a number word in another language, or
+  a relative time ("next quarter", "a fortnight"), is not checked.
 - Making the video takes minutes, and a PowerPoint that is busy or shows a dialog can make it fail; try again.
 - The pronunciation list and voice are read from the settings file; there is no Settings screen for them.
 - Narration is made when the briefing is made. Editing the deck by hand does not change the audio, and the `.vtt` and

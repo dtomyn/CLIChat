@@ -366,6 +366,99 @@ test('onboarding briefing: an email or phone number in a narrative line is never
   const b = buildOnboardingBriefing(pack, { narrative: { people: 'Ask Marcus at marcus.lee@contoso.com or 613-555-0100 first.' } });
   const people = b.slides.find((s) => s.id === 'people');
   assert.equal(people.sayFrom, 'narrative');
-  assert.match(people.say, /^Ask Marcus at/);
+  assert.match(people.say, /^Ask /); // how much of "Marcus at …" goes with the address is tools/people.js scrub's call
   assert.doesNotMatch(JSON.stringify(b), /contoso\.com|613-555-0100/);
+});
+
+// ------------------------------------------------------------------ final review fixes (plan 30)
+test('number words, month names and quarters are claims, checked like digits', () => {
+  const facts = ['14 Dec', '9', '4'];
+  const probes = [
+    'about twelve days late', 'Roughly two weeks behind.', 'Slipping into January.', 'Half the milestones have slipped.',
+    'Go-live moves to Q3.', 'Twenty-five tasks are still open.', 'A dozen tasks are late.', 'Twice as many risks as last week.',
+    'Go-live in the third quarter.', 'Environ douze jours de retard.', 'La moitié des jalons a glissé.', 'Glissement en janvier.',
+    'Quatre-vingt-dix tâches ouvertes.', 'Three hundred tickets.',
+  ];
+  for (const line of probes) assert.equal(checkSpoken(line, facts).ok, false, line);
+  assert.deepEqual(checkSpoken('about twelve days late', facts).unknown, ['twelve']);
+  assert.deepEqual(checkSpoken('Slipping into January.', facts).unknown, ['January']);
+  // A quarter is no longer matched to the plain number of an "And 4 more" bullet: only a date on the slide counts.
+  assert.deepEqual(checkSpoken('Go-live moves to Q4.', ['14 Sep', '9', '4']).unknown, ['Q4']);
+  assert.ok(checkSpoken('Go-live moves to Q4.', facts).ok, '14 Dec is in Q4');
+  assert.ok(checkSpoken('Go-live is in December.', facts).ok, '14 Dec is in December');
+  assert.ok(checkSpoken('Glissement en décembre.', facts).ok);
+  assert.ok(checkSpoken('Nine days late, and four more on screen.', facts).ok);
+  assert.ok(checkSpoken('Neuf jours de retard.', facts).ok);
+  assert.ok(checkSpoken('Ninety-nine tasks.', ['99']).ok, 'a compound number word is read as one number');
+  // Tone with no numbers still passes: "one", "un" and "une" are pronouns and articles; "may" is not a month.
+  for (const line of ['Delivery is holding, with one concern.', 'Une seule inquiétude : la livraison tient.', 'Un point de vigilance.', 'The vendor may need a nudge.', 'Start with the ten-minute version.', 'Commencez par la version en dix minutes.', 'Often late, never lost.']) {
+    assert.ok(checkSpoken(line, facts).ok, `${line}: ${checkSpoken(line, facts).unknown}`);
+  }
+});
+
+test('a narrative line with a number word is rejected and the template line is said', async () => {
+  const m = await demoModel();
+  const rejected = buildStatusBriefing(m, { audience: 'executive', narrative: { rag: 'Roughly three weeks behind.' } });
+  assert.equal(rejected.slides.find((s) => s.id === 'rag').sayFrom, 'template');
+  assert.deepEqual(rejected.rejected, [{ slide: 'rag', unknown: ['three'] }]);
+  // The demo's overall status slide shows a "2", so "two" is one of its facts.
+  const accepted = buildStatusBriefing(m, { audience: 'executive', narrative: { rag: 'Two issues need attention.' } });
+  assert.equal(accepted.slides.find((s) => s.id === 'rag').sayFrom, 'narrative');
+});
+
+test('every narrative line is stripped of email addresses, for every kind', async () => {
+  const lines = { rag: 'Delivery is holding; ask dana.r2@contoso.com or dana [at] contoso [dot] com for detail.' };
+  const status = buildStatusBriefing(await demoModel(), { audience: 'executive', narrative: lines });
+  assert.equal(status.slides.find((s) => s.id === 'rag').sayFrom, 'narrative');
+  assert.doesNotMatch(JSON.stringify(status), /contoso/);
+  const decisions = buildDecisionBriefing({ raid: [], project: 'P', statusDate: '2026-10-23', narrative: { title: 'Ask x@contoso.com about these.' } });
+  assert.equal(decisions.slides[0].sayFrom, 'narrative');
+  assert.doesNotMatch(JSON.stringify(decisions), /contoso/);
+});
+
+test('the team\'s next two weeks leaves out milestones whose forecast is already past', async () => {
+  const m = await demoModel();
+  m.statusDate = '2026-10-23';
+  m.milestones = [
+    { name: 'Past forecast', forecast: '2026-10-20', state: 'Late', varianceDays: 3, source: { type: 'plan', ref: 'task #1' } },
+    { name: 'Coming soon', forecast: '2026-10-28', state: 'Not started', varianceDays: 0, source: { type: 'plan', ref: 'task #2' } },
+  ];
+  const b = buildStatusBriefing(m, { audience: 'team' });
+  const next = b.slides.find((s) => s.id === 'next');
+  assert.deepEqual(next.bullets.map((x) => x.text), ['Coming soon: 28 Oct']);
+  assert.ok(checkSpoken(next.say, next.facts).ok);
+});
+
+test('the close slide names the status report only when one is given; otherwise it points to the prompt', async () => {
+  const m = await demoModel();
+  for (const language of ['en', 'fr']) {
+    const none = buildStatusBriefing(m, { audience: 'executive', language }).slides.at(-1);
+    assert.ok(!none.bullets.some((x) => /Status report\.md/.test(x.text)), JSON.stringify(none.bullets));
+    assert.match(none.text, /Weekly executive status/);
+    assert.doesNotMatch(none.text, /full report has every figure|rapport complet donne chaque chiffre/);
+    assert.ok(checkSpoken(none.say, none.facts).ok);
+  }
+  const file = 'Status reports/2026-10-23/Contoso CRM Migration - Status report.md';
+  const given = buildStatusBriefing(m, { audience: 'executive', reportFile: file }).slides.at(-1);
+  assert.ok(given.bullets.some((x) => x.text === `Full report: ${file}`));
+  assert.match(given.text, /The full report has every figure and its source\./);
+});
+
+test('an AI tone line is marked: on its slide and in a list of its own, never in the spoken words\' label', async () => {
+  const b = buildStatusBriefing(await demoModel(), { audience: 'executive', narrative: { rag: 'Delivery is holding, with one concern.' } });
+  const rag = b.slides.find((s) => s.id === 'rag');
+  assert.deepEqual(rag.tone, { text: 'Delivery is holding, with one concern.', say: 'Delivery is holding, with one concern.' });
+  assert.deepEqual(b.aiToneLines, [{ slide: 'rag', text: 'Delivery is holding, with one concern.' }]);
+  assert.doesNotMatch(rag.say + rag.text, /written by AI/);
+  const plain = buildStatusBriefing(await demoModel(), { audience: 'executive' });
+  assert.deepEqual(plain.aiToneLines, []);
+  assert.ok(plain.slides.every((s) => s.tone === undefined));
+});
+
+test('VTT cue text is escaped; SRT is left as written', () => {
+  const briefing = { slides: [{ id: 'a', text: 'R&D <go/no-go> --> next.', say: 'x', seconds: 2 }] };
+  const vtt = toVtt(briefing);
+  assert.match(vtt, /\nR&amp;D &lt;go\/no-go&gt; → next\.\n/);
+  assert.equal((vtt.match(/-->/g) || []).length, 1, 'only the timing line has an arrow');
+  assert.match(toSrt(briefing), /\nR&D <go\/no-go> --> next\.\n/);
 });

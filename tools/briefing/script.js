@@ -29,6 +29,44 @@ const MONTH_NAMES = (() => {
 })();
 const MONTH_ALT = Object.keys(MONTH_NAMES).sort((a, b) => b.length - a.length).join('|');
 const NB = '(?<![\\p{L}\\p{N}])', NA = '(?![\\p{L}\\p{N}])';
+// A month named on its own ("Slipping into January") is a date claim: English names as written (so "may" is not May),
+// French ones also with a capital at the start of a sentence. Abbreviations are left out ("Jan" is also a name).
+const MONTH_WORD = new RegExp(`${NB}(${[
+  ...['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  ...MONTHS.fr.flatMap((m) => [m, m[0].toUpperCase() + m.slice(1)]),
+].join('|')})${NA}`, 'gu');
+const QUARTER = /\bQ ?([1-4])\b/g;
+const ORDINAL = { first: 1, second: 2, third: 3, fourth: 4, '1st': 1, '2nd': 2, '3rd': 3, '4th': 4, premier: 1, deuxième: 2, troisième: 3, quatrième: 4, '1er': 1, '2e': 2, '3e': 3, '4e': 4 };
+const QUARTER_WORDS = new RegExp(`${NB}(${Object.keys(ORDINAL).join('|')}) (quarter|trimestre)${NA}`, 'giu');
+// Number words, English and French, read as the number they say ("twenty-five", "quatre-vingt-dix", "two hundred").
+// "one", "un" and "une" count only inside a compound ("twenty-one", "vingt et un"): on their own they are pronouns and
+// articles ("one concern"). "Ten-minute version" is the name of a Lumen document, not a claim.
+const NUMBER_WORDS = {
+  two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+  fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40,
+  fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000, dozen: 12,
+  deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14,
+  quinze: 15, seize: 16, vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60, 'quatre-vingt': 80,
+  'quatre-vingts': 80, cent: 100, cents: 100, mille: 1000, douzaine: 12, douzaines: 12,
+};
+const IN_COMPOUND = { one: 1, un: 1, une: 1 };
+const byLength = (o) => Object.keys(o).sort((a, b) => b.length - a.length).join('|');
+const NUMBER_RUN = new RegExp(`${NB}(?:${byLength(NUMBER_WORDS)})(?:[- ](?:(?:and|et)[- ])?(?:${byLength({ ...NUMBER_WORDS, ...IN_COMPOUND })}))*${NA}`, 'giu');
+const HALF_TWICE = new RegExp(`${NB}(half|twice|moitié)${NA}`, 'giu');
+const NOT_CLAIMS = /\bten-minute version\b|\bversion en dix minutes\b|\b(?:per|pour) cent\b/gi;
+
+/** The number a run of number words says: "two hundred and five" = 205, "quatre-vingt-dix-sept" = 97. */
+function wordsValue(run) {
+  let total = 0, cur = 0;
+  for (const w of run.toLowerCase().replace(/quatre-vingts?/g, 'quatrevingt').split(/[- ]+/)) {
+    if (w === 'and' || w === 'et' || !w) continue;
+    const v = w === 'quatrevingt' ? 80 : NUMBER_WORDS[w] ?? IN_COMPOUND[w] ?? 0;
+    if (v === 100) cur = (cur || 1) * 100;
+    else if (v === 1000) { total += (cur || 1) * 1000; cur = 0; } else if (/^(dozen|douzaines?)$/.test(w)) cur = (cur || 1) * 12;
+    else cur += v;
+  }
+  return total + cur;
+}
 
 /** The one date format of a briefing: "14 Dec" (en) or "14 décembre" (fr), with the year unless it is `refYear`. */
 function fmtDate(isoDate, language = 'en', refYear = null) {
@@ -49,10 +87,12 @@ const ID_FAMILIES = ['REQ', 'FD', 'TD', 'US', 'TC', 'ADR', 'RAID', 'TASK', 'ADO'
 /**
  * Number-like, date and ID tokens in `text`, in text order, each with its normalised keys: "1,200" = "1200",
  * "14 Dec" = "Dec 14" = "14 December" = "2026-12-14" (less the year), "R-02" = "R 2" (as spoken). `loose` is the plain
- * number of an ID read from compact or spoken form ("Q3", "U A T 10"), accepted when that number is a fact.
+ * number of an ID read from compact or spoken form ("UAT10", "U A T 10"), accepted when that number is a fact.
+ * Number words count as their number ("twelve" = 12, "half" = 50%, "twice" = 2); a month on its own ("January") or a
+ * quarter ("Q4", "the third quarter") is a date claim that a date on the slide must fall in (see checkSpoken).
  */
 function tokens(text) {
-  let s = String(text ?? '');
+  let s = String(text ?? '').replace(NOT_CLAIMS, (m) => ' '.repeat(m.length));
   const out = [];
   const take = (re, fn) => {
     for (const m of [...s.matchAll(re)]) {
@@ -65,6 +105,9 @@ function tokens(text) {
   take(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g, (m) => ({ keys: dateKeys(+m[2] - 1, +m[3], m[1]) }));
   take(new RegExp(`${NB}(\\d{1,2})(?:er)? (${MONTH_ALT})\\.?(?: (\\d{4}))?${NA}`, 'gu'), (m) => ({ keys: dateKeys(MONTH_NAMES[m[2]], +m[1], m[3]) }));
   take(new RegExp(`${NB}(${MONTH_ALT})\\.? (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?${NA}`, 'gu'), (m) => ({ keys: dateKeys(MONTH_NAMES[m[1]], +m[2], m[3]) }));
+  take(QUARTER, (m) => ({ keys: [`q:${m[1]}`] }));
+  take(QUARTER_WORDS, (m) => ({ keys: [`q:${ORDINAL[m[1].toLowerCase()]}`] }));
+  take(MONTH_WORD, (m) => ({ keys: [`m:${pad((MONTH_NAMES[m[1]] ?? MONTH_NAMES[m[1].toLowerCase()]) + 1)}`] }));
   for (const h of ids.idsIn(s, { families: ID_FAMILIES })) {
     out.push({ raw: h.raw, index: h.index, keys: [idKey(h.id)] });
     s = s.slice(0, h.index) + ' '.repeat(h.raw.length) + s.slice(h.index + h.raw.length);
@@ -72,6 +115,8 @@ function tokens(text) {
   take(/\b([A-Z]{1,6})-(\d+)\b/g, (m) => ({ keys: [idKey(`${m[1]}-${m[2]}`)] }));
   take(/\b([A-Z]{1,6})(\d+)\b/g, (m) => ({ keys: [idKey(`${m[1]}-${m[2]}`)], loose: `n:${m[2]}` }));
   take(/\b([A-Z](?: [A-Z]){0,5}) (\d+)\b/g, (m) => ({ keys: [idKey(`${m[1].replace(/ /g, '')}-${m[2]}`)], loose: `n:${m[2]}` }));
+  take(NUMBER_RUN, (m) => ({ keys: [`n:${wordsValue(m[0])}`] }));
+  take(HALF_TWICE, (m) => ({ keys: [/^twice$/i.test(m[1]) ? 'n:2' : 'n:50%'] }));
   for (const m of s.matchAll(/\d[\d,.:%/-]*/g)) {
     const raw = m[0].replace(/[.,:/-]+$/, '');
     out.push({ raw, index: m.index, keys: [`n:${raw.replace(/,(?=\d{3}(?!\d))/g, '')}`] });
@@ -84,9 +129,16 @@ function factsOf(bullets) {
   return [...new Set(bullets.filter((b) => b.source?.type !== 'ai').flatMap((b) => tokens(b.text).map((t) => t.raw)))];
 }
 
-/** Is every number, date and ID in `say` one of `facts`? `unknown` lists the ones that are not, as written. */
+/**
+ * Is every number, date and ID in `say` one of `facts`? `unknown` lists the ones that are not, as written. A month or
+ * quarter named on its own passes only when a date in the facts falls in it.
+ */
 function checkSpoken(say, facts) {
   const known = new Set((facts || []).flatMap((f) => tokens(f).flatMap((t) => t.keys)));
+  for (const k of [...known]) {
+    const d = /^d:(\d{2})-/.exec(k);
+    if (d) { known.add(`m:${d[1]}`); known.add(`q:${Math.ceil(+d[1] / 3)}`); }
+  }
   const unknown = [];
   for (const t of tokens(say)) {
     if (t.keys.every((k) => known.has(k)) || (t.loose && known.has(t.loose))) continue;
@@ -127,6 +179,7 @@ const LANG = {
       decided: (i) => `${i.id} ${i.title} (${[i.date ? `decided ${i.date}` : '', i.by ? `by ${i.by}` : ''].filter(Boolean).join(', ') || 'no date'})`,
       count: (d) => (d.since ? `${plural(d.count, 'decision', 'decisions')} since ${d.since}` : plural(d.count, 'decision', 'decisions')),
       report: (f) => `Full report: ${f}`, records: (f) => `Decision records: ${f}`,
+      noReport: 'Full figures: the report from the Weekly executive status prompt',
     },
   },
   fr: {
@@ -166,6 +219,7 @@ const LANG = {
       decided: (i) => `${i.id} ${i.title} (${[i.date ? `décidé le ${i.date}` : '', i.by ? `par ${i.by}` : ''].filter(Boolean).join(', ') || 'sans date'})`,
       count: (d) => `${d.count} ${d.count === 1 ? 'décision' : 'décisions'}${d.since ? ` depuis le ${d.since}` : ''}`,
       report: (f) => `Rapport complet : ${f}`, records: (f) => `Fiches de décision : ${f}`,
+      noReport: 'Chiffres complets : le rapport de la demande Weekly executive status',
     },
   },
 };
@@ -218,9 +272,10 @@ const templates = {
       : `The decisions needed are on screen.${LANG.en.tail({ ...d, rest: 0 })}`),
     late: (d) => `Late or behind: ${list(d.items, (i) => `${i.task}, ${i.who || 'no one assigned'}, ${i.overdue != null ? `${plural(i.overdue, 'day', 'days')} overdue` : `${i.pct}% done against ${i.expected}% expected`}`)}.${LANG.en.tail(d)}`,
     actions: (d) => `Overdue in the RAID log: ${list(d.items, (i) => `${i.title}, ${i.owner ? `${i.owner}, ` : ''}due ${i.due}`)}.${LANG.en.tail(d)}`,
-    next: (d) => `Milestones in the next two weeks: ${list(d.items, (i) => `${i.name} on ${i.date}`)}.${LANG.en.tail(d)}`,
+    next: (d) => `Milestones coming up: ${list(d.items, (i) => `${i.name} on ${i.date}`)}.${LANG.en.tail(d)}`, // no "two weeks": a number word not on the slide
     decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, decided ${i.date}` : i.by ? ', decided' : ''}${i.by ? ` by ${i.by}` : ''}`)}`).join(' ')}${LANG.en.tail(d)}`,
-    close: (d) => (d.kind === 'decisions' ? 'Each decision on screen names its record.' : 'The full report has every figure and its source.'),
+    close: (d) => (d.kind === 'decisions' ? 'Each decision on screen names its record.'
+      : d.report ? 'The full report has every figure and its source.' : 'The full figures are in the report from the Weekly executive status prompt.'),
     // The ten-minute version (plan 31). Items are { say } lines read from the pack's facts.
     'ob-title': (d) => `${d.project ? `${d.project}: ` : ''}the ten-minute version for the ${d.role} role.`,
     'ob-purpose': (d) => `Why the program exists: ${list(d.items, (i) => i.say)}.${obTail.en(d)}`,
@@ -244,9 +299,10 @@ const templates = {
       : `Les décisions attendues sont à l’écran.${LANG.fr.tail({ ...d, rest: 0 })}`),
     late: (d) => `En retard : ${list(d.items, (i) => `${i.task}, ${i.who || 'personne d’assigné'}, ${i.overdue != null ? `${i.overdue} ${i.overdue === 1 ? 'jour' : 'jours'} de retard` : `${i.pct} % fait pour ${i.expected} % prévu`}`)}.${LANG.fr.tail(d)}`,
     actions: (d) => `En retard au registre RAID : ${list(d.items, (i) => `${i.title}, ${i.owner ? `${i.owner}, ` : ''}échéance ${i.due}`)}.${LANG.fr.tail(d)}`,
-    next: (d) => `Jalons des deux prochaines semaines : ${list(d.items, (i) => `${i.name} le ${i.date}`)}.${LANG.fr.tail(d)}`,
+    next: (d) => `Jalons à venir : ${list(d.items, (i) => `${i.name} le ${i.date}`)}.${LANG.fr.tail(d)}`,
     decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, décidé le ${i.date}` : i.by ? ', décidé' : ''}${i.by ? ` par ${i.by}` : ''}`)}`).join(' ')}${LANG.fr.tail(d)}`,
-    close: (d) => `${d.kind === 'decisions' ? 'Chaque décision à l’écran renvoie à sa fiche.' : 'Le rapport complet donne chaque chiffre et sa source.'} ${DRAFT_FR}.`,
+    close: (d) => `${d.kind === 'decisions' ? 'Chaque décision à l’écran renvoie à sa fiche.'
+      : d.report ? 'Le rapport complet donne chaque chiffre et sa source.' : 'Les chiffres complets sont dans le rapport de la demande Weekly executive status.'} ${DRAFT_FR}.`,
     'ob-title': (d) => `${d.project ? `${d.project} : ` : ''}la version en dix minutes pour le rôle ${d.role}.`,
     'ob-purpose': (d) => `Pourquoi le programme existe : ${list(d.items, (i) => i.say)}.${obTail.fr(d)}`,
     'ob-dates': (d) => `Dates clés : ${list(d.items, (i) => i.say)}.${obTail.fr(d)}`,
@@ -260,11 +316,20 @@ const templates = {
 
 const LAYOUT = { title: 'title', rag: 'rag', milestones: 'milestones', next: 'milestones' };
 
+// Email addresses, plain and spelled out ("dana [at] contoso [dot] com"): the same forms as tools/people.js EMAIL and
+// OBFUSCATED, copied so the status and decisions kinds don't load the people module. Phone numbers are left to the
+// onboarding kind's full scrub; anywhere else a phone number is a number that isn't a fact, so the line is rejected.
+const EMAIL = /\S*@\S*(?:(?<=@)\s+\S+)?/g;
+const OBFUSCATED = /[\w.+-]+\s*[[(]\s*at\s*[\])]\s*[\w-]+(?:(?:\s*[[(]\s*dot\s*[\])]\s*|\.)[\w-]+)+|\b[\w.+-]+\s+at\s+[\w-]+(?:\s+dot\s+[\w-]+)+\b|\b[\w.+-]+\s+at\s+[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi;
+const noEmails = (s) => String(s ?? '').replace(OBFUSCATED, '').replace(EMAIL, '');
+
 // ------------------------------------------------------------------ assembling
 /**
  * Turn slide drafts into slides within the word limits. A draft is { id, template?, title, bullets, items?, more?, …
  * fields its template reads }. Spoken lists shrink (from the end) until each slide and the whole briefing fit; a
- * narrative line is added in front of the template line only when its facts check out and it still fits.
+ * narrative line (AI-written) is stripped of email addresses and added in front of the template line only when its facts
+ * check out and it still fits. Such a slide has `tone` ({ text, say }: the line as written and as said) and is listed in
+ * `aiToneLines`, so the deck's speaker notes can label it.
  */
 function assemble(drafts, { language, narrative, say, limits = LIMITS }) {
   const T = templates[language];
@@ -290,7 +355,7 @@ function assemble(drafts, { language, narrative, say, limits = LIMITS }) {
   const rejected = [];
   for (const st of states) {
     st.from = 'template';
-    const line = typeof narrative?.[st.d.id] === 'string' ? narrative[st.d.id].replace(/\s+/g, ' ').trim() : '';
+    const line = typeof narrative?.[st.d.id] === 'string' ? noEmails(narrative[st.d.id]).replace(/\s+/g, ' ').trim() : '';
     if (!line) continue;
     const check = checkSpoken(line, st.facts);
     if (!check.ok) { rejected.push({ slide: st.d.id, unknown: check.unknown }); continue; }
@@ -301,11 +366,12 @@ function assemble(drafts, { language, narrative, say, limits = LIMITS }) {
       continue;
     }
     st.say = `${said} ${st.say}`; st.text = `${written} ${st.text}`; st.words = words(st.say); st.from = 'narrative';
+    st.tone = { text: written, say: said };
   }
-  const slides = states.slice(0, limits.slides).map(({ d, say: s, text, from, facts }) => ({
-    id: d.id, title: d.title, layout: LAYOUT[d.id] || 'bullets', bullets: d.bullets, say: s, text, sayFrom: from, facts,
+  const slides = states.slice(0, limits.slides).map(({ d, say: s, text, from, facts, tone }) => ({
+    id: d.id, title: d.title, layout: LAYOUT[d.id] || 'bullets', bullets: d.bullets, say: s, text, sayFrom: from, facts, ...(tone ? { tone } : {}),
   }));
-  return { slides, rejected };
+  return { slides, rejected, aiToneLines: slides.filter((x) => x.tone).map((x) => ({ slide: x.id, text: x.tone.text })) };
 }
 
 const lang = (language) => (LANG[language] ? language : 'en');
@@ -329,7 +395,8 @@ function listDraft(id, all, n, toBullet, extra, L, dropped, reason) {
 
 /**
  * The status briefing for one audience. `m` is status.buildModel's result; `narrative` is { slideId: one sentence of
- * tone }; `say` is DEFAULT_SAY merged with any settings.briefing.say.
+ * tone }; `say` is DEFAULT_SAY merged with any settings.briefing.say. reportFile: the status report to name on the close
+ * slide, only when it exists (the caller checks); without one the close slide points to the Weekly executive status prompt.
  */
 function buildStatusBriefing(m, { audience = 'executive', language = 'en', narrative = {}, say = DEFAULT_SAY, voice = null, reportFile } = {}) {
   language = lang(language);
@@ -386,19 +453,18 @@ function buildStatusBriefing(m, { audience = 'executive', language = 'en', narra
       .map((x) => ({ id: x.id, title: x.title, owner: x.owner, due: date(x.due), source: x.source }));
     drafts.push(listDraft('actions', overdue, TOP.actions, L.bullet.action, {}, L, dropped, 'No overdue RAID items.'));
     const horizon = addDays(m.statusDate, 14);
-    const soon = notDone.filter((x) => x.forecast && x.forecast <= horizon).map((x) => ({ name: x.name, date: date(x.forecast), source: x.source }));
+    const soon = notDone.filter((x) => x.forecast && x.forecast >= m.statusDate && x.forecast <= horizon).map((x) => ({ name: x.name, date: date(x.forecast), source: x.source }));
     drafts.push(listDraft('next', soon, TOP.next, L.bullet.next, {}, L, dropped, 'No milestones in the next 14 days.'));
     drafts.push(listDraft('changes', changes, TOP.changes, L.bullet.change, {}, L, dropped, changesWhy));
   }
-  const report = reportFile || `${String(m.project).replace(/[<>:"/\\|?*]/g, '_')} - Status report.md`;
   drafts.push({
-    ...head, id: 'close', title: L.titles.close,
-    bullets: [{ text: L.bullet.report(report) }, ...(language === 'fr' ? [{ text: DRAFT_FR }] : [])],
+    ...head, id: 'close', title: L.titles.close, report: !!reportFile,
+    bullets: [{ text: reportFile ? L.bullet.report(reportFile) : L.bullet.noReport }, ...(language === 'fr' ? [{ text: DRAFT_FR }] : [])],
   });
-  const { slides, rejected } = assemble(drafts.filter(Boolean), { language, narrative, say });
+  const { slides, rejected, aiToneLines } = assemble(drafts.filter(Boolean), { language, narrative, say });
   return {
     schemaVersion: 1, kind: 'status', audience, language, project: m.project, statusDate: m.statusDate,
-    generatedAt: new Date().toISOString(), voice, sources: m.provenance?.sources || [], slides, dropped, rejected,
+    generatedAt: new Date().toISOString(), voice, sources: m.provenance?.sources || [], slides, dropped, rejected, aiToneLines,
   };
 }
 
@@ -437,10 +503,10 @@ function buildDecisionBriefing({ raid = [], adrs = null, since = null, project =
     ...head, id: 'close', title: L.titles.close,
     bullets: [...(folder ? [{ text: L.bullet.records(folder) }] : []), ...(language === 'fr' ? [{ text: DRAFT_FR }] : [])],
   });
-  const { slides, rejected } = assemble(drafts, { language, narrative, say });
+  const { slides, rejected, aiToneLines } = assemble(drafts, { language, narrative, say });
   return {
     schemaVersion: 1, kind: 'decisions', audience, language, project, statusDate, generatedAt: new Date().toISOString(), voice,
-    sources: [...(folder ? [{ kind: 'ADR folder', file: folder }] : []), ...sources], slides, dropped, rejected,
+    sources: [...(folder ? [{ kind: 'ADR folder', file: folder }] : []), ...sources], slides, dropped, rejected, aiToneLines,
   };
 }
 
@@ -466,6 +532,8 @@ function factSay(id, text) {
  * only when every number, date and ID in it is a fact on that slide (else it is listed in `rejected`). The people slide
  * says each person's name and the first thing the files have them owning; the pack is already free of contact details.
  * packFile: where the pack is saved, notebook-relative, named on the close slide and in `sources`.
+ * A Pack object passed in directly must already be free of contact details (D2): deck.js loadPack scrubs every text of a
+ * pack it reads; only the summaries and narrative lines are scrubbed again here.
  */
 function buildOnboardingBriefing(pack, { language = 'en', narrative = {}, say = DEFAULT_SAY, voice = null, packFile = null } = {}) {
   language = lang(language);
@@ -515,13 +583,13 @@ function buildOnboardingBriefing(pack, { language = 'en', narrative = {}, say = 
   const lines = {};
   for (const sec of pack?.sections || []) if (typeof sec.summary?.text === 'string') lines[sec.id] = scrub(sec.summary.text);
   if (narrative && typeof narrative === 'object') for (const [k, v] of Object.entries(narrative)) if (typeof v === 'string' && scrub(v)) lines[k] = scrub(v);
-  const { slides, rejected } = assemble(drafts, { language, narrative: lines, say, limits: ONBOARDING_LIMITS });
+  const { slides, rejected, aiToneLines } = assemble(drafts, { language, narrative: lines, say, limits: ONBOARDING_LIMITS });
   const files = [...new Set(drafts.flatMap((d) => (d.items ? (sections.get(d.id)?.facts || []).map((f) => f.site?.file).filter(Boolean) : [])))];
   return {
     schemaVersion: 1, kind: 'onboarding', audience: 'newcomer', language, project, role: pack?.role || null, roleName, statusDate,
     generatedAt: new Date().toISOString(), voice,
     sources: [...(packFile ? [{ kind: 'Ten-minute version', file: packFile }] : []), ...files.map((file) => ({ file }))],
-    slides, dropped, rejected,
+    slides, dropped, rejected, aiToneLines,
   };
 }
 

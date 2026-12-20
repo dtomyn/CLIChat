@@ -9,7 +9,11 @@ import { icon } from './icons.js';
 
 const GAP = 0.8; // the pause after each slide's narration, as in the deck and its captions (tools/briefing/captions.js)
 const POLL_MS = 3000;
-const NO_NARRATION = 'This briefing has no narration: no speech voice was available. The slides move on by themselves.';
+const NO_NARRATION = 'This briefing has no narration.';
+const MOVES_ON = 'The slides move on by themselves.';
+// Why there is no narration: the warning saved with the briefing (no speech on this computer, no French voice, a voice
+// that isn't installed), else the plain note.
+const noNarrationNote = (b) => `${typeof b.warning === 'string' && b.warning.trim() ? b.warning.trim() : NO_NARRATION} ${MOVES_ON}`;
 const AUDIENCE = { executive: 'For executives', team: 'For the team' };
 
 // ---------------------------------------------------------------- player
@@ -78,7 +82,7 @@ function draw() {
   $('#view').innerHTML = `<div class="page"><div class="page-inner briefing-page">
     <div class="page-head"><div><h1>${esc(b.project || 'Briefing')}</h1><p>${esc(sub)}</p></div>
       <div class="briefing-head-actions"><button class="btn soft sm" data-brief="sources" aria-expanded="${P.sources}">${icon('book')}Sources</button></div></div>
-    ${b.narration ? '' : `<p class="briefing-note">${icon('alert')}<span>${esc(NO_NARRATION)}</span></p>`}
+    ${b.narration ? '' : `<p class="briefing-note">${icon('alert')}<span>${esc(noNarrationNote(b))}</span></p>`}
     <div class="briefing-stage">
       <div class="briefing-frame" id="briefingFrame"></div>
       <aside class="briefing-sources" ${P.sources ? '' : 'hidden'}>${sourcesHTML()}</aside>

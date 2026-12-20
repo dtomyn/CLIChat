@@ -262,3 +262,57 @@ test('onboarding video: an email in a narrative line reaches neither briefing.js
   assert.doesNotMatch(fs.readFileSync(path.join(out.folder, 'briefing.json'), 'utf8'), /contoso\.com/);
   assert.doesNotMatch(fs.readFileSync(out.saved.replace(/\.pptx$/, '.vtt'), 'utf8'), /contoso\.com/);
 });
+
+// ------------------------------------------------------------------ final review fixes (plan 30)
+test('an AI tone line is labelled in the speaker notes, and the label is never spoken or captioned', async () => {
+  const toned = {
+    ...BRIEFING,
+    slides: BRIEFING.slides.map((s, i) => (i === 1 ? { ...s, say: `Holding steady. ${s.say}`, text: `Holding steady. ${s.text}`, sayFrom: 'narrative', tone: { text: 'Holding steady.', say: 'Holding steady.' } } : s)),
+  };
+  const zip = await JSZip.loadAsync(await toNarratedPptx(toned, { audioDir }));
+  const notes = await read(zip, 'ppt/notesSlides/notesSlide2.xml');
+  assert.ok(notes.includes('Tone line written by AI: Holding steady.'), notes);
+  assert.ok(notes.includes('Top risks and issues: Owner&apos;s'), 'the template line follows');
+  assert.doesNotMatch(require('../tools/briefing/captions').toVtt(toned), /written by AI/);
+});
+
+test('the close slide names the status report only when it is in the notebook', { timeout: 120000 }, async () => {
+  const closeOf = (out) => briefingJson(out).slides.at(-1);
+  const none = closeOf(await withVoice({ synthesise: fakeSynth([]) }, () => run(demoCopy('close-none'), {})));
+  assert.ok(!none.bullets.some((x) => /Status report/.test(x.text)), JSON.stringify(none.bullets));
+  assert.match(none.text, /Weekly executive status/);
+
+  const root = demoCopy('close-report');
+  const first = await withVoice({ synthesise: fakeSynth([]) }, () => run(root, {}));
+  const date = briefingJson(first).statusDate;
+  const rel = `Status reports/${date}/Contoso CRM Migration - Status report.md`;
+  fs.mkdirSync(path.join(root, 'Status reports', date), { recursive: true });
+  fs.writeFileSync(path.join(root, rel), '# Status');
+  const close = closeOf(await withVoice({ synthesise: fakeSynth([]) }, () => run(root, {})));
+  assert.ok(close.bullets.some((x) => x.text === `Full report: ${rel}`), JSON.stringify(close.bullets));
+  assert.match(close.text, /The full report has every figure/);
+});
+
+test('briefing.json lists the AI tone lines', { timeout: 120000 }, async () => {
+  const out = await withVoice({ synthesise: fakeSynth([]) }, () => run(demoCopy('tone-json'), { narrative: { rag: 'Delivery is holding, with one concern.' } }));
+  assert.deepEqual(briefingJson(out).aiToneLines, [{ slide: 'rag', text: 'Delivery is holding, with one concern.' }]);
+});
+
+test('a French briefing when Windows speech is blocked says speech isn\'t available, not that French is missing', { timeout: 120000 }, async () => {
+  const seen = [];
+  const out = await withVoice({ listVoices: async () => [], synthesise: fakeSynth(seen) }, () => run(demoCopy('fr-blocked'), { language: 'fr' }));
+  const b = briefingJson(out);
+  assert.equal(b.narration, false);
+  assert.match(b.warning, /speech isn't available on this computer/);
+  assert.doesNotMatch(b.warning, /French/);
+  assert.deepEqual(seen, []);
+});
+
+test('a Briefings folder that is a link leading outside the notebook is refused, and nothing is written there', { timeout: 120000 }, async () => {
+  const root = demoCopy('linked-out');
+  const elsewhere = path.join(temp, 'elsewhere');
+  fs.mkdirSync(elsewhere, { recursive: true });
+  fs.symlinkSync(elsewhere, path.join(root, 'Briefings'), 'junction');
+  await assert.rejects(withVoice({ synthesise: fakeSynth([]) }, () => run(root, {})), (e) => e.friendly && /outside/.test(e.message));
+  assert.deepEqual(fs.readdirSync(elsewhere), []);
+});

@@ -45,8 +45,11 @@ const stamp = (sec, sep) => {
   return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)}${sep}${p(ms % 1000, 3)}`;
 };
 
+// WebVTT cue text is markup: "&", "<" and ">" are escaped, and "-->" (which would end the cue) becomes an arrow.
+const vttText = (s) => String(s).replace(/-->/g, '→').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 function toVtt(briefing) {
-  const body = cues(briefing).map((c) => `${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${c.text}`).join('\n\n');
+  const body = cues(briefing).map((c) => `${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${vttText(c.text)}`).join('\n\n');
   return `WEBVTT\n\n${body}${body ? '\n' : ''}`;
 }
 

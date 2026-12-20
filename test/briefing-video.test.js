@@ -20,7 +20,7 @@ test('doesNotQuitOpenPowerPoint', () => {
   const count = s.indexOf('$before = $app.Presentations.Count');
   assert.ok(count >= 0 && count < s.indexOf('.Open('), 'the count is captured before Open');
   assert.equal((s.match(/\.Quit\(\)/g) || []).length, 1);
-  assert.match(s, /if \(\$before -eq 0 -and \$app\.Presentations\.Count -eq 0\) \{[^}]*\$app\.Quit\(\)/); // and again at quit time
+  assert.match(s, /if \(\$before -eq 0 [^{]*\$app\.Presentations\.Count -eq 0\) \{[^}]*\$app\.Quit\(\)/); // and again at quit time
   assert.match(s, /\$p\.Close\(\)/); // only the deck we opened
   assert.ok(!/SlideShow/i.test(s), 'never starts a slide show');
 });
@@ -62,4 +62,76 @@ test('makes a video', { timeout: 20 * 60 * 1000, skip: !(process.env.LUMEN_TEST_
     assert.ok(fs.statSync(mp4).size > 100 * 1024, 'the MP4 is over 100 KB');
     assert.equal(seen[seen.length - 1], 'done');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ------------------------------------------------------------------ final review fixes (plan 30)
+test('quits PowerPoint only when it was not running, not shown, and has nothing open', () => {
+  const s = videoScript('C:\\a.pptx', 'C:\\a.mp4');
+  const visible = s.indexOf('$wasVisible');
+  assert.ok(visible >= 0 && visible < s.indexOf('.Open('), 'whether PowerPoint was shown is read before Open');
+  assert.match(s, /if \(\$before -eq 0 -and -not \$wasVisible -and \$app\.Presentations\.Count -eq 0\) \{[^}]*\$app\.Quit\(\)/);
+});
+
+test('a failed encode removes its unfinished MP4', () => {
+  const s = videoScript('C:\\a.pptx', 'C:\\Decks\\a.lumen-partial.mp4');
+  assert.match(s, /if \(\$exit -ne 0\) \{[^}]*Remove-Item -LiteralPath 'C:\\Decks\\a\.lumen-partial\.mp4'/);
+});
+
+// makeVideo with PowerShell stood in for: the MP4 is written under a temporary name beside the deck and moved into place
+// only when PowerPoint says it is done, so a killed or failed encode never leaves a file that looks finished.
+function fakePowerShell(outcome) {
+  const cp = require('node:child_process');
+  const video = require('../tools/briefing/video');
+  const real = { spawn: cp.spawn, has: video.hasPowerPoint, env: process.env.LUMEN_NO_POWERPOINT };
+  const seen = [];
+  video.hasPowerPoint = () => true;
+  process.env.LUMEN_NO_POWERPOINT = '1'; // should the stand-in ever be bypassed, the real check says no: PowerPoint never starts
+  cp.spawn = (cmd, args) => {
+    const { EventEmitter } = require('node:events');
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => {};
+    const script = Buffer.from(args[args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le');
+    const target = /CreateVideo\('((?:[^']|'')+)'/.exec(script)[1].replace(/''/g, "'");
+    seen.push(target);
+    setImmediate(() => {
+      fs.writeFileSync(target, 'partial video');
+      child.stdout.emit('data', Buffer.from(`{"status":${outcome === 'done' ? 3 : 4}}\n`));
+      child.emit('close', outcome === 'done' ? 0 : 1);
+    });
+    return child;
+  };
+  return {
+    seen,
+    restore: () => {
+      cp.spawn = real.spawn; video.hasPowerPoint = real.has;
+      if (real.env === undefined) delete process.env.LUMEN_NO_POWERPOINT; else process.env.LUMEN_NO_POWERPOINT = real.env;
+    },
+  };
+}
+
+test('the MP4 is moved into place only when it is finished', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-video-partial-'));
+  const deck = path.join(dir, 'a.pptx');
+  fs.writeFileSync(deck, 'deck');
+  const ps = fakePowerShell('done');
+  try {
+    const { mp4 } = await makeVideo(deck);
+    assert.equal(mp4, path.join(dir, 'a.mp4'));
+    assert.equal(path.dirname(ps.seen[0]), dir, 'the unfinished file is beside the deck');
+    assert.notEqual(ps.seen[0], mp4);
+    assert.match(ps.seen[0], /\.mp4$/i);
+    assert.equal(fs.readFileSync(mp4, 'utf8'), 'partial video');
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['a.mp4', 'a.pptx']);
+  } finally { ps.restore(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a failed encode leaves no MP4 that looks finished', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-video-partial-'));
+  const deck = path.join(dir, 'a.pptx');
+  fs.writeFileSync(deck, 'deck');
+  const ps = fakePowerShell('failed');
+  try {
+    await assert.rejects(makeVideo(deck));
+    assert.deepEqual(fs.readdirSync(dir), ['a.pptx']);
+  } finally { ps.restore(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

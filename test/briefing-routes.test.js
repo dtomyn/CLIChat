@@ -187,3 +187,47 @@ test('a briefing with no slides is refused with a plain message', async () => {
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /no slides/);
 });
+
+// ------------------------------------------------------------------ final review fixes (plan 30)
+test('a deck made again while its MP4 is being made does not get the old video', async () => {
+  const s = stubVideo(true);
+  const deck4 = path.join(folder, 'Fourth briefing.pptx');
+  const mp4 = deck4.replace(/\.pptx$/, '.mp4');
+  try {
+    fs.writeFileSync(deck4, 'first deck');
+    const old = new Date(Date.now() - 3600_000);
+    fs.utimesSync(deck4, old, old);
+    await post('/api/briefings/video', { file: deck4 });
+    await until(async () => s.calls.length === 1);
+    fs.writeFileSync(deck4, 'remade deck'); // made again while PowerPoint works on the earlier one
+    fs.writeFileSync(mp4, 'video of the first deck');
+    s.calls[0].resolve({ mp4 });
+    await until(async () => (await (await get('/api/briefings/video', { file: deck4 })).json()).state !== 'running');
+    const r = await (await get('/api/briefings/video', { file: deck4 })).json();
+    assert.equal(r.state, 'none');
+    assert.equal(r.stale, true);
+  } finally { s.restore(); fs.rmSync(mp4, { force: true }); fs.rmSync(deck4, { force: true }); }
+});
+
+test('one MP4 at a time across all decks: a second deck waits, and shows as running', async () => {
+  const s = stubVideo(true);
+  const decks = ['Fifth briefing.pptx', 'Sixth briefing.pptx'].map((n) => path.join(folder, n));
+  const mp4s = decks.map((d) => d.replace(/\.pptx$/, '.mp4'));
+  try {
+    decks.forEach((d) => fs.writeFileSync(d, 'deck'));
+    assert.deepEqual(await (await post('/api/briefings/video', { file: decks[0] })).json(), { state: 'running' });
+    assert.deepEqual(await (await post('/api/briefings/video', { file: decks[1] })).json(), { state: 'running' });
+    await until(async () => s.calls.length === 1);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(s.calls.length, 1, 'the second deck waits for the first');
+    assert.equal((await (await get('/api/briefings/video', { file: decks[1] })).json()).state, 'running');
+    fs.writeFileSync(mp4s[0], 'mp4');
+    s.calls[0].resolve({ mp4: mp4s[0] });
+    await until(async () => s.calls.length === 2);
+    assert.equal(path.resolve(s.calls[1].pptx).toLowerCase(), path.resolve(decks[1]).toLowerCase());
+    assert.equal((await (await get('/api/briefings/video', { file: decks[0] })).json()).state, 'done');
+    fs.writeFileSync(mp4s[1], 'mp4');
+    s.calls[1].resolve({ mp4: mp4s[1] });
+    await until(async () => (await (await get('/api/briefings/video', { file: decks[1] })).json()).state === 'done');
+  } finally { s.restore(); [...decks, ...mp4s].forEach((f) => fs.rmSync(f, { force: true })); }
+});

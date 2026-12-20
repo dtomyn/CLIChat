@@ -15,7 +15,7 @@ const governance = require('../governance');
 const { findDeckTemplate } = require('../change');
 const { buildStatusBriefing, buildDecisionBriefing, buildOnboardingBriefing } = require('./script');
 const { scrub } = require('../people');
-const { citePath } = require('../confine');
+const { citePath, outsideRoot } = require('../confine');
 const { DEFAULT_SAY } = require('./say');
 const voiceTools = require('./voice'); // called as voiceTools.x so tests can stand in for the speech engine
 const { toVtt, toSrt, slideSeconds, GAP } = require('./captions');
@@ -23,6 +23,7 @@ const { hasPowerPoint } = require('./video');
 const wav = require('./wav');
 
 const SILENT_SECONDS = 6; // as voice.js: a slide without narration keeps 6 seconds
+const TONE_LABEL = 'Tone line written by AI:';
 const NO_FRENCH_VOICE = 'No French voice is installed in Windows, so this briefing has no narration. Add a French voice in Windows Settings > Time & language > Speech.';
 
 const MEDIA_REL = 'http://schemas.microsoft.com/office/2007/relationships/media';
@@ -57,6 +58,15 @@ const timingXml = (spid, ms) => '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="in
 // writeDeck reads text tokens as Markdown text (entities are un-escaped), so "&" is escaped first to keep text as written.
 const tok = (s) => [{ type: 'text', text: String(s ?? '').replace(/&/g, '&amp;') }];
 
+/** A slide's speaker notes: its spoken words, with an AI-written tone line (`tone`) on a line of its own, labelled. The
+ *  label is only in the notes: never spoken, captioned or on the slide. */
+function notesOf(s) {
+  if (!s.say) return [];
+  if (s.sayFrom !== 'narrative' || !s.tone?.say) return [s.say];
+  const rest = s.say.startsWith(s.tone.say) ? s.say.slice(s.tone.say.length).trim() : s.say;
+  return [`${TONE_LABEL} ${s.tone.say}`, ...(rest ? [rest] : [])];
+}
+
 /** The briefing as a pptx deck model: its first slide is the title slide, every other slide a title and bullets, and
  *  each slide's spoken words (`say`) are its speaker notes. */
 function deckModel(briefing, title) {
@@ -65,11 +75,11 @@ function deckModel(briefing, title) {
   return {
     title: head, titleTokens: null,
     subtitle: (first.bullets || []).map((b) => b.text).filter((t) => t && t !== head).join(' · '),
-    intro: [], introNotes: first.say ? [first.say] : [],
+    intro: [], introNotes: notesOf(first),
     slides: rest.map((s) => ({
       titleTokens: tok(s.title),
       content: (s.bullets || []).map((b) => ({ kind: 'p', level: 0, bullet: 'bullet', tokens: tok(b.text), fmt: {} })),
-      notes: s.say ? [s.say] : [],
+      notes: notesOf(s),
     })),
   };
 }
@@ -163,9 +173,11 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
   const m = onboarding ? null : await status.buildModel(planFile, { raid, backlog, root, statusDate });
   // An explicit voice wins. French briefings use the Settings voice only when it is a French one.
   let useVoice = voice || null;
+  let noVoice = NO_FRENCH_VOICE;
   if (!useVoice && language !== 'fr') useVoice = conf.voice || null;
   if (!useVoice && language === 'fr') {
     const voices = await voiceTools.listVoices();
+    if (!voices.length) noVoice = voiceTools.NO_SPEECH; // no voice at all: Windows speech is blocked or missing
     const isFr = (v) => /^fr/i.test(v.culture || '');
     useVoice = (conf.voice && voices.find((v) => v.name === conf.voice && isFr(v))?.name) || voices.find(isFr)?.name || null;
   }
@@ -177,25 +189,31 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
     const items = raid ? await status.readRaid((await raidTools.latestRaid(raid)).used) : [];
     briefing = buildDecisionBriefing({ ...common, raid: items, adrs: adrs ? governance.readAdrs(adrs, { root }) : null, since, project: m.project, statusDate: m.statusDate, sources: m.provenance?.sources || [] });
   } else {
-    briefing = buildStatusBriefing(m, common);
+    // The close slide names the status report only when build_status_report has saved it for this status date.
+    const report = path.join(root, 'Status reports', String(m.statusDate), `${String(m.project).replace(/[<>:"/\\|?*]/g, '_')} - Status report.md`);
+    briefing = buildStatusBriefing(m, { ...common, reportFile: fs.existsSync(report) ? citePath(root, report) : null });
   }
 
   const label = onboarding ? `Onboarding ${roleLabel(briefing.roleName || briefing.role)}` : kind === 'decisions' ? 'Decisions' : briefing.audience === 'team' ? 'Team' : 'Executive';
   const folder = path.join(root, 'Briefings', `${briefing.statusDate} - ${label}`);
   const base = `${safeName(briefing.project)} - ${label} briefing`;
   const audioDir = path.join(folder, 'audio');
-  fs.mkdirSync(audioDir, { recursive: true });
   const jobs = briefing.slides.map((s, i) => ({ text: s.say, out: path.join(audioDir, `${String(i + 1).padStart(2, '0')}.wav`) }));
+  const files = { json: path.join(folder, 'briefing.json'), pptx: path.join(folder, `${base}.pptx`), vtt: path.join(folder, `${base}.vtt`), srt: path.join(folder, `${base}.srt`) };
+  // A Briefings folder (or a folder or file in it) that is a link leading outside the notebook: nothing is written.
+  if ([audioDir, ...jobs.map((j) => j.out), ...Object.values(files)].some((f) => outsideRoot(root, f))) {
+    throw friendly("The Briefings folder here links to a place outside this notebook, so the briefing wasn't saved.");
+  }
+  fs.mkdirSync(audioDir, { recursive: true });
   for (const j of jobs) snapshot.beforeWrite(j.out);
-  // French with no French voice: an English voice would read French badly, so there is no narration (silent timings).
+  // French with no French voice (or no voice at all): an English voice would read French badly, so there is no narration.
   const speech = language === 'fr' && !useVoice
-    ? { files: jobs.map((j) => { fs.writeFileSync(j.out, wav.silence(SILENT_SECONDS)); return { out: j.out, seconds: SILENT_SECONDS }; }), warning: NO_FRENCH_VOICE }
+    ? { files: jobs.map((j) => { fs.writeFileSync(j.out, wav.silence(SILENT_SECONDS)); return { out: j.out, seconds: SILENT_SECONDS }; }), warning: noVoice }
     : await voiceTools.synthesise(jobs, { voice: useVoice, fallback: 'silence' });
   briefing.slides.forEach((s, i) => { s.seconds = speech.files[i].seconds; s.audio = `audio/${path.basename(jobs[i].out)}`; });
 
   // Without speech the WAVs are silence: the deck then has no narration, only the timings.
   const forDeck = speech.warning ? { ...briefing, slides: briefing.slides.map(({ audio, ...s }) => s) } : briefing;
-  const files = { json: path.join(folder, 'briefing.json'), pptx: path.join(folder, `${base}.pptx`), vtt: path.join(folder, `${base}.vtt`), srt: path.join(folder, `${base}.srt`) };
   const deck = await toNarratedPptx(forDeck, { audioDir, title: base, template: findDeckTemplate(root) || undefined });
   const writeFile = (file, data) => { snapshot.beforeWrite(file); fs.writeFileSync(file, data); };
   // Readers (the player, the file card) treat a missing 'narration' as true: older briefing.json files lack it.
