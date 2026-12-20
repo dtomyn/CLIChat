@@ -256,3 +256,107 @@ test('missing seconds are estimated from the spoken words', () => {
   const vtt = toVtt({ slides: [{ id: 'a', text: 'One line.', say: 'One line.' }] });
   assert.match(vtt, /00:00:00\.000 --> 00:00:02\.000/);
 });
+
+// ------------------------------------------------------------------ the ten-minute version as a video (plan 31, task 7)
+const fs = require('node:fs');
+const os = require('node:os');
+const onboarding = require('../tools/onboarding');
+const { buildOnboardingBriefing, LIMITS, ONBOARDING_LIMITS } = require('../tools/briefing/script');
+
+const obTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-onboarding-briefing-'));
+test.after(() => fs.rmSync(obTemp, { recursive: true, force: true }));
+
+// The CRM demo has no PID or Ways of Working; this copy adds short ones so every slide of the kind has its section.
+function fullCrmDemo() {
+  const root = path.join(obTemp, 'crm-full');
+  if (fs.existsSync(root)) return root;
+  fs.cpSync(DEMO, root, { recursive: true });
+  fs.mkdirSync(path.join(root, 'Knowledge'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'Knowledge', 'PID - Contoso CRM Migration.md'), [
+    '# Contoso CRM Migration — Project Initiation Document', '', '## 1. Purpose', 'Move sales onto one CRM.', '',
+    '## 2. Objectives', 'One customer record.', '', '## 3. Scope', 'Enterprise and SMB sales.', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(root, 'Knowledge', 'Ways of Working - CRM.md'), [
+    '# Ways of Working — CRM', '', '## Ceremonies', 'Two-week sprints.', '', '## Definition of Ready', '- Acceptance criteria agreed', '- Sized at 8 points or less', '',
+    '## Definition of Done', '- Tested in UAT', '',
+  ].join('\n'));
+  return root;
+}
+
+test('onboarding briefing', async () => {
+  const pack = await onboarding.buildPack(fullCrmDemo(), { role: 'ba' });
+  const b = buildOnboardingBriefing(pack, { language: 'en' });
+  assert.deepEqual(b.slides.map((s) => s.id), ['title', 'purpose', 'dates', 'how-we-work', 'decisions', 'people', 'path', 'close']);
+  assert.equal(b.schemaVersion, 1);
+  assert.equal(b.kind, 'onboarding');
+  assert.equal(b.project, 'Contoso CRM Migration');
+  assert.equal(b.role, 'ba');
+  assert.equal(b.roleName, 'Business analyst');
+  assert.equal(b.statusDate, pack.builtAt.slice(0, 10));
+  for (const s of b.slides) {
+    const r = checkSpoken(s.say, s.facts);
+    assert.ok(r.ok, `${s.id}: ${r.unknown.join(', ')} in "${s.say}"`);
+    assert.ok(words(s.say) <= ONBOARDING_LIMITS.slideWords, `${s.id}: ${words(s.say)} words`);
+  }
+  const total = b.slides.reduce((n, s) => n + words(s.say), 0);
+  assert.ok(total <= 600, `${total} words`);
+  // Every fact on a content slide cites where it was found in the pack.
+  for (const s of b.slides.filter((x) => !['title', 'close'].includes(x.id))) {
+    for (const x of s.bullets.filter((y) => !/more in the ten-minute version/.test(y.text))) {
+      if (s.id === 'path' && /Not in this notebook yet/.test(x.text)) continue;
+      assert.ok(x.source?.ref, `${s.id}: "${x.text}" has a source`);
+    }
+  }
+  const dates = b.slides.find((s) => s.id === 'dates');
+  assert.ok(dates.bullets.some((x) => /^Go-live: 5 Jan 2027/.test(x.text) && x.source.ref === 'Contoso CRM Migration.xml, Task 39'), JSON.stringify(dates.bullets));
+  assert.match(dates.say, /Go-live, 5 January 2027/);
+  // People: names and what they own, never an email or phone number.
+  const people = b.slides.find((s) => s.id === 'people');
+  assert.match(people.say, /Marcus Lee, Business analysis/);
+  assert.doesNotMatch(b.slides.map((s) => `${s.say} ${s.text} ${s.bullets.map((x) => x.text).join(' ')}`).join(' '), /@|\d{3}-\d{4}/);
+  assert.deepEqual(b.dropped, []);
+  assert.deepEqual(b.rejected, []);
+  assert.ok(b.sources.some((x) => x.file === 'Contoso CRM Migration.xml'));
+});
+
+test('onboarding briefing: sections the pack could not fill are dropped and say why', async () => {
+  const pack = await onboarding.buildPack(DEMO, { role: 'ba' }); // no PID or Ways of Working in the CRM demo
+  const b = buildOnboardingBriefing(pack);
+  const ids = b.slides.map((s) => s.id);
+  assert.deepEqual(ids, ['title', 'dates', 'decisions', 'people', 'path', 'close']);
+  assert.deepEqual(b.dropped.map((d) => d.slide), ['purpose', 'how-we-work']);
+  assert.ok(b.dropped.every((d) => typeof d.reason === 'string' && d.reason.length > 10));
+  assert.ok(!b.slides.some((s) => /Not found in this notebook/.test(s.say)));
+  for (const s of b.slides) assert.ok(checkSpoken(s.say, s.facts).ok, `${s.id}: ${s.say}`);
+});
+
+test('onboarding briefing: a written summary is spoken only when its numbers are facts', async () => {
+  const pack = await onboarding.buildPack(DEMO, { role: 'ba' });
+  const dates = pack.sections.find((s) => s.id === 'dates');
+  const decisions = pack.sections.find((s) => s.id === 'decisions');
+  dates.summary = { text: 'Go-live slipped by 12 days.', label: 'Summary written by Lumen' };
+  decisions.summary = { text: 'The big choices are already made.', label: 'Summary written by Lumen' };
+  const b = buildOnboardingBriefing(pack);
+  const d = b.slides.find((s) => s.id === 'dates');
+  assert.equal(d.sayFrom, 'template');
+  assert.doesNotMatch(d.say, /12 days/);
+  const dec = b.slides.find((s) => s.id === 'decisions');
+  assert.equal(dec.sayFrom, 'narrative');
+  assert.match(dec.say, /^The big choices are already made\. /);
+  assert.deepEqual(b.rejected, [{ slide: 'dates', unknown: ['12'] }]);
+});
+
+test('onboarding limits are the kind\'s own; the status limits are unchanged', () => {
+  assert.deepEqual(LIMITS, { slideWords: 55, totalWords: 330, slides: 7 });
+  assert.equal(ONBOARDING_LIMITS.slides, 8);
+  assert.equal(ONBOARDING_LIMITS.totalWords, 600);
+});
+
+test('onboarding briefing in French keeps the draft label and checks every number', async () => {
+  const pack = await onboarding.buildPack(fullCrmDemo(), { role: 'delivery' });
+  const b = buildOnboardingBriefing(pack, { language: 'fr' });
+  assert.equal(b.language, 'fr');
+  assert.match(b.slides.at(-1).say, /Ébauche générée automatiquement/);
+  for (const s of b.slides) assert.ok(checkSpoken(s.say, s.facts).ok, `${s.id}: ${s.say}`);
+  assert.match(b.slides[0].say, /Delivery lead ou PM/);
+});

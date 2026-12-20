@@ -72,7 +72,9 @@ function sourcesHTML() {
 
 function draw() {
   const b = P.b;
-  const sub = [AUDIENCE[b.audience] || (b.kind === 'decisions' ? 'Decisions' : ''), b.statusDate ? `status at ${b.statusDate}` : '', `${b.slides.length} slides`].filter(Boolean).join(' · ');
+  const onboarding = b.kind === 'onboarding'; // the ten-minute version (plan 31): its date is when it was made
+  const sub = [onboarding ? `Ten-minute version${b.roleName ? ` for ${b.roleName}` : ''}` : AUDIENCE[b.audience] || (b.kind === 'decisions' ? 'Decisions' : ''),
+    b.statusDate ? `${onboarding ? 'made' : 'status at'} ${b.statusDate}` : '', `${b.slides.length} slides`].filter(Boolean).join(' · ');
   $('#view').innerHTML = `<div class="page"><div class="page-inner briefing-page">
     <div class="page-head"><div><h1>${esc(b.project || 'Briefing')}</h1><p>${esc(sub)}</p></div>
       <div class="briefing-head-actions"><button class="btn soft sm" data-brief="sources" aria-expanded="${P.sources}">${icon('book')}Sources</button></div></div>

@@ -13,7 +13,9 @@ const status = require('../status');
 const raidTools = require('../raid');
 const governance = require('../governance');
 const { findDeckTemplate } = require('../change');
-const { buildStatusBriefing, buildDecisionBriefing } = require('./script');
+const { buildStatusBriefing, buildDecisionBriefing, buildOnboardingBriefing } = require('./script');
+const { scrub } = require('../people');
+const { citePath } = require('../confine');
 const { DEFAULT_SAY } = require('./say');
 const voiceTools = require('./voice'); // called as voiceTools.x so tests can stand in for the speech engine
 const { toVtt, toSrt, slideSeconds, GAP } = require('./captions');
@@ -113,17 +115,52 @@ async function toNarratedPptx(briefing, { audioDir, template, title } = {}) {
 }
 
 const safeName = (s) => String(s ?? '').replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_').trim() || 'Project';
+// A role's name in a folder name, as onboarding.packPath writes it: "Delivery lead / PM" → "Delivery lead PM".
+const roleLabel = (s) => String(s ?? '').replace(/[<>:"/\\|?*\u0000-\u001F]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Newcomer';
+const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
 
 /**
- * build_video_briefing: the briefing script from the status model (or the decisions), narration with Windows speech,
- * then "Briefings/<status date> - <Executive|Team|Decisions>/" with briefing.json, audio/NN.wav, the narrated deck and
- * captions (.vtt, .srt). settings: settings.briefing ({ voice, say }), which older installs don't have.
+ * The ten-minute version to narrate: a Pack object, or the path of a saved pack.json (onboarding.packPath). A saved file
+ * may have been edited by hand, so every text in it is stripped of contact details again (D2). Returns { pack, file },
+ * `file` being what the close slide names: the pack's Markdown copy beside it when there is one, notebook-relative.
  */
-async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'status', audience = 'executive', since, voice, language = 'en', narrative, adrs, statusDate, settings } = {}) {
+function loadPack(pack, root) {
+  let file = null;
+  if (typeof pack === 'string') {
+    const abs = path.resolve(root, pack);
+    try { pack = JSON.parse(fs.readFileSync(abs, 'utf8')); } catch { throw friendly(`Can't read the ten-minute version "${path.basename(abs)}".`); }
+    const md = abs.replace(/\.json$/i, '.md');
+    file = citePath(root, md !== abs && fs.existsSync(md) ? md : abs);
+  }
+  if (!pack || pack.schemaVersion !== 1 || !Array.isArray(pack.sections)) throw friendly("That file isn't a ten-minute version Lumen made.");
+  const text = (s) => (typeof s === 'string' ? scrub(s) : s);
+  return {
+    file,
+    pack: {
+      ...pack, project: text(pack.project), roleName: text(pack.roleName),
+      sections: pack.sections.map((s) => ({
+        ...s, title: text(s.title),
+        facts: (Array.isArray(s.facts) ? s.facts : []).map((f) => ({ ...f, text: text(f?.text) })),
+        ...(s.summary ? { summary: { ...s.summary, text: text(s.summary.text) } } : {}),
+      })),
+    },
+  };
+}
+
+/**
+ * build_video_briefing: the briefing script from the status model (or the decisions, or the ten-minute version), narration
+ * with Windows speech, then "Briefings/<status date> - <Executive|Team|Decisions>/" (the ten-minute version:
+ * "Briefings/<date made> - Onboarding <Role>/") with briefing.json, audio/NN.wav, the narrated deck and captions (.vtt,
+ * .srt). kind 'onboarding' needs `pack` (a Pack or the path of a saved pack.json) and `root`, and no plan.
+ * settings: settings.briefing ({ voice, say }), which older installs don't have.
+ */
+async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'status', audience = 'executive', since, voice, language = 'en', narrative, adrs, statusDate, settings, pack } = {}) {
   const conf = { voice: null, say: {}, ...(settings && typeof settings === 'object' ? settings : {}) };
   const say = { ...DEFAULT_SAY, ...(conf.say && typeof conf.say === 'object' ? conf.say : {}) };
-  root = root || path.dirname(planFile);
-  const m = await status.buildModel(planFile, { raid, backlog, root, statusDate });
+  root = root || (planFile ? path.dirname(planFile) : null);
+  if (!root) throw new Error('buildVideoBriefing needs the notebook folder (root) or a plan.');
+  const onboarding = kind === 'onboarding' ? loadPack(pack, root) : null; // read first: a bad file stops before any work
+  const m = onboarding ? null : await status.buildModel(planFile, { raid, backlog, root, statusDate });
   // An explicit voice wins. French briefings use the Settings voice only when it is a French one.
   let useVoice = voice || null;
   if (!useVoice && language !== 'fr') useVoice = conf.voice || null;
@@ -134,16 +171,18 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
   }
   const common = { audience, language, narrative: narrative && typeof narrative === 'object' ? narrative : {}, say, voice: useVoice };
   let briefing;
-  if (kind === 'decisions') {
+  if (onboarding) {
+    briefing = buildOnboardingBriefing(onboarding.pack, { ...common, packFile: onboarding.file });
+  } else if (kind === 'decisions') {
     const items = raid ? await status.readRaid((await raidTools.latestRaid(raid)).used) : [];
     briefing = buildDecisionBriefing({ ...common, raid: items, adrs: adrs ? governance.readAdrs(adrs, { root }) : null, since, project: m.project, statusDate: m.statusDate, sources: m.provenance?.sources || [] });
   } else {
     briefing = buildStatusBriefing(m, common);
   }
 
-  const label = kind === 'decisions' ? 'Decisions' : briefing.audience === 'team' ? 'Team' : 'Executive';
-  const folder = path.join(root, 'Briefings', `${m.statusDate} - ${label}`);
-  const base = `${safeName(m.project)} - ${label} briefing`;
+  const label = onboarding ? `Onboarding ${roleLabel(briefing.roleName || briefing.role)}` : kind === 'decisions' ? 'Decisions' : briefing.audience === 'team' ? 'Team' : 'Executive';
+  const folder = path.join(root, 'Briefings', `${briefing.statusDate} - ${label}`);
+  const base = `${safeName(briefing.project)} - ${label} briefing`;
   const audioDir = path.join(folder, 'audio');
   fs.mkdirSync(audioDir, { recursive: true });
   const jobs = briefing.slides.map((s, i) => ({ text: s.say, out: path.join(audioDir, `${String(i + 1).padStart(2, '0')}.wav`) }));

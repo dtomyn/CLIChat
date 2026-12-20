@@ -179,7 +179,7 @@ function packHTML() {
   const built = Date.parse(p.builtAt);
   return `<div class="ob-pack">
     <div class="ob-pack-head"><div><h2>${esc(p.project)}</h2><span class="muted">For ${esc(p.roleName || roleName())}${built ? ` · made ${esc(new Date(built).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''}</span></div>
-      <div class="ob-step-actions">${openBtn(O.pack.md, 'Open')}${make('Make it again')}</div></div>
+      <div class="ob-step-actions">${openBtn(O.pack.md, 'Open')}${make('Make it again')}<button class="btn soft sm" data-ob-make-video title="Start a chat with the Program guide that turns this into a narrated slide show with captions, saved in the Briefings folder">${icon('play')}Make a video</button></div></div>
     ${p.sections.map((s) => `<section class="ob-sec"><h3>${esc(s.title)}</h3>
       ${s.summary ? `<p class="ob-summary"><span class="badge accent">${esc(s.summary.label)}</span> ${esc(s.summary.text)}</p>` : ''}
       <ul>${s.facts.map((f) => `<li>${esc(f.text)} ${siteHTML(f.site)}</li>`).join('')}</ul></section>`).join('')}
@@ -273,6 +273,11 @@ function makePack() {
   if (!O.role) return;
   startChat(`Make the ten-minute version of this program for a ${roleName()} and save it in the notebook. Add a short "In short" paragraph for each section, written only from its facts, and tell me which sections were not found.`);
 }
+// Only offered when the ten-minute version is saved: the video narrates that saved version.
+function makeVideo() {
+  if (!O.role || !O.pack?.pack) return;
+  startChat(`Make a narrated video of the ten-minute version of this program for a ${roleName()}, from the version saved in the notebook. Tell me which slides were left out and why, and whether I can save it as a video file.`);
+}
 
 const open = (file) => api('/api/folder/open', { method: 'POST', body: { path: file, workspace: O.ws } }).catch((e) => toast(e.message, 'alert'));
 
@@ -283,7 +288,7 @@ function bind() {
     if (e.target.dataset.obDone) return markDone(e.target.dataset.obDone, e.target.checked);
   };
   view.onclick = async (e) => {
-    const t = e.target.closest('[data-ob-tab],[data-ob-open],[data-ob-ask],[data-ob-quiz],[data-ob-make-quiz],[data-ob-quiz-close],[data-ob-choice],[data-ob-next],[data-ob-open-at],[data-ob-make-pack],[data-ob-term-find],[data-ob-people-find]');
+    const t = e.target.closest('[data-ob-tab],[data-ob-open],[data-ob-ask],[data-ob-quiz],[data-ob-make-quiz],[data-ob-quiz-close],[data-ob-choice],[data-ob-next],[data-ob-open-at],[data-ob-make-pack],[data-ob-make-video],[data-ob-term-find],[data-ob-people-find]');
     if (!t || t.disabled) return;
     if (t.dataset.obTab) {
       O.tab = t.dataset.obTab; draw();
@@ -300,6 +305,7 @@ function bind() {
     if (t.matches('[data-ob-next]')) return next();
     if (t.matches('[data-ob-open-at]')) return O.quiz?.result?.site?.file && open(O.quiz.result.site.file);
     if (t.matches('[data-ob-make-pack]')) return makePack();
+    if (t.matches('[data-ob-make-video]')) return makeVideo();
     if (t.matches('[data-ob-term-find]')) return findTerms($('#obTermQ')?.value);
     if (t.matches('[data-ob-people-find]')) return findPeople($('#obPeopleQ')?.value);
   };

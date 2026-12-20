@@ -9,6 +9,8 @@ people who don't read reports, and every number they hear is one the plan and RA
 - Prompt **Video briefing** 🎬 (category *Project plans*, agent **Project Partner**, access `edit`), the follow-on to
   **Weekly executive status** ([27](27-weekly-executive-status.md)).
 - Tool `build_video_briefing`, given by the **MS Project** skill and shown in chat as "Making a video briefing for <plan>".
+  The **Program onboarding** skill gives it too, for the ten-minute version ("Making a video of the ten-minute version
+  for <role>"), started by **Make a video** on the *Ten-minute version* tab of **New here?** (plan 31).
 - The **file card** of the briefing deck (a `.pptx` with a `briefing.json` beside it) gets **Play here** and
   **Make a video (MP4)**.
 - The player page (route `#/briefing?workspace=…&file=…/briefing.json`), opened from **Play here**.
@@ -22,7 +24,10 @@ people who don't read reports, and every number they hear is one the plan and RA
 | **Azure DevOps backlog export (optional)** | Passed to the status facts ([31](31-progress-from-backlog.md)). |
 | **Who is it for?** | **For executives** (default) or **For the team**. |
 
-**Tool** `build_video_briefing { plan, raid?, backlog?, kind?: "status" | "decisions", audience?: "executive" | "team", since?, adrs?, voice?, language?: "en" | "fr", narrative?: { <slide id>: "one sentence" }, statusDate? }`.
+**Tool** `build_video_briefing { plan, raid?, backlog?, kind?: "status" | "decisions" | "onboarding", audience?: "executive" | "team", since?, adrs?, pack?, role?, voice?, language?: "en" | "fr", narrative?: { <slide id>: "one sentence" }, statusDate? }`.
+`plan` is required except for `kind: "onboarding"`, which takes `pack` (the saved `Onboarding/<Role> - pack.json`,
+confined to the chat's folders) or `role` (that role's saved pack). It never builds the ten-minute version itself: with no
+saved one the tool says to make it first.
 The prompt asks the agent to call `get_status_facts` first, write at most one sentence of tone per slide **without
 numbers, dates or IDs**, then call the tool.
 
@@ -50,6 +55,14 @@ decisions."; the title and close slides are always kept, and the overall status 
   milestones in the next 14 days · what changed · close.
 - *Decisions* (`kind: "decisions"`): the title slide, up to 3 slides of up to 3 decisions each, and the close slide.
   Decisions are decided RAID decisions and Accepted ADRs from the `adrs` folder, dated on or after `since`, newest first.
+- *Onboarding* (`kind: "onboarding"`, plan 31): title (project, role, the date it was made) · why the program exists
+  (the PID's headings) · key dates (milestones and forecast finish) · how we work · decisions already made · who's who
+  (one line a person: the name and the first thing the files have them owning, never contact details) · the reading
+  path (the steps found are read out; missing ones are marked on screen) · close ("Full version: <pack .md>"). Every
+  bullet is a fact of the saved pack with its file and cell, task or line. A section the pack couldn't fill is left out
+  and listed in `dropped` with the reason. A section's "In short" summary (*Summary written by Lumen*) is spoken before
+  the template line only when `checkSpoken` passes on it, else it is in `rejected`. Limits: 8 slides, 90 spoken words a
+  slide, 600 in all, about four minutes. A saved pack is stripped of contact details again when it is read.
 - Lists are cut from the end, and the cut is said aloud ("And 4 more in the report"). Limits: 55 spoken words a slide,
   330 in all, about two minutes.
 - French uses French templates and month names; the close slide says *Ébauche générée automatiquement*. The RAG reasons
@@ -80,7 +93,9 @@ narration has the audio set to start automatically with the slide, hidden during
 seconds after the narration ends, so it plays as a self-running slide show. The audio and timing markup is copied from a
 deck PowerPoint saved itself. The spoken words are in the speaker notes.
 
-**What is saved**, in `Briefings/<status date> - <Executive|Team|Decisions>/` of the project folder:
+**What is saved**, in `Briefings/<status date> - <Executive|Team|Decisions>/` of the project folder (the ten-minute
+version: `Briefings/<date made> - Onboarding <Role>/`, the role's name without `/` and the like, as in "Onboarding
+Delivery lead PM"):
 `briefing.json` (the slides, facts, sources, `dropped`, `rejected`, `narration`), `audio/01.wav…`,
 `<Project> - <Audience> briefing.pptx`, and `.vtt` and `.srt` captions (one cue per sentence of the written text, timed
 by the slide's length shared by word count, with the 0.8 second gaps). Existing files are snapshotted first, so
@@ -131,7 +146,8 @@ finished MP4 beside the deck counts as done after a restart.
   slide show) and so is the player.
 - **French needs a French voice installed** in Windows. With none, the briefing is saved without narration and the
   warning says so.
-- **Onboarding briefings come with plan 31.** Only the status and decisions briefings exist today.
+- The onboarding briefing narrates the saved ten-minute version as it is; make it again first for newer facts. Its
+  slide text is the pack's English, inside French templates when French is asked for.
 - Making the video takes minutes, and a PowerPoint that is busy or shows a dialog can make it fail; try again.
 - The pronunciation list and voice are read from the settings file; there is no Settings screen for them.
 - Narration is made when the briefing is made. Editing the deck by hand does not change the audio, and the `.vtt` and
@@ -148,11 +164,14 @@ finished MP4 beside the deck counts as done after a restart.
   [captions.js](../tools/briefing/captions.js); video: [video.js](../tools/briefing/video.js)
 - Tool `build_video_briefing` in [tools/office-mcp.js](../tools/office-mcp.js); label in
   [lib/tool-labels.js](../lib/tool-labels.js); skill [skills/ms-project/SKILL.md](../skills/ms-project/SKILL.md);
-  recipe `video-briefing` in [defaults/recipes.json](../defaults/recipes.json)
+  recipe `video-briefing` in [defaults/recipes.json](../defaults/recipes.json); the onboarding kind: skill
+  [skills/onboarding/SKILL.md](../skills/onboarding/SKILL.md), **Make a video** in
+  [public/js/onboarding-path.js](../public/js/onboarding-path.js), pack from [tools/onboarding.js](../tools/onboarding.js)
 - API: [lib/server/routes/briefings.js](../lib/server/routes/briefings.js)
 - Player and file card: [public/js/briefing.js](../public/js/briefing.js), hooks in [public/js/chat.js](../public/js/chat.js),
   [chat-clicks.js](../public/js/chat-clicks.js) and [router.js](../public/js/router.js)
 - Tests: [test/briefing-script.test.js](../test/briefing-script.test.js), [briefing-deck.test.js](../test/briefing-deck.test.js),
   [briefing-voice.test.js](../test/briefing-voice.test.js), [briefing-video.test.js](../test/briefing-video.test.js),
-  [briefing-routes.test.js](../test/briefing-routes.test.js), [e2e/briefing.spec.js](../e2e/briefing.spec.js)
+  [briefing-routes.test.js](../test/briefing-routes.test.js), [e2e/briefing.spec.js](../e2e/briefing.spec.js),
+  [e2e/onboarding.spec.js](../e2e/onboarding.spec.js)
 - Plan: [docs/plans/30-video-briefings.md](../docs/plans/30-video-briefings.md)

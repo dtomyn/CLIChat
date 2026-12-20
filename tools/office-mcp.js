@@ -175,6 +175,22 @@ async function saveQuiz(a) {
   snapshot.beforeWrite(path.join(ROOT, onboarding.quizPath(ROOT, file)));
   return { saved: onboarding.saveQuiz(ROOT, file, kept).saved, ...reply };
 }
+// The ten-minute version as a video (plan 31, task 7): always the saved pack (given, or the role's at
+// onboarding.packPath), never one built on the fly, so the video matches what the New here? page shows.
+function onboardingVideo(a) {
+  let file;
+  if (a.pack) file = resolveIn(a.pack);
+  else if (a.role) {
+    const rolePath = onboarding.findPath(a.role);
+    if (!rolePath) throw friendly(`There is no reading path for "${a.role}". Choose one of: ${onboarding.storedPaths().map((p) => p.name).join(', ')}.`);
+    file = path.join(ROOT, onboarding.packPath(rolePath.name).json);
+    if (!fs.existsSync(file)) throw friendly(`There is no ten-minute version for ${rolePath.name} in this notebook yet. Make it with build_onboarding_pack first, then make the video.`);
+  } else throw friendly('Say which ten-minute version to narrate: give pack ("Onboarding/<Role> - pack.json") or role.');
+  return briefingDeck.buildVideoBriefing(null, {
+    kind: 'onboarding', pack: file, root: rootOf(file), voice: a.voice, language: a.language === 'fr' ? 'fr' : 'en',
+    narrative: a.narrative, settings: briefingSettings(),
+  });
+}
 
 const TOOLS = [
   {
@@ -439,12 +455,14 @@ const TOOLS = [
   },
   {
     name: 'build_video_briefing',
-    description: 'Make a two-minute narrated briefing from the status facts of a Microsoft Project plan (and optional RAID log): a self-running PowerPoint deck with the narration spoken by Windows speech, saved in "Briefings/<status date> - <Executive|Team|Decisions>/" with briefing.json, the narration (audio/NN.wav) and captions (.vtt, .srt). Code writes every spoken fact from the status model. You may give one sentence of tone per slide in narrative (slide ids: title, rag, milestones, changes, risks, decisions, late, actions, next, close) without numbers, dates or IDs: a line with a number, date or ID that is not on that slide is rejected (narrativeRejected) and never spoken; report rejected lines to the person. kind "decisions" briefs the decisions taken since a date, from the RAID log and an ADR folder. video says whether an MP4 can be made from the deck later (it needs PowerPoint).',
+    description: 'Make a two-minute narrated briefing from the status facts of a Microsoft Project plan (and optional RAID log): a self-running PowerPoint deck with the narration spoken by Windows speech, saved in "Briefings/<status date> - <Executive|Team|Decisions>/" with briefing.json, the narration (audio/NN.wav) and captions (.vtt, .srt). Code writes every spoken fact from the status model. You may give one sentence of tone per slide in narrative (slide ids: title, rag, milestones, changes, risks, decisions, late, actions, next, close) without numbers, dates or IDs: a line with a number, date or ID that is not on that slide is rejected (narrativeRejected) and never spoken; report rejected lines to the person. kind "decisions" briefs the decisions taken since a date, from the RAID log and an ADR folder. kind "onboarding" narrates a saved ten-minute version (about four minutes, saved in "Briefings/<date made> - Onboarding <Role>/"): give pack (the saved "Onboarding/<Role> - pack.json") or role, and no plan; make the ten-minute version first with build_onboarding_pack if there is none. Its slide ids are title, purpose, dates, how-we-work, decisions, people, path, close; each section\'s "In short" summary is spoken only when its numbers, dates and IDs are on that slide. Tell the person which slides were dropped and why. video says whether an MP4 can be made from the deck later (it needs PowerPoint).',
     inputSchema: { type: 'object', properties: {
-      plan: { type: 'string', description: 'The project plan (.mpp/.xml)' },
+      plan: { type: 'string', description: 'The project plan (.mpp/.xml); required unless kind is onboarding' },
       raid: { type: 'string', description: 'Optional RAID log workbook' },
       backlog: { type: 'string', description: 'Optional Azure DevOps work-item export' },
-      kind: { type: 'string', enum: ['status', 'decisions'], description: 'status (default) or decisions' },
+      kind: { type: 'string', enum: ['status', 'decisions', 'onboarding'], description: 'status (default), decisions, or onboarding (the ten-minute version)' },
+      pack: { type: 'string', description: 'For kind onboarding: the saved ten-minute version, "Onboarding/<Role> - pack.json"' },
+      role: { type: 'string', description: 'For kind onboarding, instead of pack: the role (id or name) whose saved ten-minute version to use' },
       audience: { type: 'string', enum: ['executive', 'team'], description: 'executive (default) or team' },
       since: { type: 'string', description: 'YYYY-MM-DD: for kind decisions, decisions taken on or after this date' },
       adrs: { type: 'string', description: 'Optional ADR folder, for kind decisions' },
@@ -452,8 +470,10 @@ const TOOLS = [
       language: { type: 'string', enum: ['en', 'fr'], description: 'en (default) or fr' },
       narrative: { type: 'object', additionalProperties: { type: 'string' }, description: '{ "<slide id>": "one sentence of tone, no numbers" }' },
       statusDate: { type: 'string', description: 'YYYY-MM-DD; defaults to the plan status date' },
-    }, required: ['plan'] },
+    } },
     run: write((a) => {
+      if (a.kind === 'onboarding') return onboardingVideo(a);
+      if (!a.plan) throw friendly('Give the project plan (.mpp or .xml) for the briefing.');
       const f = resolveIn(a.plan);
       return briefingDeck.buildVideoBriefing(f, {
         raid: a.raid ? resolveIn(a.raid) : null, backlog: a.backlog ? resolveIn(a.backlog) : null, adrs: a.adrs ? resolveIn(a.adrs) : null, root: rootOf(f),

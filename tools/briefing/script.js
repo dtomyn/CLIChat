@@ -8,6 +8,8 @@ const ids = require('../ids');
 const { DEFAULT_SAY, spoken } = require('./say');
 
 const LIMITS = { slideWords: 55, totalWords: 330, slides: 7 }; // two minutes at about 150 words a minute
+// The ten-minute version (plan 31) is longer: 8 slides and about four minutes.
+const ONBOARDING_LIMITS = { slideWords: 90, totalWords: 600, slides: 8, tooLong: 'Too long to fit the four-minute briefing.' };
 const TOP = { rag: 3, milestones: 5, changes: 5, risks: 3, decisions: 3, late: 5, actions: 5, next: 5, decided: 3 };
 const DECISION_SLIDES = 3;
 
@@ -169,6 +171,34 @@ const LANG = {
 };
 const DRAFT_FR = 'Ébauche générée automatiquement';
 
+// The ten-minute version's own words (plan 31): what is beyond the slide is in the ten-minute version, not a report.
+const OB = {
+  en: {
+    titles: { purpose: 'Why the program exists', dates: 'Key dates', 'how-we-work': 'How we work', decisions: 'Decisions already made', people: "Who's who", path: 'Your reading path', close: 'More detail' },
+    more: (n) => `And ${n} more in the ten-minute version`,
+    or: ' or ',
+    bullet: { for: (r) => `Ten-minute version for ${r}`, made: (d) => `Made ${d}`, full: (f) => `Full version: ${f}` },
+    why: {
+      purpose: 'No project initiation document or charter was found in this notebook.',
+      dates: 'No project plan with milestones was found in this notebook.',
+      'how-we-work': 'No Ways of Working document was found in this notebook.',
+      decisions: 'No accepted decision records or RAID decisions were found in this notebook.',
+      people: "No one is named in the program's own files.",
+      path: "None of the reading path's documents are in this notebook yet.",
+    },
+  },
+  fr: {
+    titles: { purpose: 'Pourquoi le programme existe', dates: 'Dates clés', 'how-we-work': 'Notre façon de travailler', decisions: 'Décisions déjà prises', people: 'Qui fait quoi', path: 'Votre parcours de lecture', close: 'Pour aller plus loin' },
+    more: (n) => `Et ${n} de plus dans la version en dix minutes`,
+    or: ' ou ',
+    bullet: { for: (r) => `Version en dix minutes pour ${r}`, made: (d) => `Faite le ${d}`, full: (f) => `Version complète : ${f}` },
+  },
+};
+const obTail = {
+  en: (d) => (d.rest ? (d.more ? ' The rest are on screen and in the ten-minute version.' : ' The rest are on screen.') : d.more ? ` And ${d.more} more in the ten-minute version.` : ''),
+  fr: (d) => (d.rest ? (d.more ? ' Le reste est à l’écran et dans la version en dix minutes.' : ' Le reste est à l’écran.') : d.more ? ` Et ${d.more} de plus dans la version en dix minutes.` : ''),
+};
+
 /**
  * Spoken template sentences, by language and slide: each takes the slide draft ({ id, kind, project, date, rating,
  * items (the ones to say), rest (bullets not said), more (items beyond the bullets), … }) and returns the written
@@ -191,6 +221,15 @@ const templates = {
     next: (d) => `Milestones in the next two weeks: ${list(d.items, (i) => `${i.name} on ${i.date}`)}.${LANG.en.tail(d)}`,
     decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, decided ${i.date}` : i.by ? ', decided' : ''}${i.by ? ` by ${i.by}` : ''}`)}`).join(' ')}${LANG.en.tail(d)}`,
     close: (d) => (d.kind === 'decisions' ? 'Each decision on screen names its record.' : 'The full report has every figure and its source.'),
+    // The ten-minute version (plan 31). Items are { say } lines read from the pack's facts.
+    'ob-title': (d) => `${d.project ? `${d.project}: ` : ''}the ten-minute version for the ${d.role} role.`,
+    'ob-purpose': (d) => `Why the program exists: ${list(d.items, (i) => i.say)}.${obTail.en(d)}`,
+    'ob-dates': (d) => `Key dates: ${list(d.items, (i) => i.say)}.${obTail.en(d)}`,
+    'ob-how-we-work': (d) => `How we work: ${list(d.items, (i) => i.say)}.${obTail.en(d)}`,
+    'ob-decisions': (d) => `Decisions already made: ${list(d.items, (i) => i.say)}.${obTail.en(d)}`,
+    'ob-people': (d) => `Who's who: ${list(d.items, (i) => i.say)}.${obTail.en(d)}`,
+    'ob-path': (d) => `Your reading path, in order: ${list(d.items, (i) => i.say)}.${d.notHere ? ' Steps not in this notebook yet are marked on screen.' : ''}${obTail.en(d)}`,
+    'ob-close': () => 'The full ten-minute version, with where every fact was found, is in the Onboarding folder.',
   },
   fr: {
     title: (d) => (d.kind === 'decisions'
@@ -208,6 +247,14 @@ const templates = {
     next: (d) => `Jalons des deux prochaines semaines : ${list(d.items, (i) => `${i.name} le ${i.date}`)}.${LANG.fr.tail(d)}`,
     decided: (d) => `${d.items.map((i) => `${sentence(`${noBrackets(i.title)}${i.date ? `, décidé le ${i.date}` : i.by ? ', décidé' : ''}${i.by ? ` par ${i.by}` : ''}`)}`).join(' ')}${LANG.fr.tail(d)}`,
     close: (d) => `${d.kind === 'decisions' ? 'Chaque décision à l’écran renvoie à sa fiche.' : 'Le rapport complet donne chaque chiffre et sa source.'} ${DRAFT_FR}.`,
+    'ob-title': (d) => `${d.project ? `${d.project} : ` : ''}la version en dix minutes pour le rôle ${d.role}.`,
+    'ob-purpose': (d) => `Pourquoi le programme existe : ${list(d.items, (i) => i.say)}.${obTail.fr(d)}`,
+    'ob-dates': (d) => `Dates clés : ${list(d.items, (i) => i.say)}.${obTail.fr(d)}`,
+    'ob-how-we-work': (d) => `Notre façon de travailler : ${list(d.items, (i) => i.say)}.${obTail.fr(d)}`,
+    'ob-decisions': (d) => `Décisions déjà prises : ${list(d.items, (i) => i.say)}.${obTail.fr(d)}`,
+    'ob-people': (d) => `Qui fait quoi : ${list(d.items, (i) => i.say)}.${obTail.fr(d)}`,
+    'ob-path': (d) => `Votre parcours de lecture, dans l’ordre : ${list(d.items, (i) => i.say)}.${d.notHere ? ' Les étapes absentes de ce dossier sont signalées à l’écran.' : ''}${obTail.fr(d)}`,
+    'ob-close': () => `La version en dix minutes complète, avec la source de chaque fait, est dans le dossier Onboarding. ${DRAFT_FR}.`,
   },
 };
 
@@ -250,7 +297,7 @@ function assemble(drafts, { language, narrative, say, limits = LIMITS }) {
     const written = sentence(line);
     const said = spoken(written, map);
     if (st.words + words(said) > limits.slideWords || total() + words(said) > limits.totalWords) {
-      rejected.push({ slide: st.d.id, unknown: [], reason: 'Too long to fit the two-minute briefing.' });
+      rejected.push({ slide: st.d.id, unknown: [], reason: limits.tooLong || 'Too long to fit the two-minute briefing.' });
       continue;
     }
     st.say = `${said} ${st.say}`; st.text = `${written} ${st.text}`; st.words = words(st.say); st.from = 'narrative';
@@ -397,4 +444,82 @@ function buildDecisionBriefing({ raid = [], adrs = null, since = null, project =
   };
 }
 
-module.exports = { buildStatusBriefing, buildDecisionBriefing, checkSpoken, templates, fmtDate, factsOf, words, assemble, LIMITS, DEFAULT_SAY };
+// ------------------------------------------------------------------ the ten-minute version (plan 31)
+const ONBOARDING_SLIDES = ['purpose', 'dates', 'how-we-work', 'decisions', 'people', 'path'];
+const ONBOARDING_TOP = { purpose: 6, dates: 7, 'how-we-work': 6, decisions: 5, people: 6, path: 8 };
+const NOT_FOUND = 'Not found in this notebook'; // tools/onboarding.js's placeholder fact for a section with no source
+const siteRef = (site) => [site.file, site.at, site.line ? `line ${site.line}` : ''].filter(Boolean).join(', ');
+const firstColon = (s) => String(s).replace(/: /, ', ');
+const noNumbering = (s) => String(s).replace(/^\d+(?:\.\d+)*\.?\s+/, '');
+
+/** What the voice says for one fact of a section (before `list` drops brackets and `spoken` reads it out). */
+function factSay(id, text) {
+  const s = id === 'path' ? noNumbering(text).replace(/\s*\(\d+ min\).*$/, '')
+    : id === 'purpose' || id === 'how-we-work' ? firstColon(noNumbering(text)) : firstColon(text);
+  return s.replace(/[\s.;:,]+$/, ''); // the list adds its own separators
+}
+
+/**
+ * The ten-minute version (tools/onboarding.js buildPack) as a narrated briefing: title, purpose, dates, how-we-work,
+ * decisions, people, path and close. Every spoken line comes from the pack's facts with the templates; a section the
+ * pack couldn't fill is dropped (`dropped` says why). A section's written summary ("Summary written by Lumen") is spoken
+ * only when every number, date and ID in it is a fact on that slide (else it is listed in `rejected`). The people slide
+ * says each person's name and the first thing the files have them owning; the pack is already free of contact details.
+ * packFile: where the pack is saved, notebook-relative, named on the close slide and in `sources`.
+ */
+function buildOnboardingBriefing(pack, { language = 'en', narrative = {}, say = DEFAULT_SAY, voice = null, packFile = null } = {}) {
+  language = lang(language);
+  const O = OB[language], titles = { ...OB.en.titles, ...O.titles };
+  const project = String(pack?.project || '');
+  const roleName = String(pack?.roleName || pack?.role || '');
+  const statusDate = /^\d{4}-\d{2}-\d{2}/.test(String(pack?.builtAt || '')) ? pack.builtAt.slice(0, 10) : today();
+  const dated = (s) => String(s ?? '').replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => fmtDate(d, language));
+  const sections = new Map((pack?.sections || []).map((s) => [s.id, s]));
+  const missing = new Set(pack?.missing || []);
+  const head = { kind: 'onboarding', project, role: roleName.replace(/\s*\/\s*/g, O.or) };
+  const dropped = [];
+  const drafts = [{
+    ...head, id: 'title', template: 'ob-title', title: project || titles.close,
+    bullets: [...(project ? [{ text: project }] : []), { text: O.bullet.for(roleName) }, { text: O.bullet.made(fmtDate(statusDate, language)) }],
+  }];
+  for (const id of ONBOARDING_SLIDES) {
+    const sec = sections.get(id);
+    let facts = (sec?.facts || []).filter((f) => f && typeof f.text === 'string' && f.text.trim() && f.text !== NOT_FOUND);
+    if (!sec || missing.has(id) || !facts.length) { dropped.push({ slide: id, reason: OB.en.why[id] }); continue; }
+    if (id === 'people') { // one line a person: the name and the first thing the files have them owning
+      const seen = new Set();
+      facts = facts.filter((f) => { const k = f.text.split(': ')[0].toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    }
+    const { items: shown, more } = top(facts.map((f) => ({ text: dated(f.text), site: f.site })), ONBOARDING_TOP[id]);
+    const bullets = [
+      ...shown.map((f) => ({ text: f.text, ...(f.site?.file ? { source: { type: 'file', ref: siteRef(f.site) } } : {}) })),
+      ...(more > 0 ? [{ text: O.more(more) }] : []),
+    ];
+    let said = shown;
+    // A document's own title heading is on screen but not read out; nor are reading-path steps with no document.
+    if ((id === 'purpose' || id === 'how-we-work') && shown.length > 1 && shown[0].site?.line === 1) said = shown.slice(1);
+    if (id === 'path') said = shown.filter((f) => f.site?.file);
+    drafts.push({
+      ...head, id, template: `ob-${id}`, title: titles[id], bullets, more, notHere: id === 'path' && said.length < shown.length,
+      items: said.map((f) => ({ say: factSay(id, f.text) })),
+    });
+  }
+  drafts.push({
+    ...head, id: 'close', template: 'ob-close', title: titles.close,
+    bullets: [...(packFile ? [{ text: O.bullet.full(packFile) }] : []), ...(language === 'fr' ? [{ text: DRAFT_FR }] : [])],
+  });
+  // The pack's written summaries, then any line given for this video, each checked against its slide's facts.
+  const lines = {};
+  for (const sec of pack?.sections || []) if (typeof sec.summary?.text === 'string') lines[sec.id] = sec.summary.text;
+  if (narrative && typeof narrative === 'object') for (const [k, v] of Object.entries(narrative)) if (typeof v === 'string' && v.trim()) lines[k] = v;
+  const { slides, rejected } = assemble(drafts, { language, narrative: lines, say, limits: ONBOARDING_LIMITS });
+  const files = [...new Set(drafts.flatMap((d) => (d.items ? (sections.get(d.id)?.facts || []).map((f) => f.site?.file).filter(Boolean) : [])))];
+  return {
+    schemaVersion: 1, kind: 'onboarding', audience: 'newcomer', language, project, role: pack?.role || null, roleName, statusDate,
+    generatedAt: new Date().toISOString(), voice,
+    sources: [...(packFile ? [{ kind: 'Ten-minute version', file: packFile }] : []), ...files.map((file) => ({ file }))],
+    slides, dropped, rejected,
+  };
+}
+
+module.exports = { buildStatusBriefing, buildDecisionBriefing, buildOnboardingBriefing, checkSpoken, templates, fmtDate, factsOf, words, assemble, LIMITS, ONBOARDING_LIMITS, DEFAULT_SAY };

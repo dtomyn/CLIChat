@@ -188,3 +188,67 @@ test('a French briefing with no French voice has no narration and never uses an 
   assert.deepEqual(seen, []); // the speech engine is never asked, so no English voice reads French
   assert.ok(b.slides.every((s) => s.seconds === 6));
 });
+
+// ------------------------------------------------------------------ the ten-minute version as a video (plan 31, task 7)
+const onboarding = require('../tools/onboarding');
+async function savedPack(root, role) {
+  const pack = await onboarding.buildPack(root, { role });
+  const rel = onboarding.packPath(pack.roleName);
+  fs.mkdirSync(path.join(root, 'Onboarding'), { recursive: true });
+  fs.writeFileSync(path.join(root, rel.json), JSON.stringify(pack, null, 2));
+  fs.writeFileSync(path.join(root, rel.md), onboarding.renderPackMarkdown(pack));
+  return { pack, rel };
+}
+
+test('onboarding video: the saved ten-minute version becomes a narrated briefing in its own folder', { timeout: 120000 }, async () => {
+  const root = demoCopy('ob-video');
+  const { pack, rel } = await savedPack(root, 'ba');
+  const seen = [];
+  const out = await withVoice({ synthesise: fakeSynth(seen) }, () => require('../tools/briefing/deck').buildVideoBriefing(null, { kind: 'onboarding', pack: path.join(root, rel.json), root }));
+  assert.equal(out.folder, path.join(root, 'Briefings', `${pack.builtAt.slice(0, 10)} - Onboarding Business analyst`));
+  assert.equal(path.basename(out.saved), 'Contoso CRM Migration - Onboarding Business analyst briefing.pptx');
+  const b = briefingJson(out);
+  assert.equal(b.kind, 'onboarding');
+  assert.equal(b.narration, true);
+  assert.deepEqual(b.slides.map((s) => s.id), ['title', 'dates', 'decisions', 'people', 'path', 'close']);
+  assert.deepEqual(out.dropped.map((d) => d.slide), ['purpose', 'how-we-work']);
+  assert.equal(out.slides, b.slides.length);
+  assert.equal(fs.readdirSync(path.join(out.folder, 'audio')).filter((f) => f.endsWith('.wav')).length, b.slides.length);
+  assert.ok(fs.existsSync(out.saved.replace(/\.pptx$/, '.vtt')) && fs.existsSync(out.saved.replace(/\.pptx$/, '.srt')));
+  assert.deepEqual(b.sources[0], { kind: 'Ten-minute version', file: 'Onboarding/Business analyst - pack.md' });
+  assert.ok(b.slides.at(-1).bullets.some((x) => x.text === 'Full version: Onboarding/Business analyst - pack.md'));
+});
+
+test('onboarding video: a role with a slash gets a clean folder name, and contact details in a saved pack are never said', { timeout: 120000 }, async () => {
+  const root = demoCopy('ob-clean');
+  const { rel } = await savedPack(root, 'delivery');
+  const file = path.join(root, rel.json);
+  const pack = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const people = pack.sections.find((s) => s.id === 'people');
+  people.facts[0].text = `${people.facts[0].text} <tom.becker@contoso.com>, 613-555-0100`;
+  fs.writeFileSync(file, JSON.stringify(pack));
+  const out = await withVoice({ synthesise: fakeSynth([]) }, () => require('../tools/briefing/deck').buildVideoBriefing(null, { kind: 'onboarding', pack: file, root }));
+  assert.match(path.basename(out.folder), / - Onboarding Delivery lead PM$/);
+  const text = fs.readFileSync(path.join(out.folder, 'briefing.json'), 'utf8');
+  assert.doesNotMatch(text, /contoso\.com|613-555-0100/);
+  assert.doesNotMatch(fs.readFileSync(out.saved.replace(/\.pptx$/, '.vtt'), 'utf8'), /contoso\.com|613-555-0100/);
+});
+
+test('onboarding video over stdio: by role it uses the saved ten-minute version, and says when there is none', { timeout: 240000 }, async () => {
+  const root = demoCopy('ob-tool');
+  const none = await callTool(root, 'build_video_briefing', { kind: 'onboarding', role: 'ba' });
+  assert.ok(none.isError);
+  assert.match(none.content[0].text, /no ten-minute version for Business analyst/);
+  const outside = await callTool(root, 'build_video_briefing', { kind: 'onboarding', pack: path.join(ROOT, 'package.json') });
+  assert.ok(outside.isError);
+  assert.match(outside.content[0].text, /outside/);
+  const noPlan = await callTool(root, 'build_video_briefing', { kind: 'status' });
+  assert.ok(noPlan.isError);
+
+  await savedPack(root, 'ba');
+  const r = await callTool(root, 'build_video_briefing', { kind: 'onboarding', role: 'Business analyst' });
+  assert.ok(!r.isError, r.content[0].text);
+  const out = JSON.parse(r.content[0].text);
+  assert.match(out.saved, /Onboarding Business analyst briefing\.pptx$/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(out.saved), 'briefing.json'), 'utf8')).kind, 'onboarding');
+});

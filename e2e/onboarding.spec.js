@@ -201,6 +201,30 @@ test('Make it and Make it again start a chat for the ten-minute version, which t
   expect(again.id).not.toBe(chat.id);
 });
 
+test('Make a video shows only when the ten-minute version exists, and starts a chat with the Program guide', async ({ page, request }) => {
+  const pack = await onboarding.buildPack(root, { role: 'ba' });
+  fs.mkdirSync(path.join(root, 'Onboarding'), { recursive: true });
+  fs.writeFileSync(path.join(root, onboarding.packPath(pack.roleName).json), JSON.stringify(pack));
+  await openPage(page);
+  await chooseRole(page, 'Tester'); // no ten-minute version for Tester: nothing to make a video of
+  await page.locator('[data-ob-tab="pack"]').click();
+  await expect(page.locator('.ob-empty')).toContainText('There is no ten-minute version for Tester');
+  await expect(page.locator('[data-ob-make-video]')).toHaveCount(0);
+
+  await page.locator('#obRole').selectOption({ label: 'Business analyst' }); // still on the Ten-minute version tab
+  await expect(page.locator('.ob-sec').first()).toBeVisible({ timeout: 15_000 });
+  const button = page.locator('[data-ob-make-video]');
+  await expect(button).toHaveText('Make a video');
+  expect(await page.locator('#view').innerText()).not.toMatch(BANNED);
+  await button.click();
+  const chat = await openedChat(page, request);
+  expect(chat.assistantId).toBe('program-guide');
+  expect(chat.access).toBe('edit');
+  expect(chat.messages[0].attachments || []).toEqual([]);
+  expect(chat.messages[0].content).toContain('Make a narrated video of the ten-minute version of this program for a Business analyst');
+  expect(chat.messages[0].content).not.toMatch(/build_video_briefing|build_onboarding_pack|kind|pack\.json/);
+});
+
 test('Terms finds a term from the sample, and Who to ask says where names come from', async ({ page }) => {
   await openPage(page);
   await page.locator('[data-ob-tab="terms"]').click();

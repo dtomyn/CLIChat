@@ -423,3 +423,15 @@ test('labels', () => {
   assert.equal(officeLabel('build_onboarding_pack', { role: 'Tester' }).label, 'Writing the ten-minute version for Tester');
   assert.equal(officeLabel('save_quiz', { path: 'Knowledge/Fee Rules.md' }).label, 'Checking and saving a quiz on Fee Rules.md');
 });
+
+// ------------------------------------------------------------------ Task 7: the ten-minute version as a video
+test('the Program guide can make the video of the ten-minute version', () => {
+  const skill = fs.readFileSync(path.join(ROOT, 'skills', 'onboarding', 'SKILL.md'), 'utf8');
+  const writeTools = (/^writeTools:(.*)$/m.exec(skill) || [, ''])[1].split(',').map((x) => x.trim());
+  assert.ok(writeTools.includes('build_video_briefing'), writeTools.join(', '));
+  assert.match(skill, /kind: "onboarding"|kind: onboarding|`kind: 'onboarding'`/);
+  const { officeLabel } = require('../lib/tool-labels');
+  assert.equal(officeLabel('build_video_briefing', { kind: 'onboarding', role: 'ba' }).label, 'Making a video of the ten-minute version for Business analyst');
+  assert.equal(officeLabel('build_video_briefing', { kind: 'onboarding', pack: 'Onboarding/Tester - pack.json' }).label, 'Making a video of the ten-minute version for Tester');
+  assert.equal(officeLabel('build_video_briefing', { plan: 'Plan.xml' }).label, 'Making a video briefing for Plan.xml');
+});
