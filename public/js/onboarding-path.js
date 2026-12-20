@@ -98,7 +98,7 @@ function stepHTML(s, i) {
     : s.quiz ? `<button class="btn soft sm" data-ob-quiz="${esc(s.id)}">${icon('check')}Quiz me</button>${s.quiz.takenAt ? `<span class="muted ob-score">Last quiz: ${s.quiz.score} of ${s.quiz.total}</span>` : ''}`
       : `<button class="btn ghost sm" data-ob-make-quiz="${esc(s.id)}" title="Start a chat with the Program guide that writes a quiz on this document">${icon('pen')}Make a quiz</button>`;
   return `<li class="ob-step${s.done ? ' done' : ''}${s.file ? '' : ' missing'}" data-step="${esc(s.id)}">
-    <label class="ob-done" title="${s.file ? 'Mark as read' : 'Nothing to read yet'}"><input type="checkbox" data-ob-done="${esc(s.id)}"${s.done ? ' checked' : ''}${s.file ? '' : ' disabled'}><span>Done</span></label>
+    <label class="ob-done" title="${s.file ? 'Mark as read' : 'Nothing to read yet'}"><input type="checkbox" data-ob-done="${esc(s.id)}"${s.done ? ' checked' : ''}${s.file || s.done ? '' : ' disabled'}><span>Done</span></label>
     <div class="ob-step-main">
       <div class="ob-step-top"><span class="ob-num">${i + 1}</span><b>${esc(s.title)}</b><span class="badge">${s.minutes} min</span>${s.updatedSinceDone ? '<span class="badge warn" title="The document changed after you marked it as done">Updated since you read it</span>' : ''}</div>
       <p class="ob-why">${esc(s.why || '')}</p>
@@ -114,6 +114,10 @@ function quizHTML() {
   const z = O.quiz;
   if (!z.questions) return `<div class="ob-quiz">${spinner()}</div>`;
   const close = '<button class="btn ghost sm" data-ob-quiz-close>Close</button>';
+  if (z.lost) {
+    return `<div class="ob-quiz" aria-live="polite"><p class="ob-wrong">Lumen couldn't work out your score this time. Take the quiz again to get it.</p>
+      <div class="ob-quiz-actions"><button class="btn soft sm" data-ob-quiz="${esc(z.step)}">${icon('retry')}Take it again</button>${close}</div></div>`;
+  }
   if (z.finished) {
     return `<div class="ob-quiz" aria-live="polite"><p class="ob-quiz-score">You got <b>${z.finished.score} of ${z.finished.total}</b> right.</p>
       <div class="ob-quiz-actions"><button class="btn soft sm" data-ob-quiz="${esc(z.step)}">${icon('retry')}Take it again</button>${close}</div></div>`;
@@ -126,6 +130,7 @@ function quizHTML() {
       const cls = r ? (k === r.right ? ' right' : k === z.picked ? ' wrong' : '') : '';
       return `<button class="ob-choice${cls}" data-ob-choice="${k}"${r || z.busy ? ' disabled' : ''}>${esc(c)}</button>`;
     }).join('')}</div>
+    ${z.error ? `<p class="ob-wrong" role="alert">${esc(z.error)}</p>` : ''}
     ${r ? `<div class="ob-feedback">${r.correct ? '<p class="ob-right">Right.</p>'
       : `<p class="ob-wrong">Not quite. The document says:</p><blockquote class="ob-quote">${esc(r.quote)}</blockquote>
         <div class="ob-quote-site">${siteHTML(r.site)}<button class="btn ghost sm" data-ob-open-at title="Open ${esc(where(r.site))}">${icon('external')}Open at this place</button></div>`}
@@ -146,20 +151,20 @@ async function startQuiz(stepId) {
 
 async function answer(choice) {
   const z = O.quiz; if (!z?.questions || z.result || z.busy) return;
-  z.busy = true; z.picked = choice;
+  z.busy = true; z.picked = choice; z.error = '';
   try {
     const r = await api('/api/onboarding/quiz/answer', { method: 'POST', body: { workspace: O.ws, file: z.file, n: z.i + 1, choice } });
     if (O.quiz !== z) return;
     z.result = r;
     if (r.finished) z.done = r.finished;
-  } catch (e) { toast(e.message, 'alert'); }
+  } catch (e) { if (O.quiz === z) { z.picked = null; z.error = `Lumen couldn't check that answer (${e.message}). Choose again to try once more.`; } }
   finally { z.busy = false; if (S.view === 'onboarding') draw(); }
 }
 
 async function next() {
   const z = O.quiz; if (!z?.result) return;
   if (z.i < z.questions.length - 1) { Object.assign(z, { i: z.i + 1, result: null, picked: null }); return draw(); }
-  z.finished = z.done || { score: 0, total: z.questions.length };
+  if (z.done) z.finished = z.done; else z.lost = true; // never a made-up score
   try { await loadPath(); } catch { /* the score shows on the next load */ }
   if (S.view === 'onboarding') draw();
 }
@@ -174,7 +179,7 @@ function packHTML() {
   const built = Date.parse(p.builtAt);
   return `<div class="ob-pack">
     <div class="ob-pack-head"><div><h2>${esc(p.project)}</h2><span class="muted">For ${esc(p.roleName || roleName())}${built ? ` · made ${esc(new Date(built).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''}</span></div>
-      <div class="ob-step-actions">${openBtn(O.pack.file.replace(/\.json$/i, '.md'), 'Open')}${make('Make it again')}</div></div>
+      <div class="ob-step-actions">${openBtn(O.pack.md, 'Open')}${make('Make it again')}</div></div>
     ${p.sections.map((s) => `<section class="ob-sec"><h3>${esc(s.title)}</h3>
       ${s.summary ? `<p class="ob-summary"><span class="badge accent">${esc(s.summary.label)}</span> ${esc(s.summary.text)}</p>` : ''}
       <ul>${s.facts.map((f) => `<li>${esc(f.text)} ${siteHTML(f.site)}</li>`).join('')}</ul></section>`).join('')}
@@ -262,11 +267,11 @@ function startChat(text, attachments = []) {
 }
 function makeQuiz(id) {
   const s = O.steps?.find((x) => x.id === id); if (!s?.file) return;
-  startChat(`Write a quiz on "${baseName(s.file)}" for me: 5 questions, each with four choices, one right answer and a quote copied word for word from the document. Then check and save it with save_quiz, and tell me how many questions were kept.`, [{ name: baseName(s.file), path: fullPath(s.file) }]);
+  startChat(`Write a quiz on "${baseName(s.file)}" for me: 5 questions, each with four choices, one right answer and a sentence copied word for word from the document that supports it. Then save it as a quiz on this document, and tell me how many questions were kept.`, [{ name: baseName(s.file), path: fullPath(s.file) }]);
 }
 function makePack() {
   if (!O.role) return;
-  startChat(`Make the ten-minute version of this program for a ${roleName()} with build_onboarding_pack (role "${O.role}"). Add a short "In short" paragraph for each section, written only from its facts, and tell me which sections were not found.`);
+  startChat(`Make the ten-minute version of this program for a ${roleName()} and save it in the notebook. Add a short "In short" paragraph for each section, written only from its facts, and tell me which sections were not found.`);
 }
 
 const open = (file) => api('/api/folder/open', { method: 'POST', body: { path: file, workspace: O.ws } }).catch((e) => toast(e.message, 'alert'));

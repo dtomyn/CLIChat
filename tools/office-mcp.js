@@ -134,7 +134,6 @@ function proposeSectionUpdate(a) {
 
 // ---- onboarding (plan 31). Every path the AI gives is confined with resolveIn before the library sees it.
 const ID_IN_QUERY = /\b[A-Za-z]{1,6}-\d+\b/;
-const fileSafe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Onboarding';
 async function whoToAsk(a) {
   const query = String(a.query || '').trim();
   if (!query) throw friendly('Say what you want to know who to ask about.');
@@ -153,8 +152,7 @@ async function programTerms(a) {
 }
 async function buildOnboardingPack(a) {
   const pack = await onboarding.buildPack(ROOT, { role: a.role, plan: a.plan ? resolveIn(a.plan) : undefined, raid: a.raid ? resolveIn(a.raid) : undefined, narrative: a.narrative && typeof a.narrative === 'object' ? a.narrative : {} });
-  const stem = `${fileSafe(pack.roleName || pack.role)} - pack`;
-  const mdRel = path.join('Onboarding', `${stem}.md`), docxRel = path.join('Onboarding', `${stem}.docx`), jsonRel = path.join('Onboarding', `${stem}.json`);
+  const { md: mdRel, docx: docxRel, json: jsonRel } = onboarding.packPath(pack.roleName || pack.role);
   const markdown = onboarding.renderPackMarkdown(pack);
   const tpl = path.join(ROOT, 'Templates', 'Onboarding Template.dotx');
   const template = fs.existsSync(tpl) ? tpl : undefined;

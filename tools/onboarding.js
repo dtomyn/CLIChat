@@ -346,6 +346,15 @@ async function buildPack(root, { role, plan, raid, narrative = {}, paths = store
   };
 }
 
+/**
+ * Where the ten-minute version for a role is saved, notebook-relative with forward slashes: { md, docx, json }
+ * ("Onboarding/Delivery lead PM - pack.md"). `name` is the role's name (or id when it has none).
+ */
+function packPath(name) {
+  const stem = `Onboarding/${String(name || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Onboarding'} - pack`;
+  return { md: `${stem}.md`, docx: `${stem}.docx`, json: `${stem}.json` };
+}
+
 const cite = (s) => (s && s.file ? ` (${[s.file, s.at, s.line ? `line ${s.line}` : ''].filter(Boolean).join(', ')})` : '');
 
 /** The ten-minute version as Markdown: one heading per section, each fact with where it was found. */
@@ -472,4 +481,4 @@ function saveQuiz(root, sourceFile, kept) {
   return { saved };
 }
 
-module.exports = { loadPaths, storedPaths, findPath, readInventory, resolvePath, buildPack, renderPackMarkdown, SECTIONS, checkQuiz, saveQuiz, quizPath, findQuiz, keyWords };
+module.exports = { INVENTORY_NAME, packPath, loadPaths, storedPaths, findPath, readInventory, resolvePath, buildPack, renderPackMarkdown, SECTIONS, checkQuiz, saveQuiz, quizPath, findQuiz, keyWords };

@@ -82,6 +82,11 @@ test('a quiz is taken one question at a time, without the answers in the page', 
   await expect(quiz).toContainText('Question 2 of 3');
   await quiz.locator('[data-ob-choice="0"]').click();
   await quiz.locator('[data-ob-next]').click();
+  // The last answer doesn't reach Lumen: a plain message, and choosing again works (no made-up score).
+  await page.route('**/api/onboarding/quiz/answer', (route) => route.abort());
+  await quiz.locator('[data-ob-choice="0"]').click();
+  await expect(quiz.locator('[role="alert"]')).toContainText("Lumen couldn't check that answer");
+  await page.unroute('**/api/onboarding/quiz/answer');
   await quiz.locator('[data-ob-choice="0"]').click();
   await quiz.locator('[data-ob-next]').click();
   await expect(quiz).toContainText('2 of 3');
@@ -96,11 +101,104 @@ test('the quiz API checks what it is given', async ({ request }) => {
     const r = await request.post('/api/onboarding/quiz/answer', { data: { workspace: root, file: WOW, ...bad } });
     expect(r.status(), JSON.stringify(bad)).toBe(400);
   }
-  const ok = await request.post('/api/onboarding/quiz/answer', { data: { workspace: root, file: WOW, n: 1, choice: 0 } });
-  expect(ok.ok()).toBeTruthy();
-  const r = await ok.json();
-  expect(r.correct).toBe(true);
-  expect(r.site.file).toBe(WOW);
+  // Opening the quiz starts a round. The first answer to a question stands: sending another changes nothing.
+  expect((await request.get(`/api/onboarding/quiz?workspace=${ws}&file=${encodeURIComponent(WOW)}`)).ok()).toBeTruthy();
+  const answer = async (n, choice) => (await request.post('/api/onboarding/quiz/answer', { data: { workspace: root, file: WOW, n, choice } })).json();
+  const wrong = await answer(1, 1);
+  expect(wrong.correct).toBe(false);
+  expect(wrong.site.file).toBe(WOW);
+  expect((await answer(1, 0)).correct).toBe(false);
+  await answer(2, 0);
+  const last = await answer(3, 0);
+  expect(last.finished).toMatchObject({ score: 2, total: 3 });
+  expect((await answer(3, 0)).finished).toMatchObject({ score: 2, total: 3 }); // the same again, not counted twice
+  const rec = (await (await request.get(`/api/onboarding?workspace=${ws}`)).json()).record;
+  expect(rec.quizzes[WOW]).toMatchObject({ score: 2, total: 3 });
+
+  // A hand-edited quiz that isn't a list of questions is refused in plain words, not with a fault.
+  const api = 'Knowledge/API Standards.md';
+  fs.writeFileSync(path.join(root, 'Onboarding', 'Quizzes', 'API Standards.json'), JSON.stringify({ schemaVersion: 1, source: api, questions: [null, 'x'] }));
+  const broken = await request.get(`/api/onboarding/quiz?workspace=${ws}&file=${encodeURIComponent(api)}`);
+  expect(broken.status()).toBe(400);
+  expect((await broken.json()).error).toMatch(/can't be read/);
+  const brokenAnswer = await request.post('/api/onboarding/quiz/answer', { data: { workspace: root, file: api, n: 1, choice: 0 } });
+  expect(brokenAnswer.status()).toBe(400);
+});
+
+// The chats the page starts: a new chat with the Program guide, the step's document attached and the message built here.
+const openedChat = async (page, request) => {
+  await expect(page).toHaveURL(/#\/c\/[A-Za-z0-9-]+$/, { timeout: 15_000 });
+  await expect(page.locator('#sendBtn')).not.toHaveClass(/stop/, { timeout: 30_000 });
+  const id = /#\/c\/([A-Za-z0-9-]+)$/.exec(page.url())[1];
+  return (await request.get(`/api/conversations/${id}`)).json();
+};
+const backToPage = async (page) => {
+  await page.evaluate(() => { location.hash = '#/onboarding'; });
+  await expect(page.locator('.page-head h1')).toHaveText('New here?', { timeout: 15_000 });
+};
+
+test('Make a quiz and Ask about this start a chat with the Program guide and the document', async ({ page, request }) => {
+  await openPage(page);
+  await chooseRole(page, 'Business analyst');
+  const brd = 'BRD - Online Permit Renewal v1.3.docx';
+  await step(page, 'brd').locator('[data-ob-make-quiz]').click();
+  const quizChat = await openedChat(page, request);
+  expect(quizChat.assistantId).toBe('program-guide');
+  expect(quizChat.access).toBe('edit');
+  expect(quizChat.messages[0].attachments.map((a) => a.name)).toEqual([brd]);
+  expect(quizChat.messages[0].content).toContain(`Write a quiz on "${brd}"`);
+  expect(quizChat.messages[0].content).toContain('save it as a quiz');
+  expect(quizChat.messages[0].content).not.toMatch(/save_quiz|build_onboarding_pack/);
+
+  // Back on the page: the role and the ticks are as they were.
+  await backToPage(page);
+  await expect(page.locator('#obRole')).toHaveValue('ba');
+  await expect(step(page, 'pid').locator('input[data-ob-done]')).toBeChecked({ timeout: 15_000 });
+
+  // Ask about this: the message box with the Program guide, the document attached and a question ready to send.
+  const pid = 'PID - Online Permit Renewal v1.2.docx';
+  await step(page, 'pid').locator('[data-ob-ask]').click();
+  await expect(page.locator('.greeting h1')).toHaveText('Program guide', { timeout: 15_000 });
+  await expect(page.locator('#attachList .attach-chip')).toContainText(pid);
+  await expect(page.locator('#input')).toHaveValue(`What should a Business analyst take away from ${pid}?`);
+  await page.locator('#sendBtn').click();
+  const askChat = await openedChat(page, request);
+  expect(askChat.assistantId).toBe('program-guide');
+  expect(askChat.messages[0].attachments.map((a) => a.name)).toEqual([pid]);
+  expect(askChat.messages[0].content).toBe(`What should a Business analyst take away from ${pid}?`);
+  await backToPage(page);
+  await expect(page.locator('#obRole')).toHaveValue('ba');
+  await expect(step(page, 'pid')).toBeVisible({ timeout: 15_000 });
+});
+
+test('Make it and Make it again start a chat for the ten-minute version, which then shows on the page', async ({ page, request }) => {
+  await openPage(page);
+  await chooseRole(page, 'Business analyst');
+  await page.locator('[data-ob-tab="pack"]').click();
+  await expect(page.locator('.ob-empty')).toContainText('There is no ten-minute version for Business analyst');
+  const message = 'Make the ten-minute version of this program for a Business analyst and save it in the notebook.';
+  await page.locator('[data-ob-make-pack]').click();
+  const chat = await openedChat(page, request);
+  expect(chat.assistantId).toBe('program-guide');
+  expect(chat.messages[0].attachments || []).toEqual([]);
+  expect(chat.messages[0].content).toContain(message);
+  expect(chat.messages[0].content).not.toMatch(/save_quiz|build_onboarding_pack/);
+
+  // The guide would save it with the tool; here the real code writes it, and the page shows it on return.
+  const pack = await onboarding.buildPack(root, { role: 'ba' });
+  const rel = onboarding.packPath(pack.roleName).json;
+  fs.mkdirSync(path.join(root, 'Onboarding'), { recursive: true });
+  fs.writeFileSync(path.join(root, rel), JSON.stringify(pack));
+  await backToPage(page);
+  await expect(page.locator('[data-ob-tab="pack"]')).toHaveClass(/active/);
+  await expect(page.locator('.ob-sec').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.ob-sec h3').first()).toHaveText('Why the program exists');
+  await expect(page.locator('.ob-sec .ob-site').first()).toBeVisible();
+  await page.locator('[data-ob-make-pack]').click();
+  const again = await openedChat(page, request);
+  expect(again.assistantId).toBe('program-guide');
+  expect(again.messages[0].content).toContain(message);
+  expect(again.id).not.toBe(chat.id);
 });
 
 test('Terms finds a term from the sample, and Who to ask says where names come from', async ({ page }) => {
@@ -129,4 +227,20 @@ test('a done step whose file changed says so', async ({ page }) => {
   fs.appendFileSync(path.join(root, WOW), '\nRetrospectives are held at the end of every sprint.\n');
   await page.reload();
   await expect(step(page, 'wow')).toContainText('Updated since you read it', { timeout: 15_000 });
+
+  // A done step whose document has gone can still be un-ticked.
+  const rtm = path.join(root, 'Requirements Traceability (sample).xlsx'), away = `${rtm}.away`;
+  await step(page, 'rtm').locator('input[data-ob-done]').check();
+  await expect.poll(async () => (await (await page.request.get(`/api/onboarding?workspace=${encodeURIComponent(root)}`)).json()).record.steps.rtm?.doneAt || null).not.toBeNull();
+  fs.renameSync(rtm, away);
+  try {
+    await page.reload();
+    await expect(step(page, 'rtm')).toContainText('Not in this notebook yet', { timeout: 15_000 });
+    const box = step(page, 'rtm').locator('input[data-ob-done]');
+    await expect(box).toBeChecked();
+    await expect(box).toBeEnabled();
+    await box.uncheck();
+    await expect.poll(async () => (await (await page.request.get(`/api/onboarding?workspace=${encodeURIComponent(root)}`)).json()).record.steps.rtm || null).toBeNull();
+    await expect(step(page, 'rtm').locator('input[data-ob-done]')).toBeDisabled();
+  } finally { fs.renameSync(away, rtm); }
 });
