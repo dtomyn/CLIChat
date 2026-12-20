@@ -410,8 +410,13 @@ const text = {
   },
 };
 
-// A PDF: its headings (text in a larger font than the body) define what they start with, as in a Word document. Each
-// place is the page ("page 3"), with the heading above it; line numbers are not given, since a PDF has none of its own.
+// A PDF: its headings (text in a larger font than the body) define what they start with, as in a Word document. Word's
+// automatic heading numbers are text in a PDF ("2.3 FD-003 Logout"), so a number in front of the ID is passed over.
+// Each place is the heading above it with its page ("FD-012 Photo upload (page 3)", or "page 3" above any heading); line
+// numbers are not given, since a PDF has none of its own. A section's text is fingerprinted with its lines joined by spaces: the line breaks in a PDF are only where the
+// text wrapped, so a change of margins or font alone is not a change of the section.
+const HEADING_NUMBER = /^\d+(\.\d+)*\.?\s+(?=\S)/;
+const pdfPlace = (heading, page) => (heading ? `${heading} (page ${page})` : `page ${page}`);
 const pdfDoc = {
   name: 'pdf',
   match: (rel, ext) => ext === PDF,
@@ -424,18 +429,18 @@ const pdfDoc = {
       let own = null;
       if (l.level) {
         while (stack.length && stack[stack.length - 1].level >= l.level) stack.pop();
-        const lead = leadingId(l.text, families);
+        const lead = leadingId(l.text.replace(HEADING_NUMBER, ''), families);
         stack.push({ level: l.level, id: lead ? lead.id : null, text: l.text });
         if (lead) {
           own = lead.id;
           const body = [];
           for (let j = i + 1; j < lines.length && !(lines[j].level && lines[j].level <= l.level); j++) body.push(lines[j].text);
-          nodes.push(node(lead.id, lead.family, lead.title, site(rel, { at: `page ${l.page}`, heading: l.text, text: l.text, body: body.join('\n') })));
+          nodes.push(node(lead.id, lead.family, lead.title, site(rel, { at: pdfPlace(l.text, l.page), heading: l.text, text: l.text, body: body.join(' ') })));
         }
       }
       const heading = l.level ? l.text : (stack[stack.length - 1] || {}).text;
       const from = own || ([...stack].reverse().find((x) => x.id) || {}).id || docId(rel);
-      edges.push(...mentions(from, l.text, families, site(rel, { at: `page ${l.page}`, heading, text: l.text }), 'text', [from, own]));
+      edges.push(...mentions(from, l.text, families, site(rel, { at: pdfPlace(heading, l.page), heading, text: l.text }), 'text', [from, own]));
     });
     return result(nodes, edges);
   },

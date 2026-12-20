@@ -69,6 +69,13 @@ function baseFile(file) {
   const ext = path.posix.extname(file);
   return `${file.slice(0, file.length - ext.length).replace(/\s*\(updated\)(\s*\(\d+\))?\s*$/i, '')}${ext}`;
 }
+// The other of a Word document and the PDF saved from it ("Design.docx" ↔ "Design.pdf"), as base files; build.js reads
+// only the Word document while both are there, so a definition moving between the two has not changed.
+function twinOf(file) {
+  const base = baseFile(file), ext = path.posix.extname(base), stem = base.slice(0, base.length - ext.length);
+  if (/^\.pdf$/i.test(ext)) return [`${stem}.docx`, `${stem}.docm`];
+  return /^\.doc[xm]$/i.test(ext) ? [`${stem}.pdf`, `${stem}.PDF`] : [];
+}
 const plainSite = ({ hash, body, ...rest }) => rest;
 
 // Whether a file of an index (relative to its root, or absolute when in another folder) lies in the folders that build
@@ -112,6 +119,8 @@ function detectChanges(previous, next) {
       if (!inScope(next, a.site.file)) continue;
       const f = next.files && next.files[a.site.file];
       if (f && f.error) continue;
+      // Not gone but moved between a Word document and its PDF (one of them added or removed): not a change.
+      if (twinOf(a.site.file).some((t) => after.has(`${a.id}|${t}`))) continue;
     }
     const now = b ? b.site : a.site;
     out.push({ id: a.id, file: now.file, site: plainSite(now), oldHash: a.site.hash, newHash: b ? b.site.hash : null, oldBody: a.site.body ?? '', newBody: b ? b.site.body ?? '' : null });
