@@ -2,8 +2,8 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const JSZip = require('jszip');
-const { ROOT, PROJECT } = require('./paths');
-const { idle, send, lastReply } = require('./chat-helpers');
+const { ROOT } = require('./paths');
+const { idle, send, lastReply, workspace } = require('./chat-helpers');
 
 // Add your own skills (plan 32, intent 101): write a skill, switch it on for an agent and see its text reach the engine;
 // upload a zip with a template and fill the template in an edit chat; delete a skill.
@@ -68,7 +68,7 @@ test('write a skill, switch it on for an agent, and its instructions reach the e
   await expect(shown).toContainText('Always end a status report with the word PINEAPPLE.');
 });
 
-test('upload a zip with a template, fill it in an edit chat, then delete the skill', async ({ page }) => {
+test('upload a zip with a template, fill it in an edit chat, then delete the skill', async ({ page, request }) => {
   const zip = new JSZip();
   zip.file('team-status/SKILL.md', '---\ntitle: Team status pack\ndescription: Our status template\ntools: read_document, run_anything\n---\n\nCopy templates/Status.md and fill it in.\n');
   zip.file('team-status/templates/Status.md', '# Status\n\n{{content}}\n');
@@ -99,7 +99,8 @@ test('upload a zip with a template, fill it in an edit chat, then delete the ski
   await idle(page);
   await expect(lastReply(page)).toContainText('Copied the template to Status.md.');
   await expect(lastReply(page).locator('.file-card').first()).toBeVisible();
-  expect(fs.readFileSync(path.join(PROJECT, 'Status.md'), 'utf8')).toBe('# Status\n\n{{content}}\n');
+  // Earlier specs may have moved the default project folder, so ask where it is now.
+  expect(fs.readFileSync(path.join(await workspace(request), 'Status.md'), 'utf8')).toBe('# Status\n\n{{content}}\n');
   // Asked again, the copy never replaces the first.
   await send(page, 'Use template "templates/Status.md" from "my-team-status-pack"');
   await expect(lastReply(page)).toContainText('Copied the template to Status (2).md.');
