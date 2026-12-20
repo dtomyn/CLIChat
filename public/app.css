@@ -1319,3 +1319,26 @@ body { font-size: 14.5px; }
 .option-card.compact .oc-desc { display: block; font-size: 12px; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .skills-count { color: var(--muted); font-weight: 400; }
 .skills-count[hidden] { display: none; }
+
+/* Your own skills (plan 32, intent 101): the "Yours" mark, Add a skill under Capabilities, and the skill editor. */
+.badge.skill-yours { font-size: 10.5px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
+.skill-add-row { display: flex; gap: 16px; margin-top: 8px; }
+.skill-add-row .link { display: inline-flex; align-items: center; gap: 4px; }
+.skill-add-row .link svg { width: 14px; height: 14px; }
+.skill-form .skill-section { font-size: 14px; font-weight: 650; margin: 18px 0 8px; }
+.skill-form .skill-section:first-child { margin-top: 0; }
+.skill-seg { margin-bottom: 8px; max-width: 220px; }
+.skill-preview { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; min-height: 200px; max-height: 360px; overflow: auto; background: var(--bg); }
+.skill-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 8px 0 12px; max-height: 260px; overflow-y: auto; }
+.skill-tools-head { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.help-inline { font-weight: 400; color: var(--muted); }
+.skill-tool { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
+.skill-confirm[hidden] { display: none; }
+.skill-confirm { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 8px; cursor: pointer; }
+.skill-dropped { color: var(--warn); }
+.skill-files { display: grid; gap: 14px; }
+.skill-file-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.skill-file-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 8px; border-radius: 8px; background: var(--panel-2); margin-bottom: 4px; }
+.skill-file-list li.help { background: none; padding-left: 0; }
+.skill-row svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
+.skills-list-modal .skill-list { max-height: 420px; }
