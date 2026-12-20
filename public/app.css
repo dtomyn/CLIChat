@@ -1308,3 +1308,14 @@ body { font-size: 14.5px; }
 .ob-card-note { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
 .ob-link-btn { background: none; border: 0; padding: 0; font-family: inherit; }
 .ob-term.ob-conflict .ob-kind { color: var(--muted); font-size: 12px; }
+
+/* Agent builder: the Capabilities list as compact rows in a short scrolling box (Settings toggles stay full size). */
+.skill-search { margin-bottom: 8px; }
+.skill-list { max-height: 320px; overflow-x: hidden; overflow-y: auto; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 2px 4px 2px 2px; }
+.skill-list [hidden] { display: none; }
+.option-card.compact { gap: 10px; padding: 8px 10px; }
+.option-card.compact .oc-icon { width: 28px; height: 28px; font-size: 15px; }
+.option-card.compact .oc-title { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.option-card.compact .oc-desc { display: block; font-size: 12px; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skills-count { color: var(--muted); font-weight: 400; }
+.skills-count[hidden] { display: none; }

@@ -10,7 +10,7 @@ import { modal } from './modal.js';
 import { currentWorkspace } from './composer.js';
 import { lumenOnlyBadge } from './home.js';
 import { rerenderCurrent } from './chat-actions.js';
-import { draftSkillsNote, looksLikePrompt } from './agent-check.js';
+import { draftSkillsNote, looksLikePrompt, orderSkills, skillMatches } from './agent-check.js';
 import { openPromptEditor } from './prompt-lab.js';
 import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
@@ -256,6 +256,17 @@ function openAssistantBuilder(existing) {
       ${skillChips(a)}
       <div class="starter-list">${a.starters.filter(Boolean).slice(0, 3).map((s) => `<div class="starter" style="font-size:12.5px;padding:8px 10px">${esc(s)}</div>`).join('')}</div>
     </div>`;
+  // Capabilities: compact rows, switched-on first. Re-ordered when the form opens and after Draft it, never on a click,
+  // so a row doesn't move under the pointer.
+  const skillsCountText = () => `· ${a.skills.filter((id) => S.skills.some((s) => s.id === id)).length} on`;
+  const skillRowsHTML = () => orderSkills(S.skills, a.skills).map((s) => {
+    const on = a.skills.includes(s.id);
+    return `<button type="button" class="option-card skill-toggle compact ${on ? 'active' : ''}" data-toggle-skill="${esc(s.id)}" aria-pressed="${on}" title="${esc(s.description || '')}">
+      <span class="oc-icon">${esc(s.emoji)}</span>
+      <span class="oc-text"><span class="oc-title">${esc(s.title)}</span><span class="oc-desc">${esc(s.description || '')}</span></span>
+      <span class="switch"></span>
+    </button>`;
+  }).join('');
   const m = modal({
     title: existing ? `Customize ${existing.name}` : 'Create an agent', sub: existing ? 'Change how this agent looks and behaves.' : 'The same fields as Agent Builder in Microsoft 365 Copilot, so it exports cleanly later.', wide: true,
     body: `<div class="builder">
@@ -267,15 +278,12 @@ function openAssistantBuilder(existing) {
         <div class="field"><label for="fName">Name</label><input class="input" id="fName" value="${esc(a.name)}" placeholder="e.g. Test Plan Pro" maxlength="40"></div>
         <div class="field"><label for="fTagline">Description</label><input class="input" id="fTagline" value="${esc(a.tagline)}" placeholder="What does it help with? One short line" maxlength="80"></div>
         <div class="field"><label for="fInstr">Instructions</label><textarea class="textarea" id="fInstr" rows="6" placeholder="Describe its expertise, tone and the format you like. e.g. You are a QA lead. Write test cases as tables with steps, expected result and priority. Keep language simple.">${esc(a.instructions)}</textarea><div class="help">Write it like you'd brief a new colleague. Plain English is perfect.</div></div>
-        ${S.skills.length ? `<div class="field"><label>Capabilities ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
+        ${S.skills.length ? `<div class="field"><label>Capabilities <span class="skills-count" id="fSkillsCount" ${a.skills.length ? '' : 'hidden'}>${skillsCountText()}</span> ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
           <div class="help">Switch on what this agent should be able to work with.</div>
           <div class="help draft-note" id="fSkillsNote" hidden></div>
-          <div class="option-cards" id="fSkills">${S.skills.map((s) => `
-            <button type="button" class="option-card skill-toggle ${a.skills.includes(s.id) ? 'active' : ''}" data-toggle-skill="${s.id}">
-              <span class="oc-icon">${esc(s.emoji)}</span>
-              <span class="oc-text"><span class="oc-title">${esc(s.title)}</span><span class="oc-desc">${esc(s.description)}</span></span>
-              <span class="switch"></span>
-            </button>`).join('')}</div></div>` : ''}
+          ${S.skills.length > 10 ? '<input class="input skill-search" id="fSkillSearch" type="search" placeholder="Search capabilities" aria-label="Search capabilities">' : ''}
+          <div class="option-cards skill-list" id="fSkills">${skillRowsHTML()}</div>
+          <div class="help" id="fSkillsEmpty" hidden>No capabilities match.</div></div>` : ''}
         <div class="field"><label>File access</label>
           <div class="seg" id="fAccess" role="group" aria-label="File access">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
         </div>
@@ -315,13 +323,27 @@ function openAssistantBuilder(existing) {
     $$('[data-starter-i]', el).forEach((i) => { a.starters[+i.dataset.starterI] = i.value; });
   };
   const refresh = () => { collect(); $('#previewPane', el).innerHTML = preview(); };
-  el.addEventListener('input', refresh);
+  // Capabilities count, and the search box hiding rows that don't match.
+  const updateSkillsCount = () => { const c = $('#fSkillsCount', el); if (c) { c.textContent = skillsCountText(); c.hidden = !a.skills.length; } };
+  const filterSkills = () => {
+    const q = $('#fSkillSearch', el)?.value || '';
+    let shown = 0;
+    $$('[data-toggle-skill]', el).forEach((b) => { const ok = skillMatches(S.skills.find((s) => s.id === b.dataset.toggleSkill), q); b.hidden = !ok; shown += ok; });
+    const empty = $('#fSkillsEmpty', el); if (empty) empty.hidden = shown > 0;
+  };
+  el.addEventListener('input', (e) => { if (e.target.id === 'fSkillSearch') filterSkills(); else refresh(); });
+  // Escape in the search box with text in it clears the search instead of closing the form.
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && e.target.id === 'fSkillSearch' && e.target.value) { e.stopPropagation(); e.preventDefault(); e.target.value = ''; filterSkills(); }
+  });
   el.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-set-color],[data-set-emoji],[data-set-access],[data-toggle-skill],#magicBtn'); if (!t) return;
     if (t.dataset.toggleSkill) {
       const id = t.dataset.toggleSkill;
       a.skills = a.skills.includes(id) ? a.skills.filter((x) => x !== id) : [...a.skills, id];
       t.classList.toggle('active', a.skills.includes(id));
+      t.setAttribute('aria-pressed', String(a.skills.includes(id)));
+      updateSkillsCount();
       refresh();
     } else if (t.dataset.setColor) { a.color = t.dataset.setColor; $$('.color-opt', el).forEach((b) => b.classList.toggle('active', b === t)); }
     else if (t.dataset.setEmoji) { a.emoji = t.dataset.setEmoji; $$('.emoji-opt', el).forEach((b) => b.classList.toggle('active', b === t)); }
@@ -334,7 +356,12 @@ function openAssistantBuilder(existing) {
         const d = await api('/api/assistants/draft', { method: 'POST', body: { description: desc } });
         $('#fName', el).value = d.name || ''; $('#fTagline', el).value = d.tagline || ''; $('#fInstr', el).value = d.instructions || '';
         (d.starters || []).slice(0, 3).forEach((s, i) => { const inp = $(`[data-starter-i="${i}"]`, el); if (inp) inp.value = s; });
-        if (Array.isArray(d.skills)) { a.skills = d.skills.filter((id) => S.skills.some((s) => s.id === id)); $$('[data-toggle-skill]', el).forEach((b) => b.classList.toggle('active', a.skills.includes(b.dataset.toggleSkill))); }
+        if (Array.isArray(d.skills)) {
+          a.skills = d.skills.filter((id) => S.skills.some((s) => s.id === id));
+          const rows = $('#fSkills', el);
+          if (rows) { rows.innerHTML = skillRowsHTML(); rows.scrollTop = 0; filterSkills(); }
+          updateSkillsCount();
+        }
         const note = $('#fSkillsNote', el);
         if (note) { note.textContent = draftSkillsNote(a.skills.map((id) => S.skills.find((s) => s.id === id).title)); note.hidden = false; }
         if (d.emoji) { a.emoji = d.emoji; $$('.emoji-opt', el).forEach((b) => b.classList.toggle('active', b.dataset.setEmoji === d.emoji)); }

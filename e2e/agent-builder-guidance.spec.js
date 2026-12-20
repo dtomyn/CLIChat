@@ -115,3 +115,57 @@ test('the file access choices are named for screen readers', async ({ page }) =>
   const builder = await openBuilder(page);
   await expect(builder.getByRole('group', { name: 'File access' })).toBeVisible();
 });
+
+// The Capabilities list: compact rows in a short box, switched-on first, with a search box.
+const rowIds = (builder) => builder.locator('[data-toggle-skill]').evaluateAll((els) => els.map((e) => e.dataset.toggleSkill));
+
+test('capabilities are compact rows, switched-on first', async ({ page }) => {
+  await openAgents(page);
+  await page.locator('#agentSearch').fill('Budget Controller');
+  await page.locator('.a-card[data-agent-text]:visible [data-edit-assistant]').first().click();
+  const builder = page.locator('.modal', { has: page.locator('h2', { hasText: 'Customize Budget Controller' }) });
+  const ids = await rowIds(builder);
+  expect(ids.slice(0, 2).sort()).toEqual(['excel', 'ms-project']);
+  await expect(builder.locator('#fSkillsCount')).toHaveText('· 2 on');
+  const box = await builder.locator('#fSkills').boundingBox();
+  expect(box.height).toBeLessThanOrEqual(340);
+});
+
+test('clicking a row does not move it', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await expect(builder.locator('#fSkillsCount')).toBeHidden();
+  const before = await rowIds(builder);
+  const fifth = builder.locator('[data-toggle-skill]').nth(4);
+  await fifth.click();
+  expect(await rowIds(builder)).toEqual(before);
+  await expect(builder.locator(`[data-toggle-skill="${before[4]}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(builder.locator('#fSkillsCount')).toHaveText('· 1 on');
+});
+
+test('search filters, keeps choices, and Escape clears it', async ({ page }) => {
+  const builder = await openBuilder(page);
+  const search = builder.getByRole('searchbox', { name: 'Search capabilities' });
+  await search.fill('excel');
+  const excel = builder.locator('[data-toggle-skill="excel"]');
+  await expect(excel).toBeVisible();
+  await expect(builder.locator('[data-toggle-skill]:visible')).not.toHaveCount(await builder.locator('[data-toggle-skill]').count());
+  await excel.click();
+  await search.fill('zzz no such capability');
+  await expect(builder.locator('[data-toggle-skill]:visible')).toHaveCount(0);
+  await expect(builder.locator('#fSkillsEmpty')).toHaveText('No capabilities match.');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(builder).toBeVisible();
+  await expect(builder.locator('#fSkillsEmpty')).toBeHidden();
+  await expect(builder.locator('[data-toggle-skill]:visible')).toHaveCount(await builder.locator('[data-toggle-skill]').count());
+  await expect(excel).toHaveClass(/active/);
+});
+
+test('Draft it puts its picks first', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await builder.locator('#magicInput').fill('Helps me tidy spreadsheets');
+  await builder.locator('#magicBtn').click();
+  await expect(builder.locator('#fSkillsNote')).toBeVisible();
+  expect((await rowIds(builder))[0]).toBe('excel');
+  await expect(builder.locator('#fSkillsCount')).toHaveText('· 1 on');
+});

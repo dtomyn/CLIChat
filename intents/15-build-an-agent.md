@@ -16,7 +16,7 @@ from scratch.
 | **Name** | Required, up to 40 characters. |
 | **Description** | One line, up to 80 characters (the agent's tagline). |
 | **Instructions** | The system prompt, in plain English. |
-| **Capabilities** (**Lumen only**) | One toggle per skill in `skills/` (title, emoji, description). |
+| **Capabilities** (**Lumen only**) | One compact row per skill in `skills/` (emoji, title, description cut to one line, full text on hover) in a short scrolling box. Switched-on ones are listed first, then the rest alphabetically; the order is set when the form opens and after **Draft it**, never on a click. The label shows **· N on**. With more than 10 skills a **Search capabilities** box filters by title or description ("No capabilities match."); Escape clears it. |
 | **File access** | **Use my default**, **Just chat**, **Read my files** or **Create & edit files**. |
 | **Starter prompts** | Three inputs, shown as suggestions on home. |
 | **Icon** / **Color** | One of 24 emojis and 7 colours. |
@@ -62,6 +62,7 @@ The fields come in that order: what the agent does first, how it looks last. A l
 
 ## Acceptance criteria
 - An agent cannot be saved without a name; a drafted agent only contains known skill ids.
+- Which new agents look like a prompt, and the Capabilities order and search: `test/agent-check.test.js`. Compact rows, switched-on first, rows not moving on a click, search and Escape, Draft it's picks first: `e2e/agent-builder-guidance.spec.js`.
 - Which new agents look like a prompt: `test/agent-check.test.js`. The field order, the Draft it note and both dialog
   buttons, closing the dialog, and Customize never asking: `e2e/agent-builder-guidance.spec.js`.
 - An agent's skills give its chats the matching tools, limited by the chat's access level: `test/ado-integration.test.js`
@@ -80,6 +81,6 @@ The fields come in that order: what the agent does first, how it looks last. A l
 - **Draft it** needs a working AI engine.
 
 ## Source
-`public/js/agents.js`, `public/js/agent-check.js` (`looksLikePrompt`, `draftSkillsNote`), `public/js/prompt-lab.js` (`openPromptEditor`), `public/js/home.js`, `public/js/state.js` (`openAssistantBuilder`, `skillChips`, `lumenOnlyBadge`, `COLORS`, `EMOJIS`, `ACCESS`), `lib/server/exports.js`, `lib/server/routes/library.js`, `lib/clean-item.js`, `lib/server/routes/core.js`, `lib/server/chat.js`
+`public/js/agents.js`, `public/js/agent-check.js` (`looksLikePrompt`, `draftSkillsNote`, `orderSkills`, `skillMatches`), `public/js/prompt-lab.js` (`openPromptEditor`), `public/js/home.js`, `public/js/state.js` (`openAssistantBuilder`, `skillChips`, `lumenOnlyBadge`, `COLORS`, `EMOJIS`, `ACCESS`), `lib/server/exports.js`, `lib/server/routes/library.js`, `lib/clean-item.js`, `lib/server/routes/core.js`, `lib/server/chat.js`
 (`draftAssistant`, `cleanItem`, `/api/assistants`, `/api/skills`, `buildSystemPrompt`, `runTurn`), `lib/skills.js`
 (`all`, `parse`, `referencesOf`, `resolve`, `toolConfig`, `promptFor`), `skills/*/SKILL.md`.
