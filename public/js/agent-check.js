@@ -19,4 +19,17 @@ function draftSkillsNote(titles = []) {
   return titles.length ? `Lumen switched on: ${titles.join(', ')}. Change them below.` : "Lumen didn't switch any on. Add any it needs below.";
 }
 
-export { PROMPT_VERBS, draftSkillsNote, looksLikePrompt };
+// Capabilities in the builder: the switched-on ones first, then the rest, each alphabetical by title.
+function orderSkills(skills = [], onIds = []) {
+  const byTitle = (x, y) => String(x.title || '').localeCompare(String(y.title || ''), undefined, { sensitivity: 'base' });
+  const on = skills.filter((s) => onIds.includes(s.id)).sort(byTitle);
+  return [...on, ...skills.filter((s) => !onIds.includes(s.id)).sort(byTitle)];
+}
+
+// The Capabilities search box: the words typed appear in the title or the description, in any case.
+function skillMatches(skill = {}, query = '') {
+  const q = String(query).trim().toLowerCase();
+  return !q || `${skill.title || ''} ${skill.description || ''}`.toLowerCase().includes(q);
+}
+
+export { PROMPT_VERBS, draftSkillsNote, looksLikePrompt, orderSkills, skillMatches };

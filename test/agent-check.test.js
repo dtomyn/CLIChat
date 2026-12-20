@@ -46,3 +46,20 @@ test('draft note names the skills or says none', async () => {
   assert.equal(draftSkillsNote(['Excel workbooks', 'Meeting → RAID log']), 'Lumen switched on: Excel workbooks, Meeting → RAID log. Change them below.');
   assert.equal(draftSkillsNote([]), "Lumen didn't switch any on. Add any it needs below.");
 });
+
+const list = [{ id: 'a', title: 'Alpha' }, { id: 'b', title: 'Zed' }, { id: 'c', title: 'beta' }];
+
+test('switched-on capabilities come first, each part alphabetical', async () => {
+  const { orderSkills } = await load();
+  assert.deepEqual(orderSkills(list, ['b']).map((s) => s.id), ['b', 'a', 'c']);
+  assert.deepEqual(orderSkills(list, []).map((s) => s.id), ['a', 'c', 'b']);
+  assert.deepEqual(orderSkills(list, ['c', 'b']).map((s) => s.id), ['c', 'b', 'a']);
+});
+
+test('search matches title or description, ignoring case and spaces', async () => {
+  const { skillMatches } = await load();
+  assert.equal(skillMatches({ title: 'Excel workbooks' }, '  EXCEL '), true);
+  assert.equal(skillMatches({ title: 'Release', description: 'Cutover runbooks' }, 'runbook'), true);
+  assert.equal(skillMatches({ title: 'X' }, 'zzz'), false);
+  assert.equal(skillMatches({ title: 'X' }, '  '), true);
+});
