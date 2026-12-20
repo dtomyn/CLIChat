@@ -141,8 +141,11 @@ function proposeSectionUpdate(a) {
 // ---- onboarding (plan 31). Every path the AI gives is confined with resolveIn before the library sees it.
 // What the write tools save goes under <notebook>/Onboarding/: refused when that folder is a link or junction leading
 // out of the notebook, since writing would follow it.
-function onboardingFolder() {
-  if (confine.outsideRoot(ROOT, path.join(ROOT, 'Onboarding'))) throw friendly(`The "Onboarding" folder in ${ROOT} leads outside the project folder, so Lumen won't save there. Replace the link with an ordinary folder.`);
+// Also checks every destination given (the Quizzes folder, the quiz file, each pack file), relative to the notebook.
+function onboardingFolder(...rels) {
+  const dests = [path.join(ROOT, 'Onboarding'), ...rels.map((r) => path.join(ROOT, r))];
+  const bad = dests.find((d) => confine.outsideRoot(ROOT, d));
+  if (bad) throw friendly(`"${path.relative(ROOT, bad).replace(/\\/g, '/')}" in ${ROOT} leads outside the project folder, so Lumen won't save there. The "Onboarding" folder needs to be an ordinary folder, with no links in it that lead elsewhere.`);
 }
 const ID_IN_QUERY = /\b[A-Za-z]{1,6}-\d+\b/;
 async function whoToAsk(a) {
@@ -169,6 +172,7 @@ async function buildOnboardingPack(a) {
   const tpl = path.join(ROOT, 'Templates', 'Onboarding Template.dotx');
   const template = fs.existsSync(tpl) ? tpl : undefined;
   const word = await require('./md-export').toDocx(markdown, { title: `The ten-minute version: ${pack.project}`, template, fields: template ? { date: pack.builtAt.slice(0, 10) } : {}, properties: { Status: 'Draft', Role: pack.roleName || pack.role } });
+  onboardingFolder(path.dirname(mdRel), mdRel, docxRel, jsonRel);
   const out = {};
   for (const [rel, body] of [[mdRel, markdown], [docxRel, word.buffer], [jsonRel, JSON.stringify(pack, null, 2)]]) {
     const full = path.join(ROOT, rel);
@@ -180,8 +184,9 @@ async function buildOnboardingPack(a) {
   return { saved: out.saved, docx: docxRel.replace(/\\/g, '/'), json: jsonRel.replace(/\\/g, '/'), missing: pack.missing, ...(word.warning ? { warning: word.warning } : {}), ...(pack.warnings && pack.warnings.length ? { warnings: pack.warnings.slice(0, 10) } : {}) };
 }
 async function saveQuiz(a) {
-  onboardingFolder();
   const file = resolveIn(a.path);
+  const quizRel = onboarding.quizPath(ROOT, file);
+  onboardingFolder(path.dirname(quizRel), quizRel);
   const { kept, dropped } = await onboarding.checkQuiz(file, a.questions, { root: ROOT });
   const reply = { kept: kept.length, dropped: dropped.length, droppedQuestions: dropped };
   if (kept.length < 3) return { ...reply, note: `Only ${kept.length} question${kept.length === 1 ? '' : 's'} could be checked against the document, and a quiz needs at least 3, so no quiz was saved. Tell the person, and offer to try again with quotes copied word for word from the document.` };

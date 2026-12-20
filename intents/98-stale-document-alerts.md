@@ -95,7 +95,7 @@ document, `DOC:<path>`, whose path can hold spaces. It stages a proposal (`lf-â€
   reads it: so earlier applied updates are kept, and an "(updated)" or "(updated) (n)" copy keeps its own name. A copy
   that is a link leading out of the chat's folders is passed over. Apply is refused, writing nothing, when the section's
   text is no longer what the draft was made from ("This section changed after the draft was made. Ask for a new
-  draft."), when the reply that drafted it is still running ("Wait for the reply to finish, then click Apply."), when
+  draft."), while any reply in that chat is still running ("Wait for the reply to finish, then click Apply."), when
   the draft is more than 24 hours old ("This draft has expired."), when the chat's folder is not the one the draft was
   made in, or when the file cannot be written (for example open in another program, or a link leading out of the
   chat's folders).

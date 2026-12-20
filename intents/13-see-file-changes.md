@@ -55,8 +55,8 @@ plan before and after, cell by cell or task by task, so that I can check what th
   **Files changed in this chat**, **See changes** compares it with the original, and **Undo** removes it, as for any
   file the reply wrote. Applies on one chat run one at a time, together with its Undo and Redo, so two Applies clicked at
   once both land in the record and the "before" copy is the file as it was before the first. Apply is refused while
-  the reply that drafted it is still running ("Wait for the reply to finish, then click Apply."), since that reply's
-  record is written when it ends.
+  any reply in that chat is still running ("Wait for the reply to finish, then click Apply."), since that reply's
+  record is written when it ends, whichever reply it is.
 - **Order**: the "(updated)" file is shown as "after"; otherwise the pair (snapshot or chosen file) is "before" and the
   clicked file "after".
 - **Compare** (`GET /api/diff`, which also returns `kind`: `cells`, `tasks`, `lines` or `paragraphs`): both files must

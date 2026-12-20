@@ -59,6 +59,16 @@ test('build_onboarding_pack and save_quiz refuse an Onboarding folder that leads
   assert.deepEqual(fs.readdirSync(elsewhere), [], 'nothing was written through the link');
 });
 
+test('save_quiz refuses a linked Quizzes folder or quiz file', { timeout: 120000 }, async () => {
+  const root = tmp(), elsewhere = tmp();
+  fs.writeFileSync(path.join(root, 'Fee Rules.md'), FEE_RULES);
+  fs.mkdirSync(path.join(root, 'Onboarding'));
+  fs.symlinkSync(elsewhere, path.join(root, 'Onboarding', 'Quizzes'), 'junction');
+  const [, r] = await rpc(root, [['save_quiz', { path: 'Fee Rules.md', questions: QUESTIONS }]]);
+  assert.ok(r.isError && /Quizzes/.test(r.content[0].text) && /outside/.test(r.content[0].text), r.content[0].text);
+  assert.deepEqual(fs.readdirSync(elsewhere), [], 'nothing was written through the junction');
+});
+
 test('the tool descriptions name what the tools return', () => {
   const { TOOLS } = require('../tools/office-mcp');
   const desc = (name) => TOOLS.find((t) => t.name === name).description;

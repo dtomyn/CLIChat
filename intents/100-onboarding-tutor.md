@@ -169,6 +169,10 @@ Each dropped question gets a reason: `BAD_SHAPE`, `DUPLICATE`, `QUOTE_NOT_FOUND`
 how many were kept and dropped. **Fewer than 3 kept questions means no quiz is saved.** A quiz is saved as
 `Onboarding/Quizzes/<document name>.json` (with `(docx)`, `(md)` and so on added when two documents share a name); a new quiz
 for the same document replaces the old one. Each kept question stores its quote and where it is (file, heading, line).
+`save_quiz` returns `quiz` (the saved path) and a note pointing to the New here? page, and no `saved`, so no file card opens the
+answers. Both write tools (`build_onboarding_pack` and `save_quiz`) refuse, saying so in plain words and writing nothing, when the
+`Onboarding` folder, or a folder or file in it that they would write (`Quizzes`, the quiz file, the pack's .md, .docx or .json),
+is a link or junction leading out of the notebook.
 
 **Quiz answers stay on the server.** The page asks for the quiz and receives only each question's text and four choices. The
 right answer, the quote and the place are sent only after the person answers that question. **The first answer to each
