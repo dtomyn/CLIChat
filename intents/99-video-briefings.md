@@ -10,7 +10,7 @@ people who don't read reports, and every number they hear is one the plan and RA
   **Weekly executive status** ([27](27-weekly-executive-status.md)).
 - Tool `build_video_briefing`, given by the **MS Project** skill and shown in chat as "Making a video briefing for <plan>".
   The **Program onboarding** skill gives it too, for the ten-minute version ("Making a video of the ten-minute version
-  for <role>"), started by **Make a video** on the *Ten-minute version* tab of **New here?** (plan 31).
+  for <role>"), started by **Make a video** on the *Ten-minute version* tab of **New here?** ([100](100-onboarding-tutor.md)).
 - The **file card** of the briefing deck (a `.pptx` with a `briefing.json` beside it) gets **Play here** and
   **Make a video (MP4)**.
 - The player page (route `#/briefing?workspace=…&file=…/briefing.json`), opened from **Play here**.

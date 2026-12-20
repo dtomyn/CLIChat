@@ -43,7 +43,7 @@ recommended answer to confirm with the owner before building. Tasks are test-fir
 | 28 | [Program map](28-program-map.md) | One index of every ID and link in the notebook (requirements, design, stories, tests, plan tasks, RAID, controls, ADRs, work items), each with its file and cell or heading; "what depends on this?"; a map page. **Built** ([intent 97](../../intents/97-program-map.md)) | L | none |
 | 29 | [Stale-document alerts](29-stale-document-alerts.md) | Notices when a definition changes, lists everything that refers to it, and drafts the update behind an Approve card. **Built** ([intent 98](../../intents/98-stale-document-alerts.md)) | L | 28 |
 | 30 | [Video briefings](30-video-briefings.md) | A two-minute narrated briefing from the status facts (executive or team): Windows speech, a self-running PowerPoint deck, MP4 through PowerPoint, an in-app player. **Built** ([intent 99](../../intents/99-video-briefings.md)) | L | none |
-| 31 | [Onboarding tutor](31-onboarding-tutor.md) | Reading paths by role, a ten-minute version of the program, program terms, who to ask, and quizzes checked against the documents | L | 28 helps; 30 for the video version |
+| 31 | [Onboarding tutor](31-onboarding-tutor.md) | Reading paths by role, a ten-minute version of the program, program terms, who to ask, and quizzes checked against the documents. **Built** ([intent 100](../../intents/100-onboarding-tutor.md)) | L | 28 helps; 30 for the video version |
 
 Suggested order: 28 → 29, with 30 and 31 in either order alongside. 31's last task needs 30.
 

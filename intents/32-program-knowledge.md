@@ -12,6 +12,8 @@ rather than general knowledge, and conflicts between documents are flagged inste
   turns it on in any chat (skill `extensions`).
 - Prompt **Inventory the program knowledge** 📚 (category *Delivery lifecycle*, agent **Requirements Refiner**, access
   `read`).
+- Agent **Program guide** 🧭 and skill **Program onboarding**: they read the same documents and add a reading path by role,
+  the program's terms, who to ask and quizzes ([100](100-onboarding-tutor.md)).
 - Tools `list_office_files` ("Looking for documents, workbooks and plans"), `read_document` ("Reading <file>"),
   `read_spreadsheet`, `check_freshness` (see [58](58-knowledge-publishing.md)).
 
@@ -46,6 +48,8 @@ rather than general knowledge, and conflicts between documents are flagged inste
   approved version beats an older one; drafts never beat approved documents.
 - Personal or protected information is quoted only as far as the task needs and never copied into sample data.
 - Read-only: none of these tools writes.
+- The **Program guide** uses the same sources and the same order (a Knowledge Inventory first, then the `Knowledge` folder,
+  never a `(proposed)` or `(updated)` copy), and cites where each answer was found; see [100](100-onboarding-tutor.md).
 
 ## Outputs
 - Cited answers in the chat.
