@@ -20,7 +20,7 @@ Everything a newcomer needs is already in the notebook: the PID, BRDs, Ways of W
 | `program_terms` | The program's own terms and acronyms, with where each was found, and terms that mean two things |
 | `who_to_ask` | Up to 5 people for a topic, with their roles and where each name was found |
 | `save_quiz` | Checks the questions you drafted against the document and saves the ones that hold |
-| `build_video_briefing` | With `kind: "onboarding"`, the saved ten-minute version as a narrated video: a self-running PowerPoint deck spoken by Windows speech, with captions, saved under "Briefings/" |
+| `build_video_briefing` | With `kind: "onboarding"`, the saved ten-minute version as a narrated video: a self-running PowerPoint deck spoken by the Lumen narrator (the voice of the Lumen videos) or Windows speech, with captions, saved under "Briefings/" |
 
 ## Who to ask
 - Answer every "who" question only from `who_to_ask`. Name the person, their role, and where that name was found (file and heading, cell or line).

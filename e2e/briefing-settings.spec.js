@@ -91,3 +91,44 @@ test('99 · a saved voice that is no longer installed stays chosen, and no voice
   expect(await savedBriefing(page)).toEqual({ voice: 'Microsoft Mark', say: {} });
   await page.request.put('/api/settings', { data: { briefing: null } });
 });
+
+test('99 · Get the Lumen narrator: download it once, then choose the voice of the Lumen videos', async ({ page }) => {
+  await page.request.put('/api/settings', { data: { briefing: null } });
+  const narrator = (state, extra = {}) => ({ name: 'Lumen narrator', size: 325535886, state, ...extra });
+  let now = narrator('none');
+  let posts = 0;
+  let letThrough;
+  const release = new Promise((r) => { letThrough = r; });
+  await page.route(/\/api\/briefings\/voices$/, (route) => route.fulfill({ json: { voices: VOICES, narrator: now, builtIn: DEFAULT_SAY } }));
+  await page.route(/\/api\/briefings\/narrator$/, (route) => {
+    if (route.request().method() === 'POST') { posts++; now = narrator('downloading', { percent: 40 }); }
+    const answer = now;
+    // The next looks find it further along, then finished (the 60% look waits until the test lets it through).
+    if (now.state === 'downloading') now = now.percent === 40 ? narrator('downloading', { percent: 60 }) : narrator('ready');
+    return answer.percent === 60 ? release.then(() => route.fulfill({ json: answer })) : route.fulfill({ json: answer });
+  });
+  await home(page);
+  await openBriefingSettings(page);
+
+  const text = page.locator('#sNarratorText');
+  await expect(text).toContainText('same voice as the Lumen videos');
+  await expect(text).toContainText('310 MB');
+  await expect(page.locator('#sVoice option')).toHaveText(['Automatic', /Microsoft David Desktop/, /Microsoft Hortense Desktop/]);
+  await page.getByRole('button', { name: /Get the Lumen narrator/ }).click();
+  await expect(text).toContainText('Downloading the Lumen narrator… 40%');
+  // Progress checks leave the Voice list alone, so it doesn't close while someone has it open.
+  await page.locator('#sVoice option').first().evaluate((o) => { o.dataset.kept = '1'; });
+  letThrough();
+  await expect(text).toContainText('Downloading the Lumen narrator… 60%');
+  await expect(page.locator('#sVoice option[data-kept]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Get the Lumen narrator/ })).toBeHidden();
+  await expect(text).toContainText('The Lumen narrator is ready');
+  expect(posts).toBe(1);
+  await expect(page.locator('#sVoice option')).toHaveText(['Automatic', 'Lumen narrator · the voice of the Lumen videos', /Microsoft David Desktop/, /Microsoft Hortense Desktop/]);
+  await expect(page.locator('#sVoiceHelp')).toContainText('Automatic uses the Lumen narrator for English briefings');
+  await expect(page.locator('#briefingField')).not.toContainText(/\b(TTS|model|CLI|session|token)\b/);
+
+  await page.locator('#sVoice').selectOption('Lumen narrator');
+  await saveSettings(page);
+  expect(await savedBriefing(page)).toEqual({ voice: 'Lumen narrator', say: {} });
+});

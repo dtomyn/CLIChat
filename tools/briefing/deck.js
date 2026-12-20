@@ -18,6 +18,7 @@ const { scrub } = require('../people');
 const { citePath, outsideRoot } = require('../confine');
 const { DEFAULT_SAY } = require('./say');
 const voiceTools = require('./voice'); // called as voiceTools.x so tests can stand in for the speech engine
+const { NAME: NARRATOR } = require('./narrator');
 const { toVtt, toSrt, slideSeconds, GAP } = require('./captions');
 const { hasPowerPoint } = require('./video');
 const wav = require('./wav');
@@ -159,7 +160,7 @@ function loadPack(pack, root) {
 
 /**
  * build_video_briefing: the briefing script from the status model (or the decisions, or the ten-minute version), narration
- * with Windows speech, then "Briefings/<status date> - <Executive|Team|Decisions>/" (the ten-minute version:
+ * with the Lumen narrator or Windows speech, then "Briefings/<status date> - <Executive|Team|Decisions>/" (the ten-minute version:
  * "Briefings/<date made> - Onboarding <Role>/") with briefing.json, audio/NN.wav, the narrated deck and captions (.vtt,
  * .srt). kind 'onboarding' needs `pack` (a Pack or the path of a saved pack.json) and `root`, and no plan.
  * settings: settings.briefing ({ voice, say }), which older installs don't have.
@@ -171,8 +172,9 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
   if (!root) throw new Error('buildVideoBriefing needs the notebook folder (root) or a plan.');
   const onboarding = kind === 'onboarding' ? loadPack(pack, root) : null; // read first: a bad file stops before any work
   const m = onboarding ? null : await status.buildModel(planFile, { raid, backlog, root, statusDate });
-  // An explicit voice wins. French briefings use the Settings voice only when it is a French one.
-  let useVoice = voice || null;
+  // An explicit voice wins, except the Lumen narrator for French (it only speaks English). French briefings use the
+  // Settings voice only when it is a French one.
+  let useVoice = language === 'fr' && voice === NARRATOR ? null : voice || null;
   let noVoice = NO_FRENCH_VOICE;
   if (!useVoice && language !== 'fr') useVoice = conf.voice || null;
   if (!useVoice && language === 'fr') {
@@ -211,6 +213,7 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
     ? { files: jobs.map((j) => { fs.writeFileSync(j.out, wav.silence(SILENT_SECONDS)); return { out: j.out, seconds: SILENT_SECONDS }; }), warning: noVoice }
     : await voiceTools.synthesise(jobs, { voice: useVoice, fallback: 'silence' });
   briefing.slides.forEach((s, i) => { s.seconds = speech.files[i].seconds; s.audio = `audio/${path.basename(jobs[i].out)}`; });
+  if (!speech.warning && speech.voice) briefing.voice = speech.voice; // the voice that read it (Automatic picks one)
 
   // Without speech the WAVs are silence: the deck then has no narration, only the timings.
   const forDeck = speech.warning ? { ...briefing, slides: briefing.slides.map(({ audio, ...s }) => s) } : briefing;
