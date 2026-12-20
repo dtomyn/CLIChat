@@ -187,6 +187,36 @@ Open questions (asked one at a time; answers recorded here):
   settings, not removed, so they come back when Foundry is set up again. Old chats with a Contoso agent still open and
   can be read. Tests: with a pinned and a recently used Contoso agent and no address, neither is in the sidebar or any
   picker; with an address, both are back.
+- Q3: while Foundry is not set up, what happens when someone sends in an old Contoso chat, or a workflow stage or
+  scheduled prompt that names a Contoso agent runs? **Answer: use the regular twin.**
+  - Each `contoso-*.json` gains `foundry.fallback: "<regular agent id>"` (table below). `lib/server/chat.js`: when the
+    agent has `foundry.agent` and Foundry is not ready, run the turn with
+    `resolveAgentId(foundry.fallback)` instead, on the chat's normal engine. `resolveAgentId` (Phase 1) means a
+    fallback named before a Phase 4 merge still lands on the merged agent. The stored `assistantId` is not changed, so
+    the chat goes back to the Contoso agent once Foundry is set up.
+  - Changing engine already replays the history through `historyPrompt` when the engine has no saved conversation
+    for the chat, so the twin sees the earlier turns. Attached files go to the twin as normal attachments; the
+    `foundry.inputs` rules don't apply.
+  - The reply starts with a note, stored on the message so it stays visible: "Microsoft Foundry isn't set up, so
+    *Schedule Analyst* answered instead of *Schedule Variance (Contoso)*." Workflow stages and scheduled runs put the
+    same line in the stage output and the run record.
+  - Phase 1's check that every retired-agent target is shipped also checks every `foundry.fallback`.
+  - Tests: no address → the turn runs with the fallback's instructions and skills, the note is stored, and
+    `assistantId` is unchanged; with an address → Foundry runs as today; a fallback that names a retired id resolves
+    to its replacement; a workflow stage and a schedule fall back in the same way.
+
+| Contoso agent | Fallback (regular agent, id as it ships today) |
+|---|---|
+| business-requirements-refinement, functional-design, technical-design, story-writing, requirements-traceability | requirements-refiner, functional-designer, technical-designer, story-writer, traceability-analyst |
+| architecture-review, architecture-decision-reuse, technical-inventory-maintenance | architecture-reviewer, adr-advisor, inventory-keeper (all resolve to Architecture Advisor after Phase 4) |
+| gate-pack-assembly | gate-pack-assembler |
+| security-control-mapping, security-documentation, cae-evidence | security-control-mapper, security-documentation, cae-evidence (all resolve to Security Assessor) |
+| schema-mapping | mapping-analyst (resolves to Data Engineer) |
+| interface-documentation | interface-designer |
+| integrated-plan-qa, schedule-variance, delivery-scenario | ask-the-plan (resolves to Schedule Analyst), schedule-analyst, schedule-analyst |
+| program-status-report, raid-capture, ado-to-plan-progress | project-partner |
+| ado-backlog-qa-update | backlog-helper |
+| knowledge-layer, knowledge-publishing-freshness | program-guide (the only regular agent with `program-knowledge` and no other job). Defaults; change on review. |
 
 ## Risks
 - **Merged agents do each job less well.** D8 and Phase 2 address this. Check by running each old agent's starters
