@@ -16,7 +16,7 @@ from scratch.
 | **Name** | Required, up to 40 characters. |
 | **Description** | One line, up to 80 characters (the agent's tagline). |
 | **Instructions** | The system prompt, in plain English. |
-| **Capabilities** (**Lumen only**) | One compact row per skill in `skills/` (emoji, title, description cut to one line, full text on hover) in a short scrolling box. Switched-on ones are listed first, then the rest alphabetically; the order is set when the form opens and after **Draft it**, never on a click. The label shows **· N on**. With more than 10 skills a **Search capabilities** box filters by title or description ("No capabilities match."); Escape clears it. |
+| **Capabilities** (**Lumen only**) | One compact row per skill, built-in (`skills/`) or your own ([101](101-add-your-own-skills.md), marked **Yours**, **Uploaded** or **Team**) (emoji, title, description cut to one line, full text on hover) in a short scrolling box. Switched-on ones are listed first, then the rest alphabetically; the order is set when the form opens and after **Draft it**, never on a click. The label shows **· N on**. With more than 10 skills a **Search capabilities** box filters by title or description ("No capabilities match."); Escape clears it. Under the list, **Add a skill** and **Upload a skill** open the skill editor ([101](101-add-your-own-skills.md)); the new skill is switched on for this agent. |
 | **File access** | **Use my default**, **Just chat**, **Read my files** or **Create & edit files**. |
 | **Starter prompts** | Three inputs, shown as suggestions on home. |
 | **Icon** / **Color** | One of 24 emojis and 7 colours. |
@@ -29,7 +29,7 @@ The fields come in that order: what the agent does first, how it looks last. A l
 ## Behaviour (as implemented)
 - **Draft it** (`POST /api/assistants/draft`, `draftAssistant`) calls the selected engine's `complete` (Claude Code CLI
   if none is set) with the list of skill ids and descriptions, and parses the first `{…}` JSON in the answer. Skills
-  not in `skills/` are dropped. Failure toast: "Could not draft the assistant — try describing it differently."
+  Lumen doesn't have are dropped (your own skills are offered too). Failure toast: "Could not draft the assistant — try describing it differently."
 - **Looks like a prompt** (new agents only, `looksLikePrompt`): on **Create agent**, when no capabilities are on, file
   access is **Use my default**, no starter prompt is filled in and the instructions are 300 characters or fewer and
   start with a task word (Summarize, Write, Turn, Draft, Create, List, … optionally after "Please"), a dialog says
@@ -45,17 +45,23 @@ The fields come in that order: what the agent does first, how it looks last. A l
   the agents the user created unless **Also remove the ones I created** is ticked, and saves a backup first
   ([79](79-backup-and-restore.md)). When a newer Lumen ships a changed
   version of an agent the user customized, the card shows **Update available** ([81](81-update-built-ins.md)).
-- **Skills** (18 shipped, one folder each under `skills/` with `SKILL.md`): Microsoft Project plans, Excel workbooks,
+- **Skills**: the built-in ones (one folder each under `skills/` with `SKILL.md`), then your own from
+  `<data>/skills/my-*/` ([101](101-add-your-own-skills.md)). Built-in: Microsoft Project plans, Excel workbooks,
   Azure DevOps work items & wiki, Meeting → RAID log, AI-assisted delivery lifecycle, Program knowledge layer,
   Requirements traceability, Test design & defect triage, Test automation (Playwright), Change impacts & training,
   Bilingual EN/FR, Release & cutover, Architecture & governance, Security & SA&A, Data engineering, Integration and
-  APIs, Developer workflow, Pipeline and environment readiness.
+  APIs, Developer workflow, Pipeline and environment readiness, Lumen guide, Microsoft 365, Program map, Program
+  onboarding.
 - At each turn `skills.resolve` switches on the agent's skills plus any skill whose `extensions` match an attached,
   pinned or earlier-attached file (`.mpp`/`.xml` → Microsoft Project, `.xlsx`/`.xlsm`/`.csv` → Excel, `.vtt` → RAID,
   `.docx`/`.docm` → program knowledge, `.sql`/`.ddl`, `.yaml`/`.yml`, `.env`/`.properties`).
+- A skill of yours joins by file type only once you confirm it in the skill editor. A new chat accepts at most 5
+  skills besides its agent's, built-in and yours together, and the instructions of your skills that are on in a chat may
+  be 100 KB together ([101](101-add-your-own-skills.md)).
 - `skills.toolConfig` gives no tools in **Just chat**; read tools in **Read my files**; read and write tools in
   **Create & edit files**. Azure DevOps tools load only when a connection is set up (see [37](37-connect-azure-devops.md)).
-  Each skill's text and reference files are added to the system prompt (`promptFor`).
+  It works from each skill's `grants` ([101](101-add-your-own-skills.md)); a built-in skill's come from its
+  `readTools`/`writeTools`. Each skill's text and reference files are added to the system prompt (`promptFor`).
 
 ## Outputs
 - The agent on the Agents page, home row and pill menu; a toast "<name> is ready!" or "Changes saved".
@@ -64,6 +70,8 @@ The fields come in that order: what the agent does first, how it looks last. A l
 - An agent cannot be saved without a name; a drafted agent only contains known skill ids.
 - Which new agents look like a prompt, and the Capabilities order and search: `test/agent-check.test.js`. Compact rows, switched-on first, rows not moving on a click, search and Escape, Draft it's picks first, the count ignoring removed skills: `e2e/agent-builder-guidance.spec.js`. The field order, the Draft it note and both dialog
   buttons, closing the dialog, and Customize never asking: `e2e/agent-builder-guidance.spec.js`.
+- Your own skills in the Capabilities list (marked **Yours** or **Uploaded**) and **Add a skill** switching the new one on:
+  `e2e/user-skills.spec.js`.
 - An agent's skills give its chats the matching tools, limited by the chat's access level: `test/ado-integration.test.js`
   › tool server: read-only chats get read tools only; scheduled runs get no proposals.
 - Attaching or pinning a file of a known type turns its skill on: `test/lifecycle-context.test.js` › pinned context
@@ -76,7 +84,7 @@ The fields come in that order: what the agent does first, how it looks last. A l
 
 ## Limits
 - The builder edits 3 starters; extra starters on an existing agent are kept but not shown.
-- New skills are added as folders on disk; there is no UI to write one.
+- Built-in skills can't be edited here; write or upload a skill of your own instead ([101](101-add-your-own-skills.md)).
 - **Draft it** needs a working AI engine.
 
 ## Source

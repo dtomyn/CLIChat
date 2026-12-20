@@ -21,8 +21,10 @@ doesn't need to be added to an agent.
 - Each chat turn adds the `lumen-guide` skill, which provides the `lumen` tool server.
 - Tools: `lumen_overview` (counts, most used, never-used prompts, categories), `lumen_list_agents` (filter by words
   or skill), `lumen_list_prompts` (filter by words or agent), `lumen_list_workflows`, `lumen_list_schedules`,
-  `lumen_list_skills`, `lumen_get_item` (full agent instructions, prompt wording, workflow stages or schedule)
-  and `lumen_how_to` (searches these intent guides, without their Source sections).
+  `lumen_list_skills` (built-in skills and your own, which are marked as made by the person using this computer),
+  `lumen_get_item` (full agent instructions, prompt wording, workflow stages or schedule)
+  and `lumen_how_to` (searches these intent guides, without their Source sections). The same server has
+  `read_skill_file`, used by your own skills ([101](101-add-your-own-skills.md)).
 - Lifecycle runs (plan 27), read from the saved runs: `lumen_list_runs` (each run's workflow, progress, each stage's
   status in plain words such as "ready to start" or "ready for review", who approved it and whether autopilot did,
   whether the run runs automatically, "waiting for you" stages, its project folder and whether that is this chat's
