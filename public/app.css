@@ -658,6 +658,13 @@ details.advanced[open] summary { margin-bottom: 14px; }
 .map-page .muted { color: var(--muted); }
 .map-head-actions { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .map-error { color: var(--danger); font-size: 14px; margin: 0 2px 14px; }
+.map-folder { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 14px; }
+.map-folder-what { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 320px; }
+.map-folder-what > span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.map-folder-path { font-size: 12.5px; overflow-wrap: anywhere; width: 100%; }
+.map-folder-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.map-folder-note { font-size: 12.5px; margin: 6px 2px 14px; }
+.map-notice { color: var(--warn); font-size: 13.5px; margin: -6px 2px 14px; }
 .map-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
 .map-count { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--text-2); background: var(--panel); border: 1px solid var(--border); cursor: pointer; }
 .map-count b { color: var(--text); font-variant-numeric: tabular-nums; }

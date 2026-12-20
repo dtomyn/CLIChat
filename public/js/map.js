@@ -1,5 +1,5 @@
 // Lumen front-end: Program map page (plan 28). How the requirements, design, stories, tests, plan tasks, RAID items,
-// controls, decisions and work items in the notebook folder refer to each other. Everything shown is worked out by the
+// controls, decisions and work items in a folder (the default notebook, or one chosen on the page) refer to each other. Everything shown is worked out by the
 // server from the files (lib/server/routes/map.js); every link shows the file and cell or heading where it is written.
 import { $, $$, api, baseName, esc, toast } from './utils.js';
 import { S } from './state.js';
@@ -8,6 +8,8 @@ import { icon } from './icons.js';
 import { sendMessage } from './streaming.js';
 import { diffTableHTML } from './runs.js';
 import { draftAgent, staleUpdatePrompt } from './stale-prompt.js';
+import { pickFolder } from './folder.js';
+import { openMenu } from './menu.js';
 
 // The count chips, each filtering the columns to its kinds. Kinds not listed get a chip of their own when present.
 const GROUPS = [
@@ -26,12 +28,45 @@ const plural = (kind) => PLURAL[kind] || kind;
 const LIST_CAP = 200;
 
 // What the page shows, kept while it is drawn again (refreshView in main.js); started over for another folder.
-const blank = () => ({ ws: null, tab: 'map', group: '', q: '', card: null, ripple: null, summary: null, cols: null, gaps: null, stale: null, diffOpen: new Set(), busy: false, error: '' });
+const blank = () => ({ key: null, ws: '', notice: '', tab: 'map', group: '', q: '', card: null, ripple: null, summary: null, cols: null, gaps: null, stale: null, diffOpen: new Set(), busy: false, error: '' });
 const M = blank();
-// The folder the page shows: the one in Settings, or when that is empty the one the server chose (summary.workspace),
-// so a file path built from it is never "/<file>".
+// The folder the page shows: the one chosen on this page (M.ws), else the default notebook as the server resolved it
+// (summary.workspace: the one in Settings, or the server's choice when that is empty or can't be found), so a file path
+// built from it is never "/<file>". Before the first answer an empty workspace= asks the server for the default.
 const folderOf = () => M.ws || M.summary?.workspace || '';
 const qs = (extra = '') => `?workspace=${encodeURIComponent(folderOf())}${extra}`;
+
+// The page's own choice of folder, kept in this browser only: choosing one never changes the default notebook in Settings.
+const CHOICE_KEY = 'lumen-map-folder';
+const normFolder = (p) => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+const sameFolder = (a, b) => !!a && !!b && normFolder(a) === normFolder(b);
+const storedFolder = () => { try { return localStorage.getItem(CHOICE_KEY) || ''; } catch { return ''; } };
+// A stored folder that couldn't be used on this visit (a drive or VPN not connected): the page shows the default
+// notebook until Lumen is opened again, and the choice is kept so it is tried again then.
+let unavailable = '';
+// The folder chosen on this page, if any. One that has since become the default notebook is the default again.
+function chosenFolder() {
+  const p = storedFolder();
+  if (p && sameFolder(p, S.settings?.workspace)) { try { localStorage.removeItem(CHOICE_KEY); } catch { /* */ } return ''; }
+  return p && !sameFolder(p, unavailable) ? p : '';
+}
+// Each load() counts; only the latest may write what it fetched, so a folder changed or checked again while an
+// earlier answer is on its way never gets that earlier folder's card, ripple or gaps.
+let loadRun = 0;
+// What the page is showing: a chosen folder, or the default notebook (started over when Settings changes it).
+const keyOf = (chosen) => (chosen ? `chosen:${chosen}` : `notebook:${S.settings?.workspace || ''}`);
+// Shows `p` (or the default notebook for '') and remembers the choice; `notice` says why, when it wasn't the person's
+// click. With `keep`, the stored choice stays (the folder could not be used just now).
+function setFolder(p, notice = '', { keep = false } = {}) {
+  const chosen = p && !sameFolder(p, S.settings?.workspace) ? p : '';
+  if (!keep) {
+    unavailable = '';
+    try { if (chosen) localStorage.setItem(CHOICE_KEY, chosen); else localStorage.removeItem(CHOICE_KEY); } catch { /* no storage: this visit only */ }
+  }
+  Object.assign(M, blank(), { key: keyOf(chosen), ws: chosen, notice, busy: true });
+  draw();
+  return load(true);
+}
 
 function ago(iso) {
   const t = Date.parse(iso);
@@ -61,8 +96,8 @@ const lookBtn = (id, title) => `<button class="link map-look" data-map-look="${e
 async function renderMapPage() {
   const opening = S.view !== 'map';
   S.view = 'map'; setNav('map');
-  const ws = S.settings?.workspace || '';
-  if (M.ws !== ws) Object.assign(M, blank(), { ws });
+  const chosen = chosenFolder(), key = keyOf(chosen);
+  if (M.key !== key) Object.assign(M, blank(), { key, ws: chosen });
   // Opening the page checks the folder again (only changed files are read); a redraw uses what is already here.
   const start = !M.busy && (opening || !M.summary);
   if (start) M.busy = true; // drawn as "Checking the files…" until load() answers
@@ -71,24 +106,32 @@ async function renderMapPage() {
 }
 
 async function load(rebuild) {
-  const ws = M.ws;
+  const ws = M.ws, run = ++loadRun;
+  const mine = () => run === loadRun && M.ws === ws;
   M.busy = true; M.error = ''; drawHead();
   try {
     const summary = rebuild ? await api(`/api/map/build${qs()}`, { method: 'POST' }) : await api(`/api/map${qs()}`);
-    if (M.ws !== ws) return;
+    if (!mine()) return;
     M.summary = summary;
     const cols = await api(`/api/map/columns${qs()}`);
-    if (M.ws !== ws) return;
+    if (!mine()) return;
     Object.assign(M, { cols, gaps: null });
-    if (M.card?.node) M.card = await api(`/api/map/node${qs(`&id=${encodeURIComponent(M.card.node.id)}`)}`);
-    if (M.ripple?.start) M.ripple = await api(`/api/map/ripple${qs(`&id=${encodeURIComponent(M.ripple.start.id)}`)}`);
-    if (M.tab === 'gaps') M.gaps = await api(`/api/map/findings${qs()}`);
+    if (M.card?.node) { const card = await api(`/api/map/node${qs(`&id=${encodeURIComponent(M.card.node.id)}`)}`); if (!mine()) return; M.card = card; }
+    if (M.ripple?.start) { const r = await api(`/api/map/ripple${qs(`&id=${encodeURIComponent(M.ripple.start.id)}`)}`); if (!mine()) return; M.ripple = r; }
+    if (M.tab === 'gaps') { const gaps = await api(`/api/map/findings${qs()}`); if (!mine()) return; M.gaps = gaps; }
     await loadStale(ws);
   } catch (e) {
-    if (M.ws === ws) M.error = e.message;
+    // A chosen folder that can't be used now (moved, renamed, a drive or VPN not connected): the default notebook for
+    // this visit, saying so, rather than showing nothing or another project without a word. The choice is kept, so
+    // the folder is tried again the next time Lumen is opened.
+    if (mine() && ws && e.data?.folderProblem) {
+      unavailable = ws;
+      return setFolder('', `${e.message} The page shows your default notebook for now and tries that folder again the next time you open Lumen. To stop, choose your default notebook under Change folder.`, { keep: true });
+    }
+    if (mine()) M.error = e.message;
   } finally {
-    if (M.ws === ws) M.busy = false;
-    if (S.view === 'map' && M.ws === ws) draw();
+    if (mine()) M.busy = false;
+    if (S.view === 'map' && mine()) draw();
   }
 }
 
@@ -108,13 +151,47 @@ function headHTML() {
   return `<span class="muted" id="mapChecked">${checked}</span><button class="btn soft sm" data-map-check ${M.busy ? 'disabled' : ''}>${icon('refresh')}Check again</button>`;
 }
 
+// Which folder is mapped, whether it is the default notebook, and the way to change it.
+function folderHTML() {
+  const shown = folderOf(), mine = !!M.ws, home = S.settings?.workspace || '';
+  const name = baseName(shown) || 'your default notebook';
+  // The default notebook in Settings can't be found, so the server showed the folder it uses when none is set.
+  const moved = !mine && home && M.summary?.workspace && !sameFolder(home, M.summary.workspace);
+  return `<div class="map-folder" id="mapFolder">
+      <div class="map-folder-what">${icon('folder')}<span>Mapping <b class="map-folder-name" title="${esc(shown)}">${esc(name)}</b> <span class="badge${mine ? ' accent' : ''}">${mine ? 'Chosen on this page' : 'Default notebook'}</span>${shown ? `<span class="muted map-folder-path">${esc(shown)}</span>` : ''}</span></div>
+      <div class="map-folder-actions"><button class="btn soft sm" data-map-folder aria-haspopup="menu">${icon('folder')}Change folder…</button>${mine ? `<button class="btn ghost sm" data-map-default>Back to default notebook</button>` : ''}</div>
+    </div>
+    <p class="muted map-folder-note">Each chat answers from the map of its own project folder, so this page and a chat can show different projects. Choosing a folder here doesn't change your default notebook.</p>
+    ${moved ? `<p class="map-notice">Your default notebook ${esc(home)} can't be found, so the page shows ${esc(M.summary.workspace)}. Change it in Settings, or choose a folder here.</p>` : ''}
+    ${M.notice ? `<p class="map-notice">${esc(M.notice)}</p>` : ''}`;
+}
+
+// "Change folder…": the default notebook, the folders of recent chats and the other folders from Settings, then the
+// folder picker. Only what this page shows changes.
+async function folderMenu(btn) {
+  let offered = { notebook: '', folders: [] };
+  try { offered = await api('/api/map/folders'); } catch { /* the default and the picker still work */ }
+  const shown = folderOf(), notebook = offered.notebook || (!M.ws ? shown : '') || S.settings?.workspace || '';
+  const item = (p, hint) => ({ icon: 'folder', label: baseName(p), hint, selected: sameFolder(p, shown), run: () => (sameFolder(p, shown) ? null : setFolder(sameFolder(p, notebook) ? '' : p)) });
+  const chats = offered.folders.filter((f) => f.from === 'chat'), others = offered.folders.filter((f) => f.from === 'other');
+  const items = [{ heading: 'Default notebook' }, { ...item(notebook, notebook), selected: !M.ws, run: () => (M.ws || storedFolder() ? setFolder('') : null) }];
+  if (chats.length) items.push({ heading: 'Folders of recent chats' }, ...chats.map((f) => item(f.path, f.chat ? `${f.path} · ${f.chat}` : f.path)));
+  if (others.length) items.push({ heading: 'Other folders from Settings' }, ...others.map((f) => item(f.path, f.path)));
+  if (M.ws && !offered.folders.some((f) => sameFolder(f.path, M.ws))) items.push({ heading: 'Chosen on this page' }, item(M.ws, M.ws));
+  items.push({ sep: true }, { icon: 'plus', label: 'Choose another folder…', hint: 'Browse for any folder on this computer', run: async () => {
+    const p = await pickFolder(shown || undefined, { title: 'Choose a folder to map', sub: 'The Program map shows how the IDs in this folder refer to each other. Your default notebook stays the same.', action: 'Map this folder' });
+    if (p) setFolder(p);
+  } });
+  openMenu(btn, items, { title: 'Map which folder?' });
+}
+
 function draw() {
-  const folder = baseName(M.ws || M.summary?.workspace || '') || 'your notebook';
   $('#view').innerHTML = `<div class="page"><div class="page-inner map-page">
-    <div class="page-head"><div><h1>Program map</h1><p>How the requirements, design, stories, tests, plan tasks, RAID items, controls and decisions in <b>${esc(folder)}</b> refer to each other, with the file and cell or heading where each link is written.</p></div>
+    <div class="page-head"><div><h1>Program map</h1><p>How the requirements, design, stories, tests, plan tasks, RAID items, controls and decisions in a folder refer to each other, with the file and cell or heading where each link is written.</p></div>
       <div class="map-head-actions" id="mapHead">${headHTML()}</div></div>
+    ${folderHTML()}
     ${M.error ? `<p class="map-error">${esc(M.error)}</p>` : ''}
-    ${M.summary?.capped ? `<p class="muted map-capped">This folder has more than ${M.summary.capped.read.toLocaleString('en-US')} files; the map covers the first ${M.summary.capped.read.toLocaleString('en-US')}.</p>` : ''}
+    ${M.summary?.capped ? `<p class="muted map-capped">${M.summary.capped.stopped ? `This folder is very large (more than ${M.summary.capped.stopped.toLocaleString('en-US')} files), so Lumen looked through only part of it. Map the project's own folder for a complete map.` : `This folder has more than ${M.summary.capped.read.toLocaleString('en-US')} files; the map covers the first ${M.summary.capped.read.toLocaleString('en-US')}.`}</p>` : ''}
     ${M.summary ? `<div class="map-counts">${countsHTML()}</div>
     <div class="tabs"><button class="tab${M.tab === 'map' ? ' active' : ''}" data-map-tab="map">Map</button><button class="tab${M.tab === 'stale' ? ' active' : ''}" data-map-tab="stale">Possibly out of date${staleTotal() ? ` <span class="badge">${staleTotal()}</span>` : ''}</button><button class="tab${M.tab === 'gaps' ? ' active' : ''}" data-map-tab="gaps">Gaps${gapCount() ? ` <span class="badge">${gapCount()}</span>` : ''}</button></div>
     <div id="mapBody">${M.tab === 'gaps' ? gapsHTML() : M.tab === 'stale' ? staleHTML() : mapTabHTML()}</div>` : `<div class="conv-empty">${M.busy ? '<span class="spinner" style="width:18px;height:18px"></span>' : 'Nothing to show yet.'}</div>`}
@@ -295,32 +372,33 @@ async function loadStale(ws = M.ws) {
   const r = await api(`/api/map/stale${qs()}`);
   if (M.ws !== ws) return;
   M.stale = r;
-  // The rail badge counts the folder in Settings (or the server's choice when that is empty): only that one sets it.
-  if ((ws || M.summary?.workspace || '') === (S.settings?.workspace || M.summary?.workspace || '')) setMapBadge(staleTotal());
+  // The rail badge counts the default notebook (or the server's choice when Settings has none): only that one sets it,
+  // so a folder chosen on this page never changes it.
+  if (!ws) setMapBadge(staleTotal());
 }
 
 // A person says these links still hold: recorded as checked ("reviewed", with their name from Settings).
 async function markChecked(keys) {
   if (!keys.length) return;
   try {
-    await api('/api/map/checked', { method: 'POST', body: { workspace: M.ws, keys, how: 'reviewed' } });
+    await api('/api/map/checked', { method: 'POST', body: { workspace: folderOf(), keys, how: 'reviewed' } });
     await loadStale();
   } catch (e) { toast(e.message, 'alert'); return; }
   if (S.view === 'map') draw();
 }
 
-// A new chat in the notebook folder that can edit files, with the agent for the item's kind, the file that changed and
+// A new chat in the folder the page shows (so the AI sees the same files) that can edit files, with the agent for the item's kind, the file that changed and
 // the item's file attached, and the message built in code (stale-prompt.js). The update arrives as an Approve card.
 function draftUpdate(g, item) {
   const files = [...new Set([g.source.file, item.file].filter(Boolean))];
   const want = draftAgent(item), agent = S.assistants.some((a) => a.id === want) ? want : 'lumen';
   S.draft = { text: '', attachments: [], assistantId: agent, access: 'edit' };
   S.current = null; S.view = 'home';
-  sendMessage({ text: staleUpdatePrompt(g, item), attachments: files.map((f) => ({ name: baseName(f), path: fullPath(f) })), assistantId: agent, access: 'edit', skills: ['program-map'] });
+  sendMessage({ text: staleUpdatePrompt(g, item), attachments: files.map((f) => ({ name: baseName(f), path: fullPath(f) })), assistantId: agent, access: 'edit', skills: ['program-map'], workspace: folderOf() });
 }
 
 // ---------- the rail badge ----------
-// How many references in the notebook folder may be out of date. Polled every minute (main.js), like the Lifecycle badge.
+// How many references in the default notebook may be out of date (not a folder chosen on the page). Polled every minute (main.js), like the Lifecycle badge.
 function setMapBadge(n) {
   const el = $('#mapBadge');
   if (!el) return;
@@ -348,7 +426,7 @@ async function ripple() {
   drawCard();
 }
 
-// A new chat with Lumen that asks what would be affected, with the file that defines the item attached and the
+// A new chat with Lumen, in the folder the page shows, that asks what would be affected, with the file that defines the item attached and the
 // program map tools turned on (an edited Lumen agent may not have them), as Draft an update does.
 function ask() {
   const n = M.card?.node; if (!n) return;
@@ -356,14 +434,16 @@ function ask() {
   const attachments = file ? [{ name: baseName(file), path: fullPath(file) }] : [];
   S.draft = { text: '', attachments: [], assistantId: 'lumen', access: null };
   S.current = null; S.view = 'home';
-  sendMessage({ text: `What would be affected if ${label(n.id, n.title)} changed? Use the program map.`, attachments, assistantId: 'lumen', skills: ['program-map'] });
+  sendMessage({ text: `What would be affected if ${label(n.id, n.title)} changed? Use the program map.`, attachments, assistantId: 'lumen', skills: ['program-map'], workspace: folderOf() });
 }
 
 function bind() {
   const view = $('#view');
   view.onclick = async (e) => {
-    const t = e.target.closest('[data-map-check],[data-map-group],[data-map-tab],[data-map-search],[data-map-look],[data-map-open],[data-map-ripple],[data-map-ask],[data-stale-diff],[data-stale-ok],[data-stale-draft],[data-stale-all],[data-stale-edited],.map-chip');
+    const t = e.target.closest('[data-map-folder],[data-map-default],[data-map-check],[data-map-group],[data-map-tab],[data-map-search],[data-map-look],[data-map-open],[data-map-ripple],[data-map-ask],[data-stale-diff],[data-stale-ok],[data-stale-draft],[data-stale-all],[data-stale-edited],.map-chip');
     if (!t) return;
+    if (t.matches('[data-map-folder]')) return folderMenu(t);
+    if (t.matches('[data-map-default]')) return setFolder('');
     if (t.matches('[data-map-check]')) return load(true);
     if (t.dataset.mapGroup) { M.group = M.group === t.dataset.mapGroup ? '' : t.dataset.mapGroup; M.tab = 'map'; return draw(); }
     if (t.dataset.mapTab) {
@@ -379,7 +459,7 @@ function bind() {
       return;
     }
     if (t.matches('[data-map-search]')) return lookup($('#mapSearch')?.value || '');
-    if (t.dataset.mapOpen) return api('/api/folder/open', { method: 'POST', body: { path: t.dataset.mapOpen, workspace: M.ws } }).catch((err) => toast(err.message, 'alert'));
+    if (t.dataset.mapOpen) return api('/api/folder/open', { method: 'POST', body: { path: t.dataset.mapOpen, workspace: folderOf() } }).catch((err) => toast(err.message, 'alert'));
     if (t.matches('[data-map-ripple]')) return ripple();
     if (t.matches('[data-map-ask]')) return ask();
     const groups = M.stale?.groups || [];

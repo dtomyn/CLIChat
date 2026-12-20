@@ -83,7 +83,7 @@ async function fixtureFolder() {
 test.after(() => { if (fixture) fs.rmSync(fixture.root, { recursive: true, force: true }); });
 
 test('EXTRACTORS are tried in the planned order', () => {
-  assert.deepEqual(EXTRACTORS.map((e) => e.name), ['trm', 'plan', 'raid', 'sctm', 'tests', 'backlog', 'cia', 'adr', 'openapi', 'text', 'sheet']);
+  assert.deepEqual(EXTRACTORS.map((e) => e.name), ['trm', 'plan', 'raid', 'sctm', 'tests', 'backlog', 'cia', 'adr', 'openapi', 'text', 'pdf', 'sheet']);
 });
 
 test('builds from the aidlc sample', async () => {
@@ -196,6 +196,138 @@ test('unreadableFile', async () => {
   assert.ok(errors.some((e) => e.file === 'Broken.docx' && e.message));
   assert.ok(!index.files['Design.md'].error);
   assert.ok(index.nodes['FD-900']);
+});
+
+// ------------------------------------------------------------------ PDFs
+const { makePdf } = require('./helpers/make-pdf');
+const { markdownToDocx: toDocx } = require('../tools/md-export');
+const { LIMIT } = require('../tools/program-map/build');
+const pdfFolder = (t) => { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-pdf-')); t.after(() => fs.rmSync(root, { recursive: true, force: true })); return root; };
+
+test('PDF: headings in a larger font define, every link has its page', async (t) => {
+  const root = pdfFolder(t);
+  fs.writeFileSync(path.join(root, 'Functional design.pdf'), makePdf([
+    [{ text: 'Functional design', size: 20 }, { text: 'Covers BR-001 overall.' }, { text: 'FD-012 Photo upload', size: 15 }, { text: 'Lets a field worker attach a photo.' }, { text: 'Traces to BR-001 and BR-002.' }],
+    [{ text: 'US-031 Upload story', size: 15 }, { text: 'Built on FD-012 and tested by TC-101.' }],
+  ]));
+  const { index, errors } = await build(root, { previous: null });
+  assert.deepEqual(errors, []);
+  assert.equal(index.files['Functional design.pdf'].extractor, 'pdf');
+  const fd = index.nodes['FD-012'];
+  assert.equal(fd.kind, 'Functional design');
+  assert.equal(fd.title, 'Photo upload');
+  assert.equal(fd.defs[0].at, 'FD-012 Photo upload (page 1)');
+  assert.equal(fd.defs[0].heading, 'FD-012 Photo upload');
+  assert.ok(fd.defs[0].hash, 'a definition carries its fingerprint');
+  assert.match(fd.defs[0].body, /field worker/);
+  const link = (from, to) => index.edges.find((e) => e.from === from && e.to === to);
+  assert.equal(link('FD-012', 'BR-002').site.at, 'FD-012 Photo upload (page 1)');
+  assert.equal(link('DOC:Functional design.pdf', 'BR-001').site.heading, 'Functional design', 'text above any ID heading is the document\'s');
+  const story = link('US-031', 'FD-012');
+  assert.equal(story.site.at, 'US-031 Upload story (page 2)');
+  assert.equal(story.site.heading, 'US-031 Upload story');
+  assert.ok(link('US-031', 'TC-101'));
+});
+
+test('PDF: a copy saved beside its Word document is not read, so nothing is defined twice', async (t) => {
+  const root = pdfFolder(t);
+  fs.writeFileSync(path.join(root, 'Design.docx'), await toDocx('## FD-012 Photo upload\n\nTraces to BR-001.\n'));
+  fs.writeFileSync(path.join(root, 'Design.pdf'), makePdf([[{ text: 'FD-012 Photo upload', size: 15 }, { text: 'Traces to BR-001.' }]]));
+  fs.writeFileSync(path.join(root, 'Notes.txt'), 'Notes: FD-020 needs a look.\n');
+  fs.writeFileSync(path.join(root, 'Notes.pdf'), makePdf([[{ text: 'FD-020 Sign in', size: 15 }, { text: 'People sign in with their work account.' }]]));
+  const { index } = await build(root, { previous: null });
+  assert.equal(index.files['Design.pdf'].superseded, 'Design.docx');
+  assert.equal(index.nodes['FD-012'].defs.length, 1);
+  assert.equal(index.nodes['FD-012'].defs[0].file, 'Design.docx');
+  assert.equal(index.files['Notes.pdf'].extractor, 'pdf', 'a text file of the same name is no source of a PDF');
+  assert.ok(index.nodes['FD-020'].defs.length);
+});
+
+test('PDF: moving between a Word document and its PDF is not a change', async (t) => {
+  const root = pdfFolder(t);
+  const pdfFile = path.join(root, 'Design.pdf'), wordFile = path.join(root, 'Design.docx');
+  fs.writeFileSync(pdfFile, makePdf([[{ text: 'FD-012 Photo upload', size: 15 }, { text: 'Lets a field worker attach a photo,', size: 11 }, { text: 'up to 10 MB.' }]]));
+  const first = await build(root, { previous: null });
+  assert.equal(first.index.nodes['FD-012'].defs[0].file, 'Design.pdf');
+  fs.writeFileSync(wordFile, await toDocx('## FD-012 Photo upload\n\nLets a field worker attach a photo, up to 10 MB.\n'));
+  const second = await build(root, { previous: first.index });
+  assert.equal(second.index.files['Design.pdf'].superseded, 'Design.docx');
+  assert.deepEqual(second.definitionChanges, [], 'the Word document added: FD-012 is not reported as changed or gone');
+  fs.rmSync(wordFile);
+  const third = await build(root, { previous: second.index });
+  assert.equal(third.index.files['Design.pdf'].extractor, 'pdf');
+  assert.deepEqual(third.definitionChanges, [], 'the Word document removed: FD-012 is read from the PDF again, not gone');
+});
+
+test('PDF: Word heading sizes and numbers', async (t) => {
+  // Word's own styles: 11 pt body, 16 pt Heading 1, 13 pt Heading 2, 12 pt Heading 3; numbered headings keep their number.
+  const root = pdfFolder(t);
+  fs.writeFileSync(path.join(root, 'FRD.pdf'), makePdf([[
+    { text: '1 Functional design', size: 16 }, { text: 'Covers the portal.', size: 11 },
+    { text: '1.1 FD-001 Sign in', size: 13 }, { text: 'Users sign in with their account.', size: 11 },
+    { text: '1.1.1 FD-002 Password reset', size: 12 }, { text: 'Implements REQ-002.', size: 11 },
+    { text: '2.3. FD-003 Logout', size: 13 }, { text: 'Ends the visit.', size: 11 },
+  ]]));
+  const { index } = await build(root, { previous: null });
+  for (const id of ['FD-001', 'FD-002', 'FD-003']) assert.equal(index.nodes[id]?.defs.length, 1, id);
+  assert.equal(index.nodes['FD-002'].title, 'Password reset');
+  assert.ok(index.edges.some((e) => e.from === 'FD-002' && e.to === 'REQ-002'), 'REQ-002 is FD-002\'s, not FD-001\'s');
+  assert.ok(!index.edges.some((e) => e.from === 'FD-001' && e.to === 'FD-002'), 'a Heading 3 is a definition, not a mention');
+});
+
+test('PDF: running headers, footers and page numbers are left out', async (t) => {
+  const root = pdfFolder(t);
+  const footer = (n, of) => ({ text: `FD design v1.3 - Page ${n} of ${of}`, size: 9, y: 40 });
+  const write = (pages) => fs.writeFileSync(path.join(root, 'Design.pdf'), makePdf(pages));
+  write([
+    [{ text: 'FD-012 Photo upload', size: 15 }, { text: 'Lets a field worker attach a photo.' }, footer(1, 2)],
+    [{ text: 'Traces to BR-001.' }, { text: '2', size: 9, y: 20 }, footer(2, 2)],
+  ]);
+  const first = await build(root, { previous: null });
+  const def = first.index.nodes['FD-012'].defs[0];
+  assert.doesNotMatch(def.body, /Page|v1\.3/);
+  assert.match(def.body, /Traces to BR-001/);
+  write([
+    [{ text: 'FD-012 Photo upload', size: 15 }, { text: 'Lets a field worker attach a photo.' }, footer(1, 3)],
+    [{ text: 'Traces to BR-001.' }, { text: '2', size: 9, y: 20 }, footer(2, 3)],
+    [{ text: 'FD-013 Payment', size: 15 }, { text: 'Takes the fee.' }, footer(3, 3)],
+  ]);
+  const second = await build(root, { previous: first.index });
+  assert.equal(second.index.nodes['FD-012'].defs[0].hash, def.hash, 'a new page changes no section by its footer');
+});
+
+test('PDF: the reader lets the server answer between pages', async (t) => {
+  const root = pdfFolder(t);
+  const pages = Array.from({ length: 300 }, (_, i) => Array.from({ length: 30 }, (__, j) => ({ text: `Line ${j} of page ${i} mentions FD-${i}.` })));
+  const file = path.join(root, 'Long.pdf');
+  fs.writeFileSync(file, makePdf(pages));
+  let ticks = 0;
+  const timer = setInterval(() => { ticks++; }, 1);
+  try { await require('../tools/pdf').readLines(file); } finally { clearInterval(timer); }
+  assert.ok(ticks > 10, `timers ran ${ticks} times while 300 pages were read`);
+});
+
+test('a folder with very many files: the walk stops and says so, and keeps what it read before', async (t) => {
+  const root = pdfFolder(t);
+  for (let i = 0; i < 30; i++) fs.writeFileSync(path.join(root, `n${String(i).padStart(2, '0')}.md`), `## FD-${100 + i} Item\n`);
+  const limit = { ...LIMIT, walk: 10 };
+  const first = await build(root, { previous: null, limit });
+  assert.equal(first.index.capped.stopped, 10);
+  assert.ok(first.errors.some((e) => /stopped looking after the first 10/.test(e.message)));
+  const all = await build(root, { previous: null });
+  const second = await build(root, { previous: all.index, limit });
+  assert.deepEqual(second.removed, [], 'files the stopped walk did not reach are not counted as removed');
+  assert.equal(Object.keys(second.index.files).length, 30);
+});
+
+test('PDF: one with no text (a scanned image) is listed as unreadable', async (t) => {
+  const root = pdfFolder(t);
+  fs.writeFileSync(path.join(root, 'Scan.pdf'), makePdf([[]]));
+  fs.writeFileSync(path.join(root, 'Not really.pdf'), 'not a pdf');
+  const { index, errors } = await build(root, { previous: null });
+  assert.match(index.files['Scan.pdf'].error, /no text to read/);
+  assert.match(index.files['Not really.pdf'].error, /could not be read as a PDF/);
+  assert.equal(errors.length, 2);
 });
 
 test('index survives a reload', async () => {

@@ -22,11 +22,12 @@ const snapshot = require('../snapshot');
 const controls = require('../controls');
 const store = require('./store');
 const changes = require('./changes');
-const { EXTRACTORS, sniff, docNode, node, fingerprintRows, TEXT, WORKBOOK } = require('./extractors');
+const { EXTRACTORS, sniff, docNode, node, fingerprintRows, TEXT, PDF, WORKBOOK } = require('./extractors');
 const ids = require('../ids');
 
-const EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.docx', '.docm', '.xlsx', '.xlsm', '.csv', '.xml', '.yaml', '.yml', '.json']);
+const EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.docx', '.docm', '.pdf', '.xlsx', '.xlsm', '.csv', '.xml', '.yaml', '.yml', '.json']);
 const LIMIT = { files: 2000, bytes: 20 * 2 ** 20 };
+const WORD = new Set(['.docx', '.docm']);
 const MAX_DEPTH = 10;
 const PROPOSED = /\(proposed\)(\s*\(\d+\))?\s*$/i;
 // "X (updated)" and "X (updated) (2)" (a second copy saved beside the first) are both later versions of "X".
@@ -37,17 +38,34 @@ const RACY_MS = 2000;
 const key = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
 const isOwn = (rel) => !path.isAbsolute(rel); // index.files keys: relative inside the notebook, absolute elsewhere
 
-// Every file under `dir` (dot folders, Office lock files and node_modules left out; a link leading out is skipped).
-function walk(top, dir = top, depth = 0, out = []) {
-  if (depth > MAX_DEPTH) return out;
-  let entries; try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
-  for (const e of entries) {
-    if (e.name.startsWith('.') || e.name.startsWith('~$') || e.name === 'node_modules') continue;
-    const f = path.join(dir, e.name);
-    if (e.isSymbolicLink() && outsideRoot(top, f)) continue;
-    let st; try { st = fs.statSync(f); } catch { continue; }
-    if (st.isDirectory()) walk(top, f, depth + 1, out); else if (st.isFile()) out.push({ full: f, size: st.size, mtimeMs: st.mtimeMs });
+// The most files a walk looks at. A folder chosen on the Program map page can be any folder (a whole user folder holds
+// hundreds of thousands), so the walk stops here and says so rather than listing them all.
+const WALK_MAX = 20000;
+const WALK_STEP = 200; // entries looked at between waits, so the server keeps answering during a long walk
+const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * Every file under `top` (dot folders, Office lock files and node_modules left out; a link leading out is skipped), at
+ * most `max`: the list has `stopped: max` when there were more. Waits a turn every few hundred entries.
+ */
+async function walk(top, max = WALK_MAX) {
+  const out = [];
+  let seen = 0;
+  async function visit(dir, depth) {
+    if (depth > MAX_DEPTH || out.stopped) return;
+    let entries; try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (out.stopped) return;
+      if (e.name.startsWith('.') || e.name.startsWith('~$') || e.name === 'node_modules') continue;
+      if (++seen % WALK_STEP === 0) await nextTurn();
+      const f = path.join(dir, e.name);
+      if (e.isSymbolicLink() && outsideRoot(top, f)) continue;
+      let st; try { st = fs.statSync(f); } catch { continue; }
+      if (st.isDirectory()) await visit(f, depth + 1);
+      else if (st.isFile()) { if (out.length >= max) { out.stopped = max; return; } out.push({ full: f, size: st.size, mtimeMs: st.mtimeMs }); }
+    }
   }
+  await visit(top, 0);
   return out;
 }
 
@@ -74,6 +92,21 @@ function supersededBy(files) {
     if (g.length < 2 || !g.some((f) => f.rank)) continue;
     const newest = g.reduce((a, b) => (b.mtimeMs > a.mtimeMs || (b.mtimeMs === a.mtimeMs && b.rank > a.rank) ? b : a));
     for (const f of g) if (f !== newest) out.set(f.full, newest.full);
+  }
+  // A PDF saved from a Word document in the same folder ("Design.pdf" beside "Design.docx", or beside its "(updated)"
+  // copy) is a copy of it: only the document is read, so its IDs are not defined twice. Only Word documents count (a
+  // "Design.txt" of notes is no source of "Design.pdf"), and only ones small enough to be read.
+  const sources = new Map(); // folder + stem without "(updated)" → the document read for it
+  for (const f of files) {
+    const ext = path.extname(f.full);
+    if (!WORD.has(ext.toLowerCase()) || out.has(f.full) || !(f.size <= LIMIT.bytes)) continue;
+    sources.set(key(path.join(path.dirname(f.full), path.basename(f.full, ext).replace(UPDATED, ''))), f.full);
+  }
+  for (const f of files) {
+    const ext = path.extname(f.full);
+    if (ext.toLowerCase() !== PDF || out.has(f.full)) continue;
+    const doc = sources.get(key(path.join(path.dirname(f.full), path.basename(f.full, ext).replace(UPDATED, ''))));
+    if (doc) out.set(f.full, doc);
   }
   return out;
 }
@@ -150,6 +183,10 @@ async function readFiles(root, { list, context, tops, prevFiles, prevBuiltAt, li
     capped = { read: limit.files, total: candidates.length };
     cut = candidates.slice(limit.files);
     candidates = candidates.slice(0, limit.files);
+  }
+  if (list.stopped) {
+    errors.push({ file: citePath(root, root) || '.', message: `This folder holds more than ${list.stopped.toLocaleString('en-US')} files, so Lumen stopped looking after the first ${list.stopped.toLocaleString('en-US')}. Map the project's own folder for a complete map.` });
+    capped = { ...(capped || { read: candidates.length, total: candidates.length }), stopped: list.stopped };
   }
   const older = supersededBy(candidates);
 
@@ -228,6 +265,8 @@ async function readFiles(root, { list, context, tops, prevFiles, prevBuiltAt, li
     const fresh = await extract(f, rel, fp.hash, base);
     files[rel] = fresh.error ? failed(rel, base, fresh.error, fp.hash) : fresh;
   }
+  // A walk that stopped early did not look at every file: one read before and not reached now is kept, not removed.
+  if (list.stopped) for (const [rel, prev] of Object.entries(prevFiles)) if (!files[rel] && !prev.superseded) files[rel] = prev;
   const removed = Object.keys(prevFiles).filter((rel) => !files[rel]);
 
   // An SCTM's links also depend on other files: the design documents its references name and the evidence files it
@@ -268,7 +307,7 @@ async function build(root, { folders = [], previous = store.load(root), limit = 
   const prevIndex = previous && previous.version === store.VERSION && previous.files ? previous : null;
   // An older map may hold entries of other folders (absolute paths): they are not the notebook's own, so not kept.
   const prevFiles = prevIndex ? Object.fromEntries(Object.entries(prevIndex.files).filter(([rel]) => isOwn(rel))) : {};
-  const ownList = walk(root);
+  const ownList = await walk(root, limit.walk || WALK_MAX);
   const mine = await readFiles(root, { list: ownList, context: ownList, tops: [root], prevFiles, prevBuiltAt: prevIndex ? Date.parse(prevIndex.builtAt) : NaN, limit });
   const ownMerged = merge(mine.files);
   const own = { version: store.VERSION, root, folders: [], builtAt: new Date(started).toISOString(), files: mine.files, nodes: ownMerged.nodes, edges: ownMerged.edges, ...(mine.capped ? { capped: mine.capped } : {}) };
@@ -278,7 +317,7 @@ async function build(root, { folders = [], previous = store.load(root), limit = 
   // Other folders: only their files outside the notebook (one nested in the other is read once, as the notebook's).
   const seen = new Set(ownList.map((f) => key(f.full)));
   const otherList = [];
-  for (const top of extra) for (const f of walk(top)) if (!seen.has(key(f.full)) && outsideRoot(root, f.full)) { seen.add(key(f.full)); otherList.push(f); }
+  for (const top of extra) for (const f of await walk(top, limit.walk || WALK_MAX)) if (!seen.has(key(f.full)) && outsideRoot(root, f.full)) { seen.add(key(f.full)); otherList.push(f); }
   const cacheKey = [root, ...extra].map(key).join('\n');
   const cached = otherCache.get(cacheKey);
   const theirs = await readFiles(root, {
@@ -314,4 +353,4 @@ async function refresh(root, opts) {
   return r;
 }
 
-module.exports = { build, refresh, EXTENSIONS, LIMIT, UPDATED };
+module.exports = { build, refresh, EXTENSIONS, LIMIT, UPDATED, WALK_MAX };

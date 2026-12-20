@@ -27,12 +27,14 @@ const backlog = require('../backlog');
 const change = require('../change');
 const governance = require('../governance');
 const openapi = require('../openapi');
+const pdf = require('../pdf');
 const { fingerprint, rowText } = require('./changes');
 
 const KIND = { ...Object.fromEntries(ids.FAMILIES.map((f) => [f.family, f.kind])), DOC: 'Document', CIA: 'Change impact', OTHER: 'Item' };
 const EXTERNAL = new Set(ids.FAMILIES.filter((f) => f.external).map((f) => f.family));
 const WORKBOOK = new Set(['.xlsx', '.xlsm', '.csv']);
 const TEXT = new Set(['.md', '.markdown', '.txt', '.docx', '.docm']);
+const PDF = '.pdf';
 // Families a generic scan looks for. RAID here means DEC-/ACT- only: single letters (R-1, A-2) are read from a RAID
 // workbook's ID column and nowhere else. Security documents also hold control IDs (AC-2); which file is one is decided
 // by its own name, not its folder's. build.js keeps a control found there only when a matrix or control workbook lists it.
@@ -408,6 +410,42 @@ const text = {
   },
 };
 
+// A PDF: its headings (text in a larger font than the body) define what they start with, as in a Word document. Word's
+// automatic heading numbers are text in a PDF ("2.3 FD-003 Logout"), so a number in front of the ID is passed over.
+// Each place is the heading above it with its page ("FD-012 Photo upload (page 3)", or "page 3" above any heading); line
+// numbers are not given, since a PDF has none of its own. A section's text is fingerprinted with its lines joined by spaces: the line breaks in a PDF are only where the
+// text wrapped, so a change of margins or font alone is not a change of the section.
+const HEADING_NUMBER = /^\d+(\.\d+)*\.?\s+(?=\S)/;
+const pdfPlace = (heading, page) => (heading ? `${heading} (page ${page})` : `page ${page}`);
+const pdfDoc = {
+  name: 'pdf',
+  match: (rel, ext) => ext === PDF,
+  async extract(full, { rel }) {
+    const families = familiesFor(rel);
+    const lines = await pdf.pdfLines(full);
+    const nodes = [], edges = [];
+    const stack = []; // [{ level, id, text }] the headings above the current line
+    lines.forEach((l, i) => {
+      let own = null;
+      if (l.level) {
+        while (stack.length && stack[stack.length - 1].level >= l.level) stack.pop();
+        const lead = leadingId(l.text.replace(HEADING_NUMBER, ''), families);
+        stack.push({ level: l.level, id: lead ? lead.id : null, text: l.text });
+        if (lead) {
+          own = lead.id;
+          const body = [];
+          for (let j = i + 1; j < lines.length && !(lines[j].level && lines[j].level <= l.level); j++) body.push(lines[j].text);
+          nodes.push(node(lead.id, lead.family, lead.title, site(rel, { at: pdfPlace(l.text, l.page), heading: l.text, text: l.text, body: body.join(' ') })));
+        }
+      }
+      const heading = l.level ? l.text : (stack[stack.length - 1] || {}).text;
+      const from = own || ([...stack].reverse().find((x) => x.id) || {}).id || docId(rel);
+      edges.push(...mentions(from, l.text, families, site(rel, { at: pdfPlace(heading, l.page), heading, text: l.text }), 'text', [from, own]));
+    });
+    return result(nodes, edges);
+  },
+};
+
 const sheet = {
   name: 'sheet',
   match: (rel, ext) => WORKBOOK.has(ext),
@@ -443,7 +481,7 @@ const sheet = {
   },
 };
 
-const EXTRACTORS = [trm, plan, raid, sctm, tests, backlogEx, cia, adr, openapiEx, text, sheet];
+const EXTRACTORS = [trm, plan, raid, sctm, tests, backlogEx, cia, adr, openapiEx, text, pdfDoc, sheet];
 
 // ------------------------------------------------------------------ workbook row fingerprints
 // The other cells of a merged range repeat its text; they are read once, at the range's first cell.
@@ -481,4 +519,4 @@ function fingerprintRows(nodes, wb) {
   return nodes;
 }
 
-module.exports = { EXTRACTORS, sniff, site, node, edge, docId, docNode, found, fingerprintRows, KIND, TEXT, WORKBOOK };
+module.exports = { EXTRACTORS, sniff, site, node, edge, docId, docNode, found, fingerprintRows, KIND, TEXT, PDF, WORKBOOK };

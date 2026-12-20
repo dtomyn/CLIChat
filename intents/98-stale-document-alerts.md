@@ -7,7 +7,7 @@ that designs, stories, tests, security statements and training stop drifting apa
 
 ## Where
 - **Program map** page (`#/map`, [97](97-program-map.md)): the tab **Possibly out of date**, beside **Map** and **Gaps**.
-- The **Program map** item in the left rail: a number badge when something may be out of date in the notebook folder.
+- The **Program map** item in the left rail: a number badge when something may be out of date in the default notebook.
 - In chat: two tools of the **Program map** skill, `map_stale` (read) and `propose_section_update` (write), shown as
   "Checking what may be out of date" and "Drafting an update to <file> â€º <heading>". The drafted update arrives as an
   **Approve** card under the reply.
@@ -21,7 +21,8 @@ that designs, stories, tests, security statements and training stop drifting apa
   when it applies. Per item: **Open**, **Still correct** and **Draft an update**.
 - Per group: **Mark all as checked** and, when some are tagged, **Mark edited ones as checked (n)**.
 
-**Draft an update** starts a new chat in the notebook folder with edit access, the changed file and the citing file
+**Draft an update** starts a new chat in the folder the Program map page shows (the notebook folder unless another one
+is chosen there) with edit access, the changed file and the citing file
 attached, and a first message built in code from the earlier and present text. The agent is chosen by the citing item:
 functional design, technical design, story, test case, security control and change impact items go to their specialist
 agent; anything else to Lumen. The message ends with a line giving the exact link to record, which the agent passes
@@ -58,7 +59,8 @@ the cited item had no definition gets one the first time there is a definition.
 
 **When it is checked.** The map is refreshed (only changed files are read again) when the Program map page opens, on
 **Check again**, right after any reply that created or changed files in a chat's folder, and by a timer every ten minutes
-(`lib/server/map-watch.js`). The timer covers the saved notebook folder plus the folders of chats used in the last 7
+(`lib/server/map-watch.js`). The timer covers the saved notebook folder, then folders the Program map page showed in the last 7 days (except one so large that its walk stopped at 20,000 files; remembered in
+memory while Lumen runs), then the folders of chats used in the last 7
 days, up to 10 folders that can be found, one folder at a time (through the same one-build-per-folder guard as the page).
 Each folder is looked for with the same time-limited check as a chat's folders, so a network share that is not connected
 counts as not found after a few seconds instead of holding Lumen up; a whole drive or share is never built. A tick that
@@ -105,8 +107,11 @@ document, `DOC:<path>`, whose path can hold spaces. It stages a proposal (`lf-â€
   ([13](13-see-file-changes.md), [85](85-undo-file-changes.md)). The AI is told on the chat's next turn what the person
   applied or rejected. **Reject** only records the decision.
 
-**Rail badge.** The number of out-of-date links in the saved notebook folder, from `GET /api/map/stale/count`, read from
-the saved map only (asking never starts a build). It is refreshed every 60 seconds, like the Lifecycle badge, and when the
+**Rail badge.** The number of out-of-date links in the saved default notebook, from `GET /api/map/stale/count`, read from
+the saved map only (asking never starts a build). It always counts the default notebook, also while the Program map page
+shows another folder ([97](97-program-map.md)): the page's own tab counts that folder, and only the default notebook's tab
+sets the badge. A folder named to the count that can't be used counts the default notebook instead (the badge never
+shows an error). It is refreshed every 60 seconds, like the Lifecycle badge, and when the
 tab loads. Page text avoids "stale", "hash", "fingerprint" and "edge".
 
 ## Outputs
@@ -147,12 +152,14 @@ tab loads. Page text avoids "stale", "hash", "fingerprint" and "edge".
 - **Only the notebook's own items are watched.** An item defined only in a chat's other folder is not tracked, and a link
   written in another folder is never recorded as checked or out of date. An item defined both in the notebook and in
   another folder is compared by its notebook definition only, so checks with and without that folder agree.
-- The page, the badge and the chat tool `map_stale` show the notebook folder's own links. A chat whose own folder is
-  another notebook gets that folder's map, checked by the timer and after replies.
+- The badge and the chat tool `map_stale` show the notebook folder's own links; the page shows those of the folder it
+  maps (the default notebook, or one chosen there), and **Draft an update** starts its chat in that folder. A chat whose
+  own folder is another notebook gets that folder's map, checked by the timer and after replies.
 - Only the first 2,000 characters of a changed text are kept and compared on screen; longer text still counts as changed.
 - Only links of kind traces, mentions and evidences are watched; dependencies between plan tasks and superseded ADRs are not.
 - Folders are polled, not watched: a change is noticed at the next check, up to ten minutes later, and only for the saved
-  notebook folder and chats used in the last 7 days (up to 10 folders).
+  notebook folder, folders shown on the Program map page in the last 7 days while Lumen runs, and chats used in the last
+  7 days (up to 10 folders).
 
 ## Source
 - Fingerprints and changes: [tools/program-map/changes.js](../tools/program-map/changes.js),

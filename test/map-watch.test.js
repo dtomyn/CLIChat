@@ -52,3 +52,21 @@ test('a tick is skipped while the previous one is still running', async (t) => {
   await w.tick();
   assert.equal(calls, 2, 'a tick after it ended builds again');
 });
+
+test('a folder shown on the Program map page is checked too, after the notebook and before chat folders, for 7 days', async (t) => {
+  const [home, shownFolder, chat] = [folder(), folder(), folder()];
+  let clock = Date.now();
+  const built = [];
+  const w = mapWatch.start({ store: fakeStore(home, [{ workspace: chat }]), now: () => clock, build: async (ws) => { built.push(ws); } });
+  t.after(() => w.stop());
+  w.viewed(shownFolder);
+  w.viewed(home); // the notebook is listed once
+  w.viewed(path.parse(home).root); // a whole drive is never remembered
+  w.viewed('relative/folder');
+  await w.tick();
+  assert.deepEqual(built, [home, shownFolder, chat]);
+  built.length = 0;
+  clock += mapWatch.RECENT_MS + 1000;
+  await w.tick();
+  assert.deepEqual(built, [home], 'forgotten after 7 days (the chat is old by then too)');
+});

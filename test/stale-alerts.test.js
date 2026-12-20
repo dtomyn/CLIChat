@@ -217,3 +217,57 @@ test('the map routes: a ripple depth of 0 is one step, and a changed saved map i
   await refresh(dir); // saved outside the routes, as the tools and the timer do
   assert.equal((await req(`/api/map?workspace=${ws}`)).data.nodes, before + 2, 'TC-1 and its document');
 });
+
+test('the map routes map the folder asked for, and refuse one that cannot be used instead of mapping another', async () => {
+  const dir = path.join(temp, 'chosen');
+  fs.mkdirSync(dir);
+  write(dir, 'Reqs.md', REQS);
+  const built = await req(`/api/map/build?workspace=${encodeURIComponent(dir)}`, 'POST');
+  assert.equal(built.status, 200);
+  assert.equal(built.data.workspace, dir);
+  assert.equal((await req('/api/map')).data.workspace, store.settings.get().workspace || workspace, 'no folder named: the default notebook');
+
+  const gone = path.join(temp, 'no-such-folder');
+  for (const url of ['/api/map', '/api/map/columns', '/api/map/node?id=BR-1&', '/api/map/stale', '/api/map/findings']) {
+    const sep = url.includes('?') ? '' : '?';
+    const r = await req(`${url}${sep}workspace=${encodeURIComponent(gone)}`);
+    assert.equal(r.status, 400, url);
+    assert.equal(r.data.folderProblem, true);
+    assert.match(r.data.error, /can't find the folder/);
+  }
+  const build = await req(`/api/map/build?workspace=${encodeURIComponent(gone)}`, 'POST');
+  assert.equal(build.status, 400);
+  assert.ok(!fs.existsSync(gone), 'nothing is created');
+  const drive = await req(`/api/map/build?workspace=${encodeURIComponent(path.parse(dir).root)}`, 'POST');
+  assert.equal(drive.status, 400);
+  assert.match(drive.data.error, /whole drive/);
+  assert.equal((await req(`/api/map?workspace=${encodeURIComponent('relative/folder')}`)).status, 400);
+  assert.equal((await req('/api/map/checked', 'POST', { workspace: gone, keys: ['FD-1→BR-1'], how: 'reviewed' })).status, 400);
+  // The rail badge never shows an error: a folder that can't be used counts the default notebook.
+  const count = await req(`/api/map/stale/count?workspace=${encodeURIComponent(gone)}`);
+  assert.equal(count.status, 200);
+  assert.equal(typeof count.data.count, 'number');
+  // A relative path is refused there as on the other routes: it counts the default notebook, not a folder beside the server.
+  const relative = await req(`/api/map/stale/count?workspace=${encodeURIComponent('relative/folder')}`);
+  assert.deepEqual(relative.data, (await req('/api/map/stale/count')).data);
+});
+
+test('the folders the map page offers: recent chats and other folders, once each, without the notebook or missing ones', async () => {
+  const chatDir = path.join(temp, 'offered-chat'), otherDir = path.join(temp, 'offered-other');
+  fs.mkdirSync(chatDir); fs.mkdirSync(otherDir);
+  const notebook = (await req('/api/map/folders')).data.notebook;
+  store.conversations.create({ title: 'Offline work', assistantId: 'lumen', workspace: chatDir, messages: [] });
+  store.conversations.create({ title: 'Same folder again', assistantId: 'lumen', workspace: chatDir, messages: [] });
+  store.conversations.create({ title: 'In the notebook', assistantId: 'lumen', workspace: notebook, messages: [] });
+  store.conversations.create({ title: 'Gone', assistantId: 'lumen', workspace: path.join(temp, 'offered-gone'), messages: [] });
+  const before = store.settings.get().extraFolders;
+  store.settings.set({ extraFolders: [otherDir, chatDir] });
+  try {
+    const r = await req('/api/map/folders');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.notebook, notebook);
+    const mine = r.data.folders.filter((f) => f.path.startsWith(temp) && f.path.includes('offered'));
+    assert.deepEqual(mine.map((f) => [path.basename(f.path), f.from]), [['offered-chat', 'chat'], ['offered-other', 'other']]);
+    assert.ok(!r.data.folders.some((f) => f.path === notebook), 'the notebook is offered as itself, not again');
+  } finally { store.settings.set({ extraFolders: before }); }
+});

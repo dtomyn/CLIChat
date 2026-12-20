@@ -23,7 +23,8 @@
     "fast-xml-parser": "5.12.1",
     "jszip": "3.10.2",
     "kokoro-js": "1.2.1",
-    "marked": "15.0.12"
+    "marked": "15.0.12",
+    "pdfjs-dist": "5.7.284"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0"

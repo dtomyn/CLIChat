@@ -10,7 +10,8 @@ import { replyFinished } from './notify.js';
 
 // --- streaming
 // `skills`: for a new chat only, skills it starts with besides its agent's (Draft an update on the Program map).
-async function sendMessage({ text, attachments = [], assistantId, access, truncateFrom, recipeId, foundryApproval, skills }) {
+// `workspace`: for a new chat only, its project folder when not the default notebook (the folder the Program map shows).
+async function sendMessage({ text, attachments = [], assistantId, access, truncateFrom, recipeId, foundryApproval, skills, workspace }) {
   let conv = S.view === 'chat' ? S.current : null;
   const aId = conv ? conv.assistantId : (assistantId || S.draft.assistantId || 'lumen');
   const a = assistantById(aId);
@@ -20,7 +21,7 @@ async function sendMessage({ text, attachments = [], assistantId, access, trunca
   const ac = new AbortController();
 
   if (!conv) {
-    conv = { id: null, title: text.slice(0, 48), assistantId: aId, access: acc, ...(typeof S.draft.web === 'boolean' ? { web: S.draft.web } : {}), workspace: S.settings.workspace, pinned_files: [...(S.draft.pinned || [])], messages: [] };
+    conv = { id: null, title: text.slice(0, 48), assistantId: aId, access: acc, ...(typeof S.draft.web === 'boolean' ? { web: S.draft.web } : {}), workspace: workspace || S.settings.workspace, pinned_files: [...(S.draft.pinned || [])], messages: [] };
     S.current = conv;
   }
   // The message goes where the page showed it, and the address says so: a chat clicked in the sidebar that is still
