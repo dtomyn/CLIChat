@@ -10,6 +10,7 @@ import { modal } from './modal.js';
 import { currentWorkspace } from './composer.js';
 import { lumenOnlyBadge } from './home.js';
 import { rerenderCurrent } from './chat-actions.js';
+import { draftSkillsNote } from './agent-check.js';
 import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
@@ -262,25 +263,25 @@ function openAssistantBuilder(existing) {
           <div class="label">${icon('wand')} Describe: tell Lumen what you need and it fills in the rest</div>
           <div class="magic-row"><input class="input" id="magicInput" placeholder="e.g. Helps me write clear test plans for our HR system" aria-label="Describe the agent you need"><button class="btn grad" id="magicBtn">${icon('spark')}Draft it</button></div>
         </div><div class="divider-text">or configure it yourself</div>`}
-        <div class="row">
-          <div class="field" style="flex:2"><label for="fName">Name</label><input class="input" id="fName" value="${esc(a.name)}" placeholder="e.g. Test Plan Pro" maxlength="40"></div>
-          <div class="field"><label>Color</label><div class="chip-list" id="fColors" style="padding-top:4px">${COLORS.map((c) => `<button class="color-opt ${c === a.color ? 'active' : ''}" data-color="${c}" data-set-color="${c}" title="${c}"></button>`).join('')}</div></div>
-        </div>
-        <div class="field"><label>Icon</label><div class="emoji-grid" id="fEmojis">${EMOJIS.map((e) => `<button class="emoji-opt ${e === a.emoji ? 'active' : ''}" data-set-emoji="${e}">${e}</button>`).join('')}</div></div>
+        <div class="field"><label for="fName">Name</label><input class="input" id="fName" value="${esc(a.name)}" placeholder="e.g. Test Plan Pro" maxlength="40"></div>
         <div class="field"><label for="fTagline">Description</label><input class="input" id="fTagline" value="${esc(a.tagline)}" placeholder="What does it help with? One short line" maxlength="80"></div>
-        <div class="field"><label for="fCategory">Category</label><select class="select" id="fCategory">${[MY_AGENTS, ...AGENT_CATEGORIES, ...(a.category && a.category !== MY_AGENTS && !AGENT_CATEGORIES.includes(a.category) ? [a.category] : [])].map((c) => `<option value="${esc(c)}" ${c === (a.category || MY_AGENTS) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><div class="help">Where it appears on the Agents page.</div></div>
         <div class="field"><label for="fInstr">Instructions</label><textarea class="textarea" id="fInstr" rows="6" placeholder="Describe its expertise, tone and the format you like. e.g. You are a QA lead. Write test cases as tables with steps, expected result and priority. Keep language simple.">${esc(a.instructions)}</textarea><div class="help">Write it like you'd brief a new colleague. Plain English is perfect.</div></div>
-        <div class="field"><label>Starter prompts <span style="color:var(--muted);font-weight:400">(shown as suggestions)</span></label>${a.starters.slice(0, 3).map((s, i) => `<input class="input" data-starter-i="${i}" value="${esc(s)}" placeholder="Example ${i + 1}" aria-label="Starter prompt ${i + 1}" style="margin-bottom:8px">`).join('')}</div>
         ${S.skills.length ? `<div class="field"><label>Capabilities ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
+          <div class="help">Switch on what this agent should be able to work with.</div>
+          <div class="help draft-note" id="fSkillsNote" hidden></div>
           <div class="option-cards" id="fSkills">${S.skills.map((s) => `
             <button type="button" class="option-card skill-toggle ${a.skills.includes(s.id) ? 'active' : ''}" data-toggle-skill="${s.id}">
               <span class="oc-icon">${esc(s.emoji)}</span>
               <span class="oc-text"><span class="oc-title">${esc(s.title)}</span><span class="oc-desc">${esc(s.description)}</span></span>
               <span class="switch"></span>
             </button>`).join('')}</div></div>` : ''}
-        <details class="advanced"><summary>${icon('shield')} File access</summary>
+        <div class="field"><label>File access</label>
           <div class="seg" id="fAccess">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
-        </details>
+        </div>
+        <div class="field"><label>Starter prompts <span style="color:var(--muted);font-weight:400">(shown as suggestions)</span></label>${a.starters.slice(0, 3).map((s, i) => `<input class="input" data-starter-i="${i}" value="${esc(s)}" placeholder="Example ${i + 1}" aria-label="Starter prompt ${i + 1}" style="margin-bottom:8px">`).join('')}</div>
+        <div class="field"><label>Icon</label><div class="emoji-grid" id="fEmojis">${EMOJIS.map((e) => `<button class="emoji-opt ${e === a.emoji ? 'active' : ''}" data-set-emoji="${e}">${e}</button>`).join('')}</div></div>
+        <div class="field"><label>Color</label><div class="chip-list" id="fColors" style="padding-top:4px">${COLORS.map((c) => `<button class="color-opt ${c === a.color ? 'active' : ''}" data-color="${c}" data-set-color="${c}" title="${c}"></button>`).join('')}</div></div>
+        <div class="field"><label for="fCategory">Category</label><select class="select" id="fCategory">${[MY_AGENTS, ...AGENT_CATEGORIES, ...(a.category && a.category !== MY_AGENTS && !AGENT_CATEGORIES.includes(a.category) ? [a.category] : [])].map((c) => `<option value="${esc(c)}" ${c === (a.category || MY_AGENTS) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><div class="help">Where it appears on the Agents page.</div></div>
       </div>
       <div class="preview-pane" id="previewPane">${preview()}</div>
     </div>`,
@@ -323,6 +324,8 @@ function openAssistantBuilder(existing) {
         $('#fName', el).value = d.name || ''; $('#fTagline', el).value = d.tagline || ''; $('#fInstr', el).value = d.instructions || '';
         (d.starters || []).slice(0, 3).forEach((s, i) => { const inp = $(`[data-starter-i="${i}"]`, el); if (inp) inp.value = s; });
         if (Array.isArray(d.skills)) { a.skills = d.skills.filter((id) => S.skills.some((s) => s.id === id)); $$('[data-toggle-skill]', el).forEach((b) => b.classList.toggle('active', a.skills.includes(b.dataset.toggleSkill))); }
+        const note = $('#fSkillsNote', el);
+        if (note) { note.textContent = draftSkillsNote(a.skills.map((id) => S.skills.find((s) => s.id === id).title)); note.hidden = false; }
         if (d.emoji) { a.emoji = d.emoji; $$('.emoji-opt', el).forEach((b) => b.classList.toggle('active', b.dataset.setEmoji === d.emoji)); }
         refresh();
         toast('Drafted! Tweak anything you like.', 'spark');

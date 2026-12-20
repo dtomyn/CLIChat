@@ -197,6 +197,8 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .lab-meta .status-tag.shared-tag { font-size: 10.5px; padding: 1px 6px; vertical-align: middle; }
 .help.team-new { display: flex; align-items: center; gap: 6px; margin: -6px 0 12px; }
 .help.team-new svg { width: 14px; height: 14px; }
+.help.draft-note { color: var(--text); font-weight: 600; margin-bottom: 8px; }
+.help.draft-note[hidden] { display: none; }
 .team-status .help { margin: 6px 0 0; }
 .team-status .team-unreachable { color: var(--warn); }
 .team-skipped ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-2); max-height: 140px; overflow: auto; }

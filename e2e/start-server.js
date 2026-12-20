@@ -179,6 +179,11 @@ if (!REAL) registry.providers.fake = {
   // "Draft it" in the workflow editor (intent 77) gets a fixed workflow: its second stage names an agent this install
   // doesn't have, so it is drafted with Lumen. Every other short answer (chat titles) is "Test chat".
   async complete({ prompt } = {}) {
+    // "Draft it" in the agent builder (intent 15): one real skill and one this install doesn't have, which is dropped.
+    if (/^Design a helpful AI assistant persona/.test(prompt || '')) {
+      return JSON.stringify({ name: 'Sheet Helper', emoji: '📊', tagline: 'Tidies workbooks', instructions: 'You are Sheet Helper. You tidy Excel workbooks and explain what you changed.',
+        starters: ['Clean this sheet', 'Find duplicates', 'Add totals'], skills: ['excel', 'no-such-skill'] });
+    }
     if (/^Design a delivery workflow/.test(prompt || '')) {
       return JSON.stringify({ name: 'Vendor onboarding', emoji: '🤝', stages: [
         { name: 'Gather requirements', agent: 'requirements-refiner', instructions: 'List the vendor requirements in {{sources}}.' },
