@@ -50,7 +50,7 @@ Env vars: `PORT`, `LUMEN_DATA` (data folder, default `./data`), `CLAUDE_CLI_PATH
 
 ## Conventions (from docs/plans/README.md)
 
-- **No new npm dependencies** without asking the owner first; `exceljs`, `jszip`, `fast-xml-parser` are available.
+- **No new npm dependencies** without asking the owner first; `exceljs`, `jszip`, `fast-xml-parser` and `pdfjs-dist` (PDF text, loaded on demand) are available.
 - No new listening ports; everything goes through the one server on 127.0.0.1.
 - Keep the stack: vanilla JS UI, one CSS file, zero-framework server.
 - UI text is for business users: plain language, never "CLI", "session" or "token".

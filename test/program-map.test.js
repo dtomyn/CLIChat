@@ -83,7 +83,7 @@ async function fixtureFolder() {
 test.after(() => { if (fixture) fs.rmSync(fixture.root, { recursive: true, force: true }); });
 
 test('EXTRACTORS are tried in the planned order', () => {
-  assert.deepEqual(EXTRACTORS.map((e) => e.name), ['trm', 'plan', 'raid', 'sctm', 'tests', 'backlog', 'cia', 'adr', 'openapi', 'text', 'sheet']);
+  assert.deepEqual(EXTRACTORS.map((e) => e.name), ['trm', 'plan', 'raid', 'sctm', 'tests', 'backlog', 'cia', 'adr', 'openapi', 'text', 'pdf', 'sheet']);
 });
 
 test('builds from the aidlc sample', async () => {
@@ -196,6 +196,58 @@ test('unreadableFile', async () => {
   assert.ok(errors.some((e) => e.file === 'Broken.docx' && e.message));
   assert.ok(!index.files['Design.md'].error);
   assert.ok(index.nodes['FD-900']);
+});
+
+// ------------------------------------------------------------------ PDFs
+const { makePdf } = require('./helpers/make-pdf');
+const pdfFolder = (t) => { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-pdf-')); t.after(() => fs.rmSync(root, { recursive: true, force: true })); return root; };
+
+test('PDF: headings in a larger font define, every link has its page', async (t) => {
+  const root = pdfFolder(t);
+  fs.writeFileSync(path.join(root, 'Functional design.pdf'), makePdf([
+    [{ text: 'Functional design', size: 20 }, { text: 'Covers BR-001 overall.' }, { text: 'FD-012 Photo upload', size: 15 }, { text: 'Lets a field worker attach a photo.' }, { text: 'Traces to BR-001 and BR-002.' }],
+    [{ text: 'US-031 Upload story', size: 15 }, { text: 'Built on FD-012 and tested by TC-101.' }],
+  ]));
+  const { index, errors } = await build(root, { previous: null });
+  assert.deepEqual(errors, []);
+  assert.equal(index.files['Functional design.pdf'].extractor, 'pdf');
+  const fd = index.nodes['FD-012'];
+  assert.equal(fd.kind, 'Functional design');
+  assert.equal(fd.title, 'Photo upload');
+  assert.equal(fd.defs[0].at, 'page 1');
+  assert.equal(fd.defs[0].heading, 'FD-012 Photo upload');
+  assert.ok(fd.defs[0].hash, 'a definition carries its fingerprint');
+  assert.match(fd.defs[0].body, /field worker/);
+  const link = (from, to) => index.edges.find((e) => e.from === from && e.to === to);
+  assert.equal(link('FD-012', 'BR-002').site.at, 'page 1');
+  assert.equal(link('DOC:Functional design.pdf', 'BR-001').site.heading, 'Functional design', 'text above any ID heading is the document\'s');
+  const story = link('US-031', 'FD-012');
+  assert.equal(story.site.at, 'page 2');
+  assert.equal(story.site.heading, 'US-031 Upload story');
+  assert.ok(link('US-031', 'TC-101'));
+});
+
+test('PDF: a copy saved beside its document is not read, so nothing is defined twice', async (t) => {
+  const root = pdfFolder(t);
+  fs.writeFileSync(path.join(root, 'Design.md'), '## FD-012 Photo upload\nTraces to BR-001.\n');
+  fs.writeFileSync(path.join(root, 'Design.pdf'), makePdf([[{ text: 'FD-012 Photo upload', size: 15 }, { text: 'Traces to BR-001.' }]]));
+  fs.writeFileSync(path.join(root, 'Other.pdf'), makePdf([[{ text: 'FD-020 Sign in', size: 15 }, { text: 'Body.' }]]));
+  const { index } = await build(root, { previous: null });
+  assert.equal(index.files['Design.pdf'].superseded, 'Design.md');
+  assert.equal(index.nodes['FD-012'].defs.length, 1);
+  assert.equal(index.nodes['FD-012'].defs[0].file, 'Design.md');
+  assert.equal(index.files['Other.pdf'].extractor, 'pdf', 'a PDF with no document of its name is read');
+  assert.ok(index.nodes['FD-020']);
+});
+
+test('PDF: one with no text (a scanned image) is listed as unreadable', async (t) => {
+  const root = pdfFolder(t);
+  fs.writeFileSync(path.join(root, 'Scan.pdf'), makePdf([[]]));
+  fs.writeFileSync(path.join(root, 'Not really.pdf'), 'not a pdf');
+  const { index, errors } = await build(root, { previous: null });
+  assert.match(index.files['Scan.pdf'].error, /no text to read/);
+  assert.match(index.files['Not really.pdf'].error, /could not be read as a PDF/);
+  assert.equal(errors.length, 2);
 });
 
 test('index survives a reload', async () => {

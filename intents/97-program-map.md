@@ -44,19 +44,25 @@ when a security controls matrix (SCTM) or control workbook in the map lists it; 
 not a gap), and what its section refers to is referred to by the document.
 
 **Building the map** (`tools/program-map/build.js`, in code; the AI does not decide what links to what)
-- Reads `.md .markdown .txt .docx .docm .xlsx .xlsm .csv .xml .yaml .yml .json` under the notebook folder, skipping dot
+- Reads `.md .markdown .txt .docx .docm .pdf .xlsx .xlsm .csv .xml .yaml .yml .json` under the notebook folder, skipping dot
   folders (`.lumen`, `.git`), `node_modules`, Office lock files (`~$`), `(proposed)` copies and links leading outside
   the folder. Files over 20 MB are left out with a note.
 - Each file goes to the first extractor that fits: requirements traceability matrix, MS Project plan (`.xml`), RAID
   log, security controls matrix (SCTM), test cases, Azure DevOps backlog export, change impacts, ADR (`.md` in an
-  `ADRs` folder or named `ADR-…`), OpenAPI file, then generic Word/Markdown/text and generic workbook readers. A
-  heading that starts with an ID, or a row whose ID column holds it, is a **definition**; every other ID written in the
-  file is a **link**.
+  `ADRs` folder or named `ADR-…`), OpenAPI file, then generic Word/Markdown/text, PDF and generic workbook readers.
+  A heading that starts with an ID, or a row whose ID column holds it, is a **definition**; every other ID written in
+  the file is a **link**.
+- **PDFs** are read with PDF.js (`pdfjs-dist`). A line in a larger font than the body text (the font size with the
+  most text) is a heading, its level by font size; a heading that starts with an ID defines it, as in a Word document.
+  Each place in a PDF is its page (`page 3`), with the heading above it. A PDF with the same name as a Word, Markdown
+  or text document in the same folder (`Design.pdf` beside `Design.docx` or `Design (updated).docx`) is a copy of it:
+  it is listed as superseded by that document and its IDs count nowhere. A PDF with no text (a scanned image), one
+  protected by a password, or a damaged one is listed under "Files that couldn't be read".
 - A link always points from the item that refers to the one referred to: a story refers to its design section, a task
   refers to the task it follows, a risk refers to the task it names. "What depends on X" is everything that refers to
   X, directly or through others. Link kinds: traces, depends, mentions, evidences (an SCTM's evidence file) and
   supersedes (ADRs). A mention in a document with no ID heading above it is a link from the document itself.
-- Every link carries its **place**: file plus a cell (`Backlog!C14`) or a heading with its line number.
+- Every link carries its **place**: file plus a cell (`Backlog!C14`), a heading with its line number, or a PDF page.
 - When `X.xlsx`, `X (updated).xlsx` and `X (updated) (2).xlsx` (any of them) exist, only the most recently changed one
   is read; the others are listed as superseded and their IDs count nowhere. On a tie the later copy wins.
 - Incremental: a file whose size and time are unchanged (and that was not changed in the two seconds before the
@@ -113,6 +119,9 @@ not a gap), and what its section refers to is referred to by the document.
 - With `X.xlsx` and `X (updated).xlsx` both present, each ID is defined once and the older file is listed as superseded;
   the same with `X (updated) (2).xlsx` also present (the newest wins).
 - One unreadable file does not stop the build: the others are mapped and the unreadable one appears on the Gaps tab.
+- A PDF saved from Word whose heading reads "FD-012 Photo upload" defines `FD-012` at "page 1", and an ID in the text
+  under it is a link from `FD-012` with its page. `Design.pdf` beside `Design.md` is superseded, so `FD-012` is defined
+  once. A PDF with no text appears among the files that couldn't be read (`test/program-map.test.js`).
 - A plan with task 5 depending on 6 and 6 on 5 gives a ripple that ends, with each task once.
 - A second build with no file changes extracts nothing again (nothing is listed as changed), and opens no file whose
   size and time match and that was not changed just before the previous build.
@@ -146,11 +155,20 @@ not a gap), and what its section refers to is referred to by the document.
 - The map is built when the page opens, on **Check again**, before each tool answer, after a reply that changed files and
   every ten minutes for the notebook and recently used chat folders ([98](98-stale-document-alerts.md)); it polls rather
   than watches the folder.
-- Plain text, Markdown and Word files are read as text; images, PDFs, slide decks and tracked-change history are not.
+- Plain text, Markdown, Word and PDF files are read as text; images, slide decks and tracked-change history are not.
+- **Scanned PDFs are not read**: their pages are pictures of text, and Lumen does no text recognition. They are listed
+  under "Files that couldn't be read".
+- **PDF headings are found by font size.** A PDF whose headings are only bold, in the body size, has no headings to
+  the map: its IDs are links from the document. Text laid out in columns side by side may be read across the columns.
+- **Reading PDFs needs Node.js 22.13 or later** (PDF.js). On an older Node every PDF is listed as unreadable and the
+  rest of the map is built.
+- **Drafted updates are for Markdown and text files.** `propose_section_update` refuses a PDF, as it does a Word
+  document; the AI gives the new text to paste instead.
 - The columns view caps a column at 400 items (search finds the rest); the ripple caps at 500 items.
 
 ## Source
 - IDs: [tools/ids.js](../tools/ids.js)
+- PDF text: [tools/pdf.js](../tools/pdf.js) (test PDFs: [test/helpers/make-pdf.js](../test/helpers/make-pdf.js))
 - Build, extractors, queries, saved map: [tools/program-map/build.js](../tools/program-map/build.js),
   [extractors.js](../tools/program-map/extractors.js), [query.js](../tools/program-map/query.js),
   [store.js](../tools/program-map/store.js)

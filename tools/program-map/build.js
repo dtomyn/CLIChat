@@ -22,10 +22,10 @@ const snapshot = require('../snapshot');
 const controls = require('../controls');
 const store = require('./store');
 const changes = require('./changes');
-const { EXTRACTORS, sniff, docNode, node, fingerprintRows, TEXT, WORKBOOK } = require('./extractors');
+const { EXTRACTORS, sniff, docNode, node, fingerprintRows, TEXT, PDF, WORKBOOK } = require('./extractors');
 const ids = require('../ids');
 
-const EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.docx', '.docm', '.xlsx', '.xlsm', '.csv', '.xml', '.yaml', '.yml', '.json']);
+const EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.docx', '.docm', '.pdf', '.xlsx', '.xlsm', '.csv', '.xml', '.yaml', '.yml', '.json']);
 const LIMIT = { files: 2000, bytes: 20 * 2 ** 20 };
 const MAX_DEPTH = 10;
 const PROPOSED = /\(proposed\)(\s*\(\d+\))?\s*$/i;
@@ -74,6 +74,20 @@ function supersededBy(files) {
     if (g.length < 2 || !g.some((f) => f.rank)) continue;
     const newest = g.reduce((a, b) => (b.mtimeMs > a.mtimeMs || (b.mtimeMs === a.mtimeMs && b.rank > a.rank) ? b : a));
     for (const f of g) if (f !== newest) out.set(f.full, newest.full);
+  }
+  // A PDF saved from a document in the same folder ("Design.pdf" beside "Design.docx", or beside its "(updated)" copy)
+  // is a copy of it: only the document is read, so its IDs are not defined twice.
+  const sources = new Map(); // folder + stem without "(updated)" → the document read for it
+  for (const f of files) {
+    const ext = path.extname(f.full);
+    if (!TEXT.has(ext.toLowerCase()) || out.has(f.full)) continue;
+    sources.set(key(path.join(path.dirname(f.full), path.basename(f.full, ext).replace(UPDATED, ''))), f.full);
+  }
+  for (const f of files) {
+    const ext = path.extname(f.full);
+    if (ext.toLowerCase() !== PDF || out.has(f.full)) continue;
+    const doc = sources.get(key(path.join(path.dirname(f.full), path.basename(f.full, ext).replace(UPDATED, ''))));
+    if (doc) out.set(f.full, doc);
   }
   return out;
 }
