@@ -52,7 +52,7 @@ leaves one agent per kind of job, and a retired agent resolves to its replacemen
 
 | # | Plan | What it adds | Size | Depends on |
 |---|---|---|---|---|
-| 32 | [Fewer, clearer agents](32-agent-consolidation.md) | Retired-agent aliases; tool rules moved from agents into skills; persona agents become prompts; agents on the same skills merged (40 → 27); optional: Foundry as a place to run instead of 22 twin agents | L | none |
+| 32 | [Fewer, clearer agents](32-agent-consolidation.md) | Retired-agent aliases; tool rules moved from agents into skills; persona agents become prompts; agents on the same skills merged (40 → 27); Foundry agents stay separate, hidden until Foundry is set up | L | none |
 
 ## Ground rules for every plan
 
