@@ -28,5 +28,17 @@
     "since": "2026-12-20",
     "kind": "merged",
     "name": "Hypercare Analyst"
+  },
+  "security-documentation": {
+    "to": "security-control-mapper",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Security Documentation"
+  },
+  "cae-evidence": {
+    "to": "security-control-mapper",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "CAE Evidence"
   }
 }

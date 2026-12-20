@@ -1675,7 +1675,7 @@
     "emoji": "📘",
     "category": "Security",
     "description": "Draft the Security Design Document from the architecture, the TDD and the SCTM, saved as Markdown and Word in the program template.",
-    "assistantId": "security-documentation",
+    "assistantId": "security-control-mapper",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1707,7 +1707,7 @@
     "emoji": "🗂️",
     "category": "Security",
     "description": "Check the evidence folder against the SCTM: evidence found per control, missing, stale and orphan files, and a remediation list to import into Azure DevOps.",
-    "assistantId": "cae-evidence",
+    "assistantId": "security-control-mapper",
     "builtin": true,
     "access": "edit",
     "fields": [

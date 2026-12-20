@@ -185,7 +185,7 @@ test('security agents, prompts and skill are wired up', () => {
   assert.ok(skill);
   const { TOOLS } = require('../tools/office-mcp');
   for (const t of [...skill.readTools, ...skill.writeTools]) assert.ok(TOOLS.some((x) => x.name === t), `${t} exists`);
-  for (const [id, emoji] of [['security-control-mapper', '🛡️'], ['security-documentation', '📘'], ['cae-evidence', '🗂️']]) {
+  for (const [id, emoji] of [['security-control-mapper', '🛡️']]) {
     const a = assistants.find((x) => x.id === id);
     assert.ok(a, id);
     assert.equal(a.emoji, emoji);
