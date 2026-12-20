@@ -1892,7 +1892,7 @@
     "emoji": "🧾",
     "category": "Integration",
     "description": "Turn approved requirements and interface schemas into an OpenAPI 3.0 spec that passes the program API standards, with x-traces-to on every operation.",
-    "assistantId": "api-designer",
+    "assistantId": "interface-designer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1929,7 +1929,7 @@
     "emoji": "🔍",
     "category": "Integration",
     "description": "Check an OpenAPI spec for broken references, missing responses and schemas, and the program API standards, with the JSON path and line of each finding.",
-    "assistantId": "api-designer",
+    "assistantId": "interface-designer",
     "builtin": true,
     "access": "read",
     "fields": [
@@ -1955,7 +1955,7 @@
     "emoji": "🏗️",
     "category": "Integration",
     "description": "From a spec with no errors, generate a static mock (example responses) and controller stubs, DTOs and contract tests in the stack the Solution Blueprint names.",
-    "assistantId": "api-designer",
+    "assistantId": "interface-designer",
     "builtin": true,
     "access": "edit",
     "fields": [

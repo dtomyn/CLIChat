@@ -52,5 +52,11 @@
     "since": "2026-12-20",
     "kind": "merged",
     "name": "Mapping Analyst"
+  },
+  "api-designer": {
+    "to": "interface-designer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "API Designer"
   }
 }
