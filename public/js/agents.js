@@ -10,7 +10,8 @@ import { modal } from './modal.js';
 import { currentWorkspace } from './composer.js';
 import { lumenOnlyBadge } from './home.js';
 import { rerenderCurrent } from './chat-actions.js';
-import { draftSkillsNote } from './agent-check.js';
+import { draftSkillsNote, looksLikePrompt } from './agent-check.js';
+import { openPromptEditor } from './prompt-lab.js';
 import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
@@ -289,15 +290,25 @@ function openAssistantBuilder(existing) {
     actions: [{ label: 'Cancel' }, { label: existing ? 'Save changes' : 'Create agent', grad: true, run: async () => {
       collect();
       if (!a.name.trim()) { toast('Give your agent a name', 'alert'); $('#fName').focus(); return false; }
-      if (!a.instructions.trim()) a.instructions = `You are ${a.name}, a helpful assistant. ${a.tagline}`;
-      a.starters = a.starters.filter((s) => s.trim());
-      const { builtin, customized, updateAvailable, ...body } = a;
-      const saved = existing ? await api(`/api/assistants/${existing.id}`, { method: 'PUT', body }) : await api('/api/assistants', { method: 'POST', body });
-      await reloadAssistants();
-      toast(existing ? 'Changes saved' : `${saved.name} is ready!`, 'spark');
-      if (!existing) { S.draft.assistantId = saved.id; S.draft.access = saved.access || null; go(''); }
+      // A new agent that is really a one-off task: suggest a prompt, but let them make the agent anyway.
+      if (!existing && looksLikePrompt(a)) {
+        modal({ title: 'This looks like a one-off prompt', sub: 'Prompts are quicker to reuse from the prompt gallery. You can still make it an agent.',
+          actions: [{ label: 'Create agent anyway', run: async () => { await save(); m.close(); } },
+            { label: 'Save as a prompt instead', primary: true, run: () => { m.close(); openPromptEditor(null, { title: a.name.trim(), text: a.instructions.trim(), agentId: 'lumen' }); } }] });
+        return false;
+      }
+      await save();
     } }],
   });
+  const save = async () => {
+    if (!a.instructions.trim()) a.instructions = `You are ${a.name}, a helpful assistant. ${a.tagline}`;
+    a.starters = a.starters.filter((s) => s.trim());
+    const { builtin, customized, updateAvailable, ...body } = a;
+    const saved = existing ? await api(`/api/assistants/${existing.id}`, { method: 'PUT', body }) : await api('/api/assistants', { method: 'POST', body });
+    await reloadAssistants();
+    toast(existing ? 'Changes saved' : `${saved.name} is ready!`, 'spark');
+    if (!existing) { S.draft.assistantId = saved.id; S.draft.access = saved.access || null; go(''); }
+  };
   const el = m.el;
   const collect = () => {
     a.category = $('#fCategory', el).value; a.name = $('#fName', el).value; a.tagline = $('#fTagline', el).value; a.instructions = $('#fInstr', el).value;

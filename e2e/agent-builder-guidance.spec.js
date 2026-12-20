@@ -36,3 +36,65 @@ test('Draft it says which capabilities it switched on', async ({ page }) => {
   await expect(builder.locator('[data-toggle-skill].active')).toHaveCount(1);
   await expect(builder.locator('[data-toggle-skill="excel"]')).toHaveClass(/active/);
 });
+
+// A name, and instructions that read like a single task, with nothing else set.
+async function fillPromptLike(builder, name) {
+  await builder.locator('#fName').fill(name);
+  await builder.locator('#fInstr').fill('Summarize this document in five bullets for my sponsor.');
+}
+const createBtn = (builder) => builder.locator('.modal-foot button', { hasText: 'Create agent' });
+const checkDialog = (page) => page.locator('.modal', { has: page.locator('h2', { hasText: 'This looks like a one-off prompt' }) });
+
+test('Save as a prompt instead opens the prompt dialog filled in', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await fillPromptLike(builder, 'Sponsor summary');
+  await createBtn(builder).click();
+  const check = checkDialog(page);
+  await expect(check).toContainText('Prompts are quicker to reuse from the prompt gallery. You can still make it an agent.');
+  await check.getByRole('button', { name: 'Save as a prompt instead' }).click();
+  await expect(builder).toBeHidden();
+  const editor = page.locator('.modal', { has: page.locator('h2', { hasText: 'Save a prompt' }) });
+  await expect(editor.locator('[data-pe="title"]')).toHaveValue('Sponsor summary');
+  await expect(editor.locator('[data-pe="text"]')).toHaveValue('Summarize this document in five bullets for my sponsor.');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.toast').filter({ hasText: 'Saved to Your saved prompts' })).toBeVisible();
+  const agents = await page.evaluate(() => fetch('/api/assistants').then((r) => r.json()));
+  expect(agents.some((a) => a.name === 'Sponsor summary')).toBe(false);
+});
+
+test('Create agent anyway creates it, and customizing it never asks', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await fillPromptLike(builder, 'Risk lister');
+  await createBtn(builder).click();
+  await checkDialog(page).getByRole('button', { name: 'Create agent anyway' }).click();
+  await expect(page.locator('.toast').filter({ hasText: 'Risk lister is ready!' })).toBeVisible();
+  await expect(builder).toBeHidden();
+
+  await openAgents(page);
+  await page.locator('#agentSearch').fill('Risk lister');
+  await page.locator('.a-card[data-agent-text]:visible [data-edit-assistant]').click();
+  const edit = page.locator('.modal', { has: page.locator('h2', { hasText: 'Customize Risk lister' }) });
+  await edit.locator('.modal-foot button', { hasText: 'Save changes' }).click();
+  await expect(page.locator('.toast').filter({ hasText: 'Changes saved' })).toBeVisible();
+  await expect(checkDialog(page)).toHaveCount(0);
+});
+
+test('closing the check keeps the builder as typed', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await fillPromptLike(builder, 'Closed check');
+  await createBtn(builder).click();
+  await expect(checkDialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(checkDialog(page)).toHaveCount(0);
+  await expect(builder).toBeVisible();
+  await expect(builder.locator('#fName')).toHaveValue('Closed check');
+});
+
+test('a capability skips the check', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await fillPromptLike(builder, 'Sheet summary');
+  await builder.locator('[data-toggle-skill="excel"]').click();
+  await createBtn(builder).click();
+  await expect(page.locator('.toast').filter({ hasText: 'Sheet summary is ready!' })).toBeVisible();
+  await expect(checkDialog(page)).toHaveCount(0);
+});

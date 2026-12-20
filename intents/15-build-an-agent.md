@@ -12,24 +12,31 @@ from scratch.
 ## Inputs & controls
 | Control | Effect |
 |---|---|
-| **Describe** box + **Draft it** (new agents only) | Asks the AI engine to propose name, emoji, description, instructions, 3 starters and skills; fills the form ("Drafted! Tweak anything you like."). |
+| **Describe** box + **Draft it** (new agents only) | Asks the AI engine to propose name, emoji, description, instructions, 3 starters and skills; fills the form ("Drafted! Tweak anything you like.") and says under **Capabilities** which ones it switched on ("Lumen switched on: Excel workbooks. Change them below." or "Lumen didn't switch any on. Add any it needs below."). |
 | **Name** | Required, up to 40 characters. |
-| **Color** / **Icon** | One of 7 colours and 24 emojis. |
 | **Description** | One line, up to 80 characters (the agent's tagline). |
-| **Category** | **My agents** (the default for a new agent) or one of the 16 categories; sets the tab the agent appears under on the Agents page ([76](76-agent-catalogue.md)). |
 | **Instructions** | The system prompt, in plain English. |
-| **Starter prompts** | Three inputs, shown as suggestions on home. |
 | **Capabilities** (**Lumen only**) | One toggle per skill in `skills/` (title, emoji, description). |
-| **File access** (under the shield) | **Use my default**, **Just chat**, **Read my files** or **Create & edit files**. |
+| **File access** | **Use my default**, **Just chat**, **Read my files** or **Create & edit files**. |
+| **Starter prompts** | Three inputs, shown as suggestions on home. |
+| **Icon** / **Color** | One of 24 emojis and 7 colours. |
+| **Category** | **My agents** (the default for a new agent) or one of the 16 categories; sets the tab the agent appears under on the Agents page ([76](76-agent-catalogue.md)). |
 | **Create agent** / **Save changes** | Saves; a new agent is then selected on home. |
 | **Delete** (left, only for agents the user made) | Removes the agent. |
 
-A live **Preview** card follows every edit.
+The fields come in that order: what the agent does first, how it looks last. A live **Preview** card follows every edit.
 
 ## Behaviour (as implemented)
 - **Draft it** (`POST /api/assistants/draft`, `draftAssistant`) calls the selected engine's `complete` (Claude Code CLI
   if none is set) with the list of skill ids and descriptions, and parses the first `{…}` JSON in the answer. Skills
   not in `skills/` are dropped. Failure toast: "Could not draft the assistant — try describing it differently."
+- **Looks like a prompt** (new agents only, `looksLikePrompt`): on **Create agent**, when no capabilities are on, file
+  access is **Use my default**, no starter prompt is filled in and the instructions are 300 characters or fewer and
+  start with a task word (Summarize, Write, Turn, Draft, Create, List, … optionally after "Please"), a dialog says
+  **This looks like a one-off prompt** — "Prompts are quicker to reuse from the prompt gallery. You can still make it an
+  agent." **Save as a prompt instead** closes the builder and opens **Save a prompt** with the name as title and the
+  instructions as the prompt; **Create agent anyway** saves the agent. Closing the dialog goes back to the form as typed.
+  **Save changes** on an existing agent never asks.
 - Saving with an empty name is refused ("Give your agent a name"). Empty instructions become
   `You are <name>, a helpful assistant. <description>`. Blank starters are dropped.
 - The server keeps ids to `[A-Za-z0-9_-]{1,80}`, drops odd colour values and normalises `access` (`cleanItem`); a new
@@ -55,6 +62,8 @@ A live **Preview** card follows every edit.
 
 ## Acceptance criteria
 - An agent cannot be saved without a name; a drafted agent only contains known skill ids.
+- Which new agents look like a prompt: `test/agent-check.test.js`. The field order, the Draft it note and both dialog
+  buttons, closing the dialog, and Customize never asking: `e2e/agent-builder-guidance.spec.js`.
 - An agent's skills give its chats the matching tools, limited by the chat's access level: `test/ado-integration.test.js`
   › tool server: read-only chats get read tools only; scheduled runs get no proposals.
 - Attaching or pinning a file of a known type turns its skill on: `test/lifecycle-context.test.js` › pinned context
@@ -71,6 +80,6 @@ A live **Preview** card follows every edit.
 - **Draft it** needs a working AI engine.
 
 ## Source
-`public/js/agents.js`, `public/js/home.js`, `public/js/state.js` (`openAssistantBuilder`, `skillChips`, `lumenOnlyBadge`, `COLORS`, `EMOJIS`, `ACCESS`), `lib/server/exports.js`, `lib/server/routes/library.js`, `lib/clean-item.js`, `lib/server/routes/core.js`, `lib/server/chat.js`
+`public/js/agents.js`, `public/js/agent-check.js` (`looksLikePrompt`, `draftSkillsNote`), `public/js/prompt-lab.js` (`openPromptEditor`), `public/js/home.js`, `public/js/state.js` (`openAssistantBuilder`, `skillChips`, `lumenOnlyBadge`, `COLORS`, `EMOJIS`, `ACCESS`), `lib/server/exports.js`, `lib/server/routes/library.js`, `lib/clean-item.js`, `lib/server/routes/core.js`, `lib/server/chat.js`
 (`draftAssistant`, `cleanItem`, `/api/assistants`, `/api/skills`, `buildSystemPrompt`, `runTurn`), `lib/skills.js`
 (`all`, `parse`, `referencesOf`, `resolve`, `toolConfig`, `promptFor`), `skills/*/SKILL.md`.
