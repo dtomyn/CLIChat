@@ -174,7 +174,9 @@ test('the "What\'s out of date?" prompt asks for map_stale', () => {
   const recipes = require('../defaults/recipes.json');
   const r = recipes.find((x) => x.id === 'stale-docs');
   assert.ok(r);
-  assert.deepEqual({ name: r.name, emoji: r.emoji, assistantId: r.assistantId, access: r.access, fields: r.fields, builtin: r.builtin }, { name: "What's out of date?", emoji: '🧭', assistantId: 'lumen', access: 'read', fields: [], builtin: true });
+  assert.deepEqual({ name: r.name, emoji: r.emoji, assistantId: r.assistantId, access: r.access, fields: r.fields, builtin: r.builtin }, { name: "What's out of date?", emoji: '🧭', assistantId: 'traceability-analyst', access: 'read', fields: [], builtin: true });
+  // Prompts carry no skills of their own, so the prompt goes to an agent that has the program map tools.
+  assert.ok(require('../lib/builtin-agents').all().find((a) => a.id === r.assistantId).skills.includes('program-map'));
   assert.match(r.template, /map_stale/);
   const keys = Object.keys(recipes.find((x) => x.id === 'ado-my-work')).sort();
   assert.deepEqual(Object.keys(r).sort(), keys, 'the same shape as the other prompts');
@@ -192,4 +194,26 @@ test('a new chat can start with extra skills (Draft an update turns on the progr
   assert.equal(conv.assistantId, 'story-writer');
   assert.ok(tools.allow.some((a) => a.tool === 'propose_section_update'), 'the drafting tool is on');
   assert.ok(tools.allow.some((a) => a.tool === 'map_stale'));
+});
+
+test('"Ask about this" on the Program map turns on the program map tools, as Draft an update does', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'public/js/map.js'), 'utf8');
+  const ask = src.slice(src.indexOf('function ask()'), src.indexOf('function bind()'));
+  assert.match(ask, /sendMessage\(\{.*skills: \['program-map'\]/);
+  assert.match(src, /const fullPath = \(file\) => [^\n]*folderOf\(\)/, 'files are attached from the folder the server chose when Settings has none');
+});
+
+test('the map routes: a ripple depth of 0 is one step, and a changed saved map is read again', async () => {
+  const dir = path.join(temp, 'routes-depth');
+  fs.mkdirSync(dir);
+  write(dir, 'Reqs.md', REQS); write(dir, 'Design.md', DESIGN); write(dir, 'Stories.md', '## US-1 Pay online\nBuilt from FD-1.\n');
+  await refresh(dir);
+  const ws = encodeURIComponent(dir);
+  assert.equal((await req(`/api/map/ripple?workspace=${ws}&id=BR-1&depth=0`)).data.layers.length, 1);
+  assert.equal((await req(`/api/map/ripple?workspace=${ws}&id=BR-1`)).data.layers.length, 2);
+  const before = (await req(`/api/map?workspace=${ws}`)).data.nodes;
+  assert.equal((await req(`/api/map?workspace=${ws}`)).data.nodes, before);
+  write(dir, 'Tests.md', '## TC-1 Pay\nChecks US-1.\n');
+  await refresh(dir); // saved outside the routes, as the tools and the timer do
+  assert.equal((await req(`/api/map?workspace=${ws}`)).data.nodes, before + 2, 'TC-1 and its document');
 });

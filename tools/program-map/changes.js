@@ -44,10 +44,16 @@ function fingerprint(text) {
   return { hash: hashOf(n), body: n.slice(0, BODY_MAX) };
 }
 
-/** The fingerprint of an item now: its one definition's, or one made of all of them; null when it has none. */
+/**
+ * The fingerprint of an item now: its one definition's, or one made of all of them; null when it has none. Only the
+ * definitions inside the notebook count when it has any, so a map that also holds a chat's other folders gives the
+ * same answer as the notebook's own map.
+ */
 function currentHash(index, id) {
   const n = index && index.nodes && index.nodes[id];
-  const hashes = n ? (n.defs || []).map((d) => d.hash).filter(Boolean).sort() : [];
+  const defs = n ? (n.defs || []).filter((d) => d.hash) : [];
+  const own = defs.filter((d) => d.file && !path.isAbsolute(d.file));
+  const hashes = (own.length ? own : defs).map((d) => d.hash).sort();
   if (!hashes.length) return null;
   return hashes.length === 1 ? hashes[0] : hashOf(hashes.join('\n'));
 }
@@ -58,10 +64,10 @@ function splitKey(k) {
   return i > 0 ? [k.slice(0, i), k.slice(i + ARROW.length)] : [null, null];
 }
 
-// "Reqs (updated).md" is the next version of "Reqs.md" (build.js reads only the newer of the two).
+// "Reqs (updated).md" and "Reqs (updated) (2).md" are later versions of "Reqs.md" (build.js reads only the newest).
 function baseFile(file) {
   const ext = path.posix.extname(file);
-  return `${file.slice(0, file.length - ext.length).replace(/\s*\(updated\)\s*$/i, '')}${ext}`;
+  return `${file.slice(0, file.length - ext.length).replace(/\s*\(updated\)(\s*\(\d+\))?\s*$/i, '')}${ext}`;
 }
 const plainSite = ({ hash, body, ...rest }) => rest;
 

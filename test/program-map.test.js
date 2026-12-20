@@ -117,8 +117,61 @@ test('IDs are read by the context of the file', async () => {
   const { first: { index } } = await fixtureFolder();
   const to = (file) => index.edges.filter((e) => e.site.file === file).map((e) => e.to).sort();
   assert.deepEqual(to('Design.md'), ['BR-900', 'DEC-4']); // no R-5 (RAID letter outside a RAID log), no AC-2 (not a security document)
-  assert.deepEqual(to('Security design.md'), ['AC-2', 'DEC-4']);
-  assert.equal(index.nodes['AC-2'].kind, 'Security control');
+  // AC-2 in a security document counts only when a controls matrix lists it; this folder has none.
+  assert.deepEqual(to('Security design.md'), ['DEC-4']);
+  assert.ok(!index.nodes['AC-2']);
+});
+
+async function sctmBook(file, controlsList) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('SCTM');
+  ws.addRow(['Control ID', 'Control title', 'Implementation statement', 'Status']);
+  for (const c of controlsList) ws.addRow([c, `Title of ${c}`, 'Done.', 'Implemented']);
+  await wb.xlsx.writeFile(file);
+}
+
+test('security documents: only controls a matrix lists count, and the file name decides', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-ctrl-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const doc = '# Security design\n\n## AES-256 at rest\nData uses AES-256 and SHA-256 hashing on Win-10 hosts (top-10 risks). FD-1 applies.\n\n## Access\nAC-2 is met.\n';
+  fs.writeFileSync(path.join(root, 'Security design.md'), doc);
+  fs.mkdirSync(path.join(root, 'Security'));
+  fs.writeFileSync(path.join(root, 'Security', 'Notes.md'), 'AC-3 is mentioned here.\n');
+  const none = (await build(root, { previous: null })).index;
+  const controlsIn = (index) => Object.values(index.nodes).filter((n) => n.family === 'CTRL').map((n) => n.id).sort();
+  assert.deepEqual(controlsIn(none), [], 'AES-256, SHA-256, Win-10 and top-10 are not controls');
+  assert.deepEqual(query.findings(none).dangling.map((d) => d.id), ['FD-1']);
+  assert.ok(none.edges.some((e) => e.from === 'DOC:Security design.md' && e.to === 'FD-1'), 'what a dropped section cites is cited by the document');
+
+  await sctmBook(path.join(root, 'SCTM.xlsx'), ['AC-2', 'AC-3']);
+  const listed = (await build(root, { previous: null })).index;
+  assert.deepEqual(controlsIn(listed), ['AC-2', 'AC-3']);
+  const to = (file) => listed.edges.filter((e) => e.site.file === file).map((e) => e.to).sort();
+  assert.deepEqual(to('Security design.md'), ['AC-2', 'FD-1']);
+  assert.deepEqual(to('Security/Notes.md'), [], 'a folder named Security does not make every file in it a security document');
+  assert.ok(!query.findings(listed).dangling.some((d) => /^(AES|SHA|WIN|TOP)-/.test(d.id)));
+});
+
+test('"(updated) (2)": of CIA.xlsx, CIA (updated).xlsx and CIA (updated) (2).xlsx only the newest is read', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-upd-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const book = async (name, title) => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('Impacts').addRow(['ID', 'Title']).worksheet.addRow(['BR-7', title]);
+    await wb.xlsx.writeFile(path.join(root, name));
+  };
+  await book('CIA.xlsx', 'First'); await book('CIA (updated).xlsx', 'Second'); await book('CIA (updated) (2).xlsx', 'Third');
+  const at = Date.now() - 60000;
+  for (const f of ['CIA.xlsx', 'CIA (updated).xlsx', 'CIA (updated) (2).xlsx']) touch(path.join(root, f), at); // a tie: the later copy wins
+  const { index } = await build(root, { previous: null });
+  assert.equal(index.nodes['BR-7'].defs.length, 1);
+  assert.equal(index.nodes['BR-7'].defs[0].file, 'CIA (updated) (2).xlsx');
+  assert.equal(index.nodes['BR-7'].title, 'Third');
+  assert.equal(index.files['CIA.xlsx'].superseded, 'CIA (updated) (2).xlsx');
+  assert.equal(index.files['CIA (updated).xlsx'].superseded, 'CIA (updated) (2).xlsx');
+  assert.deepEqual(query.findings(index).duplicates, []);
+  touch(path.join(root, 'CIA (updated).xlsx'), at + 30000); // the newest by time wins over the copy number
+  assert.equal((await build(root, { previous: null })).index.nodes['BR-7'].title, 'Second');
 });
 
 test('supersededCopy', async () => {
@@ -299,6 +352,29 @@ test('tools answer over stdio, and a read-only chat still keeps the map up to da
   const f = JSON.parse(fin.result.content[0].text);
   assert.ok(f.counts && Array.isArray(f.dangling) && f.dangling.length <= 50);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('the tools answer from the chat\'s other folders without saving them into the notebook', (t) => {
+  const { spawnSync } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-tools-root-'));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-tools-other-'));
+  t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(other, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(root, 'Design.md'), '## FD-1 Staff screen\nShows BR-5.\n');
+  fs.writeFileSync(path.join(other, 'HR private.md'), '## BR-5 Salaries\nDana earns 123456 a year.\n');
+  const input = [{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'map_lookup', arguments: { query: 'BR-5' } } }].map((x) => JSON.stringify(x)).join('\n') + '\n';
+  const out = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', 'office-mcp.js')], { input, encoding: 'utf8', env: { ...process.env, OFFICE_MCP_ROOT: root, OFFICE_MCP_FOLDERS: JSON.stringify([other]) } });
+  const reply = JSON.parse(out.stdout.trim().split('\n')[0]);
+  const look = JSON.parse(reply.result.content[0].text);
+  assert.equal(look.node.defs.length, 1, 'the answer reads the other folder');
+  assert.match(look.node.defs[0].file, /HR private\.md$/);
+  const saved = fs.readFileSync(path.join(root, '.lumen', 'program-map', 'index.json'), 'utf8');
+  for (const leak of ['123456', 'HR private', 'Salaries', path.basename(other)]) assert.ok(!saved.includes(leak), `${leak} is not saved`);
+});
+
+test('ripple depth: 1 to 6, and 6 only when no number is given', () => {
+  for (const [v, d] of [[0, 1], [-3, 1], [1, 1], ['3', 3], [2.7, 2], [99, 6], [undefined, 6], [null, 6], ['', 6], ['abc', 6]]) assert.equal(query.clampDepth(v), d, String(v));
+  const ix = mkIndex([['FD-12', ['a.md']], ['US-1', ['a.md']], ['TC-1', ['a.md']]], [['US-1', 'FD-12'], ['TC-1', 'US-1']]);
+  assert.equal(query.ripple(ix, 'FD-12', { maxDepth: query.clampDepth(0) }).layers.length, 1);
 });
 
 test('program-map skill: every tool is registered; labels read plainly', () => {

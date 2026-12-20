@@ -411,7 +411,7 @@
     "emoji": "🧭",
     "category": "Projects",
     "description": "Which designs, stories, tests and controls refer to a requirement or design section that changed since they were last checked, grouped by what changed.",
-    "assistantId": "lumen",
+    "assistantId": "traceability-analyst",
     "builtin": true,
     "access": "read",
     "fields": [],

@@ -44,7 +44,8 @@ change. A definition is matched by ID and file ("Reqs.md" and "Reqs (updated).md
 another file is gone from the old file and not reported as changed. A file that could not be read this time, or lies in a
 folder this check did not cover, is skipped rather than reported as emptied.
 
-**What is remembered** in `<notebook>/.lumen/program-map/`, beside the index, so it travels with the folder:
+**What is remembered** in `<notebook>/.lumen/program-map/`, beside the index, so it travels with the folder. All of it
+is about the notebook folder's own files: nothing from a chat's other folders (no text, path or fingerprint) is saved.
 - `changes.jsonl`: one line per detected change, appended, with the earlier and present text and the time noticed. It
   stays after an alert is cleared, so "what changed and when" can still be answered.
 - `checks.json`: for each link ("<citing item>→<cited item>"), the version of the cited item (and of the citing item) when
@@ -130,11 +131,11 @@ tab loads. Page text avoids "stale", "hash", "fingerprint" and "edge".
 - **Alerts are not shared with other people.** The records live in the notebook folder's `.lumen` folder; a shared or
   synced folder carries them, but another person does not see "your" alerts, and a check recorded on one machine is only as
   fresh as the sync.
-- **An item defined both in the notebook and in a chat's other folder** can flip between out of date and not, depending
-  on which folders the last check covered: a build without that other folder reports nothing for what lies there, and one
-  with it compares it.
-- The page and badge show the notebook folder's map only; a chat's other folders are checked by the timer and after
-  replies, and the chat tool `map_stale` includes them.
+- **Only the notebook's own items are watched.** An item defined only in a chat's other folder is not tracked, and a link
+  written in another folder is never recorded as checked or out of date. An item defined both in the notebook and in
+  another folder is compared by its notebook definition only, so checks with and without that folder agree.
+- The page, the badge and the chat tool `map_stale` show the notebook folder's own links. A chat whose own folder is
+  another notebook gets that folder's map, checked by the timer and after replies.
 - Only the first 2,000 characters of a changed text are kept and compared on screen; longer text still counts as changed.
 - Only links of kind traces, mentions and evidences are watched; dependencies between plan tasks and superseded ADRs are not.
 - Folders are polled, not watched: a change is noticed at the next check, up to ten minutes later, and only for the saved

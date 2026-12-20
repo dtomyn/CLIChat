@@ -178,11 +178,92 @@ test('another folder coming and going raises nothing', async (t) => {
   const again = await refresh(root, { folders: [other] });
   assert.deepEqual(again.definitionChanges, []);
   assert.deepEqual(stale(again, root), []);
-  // A change made while the other folder was not walked still shows (without the before text).
+  // What is out of date is about the notebook's own items: an item defined only in another folder is not tracked.
   await refresh(root);
   fs.writeFileSync(path.join(other, 'Shared.md'), '## BR-5 Shared fee\nFee is $4.\n');
   const later = await refresh(root, { folders: [other] });
-  assert.deepEqual(stale(later, root).map((l) => `${l.from}→${l.to}`), ['FD-2→BR-5']);
+  assert.equal(later.index.nodes['BR-5'].defs[0].body, 'Fee is $4.', 'the answer still reads the other folder');
+  assert.deepEqual(changes.staleLinks(later.own, changes.loadChecks(root)), []);
+  assert.deepEqual(changes.readChanges(root), []);
+});
+
+// ------------------------------------------------------------------ final review fixes
+function otherFolder(t, files) {
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-other-'));
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(other, name), text);
+  return other;
+}
+const savedText = (root) => ['index.json', 'checks.json', 'changes.jsonl']
+  .map((f) => { try { return fs.readFileSync(path.join(root, '.lumen', 'program-map', f), 'utf8'); } catch { return ''; } }).join('\n');
+
+test('files from the chat\'s other folders never reach the notebook\'s saved map', async (t) => {
+  const root = folder(t);
+  fs.writeFileSync(path.join(root, 'Design.md'), `${DESIGN}## FD-2 Staff\nUses BR-5.\n`);
+  const other = otherFolder(t, { 'HR private.md': '## BR-5 Salaries\nDana earns 123456 a year.\n' });
+  const r = await refresh(root, { folders: [other] });
+  assert.equal(r.index.nodes['BR-5'].defs.length, 1, 'the answer includes the other folder');
+  assert.ok(path.isAbsolute(r.index.nodes['BR-5'].defs[0].file));
+  assert.equal(r.own.nodes['BR-5'].defs.length, 0, 'the notebook\'s own map does not');
+  fs.writeFileSync(path.join(other, 'HR private.md'), '## BR-5 Salaries\nDana earns 654321 a year.\n');
+  await refresh(root, { folders: [other] });
+  const text = savedText(root);
+  for (const leak of ['123456', '654321', 'HR private', 'Salaries', path.basename(other)]) assert.ok(!text.includes(leak), `${leak} is not saved`);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, '.lumen', 'program-map', 'index.json'), 'utf8')).files).sort(), ['Design.md', 'Reqs.md']);
+});
+
+test('an item defined in the notebook and in another folder: builds with and without that folder agree', async (t) => {
+  const root = folder(t);
+  const other = otherFolder(t, { 'Shared.md': '## BR-1 Fees\nFee is $99.\n' });
+  const a = await refresh(root, { folders: [other] });
+  assert.equal(a.index.nodes['BR-1'].defs.length, 2);
+  assert.equal(changes.currentHash(a.index, 'BR-1'), changes.currentHash(a.own, 'BR-1'), 'only the notebook\'s definition counts');
+  const b = await refresh(root);
+  const c = await refresh(root, { folders: [other] });
+  for (const r of [b, c]) { assert.deepEqual(r.definitionChanges, []); assert.deepEqual(stale(r, root), []); }
+  assert.deepEqual(changes.readChanges(root), []);
+  assert.deepEqual(c.own.nodes, b.own.nodes, 'the same saved map either way');
+  // A change in the other folder's copy is not the notebook's change.
+  fs.writeFileSync(path.join(other, 'Shared.md'), '## BR-1 Fees\nFee is $98.\n');
+  const d = await refresh(root, { folders: [other] });
+  assert.deepEqual(changes.staleLinks(d.own, changes.loadChecks(root)), []);
+  assert.deepEqual(changes.staleLinks(d.index, changes.loadChecks(root)), []);
+  // The notebook's own change shows with and without the other folder.
+  editReqs(root, '## BR-1 Fees\nFee is $12.\n');
+  const e = await refresh(root, { folders: [other] });
+  assert.deepEqual(changes.staleLinks(e.own, changes.loadChecks(root)).map((l) => `${l.from}→${l.to}`), ['FD-1→BR-1']);
+  const f = await refresh(root);
+  assert.deepEqual(stale(f, root).map((l) => `${l.from}→${l.to}`), ['FD-1→BR-1']);
+});
+
+test('a second "(updated) (2)" copy counts as the same file', async (t) => {
+  const root = folder(t);
+  await refresh(root);
+  fs.writeFileSync(path.join(root, 'Reqs (updated) (2).md'), '## BR-1 Fees\nFee is $12.\n');
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(path.join(root, 'Reqs (updated) (2).md'), later, later);
+  const r = await refresh(root);
+  assert.equal(r.index.files['Reqs.md'].superseded, 'Reqs (updated) (2).md');
+  assert.deepEqual(r.definitionChanges.map((c) => [c.id, c.oldBody, c.newBody]), [['BR-1', 'Fee is $10.', 'Fee is $12.']], 'a change, not a removal');
+});
+
+test('an unchanged file is not read again when its size and time match', async (t) => {
+  const root = folder(t);
+  const old = new Date(Date.now() - 3600000);
+  for (const f of ['Reqs.md', 'Design.md']) fs.utimesSync(path.join(root, f), old, old);
+  const first = await refresh(root);
+  const snapshot = require('../tools/snapshot');
+  const real = snapshot.fingerprint;
+  const read = [];
+  snapshot.fingerprint = async (f) => { read.push(path.basename(f)); return real(f); };
+  t.after(() => { snapshot.fingerprint = real; });
+  const second = await build(root, { previous: first.own });
+  assert.deepEqual(read, [], 'nothing hashed');
+  assert.deepEqual(second.changed, []);
+  editReqs(root, '## BR-1 Fees\nFee is $12.\n'); // changed just now: read again
+  const third = await build(root, { previous: second.own });
+  assert.deepEqual(read, ['Reqs.md']);
+  assert.deepEqual(third.changed, ['Reqs.md']);
 });
 
 test('a file that cannot be read keeps its items', async (t) => {
@@ -204,6 +285,8 @@ test('files past the file limit keep their items', async (t) => {
   await refresh(root);
   const r = await refresh(root, { limit: { files: 1, bytes: LIMIT.bytes } });
   assert.match(r.errors[0].message, /Only the first 1 of 2 files/);
+  assert.deepEqual(require('../tools/program-map/query').summary(r.index).capped, { read: 1, total: 2 }, 'the page can say so');
+  assert.equal(require('../tools/program-map/query').summary((await refresh(root)).index).capped, undefined);
   assert.ok(r.index.nodes['BR-1'].defs.length && r.index.nodes['FD-1'].defs.length);
   assert.deepEqual(r.definitionChanges, []);
   assert.deepEqual(stale(r, root), []);

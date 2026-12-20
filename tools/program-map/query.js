@@ -58,6 +58,12 @@ function lookup(index, q) {
   return { ...found[0], matches: found };
 }
 
+/** A ripple depth from a tool argument or address: 1 to 6, and 6 only when no number was given. */
+function clampDepth(value) {
+  const n = value == null || value === '' ? NaN : Math.floor(Number(value));
+  return Number.isFinite(n) ? Math.min(6, Math.max(1, n)) : 6;
+}
+
 /** What depends on `id` (down: everything that cites it) or what it relies on (up). Each item once, at its shallowest depth. */
 function ripple(index, id, { direction = 'down', maxDepth = 6, types } = {}) {
   const start = findNode(index, id);
@@ -116,7 +122,10 @@ function findings(index) {
   return { dangling, duplicates, uncited };
 }
 
-/** Counts only: files, items, links, items by kind, and the size of each gap list. */
+/**
+ * Counts only: files, items, links, items by kind, the size of each gap list, and `capped` ({ read, total }) when the
+ * folder had more files than are read.
+ */
 function summary(index) {
   const byKind = {};
   for (const n of Object.values(index.nodes || {})) byKind[n.kind] = (byKind[n.kind] || 0) + 1;
@@ -128,7 +137,8 @@ function summary(index) {
     edges: (index.edges || []).length,
     byKind,
     findings: { dangling: f.dangling.length, duplicates: f.duplicates.length, uncited: f.uncited.length },
+    ...(index.capped ? { capped: index.capped } : {}),
   };
 }
 
-module.exports = { lookup, ripple, findings, summary, MAX_RIPPLE };
+module.exports = { lookup, ripple, findings, summary, clampDepth, MAX_RIPPLE };

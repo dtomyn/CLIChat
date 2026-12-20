@@ -102,8 +102,11 @@ const write = (fn) => (READ_ONLY ? () => { throw Object.assign(new Error('Editin
 
 // The program map is Lumen's own cache under <folder>/.lumen/program-map/, never a user document, so refreshing it is
 // allowed even when OFFICE_MCP_READONLY=1 (it does not go through write()). Each map tool refreshes it first.
+// Only the notebook's own map is saved; the chat's other folders are read in memory for each answer and merged into
+// `index` (never written into the notebook). `own` is the notebook's map alone: what is out of date is about it.
 async function freshMap() {
-  return (await programMap.refresh(ROOT, { folders: ROOTS.slice(1) })).index;
+  const r = await programMap.refresh(ROOT, { folders: ROOTS.slice(1) });
+  return { index: r.index, own: r.own };
 }
 const MAP_LIST_CAP = 50;
 const capped = (list) => ({ count: list.length, shown: list.slice(0, MAP_LIST_CAP) });
@@ -239,15 +242,14 @@ const TOOLS = [
     name: 'map_lookup',
     description: 'Look up one item (a requirement, design section, story, test, plan task, RAID item, control, decision or work item) in the program map by its ID or by words from its title. Returns where it is defined and every item that refers to it or that it refers to, each with its file and cell or heading. The map is refreshed from the files before answering.',
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'An ID such as FD-012 or R-007, or words from a title' } }, required: ['query'] },
-    run: async (a) => mapQuery.lookup(await freshMap(), String(a.query || '')),
+    run: async (a) => mapQuery.lookup((await freshMap()).index, String(a.query || '')),
   },
   {
     name: 'map_ripple',
     description: 'Follow what depends on an item (direction "down", the default: everything that refers to it, directly or through others) or what it depends on (direction "up"), in layers. Every item comes with the file and cell or heading that links it. Use this for "what moves if this changes or slips?". The map is refreshed from the files before answering.',
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ID to start from, such as FD-012' }, direction: { type: 'string', enum: ['down', 'up'], description: 'down = what depends on it (default); up = what it depends on' }, depth: { type: 'number', description: 'How many steps to follow, 1 to 6 (default 6)' } }, required: ['id'] },
     run: async (a) => {
-      const depth = Math.min(6, Math.max(1, Math.floor(Number(a.depth)) || 6));
-      return mapQuery.ripple(await freshMap(), String(a.id || ''), { direction: a.direction === 'up' ? 'up' : 'down', maxDepth: depth });
+      return mapQuery.ripple((await freshMap()).index, String(a.id || ''), { direction: a.direction === 'up' ? 'up' : 'down', maxDepth: mapQuery.clampDepth(a.depth) });
     },
   },
   {
@@ -255,7 +257,7 @@ const TOOLS = [
     description: 'List the gaps in the program map: IDs mentioned but not defined anywhere, IDs defined in more than one file, and requirements or design items that nothing refers to yet. Shows the first 50 of each list plus the full counts. The map is refreshed from the files before answering.',
     inputSchema: { type: 'object', properties: {} },
     run: async () => {
-      const f = mapQuery.findings(await freshMap());
+      const f = mapQuery.findings((await freshMap()).index);
       const d = capped(f.dangling), u = capped(f.duplicates), n = capped(f.uncited);
       return { counts: { dangling: d.count, duplicates: u.count, uncited: n.count }, dangling: d.shown, duplicates: u.shown, uncited: n.shown };
     },
@@ -265,7 +267,7 @@ const TOOLS = [
     description: 'List what in the notebook may be out of date: items (design sections, stories, tests, controls, documents) that refer to a requirement, design section or control whose text changed since the link was last checked. Grouped by the item that changed, newest first, each with its old and new text and the items that refer to it, with their file and cell or heading and whether they were edited since the change. Shows the first 50 groups plus the full count of links. The map is refreshed from the files before answering. Reading this never marks anything as checked.',
     inputSchema: { type: 'object', properties: {} },
     run: async () => {
-      const index = await freshMap();
+      const { own: index } = await freshMap();
       const links = mapChanges.staleLinks(index, mapChanges.loadChecks(ROOT));
       const groups = capped(mapChanges.staleGroups(index, links));
       return { count: links.length, sources: groups.count, groups: groups.shown };

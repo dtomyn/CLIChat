@@ -3,7 +3,7 @@
 // server from the files (lib/server/routes/map.js); every link shows the file and cell or heading where it is written.
 import { $, $$, api, baseName, esc, toast } from './utils.js';
 import { S } from './state.js';
-import { go, setNav } from './router.js';
+import { setNav } from './router.js';
 import { icon } from './icons.js';
 import { sendMessage } from './streaming.js';
 import { diffTableHTML } from './runs.js';
@@ -28,7 +28,10 @@ const LIST_CAP = 200;
 // What the page shows, kept while it is drawn again (refreshView in main.js); started over for another folder.
 const blank = () => ({ ws: null, tab: 'map', group: '', q: '', card: null, ripple: null, summary: null, cols: null, gaps: null, stale: null, diffOpen: new Set(), busy: false, error: '' });
 const M = blank();
-const qs = (extra = '') => `?workspace=${encodeURIComponent(M.ws || '')}${extra}`;
+// The folder the page shows: the one in Settings, or when that is empty the one the server chose (summary.workspace),
+// so a file path built from it is never "/<file>".
+const folderOf = () => M.ws || M.summary?.workspace || '';
+const qs = (extra = '') => `?workspace=${encodeURIComponent(folderOf())}${extra}`;
 
 function ago(iso) {
   const t = Date.parse(iso);
@@ -51,7 +54,7 @@ function where(site) {
 // The place a link is written, after a verb ("cited in …"); nothing at all when the link has no place, so a missing
 // one shows rather than reading "cited in" with nothing after it.
 const siteHTML = (verb, site) => { const w = where(site); return w ? `<span class="map-site">${verb} ${esc(w)}</span>` : ''; };
-const fullPath = (file) => (/^([a-z]:|[\\/])/i.test(file) ? file : `${M.ws}/${file}`);
+const fullPath = (file) => (/^([a-z]:|[\\/])/i.test(file) ? file : `${folderOf()}/${file}`);
 const openBtn = (file) => `<button class="btn ghost sm" data-map-open="${esc(file)}" title="Open ${esc(file)}">${icon('external')}Open</button>`;
 const lookBtn = (id, title) => `<button class="link map-look" data-map-look="${esc(id)}">${esc(label(id, title))}</button>`;
 
@@ -72,9 +75,11 @@ async function load(rebuild) {
   M.busy = true; M.error = ''; drawHead();
   try {
     const summary = rebuild ? await api(`/api/map/build${qs()}`, { method: 'POST' }) : await api(`/api/map${qs()}`);
+    if (M.ws !== ws) return;
+    M.summary = summary;
     const cols = await api(`/api/map/columns${qs()}`);
     if (M.ws !== ws) return;
-    Object.assign(M, { summary, cols, gaps: null });
+    Object.assign(M, { cols, gaps: null });
     if (M.card?.node) M.card = await api(`/api/map/node${qs(`&id=${encodeURIComponent(M.card.node.id)}`)}`);
     if (M.ripple?.start) M.ripple = await api(`/api/map/ripple${qs(`&id=${encodeURIComponent(M.ripple.start.id)}`)}`);
     if (M.tab === 'gaps') M.gaps = await api(`/api/map/findings${qs()}`);
@@ -109,6 +114,7 @@ function draw() {
     <div class="page-head"><div><h1>Program map</h1><p>How the requirements, design, stories, tests, plan tasks, RAID items, controls and decisions in <b>${esc(folder)}</b> refer to each other, with the file and cell or heading where each link is written.</p></div>
       <div class="map-head-actions" id="mapHead">${headHTML()}</div></div>
     ${M.error ? `<p class="map-error">${esc(M.error)}</p>` : ''}
+    ${M.summary?.capped ? `<p class="muted map-capped">This folder has more than ${M.summary.capped.read.toLocaleString('en-US')} files; the map covers the first ${M.summary.capped.read.toLocaleString('en-US')}.</p>` : ''}
     ${M.summary ? `<div class="map-counts">${countsHTML()}</div>
     <div class="tabs"><button class="tab${M.tab === 'map' ? ' active' : ''}" data-map-tab="map">Map</button><button class="tab${M.tab === 'stale' ? ' active' : ''}" data-map-tab="stale">Possibly out of date${staleTotal() ? ` <span class="badge">${staleTotal()}</span>` : ''}</button><button class="tab${M.tab === 'gaps' ? ' active' : ''}" data-map-tab="gaps">Gaps${gapCount() ? ` <span class="badge">${gapCount()}</span>` : ''}</button></div>
     <div id="mapBody">${M.tab === 'gaps' ? gapsHTML() : M.tab === 'stale' ? staleHTML() : mapTabHTML()}</div>` : `<div class="conv-empty">${M.busy ? '<span class="spinner" style="width:18px;height:18px"></span>' : 'Nothing to show yet.'}</div>`}
@@ -289,7 +295,8 @@ async function loadStale(ws = M.ws) {
   const r = await api(`/api/map/stale${qs()}`);
   if (M.ws !== ws) return;
   M.stale = r;
-  if (ws === (S.settings?.workspace || '')) setMapBadge(staleTotal());
+  // The rail badge counts the folder in Settings (or the server's choice when that is empty): only that one sets it.
+  if ((ws || M.summary?.workspace || '') === (S.settings?.workspace || M.summary?.workspace || '')) setMapBadge(staleTotal());
 }
 
 // A person says these links still hold: recorded as checked ("reviewed", with their name from Settings).
@@ -341,13 +348,15 @@ async function ripple() {
   drawCard();
 }
 
-// A new chat with Lumen, the question in the message box and the file that defines the item attached.
+// A new chat with Lumen that asks what would be affected, with the file that defines the item attached and the
+// program map tools turned on (an edited Lumen agent may not have them), as Draft an update does.
 function ask() {
   const n = M.card?.node; if (!n) return;
   const file = isDoc(n.id) ? n.id.slice(4) : n.defs?.[0]?.file;
-  S.draft = { text: `What would be affected if ${label(n.id, n.title)} changed? Use the program map.`, attachments: file ? [{ name: baseName(file), path: fullPath(file) }] : [], assistantId: 'lumen', access: null };
-  S.current = null;
-  go('');
+  const attachments = file ? [{ name: baseName(file), path: fullPath(file) }] : [];
+  S.draft = { text: '', attachments: [], assistantId: 'lumen', access: null };
+  S.current = null; S.view = 'home';
+  sendMessage({ text: `What would be affected if ${label(n.id, n.title)} changed? Use the program map.`, attachments, assistantId: 'lumen', skills: ['program-map'] });
 }
 
 function bind() {

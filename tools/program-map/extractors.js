@@ -34,10 +34,11 @@ const EXTERNAL = new Set(ids.FAMILIES.filter((f) => f.external).map((f) => f.fam
 const WORKBOOK = new Set(['.xlsx', '.xlsm', '.csv']);
 const TEXT = new Set(['.md', '.markdown', '.txt', '.docx', '.docm']);
 // Families a generic scan looks for. RAID here means DEC-/ACT- only: single letters (R-1, A-2) are read from a RAID
-// workbook's ID column and nowhere else. Security documents also hold control IDs (AC-2).
+// workbook's ID column and nowhere else. Security documents also hold control IDs (AC-2); which file is one is decided
+// by its own name, not its folder's. build.js keeps a control found there only when a matrix or control workbook lists it.
 const DEFAULT = ['REQ', 'FD', 'TD', 'US', 'TC', 'ADR', 'RAID', 'TASK', 'ADO'];
 const SECURITY = [...DEFAULT, 'CTRL'];
-const isSecurityDoc = (rel) => /secur|control|sctm|\bsdd\b|privacy|threat/i.test(rel);
+const isSecurityDoc = (rel) => /secur|control|sctm|\bsdd\b|privacy|threat/i.test(path.posix.basename(rel));
 const familiesFor = (rel) => (isSecurityDoc(rel) ? SECURITY : DEFAULT);
 
 /**
