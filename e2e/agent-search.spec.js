@@ -194,7 +194,10 @@ test('with Foundry set up, a pinned Contoso agent is back in the sidebar', async
     body.settings.pinnedAgents = ['contoso-program-status-report', 'project-partner'];
     await route.fulfill({ response: res, json: body });
   });
+  // The full engine check must answer (and its handler finish) before the test ends.
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
   await page.goto('/');
+  await checked;
   await expect(page.locator('#agentList .agent-item .conv-title')).toHaveText(['Program Status Report (Contoso)', 'Project Partner'], { timeout: 15_000 });
 });
 
