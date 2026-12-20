@@ -1131,6 +1131,13 @@ body { font-size: 14.5px; }
 .of-row .of-text { display:flex; flex-direction:column; min-width:0; flex:1; }
 .of-row .of-text small { color:var(--muted); overflow-wrap:anywhere; }
 .of-row.missing .of-text { opacity:.6; }
+/* Settings > Video briefings: the pronunciation list, one "written → said as" row each */
+.say-list { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+.say-list:empty { display:none; }
+.say-row { display:flex; align-items:center; gap:8px; }
+.say-row .input { flex:1; min-width:0; padding:7px 10px; font-size:14px; }
+.say-row .say-arrow { color:var(--muted); flex:0 0 auto; }
+.say-row .btn { flex:0 0 auto; }
 .file-picker-group { font-weight:600; font-size:12px; color:var(--muted); padding-top:6px; }
 
 /* Notice for lists that could not be loaded at start (public/js/main.js loadLists) */

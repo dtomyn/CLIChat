@@ -14,6 +14,7 @@ people who don't read reports, and every number they hear is one the plan and RA
 - The **file card** of the briefing deck (a `.pptx` with a `briefing.json` beside it) gets **Play here** and
   **Make a video (MP4)**.
 - The player page (route `#/briefing?workspace=…&file=…/briefing.json`), opened from **Play here**.
+- **Settings > 🎬 Video briefings** (a section that opens like **Advanced**): the voice and the pronunciation list.
 
 ## Inputs & controls
 **Prompt fields**
@@ -32,6 +33,13 @@ The prompt asks the agent to call `get_status_facts` first, write at most one se
 numbers, dates or IDs**, then call the tool.
 
 **Player**: **Play** and **Pause**, **Previous** and **Next** slide, the arrow keys and Space, and **Sources**.
+
+**Settings > Video briefings**
+| Control | Effect |
+|---|---|
+| **Voice** | **Automatic** (the default) or one of the voices installed in Windows, shown with its language. A saved voice that is no longer installed stays chosen, as "<name> (not found on this computer)". With no voices at all the help says briefings are saved without narration. |
+| **How words are said** | Rows of *Written* → *Said as*, with **Add a word** and **Remove** on each row. The help names the words Lumen already knows (RAID, UAT, …), which a row with the same written word changes. |
+| **Save** | Saves both with the other settings. A row with a written word and nothing to say (or the reverse, or a word listed twice) stops the save with a plain message and puts the cursor in that row; fully empty rows are ignored. |
 
 **File card**: **Play here**; **Make a video (MP4)**, or a disabled "Needs PowerPoint for a video" when PowerPoint is
 not installed. While the video is made the card shows a progress bar.
@@ -84,9 +92,12 @@ decisions."; the title and close slides are always kept, and the overall status 
 
 **How it is said.** Each line has the written text (on screen and in captions) and the spoken text. The spoken text
 reads dates in full ("14 December"), IDs letter by letter ("BR-12" is "B R 12"), and applies a pronunciation list:
-RAID, UAT ("U A T"), SIT, PRD ("production"), RAG, ADR, ADO ("Azure DevOps") and Q1 to Q4. The list can be extended in
-`settings.briefing.say` of the settings file; a missing `settings.briefing` is `{ voice: null, say: {} }`. There is no
-Settings screen for it yet.
+RAID, UAT ("U A T"), SIT, PRD ("production"), RAG, ADR, ADO ("Azure DevOps") and Q1 to Q4. The person's own list from
+**Settings > Video briefings** (`settings.briefing.say`, `{ written: spoken }`) is added to it, and changes a built-in
+word written the same way; a missing `settings.briefing` (older settings) is `{ voice: null, say: {} }`, shown as
+**Automatic** with no words. The server saves `briefing` cleaned: `voice` a string or null (empty is null, Automatic),
+each written and spoken word on one line (up to 60 and 120 characters), entries with no written word dropped, at most
+200 words; anything else is refused with a plain message and nothing is saved.
 
 **Narration.** One Windows speech run for all slides, at 48 kHz mono, with the text sent in as data (so quotes,
 apostrophes and dollar signs survive). The voice is the `voice` given, else the one saved in `settings.briefing.voice`,
@@ -151,6 +162,9 @@ current. In both cases the card says "The video is from an earlier version of th
   `POST /api/briefings/video` (`{ workspace, file: <deck> }`, answers `{ state: "running" }`, or 409 when PowerPoint is
   missing); `GET /api/briefings/video?workspace=&file=<deck>` (`state` none, running, done or failed, with `percent`,
   `mp4` or `error`, and whether PowerPoint is installed). Every path is confined to the project folder.
+  `GET /api/briefings/voices` (for Settings: `{ voices: [{ name, culture, gender }], builtIn: { written: spoken } }`;
+  `voices` is `[]` when Windows speech isn't available). The voice and list are saved through `PUT /api/settings`
+  (`{ briefing: { voice, say } }`).
 
 ## Acceptance criteria
 - In the executive briefing, every number, date and ID spoken is written on its slide, and a milestone's slip is said in
@@ -184,7 +198,9 @@ current. In both cases the card says "The video is from an earlier version of th
 - Number words, months and quarters are recognised in English and French only; a number word in another language, or
   a relative time ("next quarter", "a fortnight"), is not checked.
 - Making the video takes minutes, and a PowerPoint that is busy or shows a dialog can make it fail; try again.
-- The pronunciation list and voice are read from the settings file; there is no Settings screen for them.
+- The pronunciation list matches whole words with the same capitals, so "Contoso" and "CONTOSO" are two rows. It changes
+  only what the voice says: the slides and captions keep the written word. A briefing already made keeps its narration;
+  make it again to hear a new voice or pronunciation.
 - Narration is made when the briefing is made. Editing the deck by hand does not change the audio, and the `.vtt` and
   `.srt` files and the player follow `briefing.json`, not the edited deck.
 - Facts are only as good as the plan and RAID log. Without an earlier saved version of the plan, the "what changed"
@@ -202,11 +218,15 @@ current. In both cases the card says "The video is from an earlier version of th
   recipe `video-briefing` in [defaults/recipes.json](../defaults/recipes.json); the onboarding kind: skill
   [skills/onboarding/SKILL.md](../skills/onboarding/SKILL.md), **Make a video** in
   [public/js/onboarding-path.js](../public/js/onboarding-path.js), pack from [tools/onboarding.js](../tools/onboarding.js)
-- API: [lib/server/routes/briefings.js](../lib/server/routes/briefings.js)
+- API: [lib/server/routes/briefings.js](../lib/server/routes/briefings.js); the `briefing` setting is checked in
+  [lib/server/routes/core.js](../lib/server/routes/core.js) (`cleanBriefing`)
+- Settings section: [public/js/briefing-settings.js](../public/js/briefing-settings.js), in
+  [public/js/settings.js](../public/js/settings.js)
 - Player and file card: [public/js/briefing.js](../public/js/briefing.js), hooks in [public/js/chat.js](../public/js/chat.js),
   [chat-clicks.js](../public/js/chat-clicks.js) and [router.js](../public/js/router.js)
 - Tests: [test/briefing-script.test.js](../test/briefing-script.test.js), [briefing-deck.test.js](../test/briefing-deck.test.js),
   [briefing-voice.test.js](../test/briefing-voice.test.js), [briefing-video.test.js](../test/briefing-video.test.js),
-  [briefing-routes.test.js](../test/briefing-routes.test.js), [e2e/briefing.spec.js](../e2e/briefing.spec.js),
+  [briefing-routes.test.js](../test/briefing-routes.test.js), [briefing-settings.test.js](../test/briefing-settings.test.js),
+  [e2e/briefing.spec.js](../e2e/briefing.spec.js), [e2e/briefing-settings.spec.js](../e2e/briefing-settings.spec.js),
   [e2e/onboarding.spec.js](../e2e/onboarding.spec.js)
 - Plan: [docs/plans/30-video-briefings.md](../docs/plans/30-video-briefings.md)
