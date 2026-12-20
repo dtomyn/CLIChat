@@ -34,35 +34,98 @@ function installed(data = dataDir()) {
   return FILES.every((f) => { try { return fs.statSync(path.join(dir, f.path)).size === f.size; } catch { return false; } });
 }
 
+const IDLE_MS = 60000; // a download that receives nothing for this long is stopped, so Settings can offer Try again
+
+/** SHA-256 of a file on disk. */
+function hashFile(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(file).on('error', reject).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex')));
+  });
+}
+
+/** One file with fetch, stopped when nothing arrives for idleMs. onBytes(bytes so far). */
+async function fetchFile(url, out, { fetchImpl, idleMs, onBytes }) {
+  const ctl = new AbortController();
+  let timer;
+  const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(new Error('the download stopped receiving data')), idleMs); };
+  arm();
+  const fd = fs.openSync(out, 'w');
+  try {
+    const res = await fetchImpl(url, { signal: ctl.signal });
+    if (!res || !res.ok || !res.body) throw new Error(`HTTP ${res ? res.status : 'no response'}`);
+    let size = 0;
+    for await (const chunk of res.body) {
+      if (ctl.signal.aborted) throw ctl.signal.reason;
+      arm();
+      const buf = Buffer.from(chunk);
+      fs.writeSync(fd, buf);
+      size += buf.length;
+      onBytes(size);
+    }
+    if (ctl.signal.aborted) throw ctl.signal.reason;
+  } finally { clearTimeout(timer); fs.closeSync(fd); }
+}
+
+// Windows' own downloader, which goes through the system proxy with the person's sign-in (Node's fetch ignores both),
+// for networks where fetch can't reach Hugging Face. The address and file travel on stdin as JSON.
+const PROXY_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '$ms = New-Object IO.MemoryStream; [Console]::OpenStandardInput().CopyTo($ms); $req = [Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json',
+  '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12',
+  '$wc = New-Object Net.WebClient',
+  '$wc.Proxy = [Net.WebRequest]::GetSystemWebProxy()',
+  '$wc.Proxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials',
+  '$wc.DownloadFile([string]$req.url, [string]$req.out)',
+].join('\n');
+
+/** One file through the Windows system proxy; progress from the file's size, stopped when it stops growing for idleMs. */
+function systemProxyFile(url, out, { idleMs, onBytes }) {
+  const { spawn } = require('node:child_process');
+  const { windowsPowerShellEnv } = require('../../lib/windows-powershell');
+  return new Promise((resolve, reject) => {
+    const args = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PROXY_SCRIPT, 'utf16le').toString('base64')];
+    const child = spawn('powershell.exe', args, { windowsHide: true, env: windowsPowerShellEnv(), stdio: ['pipe', 'ignore', 'pipe'] });
+    let last = -1, since = Date.now(), done = false, stderr = '';
+    const finish = (err) => { if (done) return; done = true; clearInterval(poll); err ? reject(err) : resolve(); };
+    const poll = setInterval(() => {
+      let size = 0;
+      try { size = fs.statSync(out).size; } catch {}
+      if (size !== last) { last = size; since = Date.now(); onBytes(size); } else if (Date.now() - since > idleMs) {
+        try { child.kill(); } catch {}
+        finish(new Error('the download stopped receiving data'));
+      }
+    }, 500);
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', finish);
+    child.on('close', (code) => finish(code === 0 ? null : new Error(`Windows download failed (${code}): ${stderr.trim().slice(0, 300)}`)));
+    child.stdin.on('error', () => {});
+    child.stdin.end(Buffer.from(JSON.stringify({ url, out: path.resolve(out) }), 'utf8'));
+  });
+}
+
 /**
  * Download the model into <data>/voices/kokoro-82m. Files go to a ".download" folder first, and that folder takes the
  * model's place only when every file has the expected size and SHA-256, so a stopped download never looks installed.
- * onProgress({ bytes, total }) as it goes. fetchImpl stands in for fetch in tests.
+ * Each file comes with fetch; when that fails (no connection, a proxy, a stall), on Windows it is tried once more through
+ * the system proxy. onProgress({ bytes, total }) as it goes. fetchImpl and systemDownload stand in for both in tests.
  */
-async function download(data = dataDir(), { onProgress = () => {}, fetchImpl = globalThis.fetch } = {}) {
+async function download(data = dataDir(), { onProgress = () => {}, fetchImpl = globalThis.fetch, idleMs = IDLE_MS,
+  systemDownload = process.platform === 'win32' ? systemProxyFile : null } = {}) {
   const dir = modelDir(data);
   const part = `${dir}.download`;
   fs.rmSync(part, { recursive: true, force: true });
   let done = 0;
   try {
     for (const f of FILES) {
-      const res = await fetchImpl(urlOf(f));
-      if (!res || !res.ok || !res.body) throw new Error(`HTTP ${res ? res.status : 'no response'} for ${f.path}`);
       const out = path.join(part, f.path);
       fs.mkdirSync(path.dirname(out), { recursive: true });
-      const hash = crypto.createHash('sha256');
-      const fd = fs.openSync(out, 'w');
-      let size = 0;
-      try {
-        for await (const chunk of res.body) {
-          const buf = Buffer.from(chunk);
-          hash.update(buf);
-          fs.writeSync(fd, buf);
-          size += buf.length;
-          onProgress({ bytes: done + size, total: TOTAL });
-        }
-      } finally { fs.closeSync(fd); }
-      if (size !== f.size || hash.digest('hex') !== f.sha256) throw new Error(`${f.path} didn't match the expected file`);
+      const opts = { fetchImpl, idleMs, onBytes: (n) => onProgress({ bytes: done + Math.min(n, f.size), total: TOTAL }) };
+      try { await fetchFile(urlOf(f), out, opts); } catch (e) {
+        if (!systemDownload) throw new Error(`${f.path}: ${e?.message || e}`);
+        try { await systemDownload(urlOf(f), out, opts); } catch (e2) { throw new Error(`${f.path}: ${e?.message || e}; then ${e2?.message || e2}`); }
+      }
+      if (fs.statSync(out).size !== f.size || (await hashFile(out)) !== f.sha256) throw new Error(`${f.path} didn't match the expected file`);
       done += f.size;
     }
     fs.rmSync(dir, { recursive: true, force: true });
@@ -90,16 +153,44 @@ function load(dir) {
   return tts;
 }
 
-/** Float samples for `text`, sentence by sentence (kokoro-js splits it, so a long line isn't cut short), joined. */
-async function speak(tts, text) {
+// kokoro-js reads a bare four-digit number from 1100 up as a year ("1250" → "twelve fifty"). Written with a thousands
+// comma it is read as a number, so every four-digit number gets one except a likely year (1900 to 2099, no $ or £).
+function forNarrator(text) {
+  return String(text).replace(/(?<![\d.,])([$£]?)(\d{4})(?![\d]|[.,]\d)/g, (m, cur, d) => ((!cur && +d >= 1900 && +d <= 2099) ? m : `${cur}${d[0]},${d.slice(1)}`));
+}
+
+const MAX_CHUNK = 240; // characters; kokoro-js cuts what it reads at 510 phonemes, and English runs about 1 to 2 per character
+
+/** Pieces of `text` short enough to be read whole: sentences, then long ones at , ; : and then at spaces. */
+function chunks(text, max = MAX_CHUNK) {
   const { TextSplitterStream } = require('kokoro-js');
-  // A closed splitter: given a plain string, kokoro-js 1.2.1's stream() never closes its own and waits forever.
-  const sentences = new TextSplitterStream();
-  sentences.push(text);
-  sentences.close();
+  const splitter = new TextSplitterStream();
+  splitter.push(text);
+  const pack = (parts, sep) => {
+    const out = [];
+    for (const p of parts) {
+      if (out.length && out[out.length - 1].length + sep.length + p.length <= max) out[out.length - 1] += sep + p;
+      else out.push(p);
+    }
+    return out;
+  };
+  const out = [];
+  for (const sentence of splitter) { // the sync iterator flushes what is left, so the last sentence is never lost
+    if (sentence.length <= max) { out.push(sentence); continue; }
+    for (const clause of pack(sentence.split(/(?<=[,;:])\s+/), ' ')) {
+      if (clause.length <= max) out.push(clause);
+      else out.push(...pack(clause.split(/\s+/), ' '));
+    }
+  }
+  return out.filter((c) => c.trim());
+}
+
+/** Float samples for `text`, piece by piece (so nothing is cut short), joined. */
+async function speak(tts, text) {
   const parts = [];
   let rate = 24000;
-  for await (const { audio } of tts.stream(sentences, { voice: VOICE, speed: SPEED })) {
+  for (const piece of chunks(forNarrator(text))) {
+    const audio = await tts.generate(piece, { voice: VOICE, speed: SPEED });
     parts.push(audio.audio);
     rate = audio.sampling_rate || rate;
   }
@@ -129,4 +220,4 @@ async function synthesise(jobs, { data = dataDir() } = {}) {
   return { files, voice: NAME };
 }
 
-module.exports = { NAME, VOICE, REPO, REVISION, FILES, TOTAL, dataDir, modelDir, installed, download, synthesise, urlOf };
+module.exports = { NAME, VOICE, REPO, REVISION, FILES, TOTAL, dataDir, modelDir, installed, download, synthesise, urlOf, forNarrator, chunks, PROXY_SCRIPT, systemProxyFile };

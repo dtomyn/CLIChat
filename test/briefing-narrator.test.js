@@ -65,7 +65,7 @@ test('download checks every file and only then puts the model in place', async (
   await withFakeModel(async (bodies) => {
     assert.equal(narrator.installed(data), false);
     const seen = [], progress = [];
-    await narrator.download(data, { fetchImpl: fetchFrom(bodies, seen), onProgress: (p) => progress.push(p.bytes) });
+    await narrator.download(data, { fetchImpl: fetchFrom(bodies, seen), systemDownload: null, onProgress: (p) => progress.push(p.bytes) });
     assert.equal(seen.length, narrator.FILES.length);
     assert.ok(progress.length && progress.every((v, i) => i === 0 || v >= progress[i - 1]));
     assert.equal(narrator.installed(data), true);
@@ -77,13 +77,87 @@ test('a file that doesn\'t match, or a failed request, leaves nothing installed'
   const data = path.join(temp, 'dl-bad');
   await withFakeModel(async (bodies) => {
     const tampered = { ...bodies, [narrator.urlOf(narrator.FILES[1])]: Buffer.from('fake tokenizer.jsoX') };
-    await assert.rejects(narrator.download(data, { fetchImpl: fetchFrom(tampered) }), /didn't match/);
+    await assert.rejects(narrator.download(data, { fetchImpl: fetchFrom(tampered), systemDownload: null }), /didn't match/);
     assert.equal(narrator.installed(data), false);
     assert.ok(!fs.existsSync(`${narrator.modelDir(data)}.download`));
     const missing = { ...bodies }; delete missing[narrator.urlOf(narrator.FILES[3])];
-    await assert.rejects(narrator.download(data, { fetchImpl: fetchFrom(missing) }), /HTTP 404/);
+    await assert.rejects(narrator.download(data, { fetchImpl: fetchFrom(missing), systemDownload: null }), /HTTP 404/);
     assert.equal(narrator.installed(data), false);
   });
+});
+
+// A fetch that answers, then never sends another byte (a dropped connection or a proxy holding it open). It honours the
+// abort signal the way Node's fetch does.
+const stallingFetch = async (url, { signal } = {}) => ({
+  ok: true, status: 200,
+  body: (async function* () {
+    yield Buffer.from('fa');
+    await new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  })(),
+});
+
+test('a download that stops receiving data fails, so Settings can offer Try again', async () => {
+  const data = path.join(temp, 'dl-stall');
+  await withFakeModel(async () => {
+    const t = Date.now();
+    await assert.rejects(narrator.download(data, { fetchImpl: stallingFetch, systemDownload: null, idleMs: 100 }), /stopped receiving data/);
+    assert.ok(Date.now() - t < 5000);
+    assert.equal(narrator.installed(data), false);
+    assert.ok(!fs.existsSync(`${narrator.modelDir(data)}.download`));
+    // A request that never answers at all is stopped the same way.
+    const silent = (url, { signal }) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    await assert.rejects(narrator.download(data, { fetchImpl: silent, systemDownload: null, idleMs: 100 }), /stopped receiving data/);
+  });
+});
+
+test('when fetch can\'t get a file, the Windows system proxy download is tried, and its file is checked too', async () => {
+  const data = path.join(temp, 'dl-proxy');
+  await withFakeModel(async (bodies) => {
+    const viaProxy = [];
+    const systemDownload = async (url, out, { onBytes }) => { viaProxy.push(url); fs.writeFileSync(out, bodies[url]); onBytes(bodies[url].length); };
+    const blocked = async () => { throw new TypeError('fetch failed'); };
+    await narrator.download(data, { fetchImpl: blocked, systemDownload, idleMs: 100 });
+    assert.equal(viaProxy.length, narrator.FILES.length);
+    assert.equal(narrator.installed(data), true);
+    // A stalled fetch falls back too.
+    const data2 = path.join(temp, 'dl-proxy-stall');
+    await narrator.download(data2, { fetchImpl: stallingFetch, systemDownload, idleMs: 100 });
+    assert.equal(narrator.installed(data2), true);
+    // What the proxy download brings is checked like anything else.
+    const data3 = path.join(temp, 'dl-proxy-bad');
+    const wrong = async (url, out) => { fs.writeFileSync(out, 'not the file'); };
+    await assert.rejects(narrator.download(data3, { fetchImpl: blocked, systemDownload: wrong, idleMs: 100 }), /didn't match/);
+    assert.equal(narrator.installed(data3), false);
+    // Both failing: the message names both reasons, for the log.
+    await assert.rejects(narrator.download(data3, { fetchImpl: blocked, systemDownload: async () => { throw new Error('proxy said no'); }, idleMs: 100 }), /fetch failed; then proxy said no/);
+  });
+});
+
+test('the system proxy download takes the address and file as data, never in the script', () => {
+  assert.ok(!narrator.PROXY_SCRIPT.includes('huggingface'));
+  assert.match(narrator.PROXY_SCRIPT, /GetSystemWebProxy/);
+  assert.match(narrator.PROXY_SCRIPT, /DefaultNetworkCredentials/);
+  assert.match(narrator.PROXY_SCRIPT, /OpenStandardInput/);
+});
+
+test('four-digit counts are read as numbers, and likely years stay years', () => {
+  assert.equal(narrator.forNarrator('Remaining effort is 1250 hours.'), 'Remaining effort is 1,250 hours.');
+  assert.equal(narrator.forNarrator('$1250 spent, £3400 left'), '$1,250 spent, £3,400 left');
+  assert.equal(narrator.forNarrator('by 14 December 2026, in 1999'), 'by 14 December 2026, in 1999');
+  assert.equal(narrator.forNarrator('$2026 budget'), '$2,026 budget'); // money is never a year
+  assert.equal(narrator.forNarrator('1,250 rows, 12500 total, 3.1250 ratio, 1100 items'), '1,250 rows, 12500 total, 3.1250 ratio, 1,100 items');
+});
+
+test('long sentences are read in pieces short enough not to be cut, and nothing is lost', () => {
+  const items = Array.from({ length: 40 }, (_, i) => `approve vendor contract number ${i + 1}`);
+  const text = `Decisions this period: ${items.join(', ')}. Short one. A last line without a stop`;
+  const pieces = narrator.chunks(text);
+  assert.ok(pieces.length > 3);
+  assert.ok(pieces.every((p) => p.length <= 240), pieces.map((p) => p.length).join(','));
+  const words = (t) => t.split(/\s+/).filter(Boolean);
+  assert.deepEqual(words(pieces.join(' ')), words(text));
+  assert.deepEqual(narrator.chunks(`${'word '.repeat(150).trim()}.`).map((p) => p.length <= 240), Array(narrator.chunks(`${'word '.repeat(150).trim()}.`).length).fill(true)); // no commas: split at spaces
+  assert.deepEqual(narrator.chunks('Hello there.'), ['Hello there.']);
 });
 
 // voice.synthesise with the narrator stood in for: which engine reads, and what happens when the narrator can't.

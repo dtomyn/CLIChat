@@ -68,16 +68,21 @@ function bindBriefing(el) {
 
   // The Lumen narrator: offered for download until it is here, then listed as a voice and used by Automatic.
   const row = $('#sNarrator', el), rowText = $('#sNarratorText', el), getBtn = $('#sNarratorGet', el);
-  let voices = [], timer = null;
+  let voices = [], timer = null, shownReady = null;
   const showNarrator = (n) => {
     if (!el.isConnected || !n) return;
     const ready = n.state === 'ready';
-    select.innerHTML = voiceOptions(voices, select.value || null, ready);
-    help.textContent = ready
-      ? 'Automatic uses the Lumen narrator for English briefings. French briefings always use a French voice from Windows.'
-      : voices.length
-        ? 'Automatic uses Microsoft Mark when it is installed, else the first English voice. French briefings always use a French voice. You can add voices in Windows Settings > Time & language > Speech.'
-        : 'No voices were found in Windows, so briefings are saved without narration unless you get the Lumen narrator. You can add voices in Windows Settings > Time & language > Speech.';
+    // The list and its help change only when the narrator arrives: rebuilding them on every progress check would close
+    // the Voice list while someone has it open.
+    if (ready !== shownReady) {
+      shownReady = ready;
+      select.innerHTML = voiceOptions(voices, select.value || null, ready);
+      help.textContent = ready
+        ? 'Automatic uses the Lumen narrator for English briefings. French briefings always use a French voice from Windows.'
+        : voices.length
+          ? 'Automatic uses Microsoft Mark when it is installed, else the first English voice. French briefings always use a French voice. You can add voices in Windows Settings > Time & language > Speech.'
+          : 'No voices were found in Windows, so briefings are saved without narration unless you get the Lumen narrator. You can add voices in Windows Settings > Time & language > Speech.';
+    }
     row.hidden = false;
     getBtn.hidden = !(n.state === 'none' || n.state === 'failed');
     getBtn.disabled = false;

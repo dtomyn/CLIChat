@@ -106,13 +106,19 @@ as `film/make_video.py` uses it), run inside Lumen by `kokoro-js`. Its voice fil
 Lumen narrator once (a 310 MB download). After that it works without the internet." with **🎙️ Get the Lumen narrator**.
 The download comes from a pinned revision of `onnx-community/Kokoro-82M-v1.0-ONNX` on Hugging Face into
 `<data>/voices/kokoro-82m/`, goes to a `.download` folder first, and takes its place only when every file has the
-expected size and SHA-256; while it runs Settings shows "Downloading the Lumen narrator… N%. You can close Settings; it
+expected size and SHA-256. A file that receives nothing for 60 seconds is stopped. When Node's download can't get a
+file (no direct connection, a proxy, a stall), on Windows that file is tried once more with Windows' own downloader
+through the system proxy and the person's sign-in (the address and file go to it as data); what it brings is checked
+the same way. While it runs Settings shows "Downloading the Lumen narrator… N%. You can close Settings; it
 carries on.", and a failure shows "Lumen couldn't download the narrator voice. Check the internet connection and try
 again." with **Try again**. Once it is here Settings says "🎙️ The Lumen narrator is ready: the same voice as the Lumen
 videos.", lists **Lumen narrator · the voice of the Lumen videos** as a voice, and nothing is fetched again: the model
 is only ever loaded from that folder. A saved `Lumen narrator` that is not downloaded shows as "Lumen narrator (not
-downloaded yet)". It reads each slide sentence by sentence into 16-bit mono WAV at 24 kHz (the films' rate); an empty
-line is half a second of silence.
+downloaded yet)". It reads each slide sentence by sentence into 16-bit mono WAV at 24 kHz (the films' rate); a sentence
+longer than 240 characters is read in pieces split at , ; : (then at spaces), because the voice cuts what it reads at
+510 sounds. A four-digit number gets a thousands comma before it is read ("1250 hours" is read as one thousand two
+hundred fifty, not "twelve fifty"), except a likely year (1900 to 2099, not money). An empty line is half a second of
+silence. While a download runs, Settings updates the progress line only, so an open Voice list stays open.
 
 **Narration.** With no `voice` given and no Settings voice (**Automatic**), English briefings use the Lumen narrator once
 it is downloaded; `voice` (or the Settings voice) `Lumen narrator` asks for it by name. When the narrator can't run (not
@@ -120,7 +126,7 @@ downloaded, or it fails), Windows speech reads the briefing instead, with its Au
 `briefing.json` records the voice that read it in `voice`. Otherwise: one Windows speech run for all slides, at 48 kHz
 mono, with the text sent in as data (so quotes, apostrophes and dollar signs survive). The voice is the `voice` given,
 else the one saved in `settings.briefing.voice`, else "Microsoft Mark", else the first English voice. French never uses
-the narrator (it is English only) and uses a French voice: the given one, the saved one if it is French, else the first
+the narrator (it is English only), even when `voice` or Settings names it, and uses a French voice: the given one, the saved one if it is French, else the first
 French voice installed. The Windows speech run is stopped after 120 seconds.
 
 **No narration.** When a French briefing is asked for and no French voice is installed (and no `voice` was given), no

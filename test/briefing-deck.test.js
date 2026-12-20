@@ -176,6 +176,10 @@ test('a French briefing uses the Settings voice only when it is French', { timeo
   assert.equal(await voiceUsed('fr-fr', { language: 'fr', settings: { voice: 'Microsoft Paul' } }), 'Microsoft Paul'); // a French one wins
   assert.equal(await voiceUsed('fr-explicit', { language: 'fr', voice: 'Microsoft Mark', settings: { voice: 'Microsoft Paul' } }), 'Microsoft Mark'); // explicit input always wins
   assert.equal(await voiceUsed('en-conf', { settings: { voice: 'Microsoft Paul' } }), 'Microsoft Paul'); // English keeps the Settings voice
+  // The Lumen narrator only speaks English: asked for by name, or saved in Settings, a French briefing still gets a French voice.
+  assert.equal(await voiceUsed('fr-narrator', { language: 'fr', voice: 'Lumen narrator', settings: { voice: 'Microsoft Paul' } }), 'Microsoft Paul');
+  assert.equal(await voiceUsed('fr-narrator-conf', { language: 'fr', settings: { voice: 'Lumen narrator' } }), 'Microsoft Julie');
+  assert.equal(await voiceUsed('en-narrator', { voice: 'Lumen narrator' }), 'Lumen narrator');
 });
 
 test('a French briefing with no French voice has no narration and never uses an English voice', { timeout: 120000 }, async () => {

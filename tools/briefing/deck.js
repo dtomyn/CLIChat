@@ -18,6 +18,7 @@ const { scrub } = require('../people');
 const { citePath, outsideRoot } = require('../confine');
 const { DEFAULT_SAY } = require('./say');
 const voiceTools = require('./voice'); // called as voiceTools.x so tests can stand in for the speech engine
+const { NAME: NARRATOR } = require('./narrator');
 const { toVtt, toSrt, slideSeconds, GAP } = require('./captions');
 const { hasPowerPoint } = require('./video');
 const wav = require('./wav');
@@ -171,8 +172,9 @@ async function buildVideoBriefing(planFile, { raid, backlog, root, kind = 'statu
   if (!root) throw new Error('buildVideoBriefing needs the notebook folder (root) or a plan.');
   const onboarding = kind === 'onboarding' ? loadPack(pack, root) : null; // read first: a bad file stops before any work
   const m = onboarding ? null : await status.buildModel(planFile, { raid, backlog, root, statusDate });
-  // An explicit voice wins. French briefings use the Settings voice only when it is a French one.
-  let useVoice = voice || null;
+  // An explicit voice wins, except the Lumen narrator for French (it only speaks English). French briefings use the
+  // Settings voice only when it is a French one.
+  let useVoice = language === 'fr' && voice === NARRATOR ? null : voice || null;
   let noVoice = NO_FRENCH_VOICE;
   if (!useVoice && language !== 'fr') useVoice = conf.voice || null;
   if (!useVoice && language === 'fr') {
