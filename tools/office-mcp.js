@@ -485,7 +485,7 @@ const TOOLS = [
       audience: { type: 'string', enum: ['executive', 'team'], description: 'executive (default) or team' },
       since: { type: 'string', description: 'YYYY-MM-DD: for kind decisions, decisions taken on or after this date' },
       adrs: { type: 'string', description: 'Optional ADR folder, for kind decisions' },
-      voice: { type: 'string', description: 'Optional Windows voice name; default from Settings, else Microsoft Mark or the first English voice (a French voice for language fr)' },
+      voice: { type: 'string', description: 'Optional voice: "Lumen narrator" (the voice of the Lumen videos, once downloaded in Settings) or a Windows voice name; default from Settings, else the Lumen narrator when downloaded, else Microsoft Mark or the first English voice (a French Windows voice for language fr)' },
       language: { type: 'string', enum: ['en', 'fr'], description: 'en (default) or fr' },
       narrative: { type: 'object', additionalProperties: { type: 'string' }, description: '{ "<slide id>": "one sentence of tone, no numbers" }' },
       statusDate: { type: 'string', description: 'YYYY-MM-DD; defaults to the plan status date' },

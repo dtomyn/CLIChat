@@ -91,3 +91,36 @@ test('99 · a saved voice that is no longer installed stays chosen, and no voice
   expect(await savedBriefing(page)).toEqual({ voice: 'Microsoft Mark', say: {} });
   await page.request.put('/api/settings', { data: { briefing: null } });
 });
+
+test('99 · Get the Lumen narrator: download it once, then choose the voice of the Lumen videos', async ({ page }) => {
+  await page.request.put('/api/settings', { data: { briefing: null } });
+  const narrator = (state, extra = {}) => ({ name: 'Lumen narrator', size: 325535886, state, ...extra });
+  let now = narrator('none');
+  let posts = 0;
+  await page.route(/\/api\/briefings\/voices$/, (route) => route.fulfill({ json: { voices: VOICES, narrator: now, builtIn: DEFAULT_SAY } }));
+  await page.route(/\/api\/briefings\/narrator$/, (route) => {
+    if (route.request().method() === 'POST') { posts++; now = narrator('downloading', { percent: 40 }); }
+    const answer = now;
+    if (now.state === 'downloading') now = narrator('ready'); // the next look finds it finished
+    return route.fulfill({ json: answer });
+  });
+  await home(page);
+  await openBriefingSettings(page);
+
+  const text = page.locator('#sNarratorText');
+  await expect(text).toContainText('same voice as the Lumen videos');
+  await expect(text).toContainText('310 MB');
+  await expect(page.locator('#sVoice option')).toHaveText(['Automatic', /Microsoft David Desktop/, /Microsoft Hortense Desktop/]);
+  await page.getByRole('button', { name: /Get the Lumen narrator/ }).click();
+  await expect(text).toContainText('Downloading the Lumen narrator… 40%');
+  await expect(page.getByRole('button', { name: /Get the Lumen narrator/ })).toBeHidden();
+  await expect(text).toContainText('The Lumen narrator is ready');
+  expect(posts).toBe(1);
+  await expect(page.locator('#sVoice option')).toHaveText(['Automatic', 'Lumen narrator · the voice of the Lumen videos', /Microsoft David Desktop/, /Microsoft Hortense Desktop/]);
+  await expect(page.locator('#sVoiceHelp')).toContainText('Automatic uses the Lumen narrator for English briefings');
+  await expect(page.locator('#briefingField')).not.toContainText(/\b(TTS|model|CLI|session|token)\b/);
+
+  await page.locator('#sVoice').selectOption('Lumen narrator');
+  await saveSettings(page);
+  expect(await savedBriefing(page)).toEqual({ voice: 'Lumen narrator', say: {} });
+});

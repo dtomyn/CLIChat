@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// A data folder without the Lumen narrator, so Automatic means Windows speech here even where the narrator is downloaded.
+process.env.LUMEN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-voice-data-'));
 const voice = require('../tools/briefing/voice');
 const wav = require('../tools/briefing/wav');
 

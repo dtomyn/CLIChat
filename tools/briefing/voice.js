@@ -1,11 +1,13 @@
 'use strict';
-// Narration with Windows speech (System.Speech), one PowerShell process for all slides (plan 30, D1).
+// Narration: the Lumen narrator, the films' voice (narrator.js), once it is downloaded or when it is chosen; otherwise
+// Windows speech (System.Speech), one PowerShell process for all slides (plan 30, D1).
 // The text to speak travels on stdin as UTF-8 JSON; the script text itself never holds user text.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { windowsPowerShellEnv } = require('../../lib/windows-powershell');
 const wav = require('./wav');
+const narrator = require('./narrator');
 
 const TIME_LIMIT_MS = 120000;
 const SILENT_SECONDS = 6;
@@ -78,12 +80,22 @@ async function listVoices() {
 
 /**
  * Speak each job's text into its `out` WAV (48 kHz, 16-bit, mono).
- * Voice: the named one; with none given, "Microsoft Mark" if installed, else the first English voice, else the first voice.
+ * Voice: the named one; "Lumen narrator" for the films' voice (tools/briefing/narrator.js); with none given, the Lumen
+ * narrator once it is downloaded, else "Microsoft Mark" if installed, else the first English voice, else the first voice.
+ * data: Lumen's data folder, where the narrator's model is (default LUMEN_DATA, else data/ beside Lumen).
  * For French briefings the caller passes a French voice name (see listVoices).
  * fallback 'silence': when speech can't run or the voice is missing, write 6-second silent WAVs and return a warning.
  * fallback 'throw': throw instead.
  */
-async function synthesise(jobs, { voice = null, rate = 0, fallback = 'silence' } = {}) {
+async function synthesise(jobs, { voice = null, rate = 0, fallback = 'silence', data } = {}) {
+  // The Lumen narrator (the films' voice) when it is chosen, or for Automatic once it is downloaded. If it can't run,
+  // Windows speech reads the briefing instead (Automatic when the narrator was chosen).
+  if (voice === narrator.NAME || (!voice && narrator.installed(data))) {
+    try { return await narrator.synthesise(jobs, { data }); } catch (e) {
+      console.error(`The Lumen narrator couldn't read the briefing, so Windows speech is used: ${e?.message || e}`);
+    }
+    if (voice === narrator.NAME) voice = null;
+  }
   let failure = null;
   if (process.platform !== 'win32') failure = NO_SPEECH;
   else {
@@ -95,7 +107,7 @@ async function synthesise(jobs, { voice = null, rate = 0, fallback = 'silence' }
       try { res = JSON.parse(line); } catch {}
       if (r.code === 0 && res && res.ok) {
         const files = jobs.map((j) => ({ out: j.out, seconds: wav.duration(fs.readFileSync(j.out)) }));
-        return { files };
+        return { files, voice: res.voice || voice || null };
       }
       failure = res && res.error === 'novoice'
         ? `The voice "${res.voice}" isn't installed on this computer, so the briefing was saved as a deck without narration.`

@@ -34,4 +34,19 @@ function silence(seconds, { rate = 48000 } = {}) {
   return b;
 }
 
-module.exports = { duration, silence };
+/** A 16-bit mono PCM WAV from float samples in [-1, 1] (the narrator voice's output). */
+function pcm16(samples, rate) {
+  const n = samples.length;
+  const b = silence(0, { rate });
+  const out = Buffer.alloc(44 + n * 2);
+  b.copy(out, 0, 0, 44);
+  out.writeUInt32LE(36 + n * 2, 4);
+  out.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i] || 0));
+    out.writeInt16LE(Math.round(v < 0 ? v * 0x8000 : v * 0x7fff), 44 + i * 2);
+  }
+  return out;
+}
+
+module.exports = { duration, silence, pcm16 };

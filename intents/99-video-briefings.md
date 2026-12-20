@@ -14,7 +14,8 @@ people who don't read reports, and every number they hear is one the plan and RA
 - The **file card** of the briefing deck (a `.pptx` with a `briefing.json` beside it) gets **Play here** and
   **Make a video (MP4)**.
 - The player page (route `#/briefing?workspace=…&file=…/briefing.json`), opened from **Play here**.
-- **Settings > 🎬 Video briefings** (a section that opens like **Advanced**): the voice and the pronunciation list.
+- **Settings > 🎬 Video briefings** (a section that opens like **Advanced**): the voice, **Get the Lumen narrator**, and
+  the pronunciation list.
 
 ## Inputs & controls
 **Prompt fields**
@@ -99,10 +100,28 @@ word written the same way; a missing `settings.briefing` (older settings) is `{ 
 each written and spoken word on one line (up to 60 and 120 characters), entries with no written word dropped, at most
 200 words; anything else is refused with a plain message and nothing is saved.
 
-**Narration.** One Windows speech run for all slides, at 48 kHz mono, with the text sent in as data (so quotes,
-apostrophes and dollar signs survive). The voice is the `voice` given, else the one saved in `settings.briefing.voice`,
-else "Microsoft Mark", else the first English voice. French uses a French voice: the given one, the saved one if it is
-French, else the first French voice installed. The run is stopped after 120 seconds.
+**The Lumen narrator.** The voice of the Lumen overview films (Kokoro 82M, voice `af_heart`, speed 1, American English,
+as `film/make_video.py` uses it), run inside Lumen by `kokoro-js`. Its voice file comes with Lumen; the model (about
+326 MB) is not: **Settings > Video briefings** offers "Want briefings in the same voice as the Lumen videos? Get the
+Lumen narrator once (a 310 MB download). After that it works without the internet." with **🎙️ Get the Lumen narrator**.
+The download comes from a pinned revision of `onnx-community/Kokoro-82M-v1.0-ONNX` on Hugging Face into
+`<data>/voices/kokoro-82m/`, goes to a `.download` folder first, and takes its place only when every file has the
+expected size and SHA-256; while it runs Settings shows "Downloading the Lumen narrator… N%. You can close Settings; it
+carries on.", and a failure shows "Lumen couldn't download the narrator voice. Check the internet connection and try
+again." with **Try again**. Once it is here Settings says "🎙️ The Lumen narrator is ready: the same voice as the Lumen
+videos.", lists **Lumen narrator · the voice of the Lumen videos** as a voice, and nothing is fetched again: the model
+is only ever loaded from that folder. A saved `Lumen narrator` that is not downloaded shows as "Lumen narrator (not
+downloaded yet)". It reads each slide sentence by sentence into 16-bit mono WAV at 24 kHz (the films' rate); an empty
+line is half a second of silence.
+
+**Narration.** With no `voice` given and no Settings voice (**Automatic**), English briefings use the Lumen narrator once
+it is downloaded; `voice` (or the Settings voice) `Lumen narrator` asks for it by name. When the narrator can't run (not
+downloaded, or it fails), Windows speech reads the briefing instead, with its Automatic voice, and the reason is logged.
+`briefing.json` records the voice that read it in `voice`. Otherwise: one Windows speech run for all slides, at 48 kHz
+mono, with the text sent in as data (so quotes, apostrophes and dollar signs survive). The voice is the `voice` given,
+else the one saved in `settings.briefing.voice`, else "Microsoft Mark", else the first English voice. French never uses
+the narrator (it is English only) and uses a French voice: the given one, the saved one if it is French, else the first
+French voice installed. The Windows speech run is stopped after 120 seconds.
 
 **No narration.** When a French briefing is asked for and no French voice is installed (and no `voice` was given), no
 voice is used at all, because an English voice would read French badly: the briefing is saved without narration with the
@@ -162,8 +181,11 @@ current. In both cases the card says "The video is from an earlier version of th
   `POST /api/briefings/video` (`{ workspace, file: <deck> }`, answers `{ state: "running" }`, or 409 when PowerPoint is
   missing); `GET /api/briefings/video?workspace=&file=<deck>` (`state` none, running, done or failed, with `percent`,
   `mp4` or `error`, and whether PowerPoint is installed). Every path is confined to the project folder.
-  `GET /api/briefings/voices` (for Settings: `{ voices: [{ name, culture, gender }], builtIn: { written: spoken } }`;
-  `voices` is `[]` when Windows speech isn't available). The voice and list are saved through `PUT /api/settings`
+  `GET /api/briefings/voices` (for Settings: `{ voices: [{ name, culture, gender }], narrator, builtIn: { written: spoken } }`;
+  `voices` is `[]` when Windows speech isn't available). `GET /api/briefings/narrator` gives `narrator`:
+  `{ name: "Lumen narrator", size, state: "none" | "downloading" | "ready" | "failed", percent?, error? }`;
+  `POST /api/briefings/narrator` starts the one download (nothing new while one runs or once it is here) and answers the
+  same. The voice and list are saved through `PUT /api/settings`
   (`{ briefing: { voice, say } }`).
 
 ## Acceptance criteria
@@ -179,12 +201,17 @@ current. In both cases the card says "The video is from an earlier version of th
 - A risk titled `Owner's "go/no-go" $5k` is shown and spoken as written, with no error.
 - With PowerPoint open on the person's own decks, **Make a video (MP4)** leaves them open and unchanged.
 - Without PowerPoint the card shows "Needs PowerPoint for a video", disabled, and `POST /api/briefings/video` is refused.
+- With the Lumen narrator downloaded and the voice on **Automatic**, an English briefing is read by the narrator and
+  `briefing.json` says `"voice": "Lumen narrator"`; a French one still uses a French Windows voice.
+- A narrator download whose file doesn't match its SHA-256 leaves nothing installed, and Settings offers **Try again**.
 - A second **Make a video (MP4)** while one is running starts nothing new; a video for another deck waits for the first
   to finish.
 
 ## Limits
-- **Windows speech only.** The narration uses the voices installed in Windows. There is no other voice engine, so it is
-  clear but not as natural as a studio voice; other platforms get a deck without narration.
+- **The Lumen narrator is a one-time 326 MB download**, from Hugging Face, and English only. It runs on the computer's
+  processor: a two-minute briefing takes about 40 seconds to narrate. Without it the narration uses the voices installed
+  in Windows, which are clear but less natural; other platforms get a deck without narration unless the narrator is
+  downloaded. Lumen has no button to remove it: delete `<data>/voices/kokoro-82m` to free the space.
 - **The MP4 needs PowerPoint** installed on this computer. Without it the narrated deck is the deliverable (it plays as a
   slide show) and so is the player.
 - **French needs a French voice installed** in Windows. With none, the briefing is saved without narration and the
@@ -210,7 +237,8 @@ current. In both cases the card says "The video is from an earlier version of th
 ## Source
 - Script, facts check, templates: [tools/briefing/script.js](../tools/briefing/script.js); spoken forms:
   [say.js](../tools/briefing/say.js)
-- Narration: [tools/briefing/voice.js](../tools/briefing/voice.js), [wav.js](../tools/briefing/wav.js)
+- Narration: [tools/briefing/voice.js](../tools/briefing/voice.js), the Lumen narrator
+  [tools/briefing/narrator.js](../tools/briefing/narrator.js) (npm `kokoro-js`), [wav.js](../tools/briefing/wav.js)
 - Deck, folder and tool body: [tools/briefing/deck.js](../tools/briefing/deck.js); captions:
   [captions.js](../tools/briefing/captions.js); video: [video.js](../tools/briefing/video.js)
 - Tool `build_video_briefing` in [tools/office-mcp.js](../tools/office-mcp.js); label in
@@ -225,7 +253,7 @@ current. In both cases the card says "The video is from an earlier version of th
 - Player and file card: [public/js/briefing.js](../public/js/briefing.js), hooks in [public/js/chat.js](../public/js/chat.js),
   [chat-clicks.js](../public/js/chat-clicks.js) and [router.js](../public/js/router.js)
 - Tests: [test/briefing-script.test.js](../test/briefing-script.test.js), [briefing-deck.test.js](../test/briefing-deck.test.js),
-  [briefing-voice.test.js](../test/briefing-voice.test.js), [briefing-video.test.js](../test/briefing-video.test.js),
+  [briefing-voice.test.js](../test/briefing-voice.test.js), [briefing-narrator.test.js](../test/briefing-narrator.test.js), [briefing-video.test.js](../test/briefing-video.test.js),
   [briefing-routes.test.js](../test/briefing-routes.test.js), [briefing-settings.test.js](../test/briefing-settings.test.js),
   [e2e/briefing.spec.js](../e2e/briefing.spec.js), [e2e/briefing-settings.spec.js](../e2e/briefing-settings.spec.js),
   [e2e/onboarding.spec.js](../e2e/onboarding.spec.js)

@@ -1,7 +1,8 @@
 // Lumen front-end: Settings > Video briefings (plan 30). The voice that reads narrated briefings and the person's own
 // pronunciation list, saved with the other settings as `briefing: { voice, say }` (tools/briefing/deck.js reads it).
-// voice null is "Automatic". The voices come from GET /api/briefings/voices (the voices installed in Windows), and so
-// do the words Lumen already knows how to say. Older settings have no `briefing` key: Automatic, no words of their own.
+// voice null is "Automatic". The voices come from GET /api/briefings/voices (the voices installed in Windows, and the
+// Lumen narrator: the voice of the Lumen videos, downloaded once with POST /api/briefings/narrator), and so do the words
+// Lumen already knows how to say. Older settings have no `briefing` key: Automatic, no words of their own.
 import { icon } from './icons.js';
 import { $, $$, api, esc } from './utils.js';
 import { S } from './state.js';
@@ -17,13 +18,17 @@ function languageName(culture) {
   try { return new Intl.DisplayNames(undefined, { type: 'language' }).of(culture) || culture; } catch { return culture; }
 }
 
-const voiceOptions = (voices, selected) => {
-  const known = voices.some((v) => v.name === selected);
+const NARRATOR = 'Lumen narrator';
+const mb = (bytes) => `${Math.round(bytes / 1048576)} MB`;
+
+const voiceOptions = (voices, selected, narratorReady = false) => {
+  const known = voices.some((v) => v.name === selected) || (narratorReady && selected === NARRATOR);
   return [
     `<option value="" ${selected ? '' : 'selected'}>Automatic</option>`,
+    ...(narratorReady ? [`<option value="${NARRATOR}" ${selected === NARRATOR ? 'selected' : ''}>${NARRATOR} · the voice of the Lumen videos</option>`] : []),
     ...voices.map((v) => `<option value="${esc(v.name)}" ${v.name === selected ? 'selected' : ''}>${esc(v.name)}${v.culture ? ` · ${esc(languageName(v.culture))}` : ''}</option>`),
     // A saved voice that isn't installed (any more) stays chosen, so saving Settings doesn't quietly drop it.
-    ...(selected && !known ? [`<option value="${esc(selected)}" selected>${esc(selected)} (not found on this computer)</option>`] : []),
+    ...(selected && !known ? [`<option value="${esc(selected)}" selected>${esc(selected)} (${selected === NARRATOR ? 'not downloaded yet' : 'not found on this computer'})</option>`] : []),
   ].join('');
 };
 
@@ -39,7 +44,10 @@ function briefingFieldHTML() {
   return `<details class="advanced" id="briefingField"><summary>🎬 Video briefings</summary>
     <div class="field"><label for="sVoice">Voice</label>
       <select class="select" id="sVoice">${voiceOptions([], b.voice)}</select>
-      <div class="help" id="sVoiceHelp" aria-live="polite">Finding the voices on this computer…</div></div>
+      <div class="help" id="sVoiceHelp" aria-live="polite">Finding the voices on this computer…</div>
+      <div class="narrator-row" id="sNarrator" hidden>
+        <div class="help" id="sNarratorText" aria-live="polite"></div>
+        <button type="button" class="btn soft sm" id="sNarratorGet" hidden>🎙️ Get the Lumen narrator</button></div></div>
     <div class="field"><label>How words are said</label>
       <div class="say-list" id="sSayRows">${rows.map(([w, s]) => sayRow(w, s)).join('')}</div>
       <button type="button" class="btn soft sm" id="sSayAdd">${icon('plus')}Add a word</button>
@@ -58,13 +66,43 @@ function bindBriefing(el) {
     $('[data-say-rm]', e.target.closest('.say-row')).setAttribute('aria-label', `Remove ${e.target.value.trim() || 'this word'}`);
   });
 
-  api('/api/briefings/voices').then(({ voices = [], builtIn = {} }) => {
+  // The Lumen narrator: offered for download until it is here, then listed as a voice and used by Automatic.
+  const row = $('#sNarrator', el), rowText = $('#sNarratorText', el), getBtn = $('#sNarratorGet', el);
+  let voices = [], timer = null;
+  const showNarrator = (n) => {
+    if (!el.isConnected || !n) return;
+    const ready = n.state === 'ready';
+    select.innerHTML = voiceOptions(voices, select.value || null, ready);
+    help.textContent = ready
+      ? 'Automatic uses the Lumen narrator for English briefings. French briefings always use a French voice from Windows.'
+      : voices.length
+        ? 'Automatic uses Microsoft Mark when it is installed, else the first English voice. French briefings always use a French voice. You can add voices in Windows Settings > Time & language > Speech.'
+        : 'No voices were found in Windows, so briefings are saved without narration unless you get the Lumen narrator. You can add voices in Windows Settings > Time & language > Speech.';
+    row.hidden = false;
+    getBtn.hidden = !(n.state === 'none' || n.state === 'failed');
+    getBtn.disabled = false;
+    getBtn.textContent = n.state === 'failed' ? 'Try again' : '🎙️ Get the Lumen narrator';
+    rowText.textContent = ready ? '🎙️ The Lumen narrator is ready: the same voice as the Lumen videos.'
+      : n.state === 'downloading' ? `Downloading the Lumen narrator… ${n.percent || 0}%. You can close Settings; it carries on.`
+      : n.state === 'failed' ? n.error
+      : `Want briefings in the same voice as the Lumen videos? Get the Lumen narrator once (a ${mb(n.size)} download). After that it works without the internet.`;
+    clearTimeout(timer);
+    if (n.state === 'downloading') timer = setTimeout(() => { if (el.isConnected) api('/api/briefings/narrator').then(showNarrator).catch(() => {}); }, 1000);
+  };
+  getBtn.addEventListener('click', () => {
+    getBtn.disabled = true;
+    api('/api/briefings/narrator', { method: 'POST' }).then(showNarrator).catch((e) => { getBtn.disabled = false; rowText.textContent = e.message; });
+  });
+
+  api('/api/briefings/voices').then(({ voices: found = [], narrator = null, builtIn = {} }) => {
     if (!el.isConnected) return;
+    voices = found;
     const chosen = select.value || null;
-    select.innerHTML = voiceOptions(voices, chosen);
+    select.innerHTML = voiceOptions(voices, chosen, narrator?.state === 'ready');
     help.textContent = voices.length
       ? 'Automatic uses Microsoft Mark when it is installed, else the first English voice. French briefings always use a French voice. You can add voices in Windows Settings > Time & language > Speech.'
       : 'No voices were found in Windows, so briefings are saved without narration. You can add voices in Windows Settings > Time & language > Speech.';
+    showNarrator(narrator);
     const words = Object.keys(builtIn);
     if (words.length) $('#sSayHelp', el).insertAdjacentText('beforeend', ` Lumen already knows ${words.join(', ')}; add one of them here to change how it is said.`);
   }).catch(() => { if (el.isConnected) help.textContent = "Lumen couldn't list the voices on this computer just now. Automatic still works."; });
