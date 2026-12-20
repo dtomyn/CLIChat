@@ -62,8 +62,7 @@ The fields come in that order: what the agent does first, how it looks last. A l
 
 ## Acceptance criteria
 - An agent cannot be saved without a name; a drafted agent only contains known skill ids.
-- Which new agents look like a prompt, and the Capabilities order and search: `test/agent-check.test.js`. Compact rows, switched-on first, rows not moving on a click, search and Escape, Draft it's picks first: `e2e/agent-builder-guidance.spec.js`.
-- Which new agents look like a prompt: `test/agent-check.test.js`. The field order, the Draft it note and both dialog
+- Which new agents look like a prompt, and the Capabilities order and search: `test/agent-check.test.js`. Compact rows, switched-on first, rows not moving on a click, search and Escape, Draft it's picks first, the count ignoring removed skills: `e2e/agent-builder-guidance.spec.js`. The field order, the Draft it note and both dialog
   buttons, closing the dialog, and Customize never asking: `e2e/agent-builder-guidance.spec.js`.
 - An agent's skills give its chats the matching tools, limited by the chat's access level: `test/ado-integration.test.js`
   › tool server: read-only chats get read tools only; scheduled runs get no proposals.

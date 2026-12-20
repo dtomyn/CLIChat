@@ -169,3 +169,34 @@ test('Draft it puts its picks first', async ({ page }) => {
   expect((await rowIds(builder))[0]).toBe('excel');
   await expect(builder.locator('#fSkillsCount')).toHaveText('· 1 on');
 });
+
+test('the count stays hidden when the only capabilities are no longer installed', async ({ page }) => {
+  await openAgents(page);
+  await page.evaluate(() => fetch('/api/assistants', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Old skills agent', instructions: 'You are a helper.', skills: ['my-removed-skill'] }) }));
+  await page.reload();
+  await openAgents(page);
+  await page.locator('#agentSearch').fill('Old skills agent');
+  await page.locator('.a-card[data-agent-text]:visible [data-edit-assistant]').first().click();
+  const builder = page.locator('.modal', { has: page.locator('h2', { hasText: 'Customize Old skills agent' }) });
+  await expect(builder).toBeVisible();
+  await expect(builder.locator('#fSkillsCount')).toBeHidden();
+});
+
+test('Draft it clears the search so its picks show', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await builder.getByRole('searchbox', { name: 'Search capabilities' }).fill('zzz no such capability');
+  await builder.locator('#magicInput').fill('Helps me tidy spreadsheets');
+  await builder.locator('#magicBtn').click();
+  await expect(builder.locator('#fSkillsNote')).toBeVisible();
+  await expect(builder.getByRole('searchbox', { name: 'Search capabilities' })).toHaveValue('');
+  await expect(builder.locator('[data-toggle-skill="excel"]')).toBeVisible();
+});
+
+test('the selected-row ring fits inside the scroll box', async ({ page }) => {
+  const builder = await openBuilder(page);
+  const gap = await builder.locator('#fSkills').evaluate((box) => {
+    const b = box.getBoundingClientRect(), r = box.querySelector('[data-toggle-skill]').getBoundingClientRect();
+    return Math.min(r.left - b.left, r.top - b.top);
+  });
+  expect(gap).toBeGreaterThanOrEqual(3);
+});

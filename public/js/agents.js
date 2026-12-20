@@ -258,7 +258,9 @@ function openAssistantBuilder(existing) {
     </div>`;
   // Capabilities: compact rows, switched-on first. Re-ordered when the form opens and after Draft it, never on a click,
   // so a row doesn't move under the pointer.
-  const skillsCountText = () => `· ${a.skills.filter((id) => S.skills.some((s) => s.id === id)).length} on`;
+  // Only installed skills count: an agent can still name one that was removed.
+  const skillsOn = () => a.skills.filter((id) => S.skills.some((s) => s.id === id)).length;
+  const skillsCountText = () => `· ${skillsOn()} on`;
   const skillRowsHTML = () => orderSkills(S.skills, a.skills).map((s) => {
     const on = a.skills.includes(s.id);
     return `<button type="button" class="option-card skill-toggle compact ${on ? 'active' : ''}" data-toggle-skill="${esc(s.id)}" aria-pressed="${on}" title="${esc(s.description || '')}">
@@ -278,7 +280,7 @@ function openAssistantBuilder(existing) {
         <div class="field"><label for="fName">Name</label><input class="input" id="fName" value="${esc(a.name)}" placeholder="e.g. Test Plan Pro" maxlength="40"></div>
         <div class="field"><label for="fTagline">Description</label><input class="input" id="fTagline" value="${esc(a.tagline)}" placeholder="What does it help with? One short line" maxlength="80"></div>
         <div class="field"><label for="fInstr">Instructions</label><textarea class="textarea" id="fInstr" rows="6" placeholder="Describe its expertise, tone and the format you like. e.g. You are a QA lead. Write test cases as tables with steps, expected result and priority. Keep language simple.">${esc(a.instructions)}</textarea><div class="help">Write it like you'd brief a new colleague. Plain English is perfect.</div></div>
-        ${S.skills.length ? `<div class="field"><label>Capabilities <span class="skills-count" id="fSkillsCount" ${a.skills.length ? '' : 'hidden'}>${skillsCountText()}</span> ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
+        ${S.skills.length ? `<div class="field"><label>Capabilities <span class="skills-count" id="fSkillsCount" ${skillsOn() ? '' : 'hidden'}>${skillsCountText()}</span> ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
           <div class="help">Switch on what this agent should be able to work with.</div>
           <div class="help draft-note" id="fSkillsNote" hidden></div>
           ${S.skills.length > 10 ? '<input class="input skill-search" id="fSkillSearch" type="search" placeholder="Search capabilities" aria-label="Search capabilities">' : ''}
@@ -324,7 +326,7 @@ function openAssistantBuilder(existing) {
   };
   const refresh = () => { collect(); $('#previewPane', el).innerHTML = preview(); };
   // Capabilities count, and the search box hiding rows that don't match.
-  const updateSkillsCount = () => { const c = $('#fSkillsCount', el); if (c) { c.textContent = skillsCountText(); c.hidden = !a.skills.length; } };
+  const updateSkillsCount = () => { const c = $('#fSkillsCount', el); if (c) { c.textContent = skillsCountText(); c.hidden = !skillsOn(); } };
   const filterSkills = () => {
     const q = $('#fSkillSearch', el)?.value || '';
     let shown = 0;
@@ -359,6 +361,8 @@ function openAssistantBuilder(existing) {
         if (Array.isArray(d.skills)) {
           a.skills = d.skills.filter((id) => S.skills.some((s) => s.id === id));
           const rows = $('#fSkills', el);
+          // Its picks are listed first; a search typed earlier is cleared so they show.
+          const search = $('#fSkillSearch', el); if (search) search.value = '';
           if (rows) { rows.innerHTML = skillRowsHTML(); rows.scrollTop = 0; filterSkills(); }
           updateSkillsCount();
         }
