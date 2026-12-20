@@ -161,3 +161,81 @@ test('roleOnlyOwners: a value of role words with a domain qualifier is a role, n
   const aidlc = await people.readPeople(path.join(__dirname, '..', 'samples', 'aidlc'));
   assert.ok(!aidlc.people.some((p) => /^(Licensing Business Owner|Program Director)$/.test(p.name)));
 });
+
+// ------------------------------------------------------------------ final review fixes
+const ownerFile = (root, name, value) => fs.writeFileSync(path.join(root, name), `# ${name.replace(/\.md$/, '')}\n\nOwner: ${value}\n`);
+
+test('noContactDetails: phone numbers and emails after a comma never end up in a name', async () => {
+  const probes = [
+    ['Dana Smith, 07700 900123', 'Dana Smith', /07700|900123/],
+    ['Jo Brown, 06 12 34 56 78', 'Jo Brown', /06 12|56 78/],
+    ['Ann Lee, dana at contoso.com', 'Ann Lee', /contoso|dana at/i],
+    ['Kim Park, tel. 613.555.0100', 'Kim Park', /tel|613/i],
+  ];
+  for (const [raw, name] of probes) assert.equal(people.normaliseName(raw), name, raw);
+  const root = tmp();
+  probes.forEach(([raw], i) => ownerFile(root, `Doc ${'ABCD'[i]}.md`, raw));
+  const r = await people.readPeople(root);
+  assert.deepEqual(r.people.map((p) => p.name).sort(), ['Ann Lee', 'Dana Smith', 'Jo Brown', 'Kim Park']);
+  for (const [, , bad] of probes) assert.doesNotMatch(JSON.stringify(r), bad);
+  const s = people.scrub;
+  for (const v of ['07700 900123', '07700900123', '06 12 34 56 78', '06.12.34.56.78']) assert.equal(s(`Call ${v} now`), 'Call now', v);
+  for (const keep of ['Phase 10 20 30 40', '2026-10-30', 'Release 1.2.3', 'Sprint 12 of 2026', 'meet at the office']) assert.equal(s(keep), keep, keep);
+});
+
+test('twoOwnersOnOneLine: "A, B" is two people unless one side is a single word; RAID owners too', async () => {
+  const root = tmp();
+  ownerFile(root, 'A.md', 'Dana Smith, Jo Brown');
+  ownerFile(root, 'B.md', 'Priya Shah, Version 1.2');
+  ownerFile(root, 'C.md', 'Carter, Ben');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Risks');
+  ws.addRow(['ID', 'Risk', 'Owner', 'Status', 'Probability', 'Impact']);
+  ws.addRow(['R1', 'Data migration slips', 'Lee Wong, Ann Lee', 'Open', 'High', 'High']);
+  await wb.xlsx.writeFile(path.join(root, 'RAID Log.xlsx'));
+  const r = await people.readPeople(root);
+  assert.deepEqual(r.people.map((p) => p.name), ['Ann Lee', 'Ben Carter', 'Dana Smith', 'Jo Brown', 'Lee Wong', 'Priya Shah']);
+  assert.ok(r.people.find((p) => p.name === 'Ann Lee').areas.some((a) => a.how === 'raid-owner'));
+});
+
+test('whoToAsk: a match on a role gives a reason with the site; every result has one', async () => {
+  const root = tmp();
+  ownerFile(root, 'Test strategy.md', 'Dana Smith, Test Lead');
+  const r = await people.readPeople(root);
+  const res = people.whoToAsk(r.people, 'who is the test lead');
+  assert.equal(res[0].name, 'Dana Smith');
+  for (const p of res) assert.ok(p.why.length && p.why.every((w) => w.site && w.site.file), JSON.stringify(p));
+  assert.ok(res[0].why.some((w) => w.how === 'role' && w.topic === 'Test Lead' && w.site.file === 'Test strategy.md'), JSON.stringify(res[0].why));
+  // A person record with roles but nowhere they were found is never returned for a role match alone.
+  assert.deepEqual(people.whoToAsk([{ name: 'Ghost', roles: ['Test Lead'], areas: [] }], 'test lead'), []);
+});
+
+test('groupsAndPlaceholders: groups, C-level roles and placeholders are never people; "Name - Role" and "Name (Role)" split', async () => {
+  const root = tmp();
+  const values = ['Steering Committee', 'Change Advisory Board', 'PMO', 'Licensing SMEs', 'Integration Team', 'Service Desk', 'Programme Office', 'Contoso Group',
+    'Vendor', 'CIO', 'Head of Licensing', 'TBD', 'TBC', 'N/A', 'Unassigned', 'None', 'Dana Smith - Lead BA', 'Lee Wong (Tester)'];
+  values.forEach((v, i) => ownerFile(root, `Doc ${i}.md`, v));
+  const r = await people.readPeople(root);
+  assert.deepEqual(r.people.map((p) => p.name), ['Dana Smith', 'Lee Wong']);
+  assert.deepEqual(r.people.find((p) => p.name === 'Dana Smith').roles, ['Lead BA']);
+  assert.deepEqual(r.people.find((p) => p.name === 'Lee Wong').roles, ['Tester']);
+  assert.ok(!r.roleOwners.some((x) => /^(TBD|TBC|N\/A|Unassigned|None)$/i.test(x.role)), JSON.stringify(r.roleOwners));
+  assert.ok(r.roleOwners.some((x) => x.role === 'Steering Committee'));
+});
+
+test('whoToAsk: the same reason is given once', () => {
+  const site = { file: 'RAID.xlsx', at: 'Risks!A3' };
+  const list = [{ name: 'Ben Carter', roles: [], areas: [{ topic: 'Data migration', how: 'raid-owner', site }, { topic: 'data migration', how: 'raid-owner', site: { ...site, at: 'Risks!A4' } }] }];
+  assert.equal(people.whoToAsk(list, 'migration')[0].why.length, 1);
+});
+
+test("lumenOwnOutput: Onboarding/ and Briefings/ at the top of the folder are not read as program documents", async () => {
+  const root = tmp();
+  ownerFile(root, 'Plan.md', 'Dana Smith');
+  for (const dir of ['Onboarding', 'Briefings']) { fs.mkdirSync(path.join(root, dir)); ownerFile(path.join(root, dir), 'Pack.md', 'Jo Brown'); }
+  const r = await people.readPeople(root);
+  assert.deepEqual(r.people.map((p) => p.name), ['Dana Smith']);
+  assert.equal(people.isLumenOutput('Onboarding/Tester - pack.md'), true);
+  assert.equal(people.isLumenOutput('briefings/2026-01-01/x.md'), true);
+  assert.equal(people.isLumenOutput('Knowledge/Onboarding guide.md'), false);
+});

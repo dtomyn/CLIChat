@@ -95,3 +95,57 @@ test('lookupTerm: exact, then prefix, then expansion', () => {
   assert.deepEqual(terms.lookupTerm(list, 'control doc').map((t) => t.term), ['ICD']);
   assert.deepEqual(terms.lookupTerm(list, ''), []);
 });
+
+// ------------------------------------------------------------------ final review fixes
+const glossary = (...rows) => `## Glossary\n\n| Term | Definition |\n|---|---|\n${rows.map(([t, d]) => `| ${t} | ${d} |`).join('\n')}\n`;
+
+test('glossaryConflict: two glossary rows that disagree on HIP keep both meanings, each with its source', async () => {
+  const d = tmp();
+  put(d, 'g1.md', glossary(['HIP', 'Hybrid Integration Platform']));
+  put(d, 'g2.md', glossary(['HIP', 'Housing Intake Process']));
+  const r = await terms.readTerms(d);
+  assert.equal(r.conflicts.length, 1);
+  const c = r.conflicts[0];
+  assert.equal(c.term, 'HIP');
+  assert.deepEqual(c.meanings.map((m) => [m.text, m.sources.map((s) => s.file)]), [['Hybrid Integration Platform', ['g1.md']], ['Housing Intake Process', ['g2.md']]]);
+  assert.deepEqual(c.definitions.map((x) => x.definition), ['Hybrid Integration Platform', 'Housing Intake Process']);
+  assert.equal(c.sources.length, 2);
+  const t = find(r, 'HIP');
+  assert.equal(t.conflict, true);
+  assert.equal(t.definition, undefined, 'no single definition is shown for a term with two meanings');
+  assert.equal(t.meanings.length, 2);
+  // Two rows of one table disagree too.
+  const d2 = tmp();
+  put(d2, 'g.md', glossary(['HIP', 'Hybrid Integration Platform'], ['HIP', 'Housing Intake Process']));
+  assert.equal((await terms.readTerms(d2)).conflicts[0].meanings.length, 2);
+});
+
+test('glossaryRowAgainstProse: a definition row and a different expansion in prose are a conflict', async () => {
+  const d = tmp();
+  put(d, 'g.md', glossary(['HIP', 'Housing Intake Process']));
+  put(d, 'a.md', 'The Hybrid Integration Platform (HIP) carries every interface.\n');
+  const r = await terms.readTerms(d);
+  assert.equal(r.conflicts.length, 1);
+  assert.deepEqual(r.conflicts[0].meanings.map((m) => [m.kind, m.text, m.sources[0].file]).sort(), [['definition', 'Housing Intake Process', 'g.md'], ['expansion', 'Hybrid Integration Platform', 'a.md']]);
+  assert.equal(find(r, 'HIP').expansion, undefined);
+});
+
+test('sameMeaning: case, punctuation and a definition that starts with the expansion are not a conflict', async () => {
+  const d = tmp();
+  put(d, 'g.md', glossary(['HIP', 'Hybrid integration platform.'], ['ICD', 'Interface Control Document: the agreed shape of each interface']));
+  put(d, 'a.md', 'The Hybrid Integration Platform (HIP) and the Interface Control Document (ICD) are central.\n');
+  const r = await terms.readTerms(d);
+  assert.deepEqual(r.conflicts, []);
+  assert.equal(find(r, 'HIP').expansion, 'Hybrid Integration Platform');
+  assert.equal(find(r, 'HIP').definition, 'Hybrid integration platform.');
+  assert.equal(find(r, 'ICD').sources.length, 2);
+});
+
+test("lumenOwnOutput: terms in Onboarding/ and Briefings/ at the top of the folder are not read", async () => {
+  const d = tmp();
+  put(d, 'a.md', 'The Online Permit Renewal (OPR) service.\n');
+  for (const dir of ['Onboarding', 'Briefings']) { fs.mkdirSync(path.join(d, dir)); put(path.join(d, dir), 'pack.md', 'The Online Permit Renewal (OPR) and the Health Integration Platform (HIP).\n'); }
+  const r = await terms.readTerms(d);
+  assert.deepEqual(r.terms.map((t) => t.term), ['OPR']);
+  assert.deepEqual(find(r, 'OPR').sources.map((s) => s.file), ['a.md']);
+});

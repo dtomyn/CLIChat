@@ -8,13 +8,14 @@ import { S } from './state.js';
 import { go, setNav } from './router.js';
 import { icon } from './icons.js';
 import { sendMessage } from './streaming.js';
+import { saveSettings } from './main.js';
 
 const GUIDE = 'program-guide';
 const TABS = [['path', 'Reading path'], ['pack', 'Ten-minute version'], ['terms', 'Terms'], ['people', 'Who to ask']];
 const HOW = {
   'owner-line': 'named as owner, author or approver', approved: 'approved it', published: 'approved it for publishing',
   'raid-owner': 'owns the RAID item', 'plan-resource': 'works on it in the plan', capacity: 'role on the team',
-  control: 'responsible for the control', backlog: 'assigned the work', map: 'owns an item that refers to it',
+  control: 'responsible for the control', backlog: 'assigned the work', map: 'owns an item that refers to it', role: 'named with this role',
 };
 
 // What the page shows, kept while it is drawn again (refreshView in main.js); started over for another folder.
@@ -66,7 +67,8 @@ async function loadPack() {
 function draw() {
   const folder = baseName(O.ws || '') || 'your notebook';
   $('#view').innerHTML = `<div class="page"><div class="page-inner ob-page">
-    <div class="page-head"><div><h1>New here?</h1><p>A reading path for your role through the documents in <b>${esc(folder)}</b>, the ten-minute version of the program, its terms, who to ask, and short quizzes to check what you've read.</p></div>
+    <div class="page-head"><div><h1>New here?</h1><p>A reading path for your role through the documents in <b>${esc(folder)}</b>, the ten-minute version of the program, its terms, who to ask, and short quizzes to check what you've read.</p>
+      ${cardHidden(O.ws) ? `<p class="ob-card-note">The “Start here” card is hidden on Home for this folder. <button class="link ob-link-btn" data-ob-show-card>Show on Home</button></p>` : ''}</div>
       <label class="ob-role"><span>Your role</span><select class="select" id="obRole" aria-label="Your role">
         <option value="">Choose your role…</option>
         ${O.paths.map((p) => `<option value="${esc(p.id)}"${p.id === O.role ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
@@ -193,13 +195,15 @@ function termsHTML() {
   return `<div class="map-search"><input class="input" id="obTermQ" placeholder="A term or acronym, such as HIP" value="${esc(O.termQ)}" aria-label="Look up a term">
       <button class="btn primary sm" data-ob-term-find>${icon('search')}Look up</button></div>
     ${!t ? spinner() : `${conflicts.length ? `<div class="ob-conflicts"><h3>Terms with more than one meaning here</h3>
-      ${conflicts.map((c) => `<div class="ob-term ob-conflict"><b>${esc(c.term)}</b><ul>${c.expansions.map((x) => `<li>${esc(x.expansion)} ${x.sources.map(siteHTML).join(' ')}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
+      ${conflicts.map((c) => `<div class="ob-term ob-conflict"><b>${esc(c.term)}</b><ul>${meaningsOf(c).map((m) => `<li>${esc(m.text)} <span class="ob-kind">(${m.kind === 'definition' ? 'definition' : 'spelled out'})</span> ${(m.sources || []).map(siteHTML).join(' ')}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
     ${t.terms.length ? `<div class="ob-terms">${t.terms.map((x) => `<div class="ob-term"><b>${esc(x.term)}</b>
         <span>${x.conflict ? '<i>Has more than one meaning in this notebook (see above).</i>' : esc(x.expansion || x.definition || '')}</span>
         ${x.fr?.length ? `<span class="muted">French: ${esc(x.fr.join(', '))}</span>` : ''}
         <div class="ob-sites">${(x.sources || []).slice(0, 3).map(siteHTML).join(' ')}${(x.sources || []).length > 3 ? ` <span class="muted">and ${x.sources.length - 3} more</span>` : ''}</div></div>`).join('')}</div>`
       : `<p class="muted ob-none">${O.termQ ? `No term like “${esc(O.termQ)}” in this notebook's documents.` : "No terms found in this notebook's documents yet."}</p>`}`}`;
 }
+// Every meaning of a term with more than one, each with where it was found (an older reply has only `expansions`).
+const meaningsOf = (c) => (Array.isArray(c.meanings) ? c.meanings : (c.expansions || []).map((x) => ({ text: x.expansion, kind: 'expansion', sources: x.sources })));
 async function findTerms(q) {
   O.termQ = String(q || '').trim(); O.terms = null; drawBody();
   try { O.terms = await api(`/api/onboarding/terms${qs(O.termQ ? `&q=${encodeURIComponent(O.termQ)}` : '')}`); } catch (e) { toast(e.message, 'alert'); O.terms = { terms: [], conflicts: [] }; }
@@ -288,7 +292,7 @@ function bind() {
     if (e.target.dataset.obDone) return markDone(e.target.dataset.obDone, e.target.checked);
   };
   view.onclick = async (e) => {
-    const t = e.target.closest('[data-ob-tab],[data-ob-open],[data-ob-ask],[data-ob-quiz],[data-ob-make-quiz],[data-ob-quiz-close],[data-ob-choice],[data-ob-next],[data-ob-open-at],[data-ob-make-pack],[data-ob-make-video],[data-ob-term-find],[data-ob-people-find]');
+    const t = e.target.closest('[data-ob-tab],[data-ob-open],[data-ob-ask],[data-ob-quiz],[data-ob-make-quiz],[data-ob-quiz-close],[data-ob-choice],[data-ob-next],[data-ob-open-at],[data-ob-make-pack],[data-ob-make-video],[data-ob-term-find],[data-ob-people-find],[data-ob-show-card]');
     if (!t || t.disabled) return;
     if (t.dataset.obTab) {
       O.tab = t.dataset.obTab; draw();
@@ -308,6 +312,7 @@ function bind() {
     if (t.matches('[data-ob-make-video]')) return makeVideo();
     if (t.matches('[data-ob-term-find]')) return findTerms($('#obTermQ')?.value);
     if (t.matches('[data-ob-people-find]')) return findPeople($('#obPeopleQ')?.value);
+    if (t.matches('[data-ob-show-card]')) return showCard();
   };
   view.onkeydown = (e) => {
     if (e.key !== 'Enter') return;
@@ -317,17 +322,36 @@ function bind() {
 }
 
 // ---------- the Home card ----------
-// "New to this program? Start here" when the notebook has a Knowledge folder or a Knowledge Inventory, until hidden.
+// "New to this program? Start here" when the notebook has a Knowledge folder or a Knowledge Inventory, until hidden for that
+// folder. Home also has a permanent "New here?" link (home.js), so the page can always be found.
+// The hidden state is per folder: settings.onboardingCardHiddenFor, a list of folders. Older settings have one flag for every
+// folder (onboardingCardHidden): it still hides the card everywhere, and the next Show on Home clears it.
+const folderKey = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+const hiddenFolders = () => (Array.isArray(S.settings?.onboardingCardHiddenFor) ? S.settings.onboardingCardHiddenFor.filter((x) => typeof x === 'string' && x) : []);
+/** Whether the card is hidden on Home for a folder (the current one when none is given). */
+function cardHidden(ws = S.settings?.workspace || '') {
+  return !!S.settings?.onboardingCardHidden || hiddenFolders().some((x) => folderKey(x) === folderKey(ws));
+}
+/** The settings change that hides the card for one folder. */
+const hideCardPatch = (ws) => ({ onboardingCardHidden: false, onboardingCardHiddenFor: [...hiddenFolders().filter((x) => folderKey(x) !== folderKey(ws)), ws] });
+/** The settings change that shows the card again for one folder (and clears the older flag for every folder). */
+const showCardPatch = (ws) => ({ onboardingCardHidden: false, onboardingCardHiddenFor: hiddenFolders().filter((x) => folderKey(x) !== folderKey(ws)) });
+
+async function showCard() {
+  try { await saveSettings(showCardPatch(O.ws)); toast('The “Start here” card is back on Home for this folder.', 'check'); } catch (e) { toast(e.message, 'alert'); }
+  if (S.view === 'onboarding') draw();
+}
+
 const offers = new Map(); // folder -> true | false | Promise
 function homeCardHTML() {
-  if (S.settings?.onboardingCardHidden) return '<div id="obHomeCard"></div>';
+  if (cardHidden()) return '<div id="obHomeCard"></div>';
   const ws = S.settings?.workspace || '';
   const known = offers.get(ws);
   if (known === undefined) {
     offers.set(ws, api(`/api/onboarding/offer?workspace=${encodeURIComponent(ws)}`).then((r) => !!r.show, () => false).then((show) => {
       offers.set(ws, show);
       const box = $('#obHomeCard');
-      if (show && box && S.view === 'home' && (S.settings?.workspace || '') === ws && !S.settings?.onboardingCardHidden) box.innerHTML = cardInner();
+      if (show && box && S.view === 'home' && (S.settings?.workspace || '') === ws && !cardHidden(ws)) box.innerHTML = cardInner();
     }));
   }
   return `<div id="obHomeCard">${known === true ? cardInner() : ''}</div>`;
@@ -335,6 +359,6 @@ function homeCardHTML() {
 const cardInner = () => `<div class="ob-home-card"><span class="ob-home-icon" aria-hidden="true">🧭</span>
   <div class="ob-home-text"><b>New to this program? Start here</b><span>A reading path for your role through the program's own documents, the ten-minute version, its terms and who to ask.</span></div>
   <button class="btn primary sm" data-go="onboarding">Start here</button>
-  <button class="icon-btn" data-ob-hide-card title="Hide" aria-label="Hide">${icon('x')}</button></div>`;
+  <button class="icon-btn" data-ob-hide-card title="Hide for this folder (New here? stays on Home)" aria-label="Hide for this folder">${icon('x')}</button></div>`;
 
-export { homeCardHTML, renderOnboardingPage };
+export { cardHidden, hideCardPatch, homeCardHTML, renderOnboardingPage, showCardPatch };

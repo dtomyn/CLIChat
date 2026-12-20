@@ -1,6 +1,7 @@
 // Who owns what, from the program's own files (onboarding plan 31). Names and roles only, each with where it was found.
 // D2: no email address or phone number is ever stored or returned; every outgoing string goes through scrub().
-// Sources (the `how` of an area): owner-line, approved, published, raid-owner, plan-resource, capacity, control, backlog.
+// Sources (the `how` of an area): owner-line, approved, published, raid-owner, plan-resource, capacity, control, backlog;
+// whoToAsk adds 'role' (the person's role matched, with where it was given) and 'map'.
 
 const fs = require('fs');
 const path = require('path');
@@ -15,10 +16,20 @@ const change = require('./change');
 const { citePath } = require('./confine');
 
 const EMAIL = /\S*@\S*(?:(?<=@)\s+\S+)?/g; // also "dana@ contoso.com"
-const OBFUSCATED = /[\w.+-]+\s*[[(]\s*at\s*[\])]\s*[\w-]+(?:(?:\s*[[(]\s*dot\s*[\])]\s*|\.)[\w-]+)+|\b[\w.+-]+\s+at\s+[\w-]+(?:\s+dot\s+[\w-]+)+\b/gi;
-// Phone numbers need phone-like grouping (so dates, IDs and versions survive), plus a trailing extension.
-const PHONE = /(?<![\w+])(?:(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s*|\d{3}[\s.-]?)\d{3}[\s.-]?\d{4}|0\d{2,4}[\s.-]\d{3,4}[\s.-]\d{3,4})(?!\d)(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|\+\d[\d\s().-]{8,}\d(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|(?<![\w-])\d{3}-\d{4}(?![\w-])/gi;
-const ROLE_WORD = /\b(lead|manager|owner|architect|analyst|sponsor|officer|team|director)\b/i;
+const OBFUSCATED = /[\w.+-]+\s*[[(]\s*at\s*[\])]\s*[\w-]+(?:(?:\s*[[(]\s*dot\s*[\])]\s*|\.)[\w-]+)+|\b[\w.+-]+\s+at\s+[\w-]+(?:\s+dot\s+[\w-]+)+\b|\b[\w.+-]+\s+at\s+[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi;
+// Phone numbers need phone-like grouping (so dates, IDs and versions survive), plus a trailing extension. UK mobiles
+// (07700 900123) and French numbers in pairs (06 12 34 56 78) start with 0, so "Phase 10 20 30 40" survives.
+const PHONE = /(?<![\w+])(?:(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s*|\d{3}[\s.-]?)\d{3}[\s.-]?\d{4}|0\d{2,4}[\s.-]\d{3,4}[\s.-]\d{3,4}|0\d{4}[\s.-]?\d{6}|0\d(?:[\s.-]?\d{2}){4})(?!\d)(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|\+\d[\d\s().-]{8,}\d(?:\s*[,;]?\s*(?:ext\.?|x)\s*\d{1,6})?|(?<![\w-])\d{3}-\d{4}(?![\w-])/gi;
+const ROLE_WORD = /\b(lead|manager|owner|architect|analyst|sponsor|officer|team|director|tester|developer|engineer|designer|coordinator|consultant|administrator|specialist)\b/i;
+// Role abbreviations (BA, PM, QA, SMEs) and C-level titles (CIO, CTO, CISO), written in capitals.
+const ROLE_ACRONYM = /^(BA|BAs|PM|PMs|PMO|PO|QA|SM|SME|SMEs|DBA|C[A-Z]{1,3}O)$/;
+// A value ending in one of these names a group of people (Steering Committee, Service Desk, Licensing SMEs), never a person.
+const GROUP_WORD = /^(committee|board|group|office|desk|team|teams|pmo|smes?|vendors?|suppliers?|council|forum|panel|unit|department|squad)$/i;
+// Placeholders, never a person or a role.
+const PLACEHOLDER = /^(tbd|tbc|tba|n\/?a|unassigned|not assigned|none|nobody|no one|unknown|vacant|to be (confirmed|determined|decided|assigned)|\?+)$/i;
+// Words that introduce contact details ("tel. 613…", "email: …"); a comma-part with one of these, a digit or " at " is dropped.
+const CONTACT_WORD = /\b(tel|tél|telephone|phone|mobile|email|e-mail|fax)\b/i;
+const isRoleToken = (t) => ROLE_ACRONYM.test(t) || (ROLE_WORD.test(t) && /^[\p{L}]+$/u.test(t));
 // Words that qualify a role ("Business Owner", "Program Director"); they count as part of the role only next to a role word.
 const ROLE_QUALIFIER = /^(business|program|programme|project|delivery|product|technical|solution|release|change|security|data|test|quality|design|executive|senior|chief|general|deputy|assistant|licensing|health|platform|finance|it|operations|operational|services?|enterprise|corporate|technology|digital|engineering|infrastructure|application|applications|integration|architecture|compliance|risk|legal|hr|marketing|sales|customer|vendor|programs?)$/i;
 const STOP = new Set(['a', 'an', 'the', 'who', 'whom', 'is', 'are', 'was', 'were', 'do', 'does', 'did', 'to', 'of', 'for', 'and', 'or', 'in', 'on', 'at', 'about', 'ask', 'should', 'can', 'i', 'me', 'my', 'we', 'what', 'how', 'with', 'from', 'by', 'it', 'this', 'that', 'know', 'knows', 'owns', 'own']);
@@ -28,30 +39,65 @@ const SKIP_DIRS = new Set(['node_modules']);
 const stripContact = (s, to = '') => String(s ?? '').replace(OBFUSCATED, to).replace(EMAIL, to).replace(PHONE, to);
 const scrub = (s) => stripContact(s).replace(/\s{2,}/g, ' ').trim();
 
-/** A tidy person name, or null: no contact details, brackets or "(fictional)"; "Smith, Dana" becomes "Dana Smith". */
+const trimEdges = (s) => s.replace(/\s+/g, ' ').replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g, '').trim();
+const oneWord = (s) => !/\s/.test(String(s).trim());
+
+/**
+ * What is left of a value once the leftovers of contact details are gone. With several comma-parts, a part with a digit,
+ * " at " or a contact word ("tel.", "email") is dropped ("Kim Park, tel. 613.555.0100" is Kim Park); a single part loses
+ * its contact words and anything from " at " on.
+ */
+function dropContactParts(v) {
+  const parts = String(v || '').split(/\s*,\s*/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length > 1) return parts.filter((p) => !/\d/.test(p) && !/(^|\s)at(\s|$)/i.test(p) && !CONTACT_WORD.test(p)).join(', ');
+  return trimEdges((parts[0] || '').replace(/\s+at\s+.*$/i, '').split(' ').filter((t) => !CONTACT_WORD.test(t)).join(' '));
+}
+
+/**
+ * A tidy person name, or null: no contact details, brackets or "(fictional)"; "Smith, Dana" (one side a single word, no
+ * digits) becomes "Dana Smith".
+ */
 function normaliseName(raw) {
   let s = stripContact(raw, ' ');
   s = s.replace(/\(\s*fictional\s*\)/gi, ' ').replace(/\([^)]*\)|\[[^\]]*\]|<[^>]*>/g, ' ').replace(/[<>()[\]*_`]/g, ' ');
-  s = s.replace(/\s+/g, ' ').replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g, '').trim();
+  s = dropContactParts(trimEdges(s));
   const m = /^([^,]+),\s*([^,]+)$/.exec(s);
-  if (m) s = `${m[2].trim()} ${m[1].trim()}`;
-  return s || null;
+  if (m && (oneWord(m[1]) || oneWord(m[2])) && !/\d/.test(s)) s = `${m[2].trim()} ${m[1].trim()}`;
+  return s && !PLACEHOLDER.test(s) ? s : null;
 }
 
-/** Combine person records by normalised name (case-insensitive). Initials ("D. Smith") stay separate. */
+/**
+ * Combine person records by normalised name (case-insensitive). Initials ("D. Smith") stay separate. Each person also
+ * gets `roleSites`: [{ role, how, site }], where each role was given, so a match on a role can say where it was found.
+ */
 function mergePeople(list) {
   const by = new Map();
   for (const p of list || []) {
     const name = normaliseName(p && p.name);
     if (!name) continue;
     const key = name.toLowerCase();
-    if (!by.has(key)) by.set(key, { name, roles: [], areas: [] });
+    if (!by.has(key)) by.set(key, { name, roles: [], areas: [], roleSites: [] });
     const m = by.get(key);
-    for (const r of p.roles || []) { const t = scrub(r); if (t && !m.roles.some((x) => x.toLowerCase() === t.toLowerCase())) m.roles.push(t); }
+    for (const r of p.roles || []) {
+      const t = scrub(r);
+      if (!t) continue;
+      if (!m.roles.some((x) => x.toLowerCase() === t.toLowerCase())) m.roles.push(t);
+      for (const a of p.areas || []) {
+        if (!a || !a.site) continue;
+        const same = (x) => x.role.toLowerCase() === t.toLowerCase() && x.site.file === a.site.file && x.site.at === a.site.at && x.site.line === a.site.line;
+        if (!m.roleSites.some(same)) m.roleSites.push({ role: t, how: a.how, site: a.site });
+      }
+    }
     for (const a of p.areas || []) m.areas.push(a);
   }
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
+
+// Lumen's own outputs at the top of the notebook (the ten-minute versions and quizzes in Onboarding/, the videos in
+// Briefings/) are never read as program documents: otherwise a saved pack would become a source of the next one.
+const LUMEN_OUTPUT_DIR = /^(onboarding|briefings)$/i;
+/** True for a notebook-relative path inside Onboarding/ or Briefings/ at the top of the folder. */
+const isLumenOutput = (rel) => { const parts = String(rel || '').split(/[\\/]+/).filter(Boolean); return parts.length > 1 && LUMEN_OUTPUT_DIR.test(parts[0]); };
 
 const walk = (dir, depth, out) => {
   if (depth > 6) return;
@@ -60,9 +106,11 @@ const walk = (dir, depth, out) => {
   for (const e of entries) {
     if (e.name.startsWith('.') || e.name.startsWith('~$') || SKIP_DIRS.has(e.name) || e.name === 'node_modules') continue;
     const f = path.join(dir, e.name);
-    if (e.isDirectory()) walk(f, depth + 1, out); else if (e.isFile()) out.push(f);
+    if (e.isDirectory()) { if (!(depth === 0 && LUMEN_OUTPUT_DIR.test(e.name))) walk(f, depth + 1, out); } else if (e.isFile()) out.push(f);
   }
 };
+/** Every file under root that may be a program document (not Lumen's own outputs, hidden files or node_modules). */
+const programFiles = (root) => { const out = []; walk(path.resolve(root), 0, out); return out; };
 
 // file and at come from paths and cell references, so they are never scrubbed; free text (heading) is.
 const site = (root, file, extra = {}) => ({ file: citePath(root, file), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== '' && v !== null).map(([k, v]) => [k, k === 'heading' ? scrub(v) : v])) });
@@ -70,7 +118,7 @@ const site = (root, file, extra = {}) => ({ file: citePath(root, file), ...Objec
 /** Read every source in the folder. `files` (absolute or root-relative paths) defaults to everything under root. */
 async function readPeople(root, files) {
   const warnings = [];
-  let all = files && files.length ? files.map((f) => path.resolve(root, f)) : (() => { const o = []; walk(root, 0, o); return o; })();
+  let all = files && files.length ? files.map((f) => path.resolve(root, f)) : programFiles(root);
   all = all.filter((f) => fs.existsSync(f) && !/\(proposed\)/i.test(path.basename(f)));
   const found = []; // { name|role, topic, how, site, roles? }
   const roleSet = new Set();
@@ -83,40 +131,68 @@ async function readPeople(root, files) {
   const caps = [];
   for (const f of capFiles) await tryRead(f, async () => { const c = await capacity.readCapacity(f); caps.push([f, c]); for (const p of c.people) if (p.role && p.role !== '(no role)') roleSet.add(p.role.toLowerCase()); });
   for (const f of all.filter((x) => xlsx(x) && /roles/i.test(base(x)))) await tryRead(f, async () => { for (const r of await change.readRoles(f)) roleSet.add(String(r.role).toLowerCase()); });
-  // A value is a role, a person, or a person with a role ("Dana Smith, Delivery Lead", "Dana Smith - Team Lead", "Priya Shah Lead").
-  const cleanValue = (v) => stripContact(v, ' ').replace(/\([^)]*\)|\[[^\]]*\]|<[^>]*>/g, ' ').replace(/[*_`]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:.\-–—]+|[\s,;:\-–—]+$/g, '').trim();
-  const classify = (raw) => {
-    const v = cleanValue(raw);
-    if (!v) return null;
-    if (roleSet.has(v.toLowerCase())) return { role: v };
-    const split = /^(.+?)\s*(?:,|\s[-–—]\s)\s*(.+)$/.exec(v);
-    // "Business Owner, Licensing" or "Business Owner, Health Licensing" is a role with its domain, not a surname-first name;
-    // "Delivery Lead, Dana" is Dana, with the role.
-    if (split) {
-      const left = classify(split[1]);
-      if (left && left.role) {
-        if (split[2].split(' ').every((t) => ROLE_QUALIFIER.test(t) || ROLE_WORD.test(t))) return { role: v };
-        const right = classify(split[2]);
-        if (right && right.name) return { name: right.name, roles: [left.role, ...(right.roles || [])] };
-      }
-    }
-    if (split) { const right = classify(split[2]); if (right && right.role && !classify(split[1]).role) { const l = classify(split[1]); return { name: l.name, roles: [right.role, ...(l.roles || [])] }; } }
+
+  // A value is a role, a person, a person with a role ("Dana Smith, Delivery Lead", "Dana Smith - Team Lead", "Priya Shah
+  // Lead", "Lee Wong (Tester)"), or several people ("Dana Smith, Jo Brown"). Groups and placeholders are never people.
+  const cleanValue = (v) => dropContactParts(trimEdges(stripContact(v, ' ').replace(/\([^)]*\)|\[[^\]]*\]|<[^>]*>/g, ' ').replace(/[*_`]/g, ' ')));
+  // One value with no separator in it: { name, roles? }, { role } or null (a placeholder).
+  const plainClass = (v) => {
+    if (!v || PLACEHOLDER.test(v)) return null;
+    if (roleSet.has(v.toLowerCase()) || /^head of\b/i.test(v)) return { role: v };
     const tokens = v.split(' ');
+    if (GROUP_WORD.test(tokens[tokens.length - 1])) return { role: v };
     let k = tokens.length;
-    while (k > 0 && ROLE_WORD.test(tokens[k - 1]) && /^[\p{L}]+$/u.test(tokens[k - 1])) k--;
+    while (k > 0 && isRoleToken(tokens[k - 1])) k--;
     if (k < tokens.length) while (k > 0 && ROLE_QUALIFIER.test(tokens[k - 1])) k--;
     if (k === tokens.length) return { name: v };
-    if (k >= 2 && tokens.slice(0, k).every((t) => /^\p{Lu}/u.test(t))) return { name: normaliseName(tokens.slice(0, k).join(' ')), roles: [tokens.slice(k).join(' ')] };
+    if (k >= 2 && tokens.slice(0, k).every((t) => /^\p{Lu}/u.test(t))) return { name: tokens.slice(0, k).join(' '), roles: [tokens.slice(k).join(' ')] };
     return { role: v };
+  };
+  // A cleaned value: a list of { name, roles? } and { role }.
+  const classify = (v) => {
+    if (!v || PLACEHOLDER.test(v)) return [];
+    if (roleSet.has(v.toLowerCase())) return [{ role: v }];
+    const split = /^(.+?)\s*(,|\s[-–—]\s)\s*(.+)$/.exec(v);
+    if (!split) { const one = plainClass(v); return one ? [one] : []; }
+    const [, a, sep, b] = split;
+    const left = plainClass(a);
+    if (!left) return classify(b);
+    // "Business Owner, Licensing" or "Business Owner, Health Licensing" is a role with its domain, not a surname-first name;
+    // "Delivery Lead, Dana" is Dana, with the role.
+    if (left.role) {
+      if (b.split(' ').every((t) => ROLE_QUALIFIER.test(t) || isRoleToken(t))) return [{ role: v }];
+      const right = classify(b);
+      if (right.length === 1 && right[0].name) return [{ name: right[0].name, roles: [left.role, ...(right[0].roles || [])] }];
+      return [left, ...right];
+    }
+    const right = classify(b);
+    if (right.length === 1 && right[0].role) return [{ name: left.name, roles: [right[0].role, ...(left.roles || [])] }];
+    // Two names: "Smith, Dana" is one person written surname first (one side a single word, no digits); "Dana Smith, Jo
+    // Brown" is two people.
+    if (sep.trim() === ',' && right.length === 1 && right[0].name && !right[0].roles && !left.roles && (oneWord(a) || oneWord(b)) && !/\d/.test(v)) return [{ name: v }];
+    return [left, ...right];
+  };
+  // A raw value: a role in brackets after a name ("Lee Wong (Tester)") becomes that person's role.
+  const classifyRaw = (raw) => {
+    const bracketRoles = [];
+    for (const m of String(raw ?? '').matchAll(/\(([^)]*)\)/g)) {
+      const inner = cleanValue(m[1]);
+      const c = inner && !/^fictional$/i.test(inner) && !/,|\s[-–—]\s/.test(inner) ? plainClass(inner) : null;
+      if (c && c.role) bracketRoles.push(c.role);
+    }
+    const out = classify(cleanValue(raw));
+    const names = out.filter((c) => c.name);
+    if (bracketRoles.length && names.length === 1) names[0].roles = [...(names[0].roles || []), ...bracketRoles];
+    return out;
   };
   const roleOwners = [];
   const addOwned = (raw, topic, how, s, roles = []) => {
     for (const part of String(raw ?? '').split(/;|\s+and\s+|\s*&\s*/i)) {
-      const c = classify(part);
-      if (!c) continue;
-      if (c.role) { roleOwners.push({ role: scrub(c.role), topic: scrub(topic), how, site: s }); continue; }
-      const name = normaliseName(c.name);
-      if (name) found.push({ name, topic: scrub(topic), how, site: s, roles: [...roles, ...(c.roles || [])] });
+      for (const c of classifyRaw(part)) {
+        if (c.role) { roleOwners.push({ role: scrub(c.role), topic: scrub(topic), how, site: s }); continue; }
+        const name = normaliseName(c.name);
+        if (name) found.push({ name, topic: scrub(topic), how, site: s, roles: [...roles, ...(c.roles || [])] });
+      }
     }
   };
 
@@ -202,18 +278,40 @@ function whoToAsk(people, query, { map } = {}) {
   for (const p of people || []) {
     let score = 0;
     const why = [];
-    const roleHit = [...q].filter((w) => new Set(p.roles.flatMap(stems)).has(w)).length;
-    score += roleHit;
+    // Each reason once (same topic, how and file); a reason given again adds nothing to the score.
+    const seen = new Set();
+    const give = (w) => {
+      const k = `${String(w.topic || '').toLowerCase()}|${w.how}|${String(w.site && w.site.file || '').toLowerCase()}`;
+      if (seen.has(k)) return false;
+      seen.add(k); why.push(w); return true;
+    };
+    // A role that matches counts once, with where it was given as the reason (a role with no site gives nothing).
+    const byRole = new Map();
+    for (const r of p.roleSites || []) {
+      if (!r || !r.site || !r.site.file) continue;
+      const k = String(r.role).toLowerCase();
+      if (!byRole.has(k)) byRole.set(k, []);
+      byRole.get(k).push(r);
+    }
+    for (const list of byRole.values()) {
+      const t = new Set(stems(list[0].role));
+      const hits = [...q].filter((w) => t.has(w)).length;
+      if (!hits) continue;
+      let given = false;
+      for (const r of list) given = give({ topic: scrub(r.role), how: 'role', site: r.site }) || given;
+      if (given) score += hits;
+    }
     for (const a of p.areas || []) {
+      if (!a || !a.site || !a.site.file) continue;
       const t = new Set(stems(a.topic));
       const hits = [...q].filter((w) => t.has(w)).length;
       const mapped = mapArea(a);
       if (!hits && !mapped) continue;
+      if (!give({ topic: scrub(a.topic), how: hits ? a.how : 'map', site: a.site })) continue;
       score += hits * (a.how === 'owner-line' || a.how === 'approved' ? 2 : 1);
-      why.push({ topic: scrub(a.topic), how: hits ? a.how : 'map', site: a.site, });
       if (mapped && !hits) score += 1;
     }
-    if (score > 0) out.push({ name: p.name, roles: p.roles.map(scrub), score, why });
+    if (score > 0 && why.length) out.push({ name: p.name, roles: (p.roles || []).map(scrub), score, why });
   }
   return out.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 5);
 }
@@ -231,4 +329,4 @@ function rolesToAsk(roleOwners, query) {
   return out.slice(0, 5);
 }
 
-module.exports = { readPeople, normaliseName, mergePeople, whoToAsk, rolesToAsk, scrub };
+module.exports = { readPeople, normaliseName, mergePeople, whoToAsk, rolesToAsk, scrub, isLumenOutput, programFiles };

@@ -435,3 +435,56 @@ test('the Program guide can make the video of the ten-minute version', () => {
   assert.equal(officeLabel('build_video_briefing', { kind: 'onboarding', pack: 'Onboarding/Tester - pack.json' }).label, 'Making a video of the ten-minute version for Tester');
   assert.equal(officeLabel('build_video_briefing', { plan: 'Plan.xml' }).label, 'Making a video briefing for Plan.xml');
 });
+
+// ------------------------------------------------------------------ final review fixes
+const PROJECT_XML = (name) => `<?xml version="1.0" encoding="UTF-8"?>\n<Project xmlns="http://schemas.microsoft.com/project"><Name>${name}</Name><Tasks></Tasks></Project>\n`;
+
+test("lumenOwnOutput: after saving a pack and a video's notes, the terms and reading paths are unchanged", async () => {
+  const root = tmp();
+  fs.cpSync(AIDLC, root, { recursive: true });
+  const terms = require('../tools/terms');
+  const change = PATHS.find((p) => p.id === 'change');
+  const before = { terms: await terms.readTerms(root), paths: await Promise.all(PATHS.map((p) => onboarding.resolvePath(root, p))) };
+  for (const p of [change, ba()]) {
+    const pack = await onboarding.buildPack(root, { role: p.id });
+    const rel = onboarding.packPath(p.name);
+    fs.mkdirSync(path.join(root, 'Onboarding'), { recursive: true });
+    fs.writeFileSync(path.join(root, rel.md), onboarding.renderPackMarkdown(pack));
+    fs.writeFileSync(path.join(root, rel.json), JSON.stringify(pack));
+  }
+  fs.mkdirSync(path.join(root, 'Briefings', '2026-12-01 - Onboarding Tester'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'Briefings', '2026-12-01 - Onboarding Tester', 'Training notes.md'), '# Training\n\nThe Housing Intake Process (HIP) and the training plan.\n');
+  const after = { terms: await terms.readTerms(root), paths: await Promise.all(PATHS.map((p) => onboarding.resolvePath(root, p))) };
+  assert.deepEqual(after.terms, before.terms);
+  assert.deepEqual(after.paths, before.paths);
+  assert.ok(!JSON.stringify(after.paths).includes('Onboarding/'), 'no step picks or offers a pack');
+});
+
+test('planStep: only a Microsoft Project XML is the plan, not any XML file', async () => {
+  const d = tmp();
+  touch(path.join(d, 'Plan.xml'), 600);
+  fs.writeFileSync(path.join(d, 'Plan.xml'), PROJECT_XML('Plan'));
+  fs.utimesSync(path.join(d, 'Plan.xml'), new Date(Date.now() - 600000), new Date(Date.now() - 600000));
+  fs.writeFileSync(path.join(d, 'web.config.xml'), '<?xml version="1.0"?>\n<configuration><appSettings/></configuration>\n');
+  const delivery = PATHS.find((p) => p.id === 'delivery');
+  const s = step(await onboarding.resolvePath(d, delivery), 'plan');
+  assert.equal(s.file, 'Plan.xml');
+  assert.ok(!s.alternatives.includes('web.config.xml'), s.alternatives.join(', '));
+  fs.rmSync(path.join(d, 'Plan.xml'));
+  assert.equal(step(await onboarding.resolvePath(d, delivery), 'plan').status, 'missing');
+  // A .mpp file is still a plan.
+  touch(path.join(d, 'Schedule.mpp'));
+  assert.equal(step(await onboarding.resolvePath(d, delivery), 'plan').file, 'Schedule.mpp');
+});
+
+test('pack terms: a term with two meanings gives one fact per meaning, each citing its own source', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'Glossary.md'), '## Glossary\n\n| Term | Definition |\n|---|---|\n| HIP | Housing Intake Process |\n');
+  fs.writeFileSync(path.join(d, 'Design.md'), 'The Hybrid Integration Platform (HIP) carries every interface.\n');
+  const facts = (await onboarding.buildPack(d, { role: 'ba' })).sections.find((s) => s.id === 'terms').facts;
+  const hip = facts.filter((f) => /^HIP:/.test(f.text));
+  assert.equal(hip.length, 2, JSON.stringify(facts));
+  assert.ok(hip.some((f) => /Housing Intake Process/.test(f.text) && f.site.file === 'Glossary.md'));
+  assert.ok(hip.some((f) => /Hybrid Integration Platform/.test(f.text) && f.site.file === 'Design.md'));
+  assert.ok(hip.every((f) => /one of 2 meanings/.test(f.text)));
+});

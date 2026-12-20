@@ -13,7 +13,7 @@ const governance = require('./governance');
 const project = require('./project');
 const status = require('./status');
 const release = require('./release');
-const { readPeople, scrub } = require('./people');
+const { readPeople, scrub, isLumenOutput } = require('./people');
 const raid = require('./raid');
 const { readTerms } = require('./terms');
 const { citePath } = require('./confine');
@@ -61,10 +61,13 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' 
 const versionOf = (name) => { const m = /\bv(?:ersion)?\s*(\d+(?:\.\d+)*)/i.exec(name); return m ? m[1].split('.').map(Number) : []; };
 const cmpVersion = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; } return 0; };
 
-/** The notebook's documents and the folders that hold them: { files: [{ abs, rel, name, mtime, copy }], dirs: [...] }. */
+/**
+ * The notebook's documents and the folders that hold them: { files: [{ abs, rel, name, mtime, copy }], dirs: [...] }.
+ * Templates and Lumen's own outputs (Onboarding/ and Briefings/ at the top) are left out.
+ */
 function catalogue(root) {
   const all = governance.listFiles(root, DOC_EXT).map((abs) => ({ abs, rel: citePath(root, abs), name: path.basename(abs) }))
-    .filter((f) => !TEMPLATES.test(f.rel));
+    .filter((f) => !TEMPLATES.test(f.rel) && !isLumenOutput(f.rel));
   const have = new Set(all.map((f) => f.abs.toLowerCase()));
   const files = [];
   for (const f of all) {
@@ -87,11 +90,26 @@ function catalogue(root) {
 const byPreference = (a, b) => (a.copy - b.copy) || ((KNOWLEDGE.test(a.rel) ? 0 : 1) - (KNOWLEDGE.test(b.rel) ? 0 : 1))
   || (b.mtime - a.mtime) || cmpVersion(versionOf(b.name), versionOf(a.name)) || a.rel.split('/').length - b.rel.split('/').length || a.rel.localeCompare(b.rel);
 
+// A Microsoft Project XML file: its root element is <Project>, in the Microsoft Project namespace (the first 4 KB are read).
+const PROJECT_NS = /<Project\b[^>]*\bxmlns\s*=\s*["']http:\/\/schemas\.microsoft\.com\/project/i;
+function isProjectXml(abs) {
+  let fd;
+  try {
+    fd = fs.openSync(abs, 'r');
+    const buf = Buffer.alloc(4096);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    const head = buf[0] === 0xff && buf[1] === 0xfe ? buf.subarray(2, n).toString('utf16le') : buf.subarray(0, n).toString('utf8');
+    return PROJECT_NS.test(head);
+  } catch { return false; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* already closed */ } }
+}
+/** Whether a file can be the step's document: for the plan, an .xml file must be a Microsoft Project XML. */
+const usable = (find, f) => (find && find.kind) !== 'plan' || !/\.xml$/i.test(f.name) || isProjectXml(f.abs);
+
 /** Files (or folders, for a `*-folder` kind) whose name matches the step's patterns, best first. */
 function nameMatches(cat, find, ext) {
   const res = compile(find && find.patterns);
   const pool = /-folder$/.test((find && find.kind) || '') ? cat.dirs : cat.files.filter((f) => !ext || ext.test(f.name));
-  return pool.filter((f) => res.some((re) => re.test(f.name))).sort(byPreference);
+  return pool.filter((f) => res.some((re) => re.test(f.name)) && usable(find, f)).sort(byPreference);
 }
 const picks = (list) => list.filter((f) => !f.copy);
 
@@ -128,7 +146,7 @@ function resolveStep(root, cat, step, inventory, ext) {
     const invDir = path.dirname(path.resolve(root, inventory.file || '.'));
     for (const { r } of rows) {
       const hit = inventoryTarget(root, cat, r, invDir);
-      if (hit && (!ext || ext.test(hit.name))) { chosen = hit; via = { file: inventory.file, at: r.at, status: r.status }; break; }
+      if (hit && (!ext || ext.test(hit.name)) && usable(find, hit)) { chosen = hit; via = { file: inventory.file, at: r.at, status: r.status }; break; }
     }
   }
   if (!chosen) chosen = picks(byName)[0] || null;
@@ -324,7 +342,12 @@ async function buildPack(root, { role, plan, raid, narrative = {}, paths = store
     const { terms, warnings: termWarnings } = await readTerms(root);
     warnings.push(...(termWarnings || []));
     const top = terms.filter((t) => t.sources.length).sort((a, b) => b.sources.length - a.sources.length || a.term.localeCompare(b.term)).slice(0, 25);
-    if (top.length) facts.terms = top.map((t) => fact(`${t.term}: ${t.conflict ? 'has more than one meaning in this notebook' : t.expansion || t.definition || ''}`, t.sources[0]));
+    // A term with more than one meaning gives one fact per meaning, each citing where that meaning was found.
+    if (top.length) {
+      facts.terms = top.flatMap((t) => (t.conflict && Array.isArray(t.meanings) && t.meanings.length
+        ? t.meanings.map((m) => fact(`${t.term}: ${m.text} (one of ${t.meanings.length} meanings in this notebook)`, m.sources[0]))
+        : [fact(`${t.term}: ${t.expansion || t.definition || ''}`, t.sources[0])]));
+    }
   } catch (e) { warnings.push(scrub(`Terms: ${e.message || e}`)); }
 
   if (pathSteps.some((s) => s.status === 'found')) {

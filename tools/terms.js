@@ -7,7 +7,7 @@ const path = require('path');
 const governance = require('./governance');
 const glossary = require('./glossary');
 const excel = require('./excel');
-const { scrub } = require('./people');
+const { scrub, programFiles } = require('./people');
 const { citePath } = require('./confine');
 
 const SMALL = new Set(['of', 'and', 'the', 'for', 'de', 'et', 'la', 'le', 'du', 'des', 'to', 'in', 'a']);
@@ -16,21 +16,18 @@ const TERM_HEAD = /^(term|acronym|abbreviation)$/i;
 const DEF_HEAD = /^(definition|meaning|description|expansion)$/i;
 const GLOSSARY_FILE = /glossary|acronym|abbreviation|terms|definitions/i;
 
-const walk = (dir, depth, out) => {
-  if (depth > 6) return;
-  let entries = [];
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-  for (const e of entries) {
-    if (e.name.startsWith('.') || e.name.startsWith('~$') || e.name === 'node_modules') continue;
-    const f = path.join(dir, e.name);
-    if (e.isDirectory()) walk(f, depth + 1, out); else if (e.isFile()) out.push(f);
-  }
-};
-
 const plain = (s) => String(s || '').replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*)/, '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 const words = (s) => plain(s).split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
 const initials = (ws) => ws.filter((w) => !SMALL.has(w.toLowerCase())).map((w) => w[0]).join('').toLowerCase();
 const sameExpansion = (a, b) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+// Two meanings agree when they are the same after case, punctuation and spacing are set aside, or when one (of at least
+// two words) is contained in the other ("Interface Control Document" and "Interface Control Document: the agreed shape").
+const meaningWords = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function sameMeaning(a, b) {
+  if (sameExpansion(a, b)) return true;
+  const [x, y] = [meaningWords(a), meaningWords(b)].sort((m, n) => m.length - n.length);
+  return x.split(' ').length >= 2 && ` ${y} `.includes(` ${x} `);
+}
 const isAcronym = (s) => /^[A-Za-z][A-Za-z0-9&]{1,9}$/.test(s) && (s.match(/[A-Z]/g) || []).length >= 2;
 
 /** "Full Name (ABC)": the letters of ABC are the initials of the words just before the bracket. */
@@ -110,26 +107,35 @@ async function termsInWorkbook(file) {
   return found;
 }
 
-/** Read the folder's terms. `files` (root-relative or absolute) defaults to everything under root. */
+/**
+ * Read the folder's terms. `files` (root-relative or absolute) defaults to every program document under root (never
+ * Lumen's own Onboarding/ and Briefings/ folders). Every expansion and definition is kept with its sources; a term whose
+ * meanings disagree (see sameMeaning) is a conflict: { term, expansions, definitions, meanings: [{ text, kind, sources }],
+ * sources }, and the term itself gets `conflict: true` and its `meanings` instead of one expansion or definition.
+ */
 async function readTerms(root, files) {
   const warnings = [];
-  let all = files && files.length ? files.map((f) => path.resolve(root, f)) : (() => { const o = []; walk(root, 0, o); return o; })();
+  let all = files && files.length ? files.map((f) => path.resolve(root, f)) : programFiles(root);
   all = all.filter((f) => fs.existsSync(f) && !/\(proposed\)/i.test(path.basename(f)));
-  const by = new Map(); // lower-case term -> { term, expansions: Map, definition, sources }
+  const by = new Map(); // lower-case term -> { term, expansions, definitions, meanings, sources }
+  const sameSite = (a, b) => a.file === b.file && a.line === b.line && a.at === b.at;
+  const addSite = (list, s) => { if (!list.some((o) => sameSite(o, s))) list.push(s); };
   const add = (x, file) => {
     const term = scrub(x.term);
     if (!term) return;
     const key = term.toLowerCase();
-    if (!by.has(key)) by.set(key, { term, expansions: [], definition: undefined, sources: [] });
+    if (!by.has(key)) by.set(key, { term, expansions: [], definitions: [], meanings: [], sources: [] });
     const e = by.get(key);
     const s = { file: citePath(root, file), ...(x.at ? { at: x.at } : {}), ...(x.line ? { line: x.line } : {}), ...(x.heading ? { heading: scrub(x.heading) } : {}) };
-    if (!e.sources.some((o) => o.file === s.file && o.line === s.line && o.at === s.at)) e.sources.push(s);
-    if (x.expansion) {
-      const exp = scrub(x.expansion);
-      const hit = e.expansions.find((o) => sameExpansion(o.expansion, exp));
-      if (hit) { if (!hit.sources.some((o) => o.file === s.file && o.line === s.line && o.at === s.at)) hit.sources.push(s); } else e.expansions.push({ expansion: exp, sources: [s] });
+    addSite(e.sources, s);
+    for (const [kind, list, field] of [['expansion', e.expansions, 'expansion'], ['definition', e.definitions, 'definition']]) {
+      const text = x[field] ? scrub(x[field]) : '';
+      if (!text) continue;
+      const hit = list.find((o) => sameExpansion(o[field], text));
+      if (hit) addSite(hit.sources, s); else list.push({ [field]: text, sources: [s] });
+      const m = e.meanings.find((o) => sameMeaning(o.text, text));
+      if (m) addSite(m.sources, s); else e.meanings.push({ text, kind, sources: [s] });
     }
-    if (x.definition && !e.definition) e.definition = scrub(x.definition);
   };
 
   const frTables = [];
@@ -146,15 +152,19 @@ async function readTerms(root, files) {
   const terms = [], conflicts = [];
   for (const e of by.values()) {
     const t = { term: e.term, sources: e.sources };
-    if (e.expansions.length === 1) t.expansion = e.expansions[0].expansion;
-    if (e.definition) t.definition = e.definition;
+    const conflict = e.meanings.length > 1;
+    if (!conflict && e.expansions.length) t.expansion = e.expansions[0].expansion;
+    if (!conflict && e.definitions.length) t.definition = e.definitions[0].definition;
     const lower = (s) => String(s || '').toLowerCase();
     const fr = [];
     for (const g of frTables) for (const r of g) if (lower(r.en) === lower(e.term) || (t.expansion && lower(r.en) === lower(t.expansion))) for (const v of r.fr) if (!fr.includes(v)) fr.push(v);
     if (fr.length) t.fr = fr;
-    if (e.expansions.length > 1) {
+    if (conflict) {
       t.conflict = true;
-      conflicts.push({ term: e.term, expansions: e.expansions, sources: e.expansions.flatMap((x) => x.sources) });
+      t.meanings = e.meanings;
+      const sources = [];
+      for (const m of e.meanings) for (const s of m.sources) addSite(sources, s);
+      conflicts.push({ term: e.term, expansions: e.expansions, definitions: e.definitions, meanings: e.meanings, sources });
     }
     terms.push(t);
   }
