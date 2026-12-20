@@ -252,3 +252,13 @@ test('onboarding video over stdio: by role it uses the saved ten-minute version,
   assert.match(out.saved, /Onboarding Business analyst briefing\.pptx$/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(out.saved), 'briefing.json'), 'utf8')).kind, 'onboarding');
 });
+
+test('onboarding video: an email in a narrative line reaches neither briefing.json nor the captions', { timeout: 120000 }, async () => {
+  const root = demoCopy('ob-narrative');
+  const { rel } = await savedPack(root, 'ba');
+  const out = await withVoice({ synthesise: fakeSynth([]) }, () => require('../tools/briefing/deck').buildVideoBriefing(null, { kind: 'onboarding', pack: path.join(root, rel.json), root, narrative: { people: 'Ask Marcus at marcus.lee@contoso.com first.' } }));
+  const b = briefingJson(out);
+  assert.equal(b.slides.find((s) => s.id === 'people').sayFrom, 'narrative');
+  assert.doesNotMatch(fs.readFileSync(path.join(out.folder, 'briefing.json'), 'utf8'), /contoso\.com/);
+  assert.doesNotMatch(fs.readFileSync(out.saved.replace(/\.pptx$/, '.vtt'), 'utf8'), /contoso\.com/);
+});

@@ -310,10 +310,10 @@ test('onboarding briefing', async () => {
   const dates = b.slides.find((s) => s.id === 'dates');
   assert.ok(dates.bullets.some((x) => /^Go-live: 5 Jan 2027/.test(x.text) && x.source.ref === 'Contoso CRM Migration.xml, Task 39'), JSON.stringify(dates.bullets));
   assert.match(dates.say, /Go-live, 5 January 2027/);
-  // People: names and what they own, never an email or phone number.
+  // People: names and what they own. Contact details are covered by the deck tests (a saved pack with an email and
+  // phone added) and by the narrative test below; the demo itself has none.
   const people = b.slides.find((s) => s.id === 'people');
   assert.match(people.say, /Marcus Lee, Business analysis/);
-  assert.doesNotMatch(b.slides.map((s) => `${s.say} ${s.text} ${s.bullets.map((x) => x.text).join(' ')}`).join(' '), /@|\d{3}-\d{4}/);
   assert.deepEqual(b.dropped, []);
   assert.deepEqual(b.rejected, []);
   assert.ok(b.sources.some((x) => x.file === 'Contoso CRM Migration.xml'));
@@ -359,4 +359,13 @@ test('onboarding briefing in French keeps the draft label and checks every numbe
   assert.match(b.slides.at(-1).say, /Ébauche générée automatiquement/);
   for (const s of b.slides) assert.ok(checkSpoken(s.say, s.facts).ok, `${s.id}: ${s.say}`);
   assert.match(b.slides[0].say, /Delivery lead ou PM/);
+});
+
+test('onboarding briefing: an email or phone number in a narrative line is never said or shown', async () => {
+  const pack = await onboarding.buildPack(DEMO, { role: 'ba' });
+  const b = buildOnboardingBriefing(pack, { narrative: { people: 'Ask Marcus at marcus.lee@contoso.com or 613-555-0100 first.' } });
+  const people = b.slides.find((s) => s.id === 'people');
+  assert.equal(people.sayFrom, 'narrative');
+  assert.match(people.say, /^Ask Marcus at/);
+  assert.doesNotMatch(JSON.stringify(b), /contoso\.com|613-555-0100/);
 });

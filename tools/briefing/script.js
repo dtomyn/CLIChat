@@ -509,9 +509,12 @@ function buildOnboardingBriefing(pack, { language = 'en', narrative = {}, say = 
     bullets: [...(packFile ? [{ text: O.bullet.full(packFile) }] : []), ...(language === 'fr' ? [{ text: DRAFT_FR }] : [])],
   });
   // The pack's written summaries, then any line given for this video, each checked against its slide's facts.
+  // D2: checkSpoken ignores email addresses, so every line is stripped of contact details first (required here, not at
+  // the top, to keep the status and decisions kinds free of the people module).
+  const { scrub } = require('../people');
   const lines = {};
-  for (const sec of pack?.sections || []) if (typeof sec.summary?.text === 'string') lines[sec.id] = sec.summary.text;
-  if (narrative && typeof narrative === 'object') for (const [k, v] of Object.entries(narrative)) if (typeof v === 'string' && v.trim()) lines[k] = v;
+  for (const sec of pack?.sections || []) if (typeof sec.summary?.text === 'string') lines[sec.id] = scrub(sec.summary.text);
+  if (narrative && typeof narrative === 'object') for (const [k, v] of Object.entries(narrative)) if (typeof v === 'string' && scrub(v)) lines[k] = scrub(v);
   const { slides, rejected } = assemble(drafts, { language, narrative: lines, say, limits: ONBOARDING_LIMITS });
   const files = [...new Set(drafts.flatMap((d) => (d.items ? (sections.get(d.id)?.facts || []).map((f) => f.site?.file).filter(Boolean) : [])))];
   return {

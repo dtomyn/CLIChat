@@ -146,8 +146,12 @@ finished MP4 beside the deck counts as done after a restart.
   slide show) and so is the player.
 - **French needs a French voice installed** in Windows. With none, the briefing is saved without narration and the
   warning says so.
-- The onboarding briefing narrates the saved ten-minute version as it is; make it again first for newer facts. Its
-  slide text is the pack's English, inside French templates when French is asked for.
+- The onboarding briefing narrates the saved ten-minute version as it is; make it again first for newer facts. The pack
+  is in English, so a French onboarding briefing wraps the English facts in French templates: the French voice reads the
+  English fact text (headings, milestone and decision names, people's areas), the dates are given in French, and the
+  reasons for dropped slides stay in English.
+- Email addresses and phone numbers are taken out of every "In short" summary and narrative line of an onboarding
+  briefing before it is checked, so what is left can read awkwardly ("Ask Marcus at first").
 - Making the video takes minutes, and a PowerPoint that is busy or shows a dialog can make it fail; try again.
 - The pronunciation list and voice are read from the settings file; there is no Settings screen for them.
 - Narration is made when the briefing is made. Editing the deck by hand does not change the audio, and the `.vtt` and
