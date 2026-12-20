@@ -248,3 +248,144 @@ test('the chat approvals routes list and decide file proposals', async () => {
   assert.equal((await req(`/api/conversations/${conv.id}`, 'DELETE')).status, 200);
   assert.ok(!fs.existsSync(path.join(store.DATA, 'file-pending', conv.id)), 'deleting the chat removes its proposals');
 });
+
+// ---- Final review fixes (plan 29) ----
+const mapStore = require('../tools/program-map/store');
+const SPACED_REQS = '# Requirements\n\n## BR-71 Fees\n\nThe renewal fee is $12.\n';
+
+test('a link from a document whose path has a space is recorded as checked on Apply', async () => {
+  const dir = path.join(workspace, 'spaces');
+  fs.mkdirSync(path.join(dir, 'notes'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Requirements.md'), SPACED_REQS);
+  fs.writeFileSync(path.join(dir, 'notes', 'Start here.md'), '# Start here\n\n## Overview\n\nRead BR-71 first.\n');
+  await build.refresh(workspace);
+  fs.writeFileSync(path.join(dir, 'Requirements.md'), SPACED_REQS.replace('$12', '$15'));
+  await build.refresh(workspace);
+  const key = 'DOC:spaces/notes/Start here.md→BR-71';
+  const stale = () => changes.staleLinks(mapStore.load(workspace), changes.loadChecks(workspace)).map((l) => `${l.from}→${l.to}`);
+  assert.ok(stale().includes(key), `out of date before: ${stale().join(', ')}`);
+  const conv = chat();
+  const id = await stageVia(conv, { path: 'spaces/notes/Start here.md', heading: 'Overview', text: '## Overview\n\nRead BR-71 first: the fee is $15.', reason: 'BR-71 changed', links: [key] });
+  assert.deepEqual(fileProposals.load(conv.id, id).links, [key], 'the link is kept on the draft');
+  assert.equal((await decideFileProposal(conv.id, id, 'apply')).code, 200);
+  assert.equal(changes.loadChecks(workspace)[key].how, 'applied');
+  assert.ok(!stale().includes(key), 'Apply cleared the alert');
+});
+
+test('Apply marks as checked only the links written in the edited file', async () => {
+  const dir = path.join(workspace, 'only-mine');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Requirements.md'), '# Requirements\n\n## BR-81 Fees\n\nThe renewal fee is $12.\n');
+  fs.writeFileSync(path.join(dir, 'Design.md'), '# Design\n\n## FD-81 Pay\n\nCharges the fee from BR-81.\n');
+  fs.writeFileSync(path.join(dir, 'Stories.md'), '# Stories\n\n## US-81 Pay online\n\nBuilt from BR-81.\n');
+  await build.refresh(workspace);
+  const conv = chat();
+  const id = await stageVia(conv, { path: 'only-mine/Design.md', heading: 'FD-81 Pay', text: '## FD-81 Pay\n\nCharges the $12 fee from BR-81.', reason: 'x', links: ['FD-81→BR-81', 'US-81→BR-81'] });
+  assert.equal((await decideFileProposal(conv.id, id, 'apply')).code, 200);
+  const checks = changes.loadChecks(workspace);
+  assert.equal(checks['FD-81→BR-81'].how, 'applied');
+  assert.equal(checks['US-81→BR-81'].how, 'baseline', 'a link written in another file is not marked by this Apply');
+});
+
+test('headings inside a fenced code block are not sections', async () => {
+  const raw = '# Guide\n\n## Setup\n\n```bash\n# install deps\nnpm ci\n```\n\n~~~\n## not a heading\n~~~\n\nDone.\n\n## Use\n\nRun it.\n';
+  const s = fileProposals.findSection(raw, 'Setup');
+  assert.ok(!s.missing && !s.duplicate, JSON.stringify(s));
+  assert.match(s.text, /# install deps/);
+  assert.match(s.text, /Done\.$/, 'the section runs to the next real heading');
+  assert.deepEqual(fileProposals.findSection(raw, 'install deps').missing, ['Guide', 'Setup', 'Use']);
+  // Through Apply: the "(updated)" copy keeps the code block and the next section.
+  const dir = path.join(workspace, 'fenced');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Guide.md'), raw);
+  const conv = chat();
+  const id = await stageVia(conv, { path: 'fenced/Guide.md', heading: 'Setup', text: '## Setup\n\n```bash\n# install deps\nnpm ci\n```\n\nDone, then sign in.', reason: 'x' });
+  assert.equal((await decideFileProposal(conv.id, id, 'apply')).code, 200);
+  assert.equal(fs.readFileSync(path.join(dir, 'Guide (updated).md'), 'utf8'), raw.replace('~~~\n## not a heading\n~~~\n\nDone.', 'Done, then sign in.'));
+});
+
+test('two Applies at once on one reply keep both notes and the true original', async () => {
+  const dir = folder('parallel');
+  const conv = chat();
+  const first = await stageVia(conv, { path: 'parallel/Design.md', heading: 'FD-1 Pay', text: NEW_SECTION, reason: 'x' });
+  const second = await stageVia(conv, { path: 'parallel/Design.md', heading: 'FD-2 Receipt', text: '## FD-2 Receipt\n\nA receipt is emailed and shown on screen.', reason: 'x' });
+  const [a, b] = await Promise.all([decideFileProposal(conv.id, first, 'apply'), decideFileProposal(conv.id, second, 'apply')]);
+  assert.equal(a.code, 200, JSON.stringify(a.body));
+  assert.equal(b.code, 200, JSON.stringify(b.body));
+  const copy = path.join(dir, 'Design (updated).md');
+  const updated = fs.readFileSync(copy, 'utf8');
+  assert.match(updated, /charges the \$12 fee/);
+  assert.match(updated, /emailed and shown on screen/);
+  const c = store.conversations.get(conv.id), msg = c.messages[1];
+  assert.deepEqual((c.adoNotes || []).map((n) => n.id).sort(), [first, second].sort(), 'both notes are kept');
+  assert.deepEqual(msg.changes.created, [copy]);
+  assert.deepEqual(msg.changes.changed, []);
+  const manifest = JSON.parse(fs.readFileSync(path.join(workspace, '.lumen', 'snapshots', msg.id, '.manifest.lumen.json'), 'utf8'));
+  const entries = manifest.files.filter((e) => e.path === copy);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].existed, false, 'the copy did not exist before this reply');
+  assert.equal(entries[0].before, null);
+});
+
+test('Apply waits until the reply that drafted it has finished', async () => {
+  folder('live');
+  const conv = chat();
+  const id = await stageVia(conv, { path: 'live/Design.md', heading: 'FD-1 Pay', text: NEW_SECTION, reason: 'x' });
+  const { running } = require('../lib/server/chat');
+  running.set(conv.id, { abort() {} });
+  try {
+    const r = await decideFileProposal(conv.id, id, 'apply');
+    assert.equal(r.code, 409);
+    assert.equal(r.body.error, 'Wait for the reply to finish, then click Apply.');
+    assert.equal(fileProposals.load(conv.id, id).status, 'pending');
+  } finally { running.delete(conv.id); }
+  assert.equal((await decideFileProposal(conv.id, id, 'apply')).code, 200);
+});
+
+test('an expired draft says so', async () => {
+  folder('expired');
+  const conv = chat();
+  const id = await stageVia(conv, { path: 'expired/Design.md', heading: 'FD-1 Pay', text: NEW_SECTION, reason: 'x' });
+  const p = fileProposals.load(conv.id, id);
+  p.expiresAt = Date.now() - 1;
+  fileProposals.save(p);
+  const r = await decideFileProposal(conv.id, id, 'apply');
+  assert.equal(r.code, 409);
+  assert.equal(r.body.error, 'This draft has expired.');
+});
+
+test('updatedName keeps the name of an "(updated)" or "(updated) (n)" copy', () => {
+  assert.equal(fileProposals.updatedName(path.join('d', 'X.md')), path.join('d', 'X (updated).md'));
+  assert.equal(fileProposals.updatedName(path.join('d', 'X (updated).md')), path.join('d', 'X (updated).md'));
+  assert.equal(fileProposals.updatedName(path.join('d', 'X (Updated) (2).md')), path.join('d', 'X (Updated) (2).md'));
+});
+
+test('targets uses the newest copy, as the program map does', () => {
+  const dir = path.join(temp, 'copies');
+  fs.mkdirSync(dir, { recursive: true });
+  const [x, u, u2] = ['X.md', 'X (updated).md', 'X (updated) (2).md'].map((n) => path.join(dir, n));
+  for (const f of [x, u, u2]) fs.writeFileSync(f, '# X\n');
+  const at = (f, s) => fs.utimesSync(f, s, s);
+  at(x, 1000); at(u, 2000); at(u2, 3000);
+  assert.deepEqual(fileProposals.targets(x), { base: u2, target: u2 }, 'the newest copy, kept under its own name');
+  assert.deepEqual(fileProposals.targets(u), { base: u2, target: u2 });
+  at(x, 4000);
+  assert.deepEqual(fileProposals.targets(u2), { base: x, target: u }, 'the original edited since: read it, write the "(updated)" copy');
+  at(x, 3000); at(u, 3000); at(u2, 3000);
+  assert.deepEqual(fileProposals.targets(x), { base: u2, target: u2 }, 'a tie goes to the later copy');
+  assert.deepEqual(fileProposals.targets(x, { usable: (f) => f !== u2 }), { base: u, target: u }, 'a copy the chat cannot use is passed over');
+  fs.rmSync(u2); fs.rmSync(u);
+  assert.deepEqual(fileProposals.targets(x), { base: x, target: u });
+});
+
+test('propose_section_update does not read an "(updated)" copy that is a link leading out of the folder', async (t) => {
+  const dir = folder('linked');
+  const outsideFile = path.join(temp, 'outside-design.md');
+  fs.writeFileSync(outsideFile, '# Design\n\n## FD-1 Pay\n\nSecret text from elsewhere.\n');
+  try { fs.symlinkSync(outsideFile, path.join(dir, 'Design (updated).md'), 'file'); }
+  catch (e) { t.skip(`file links can't be made here (${e.code})`); return; }
+  chat();
+  const out = await propose.run({ path: 'linked/Design.md', heading: 'FD-1 Pay', text: NEW_SECTION, reason: 'x' });
+  const p = fileProposals.load(process.env.LUMEN_CONVERSATION_ID, pendingChangeSet(out));
+  assert.doesNotMatch(p.before, /Secret text/);
+});

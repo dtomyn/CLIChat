@@ -31,8 +31,8 @@ back to `propose_section_update`.
 - `map_stale {}`: what may be out of date, grouped by what changed.
 - `propose_section_update { path, heading, text, reason, links? }`: drafts the whole new section of a Markdown or text file.
 
-**Elsewhere**: the recipe **What's out of date?** (agent Lumen, read access, no fields) can be scheduled like any prompt,
-for example every Monday at 9:00.
+**Elsewhere**: the recipe **What's out of date?** (agent Traceability Analyst, which has the Program map skill; read
+access, no fields) can be scheduled like any prompt, for example every Monday at 9:00.
 
 ## Behaviour (as implemented)
 **What counts as a change.** Each place an ID is defined carries a fingerprint of its text (`tools/program-map/changes.js`):
@@ -59,8 +59,11 @@ the cited item had no definition gets one the first time there is a definition.
 **When it is checked.** The map is refreshed (only changed files are read again) when the Program map page opens, on
 **Check again**, right after any reply that created or changed files in a chat's folder, and by a timer every ten minutes
 (`lib/server/map-watch.js`). The timer covers the saved notebook folder plus the folders of chats used in the last 7
-days, up to 10 folders, one folder at a time (through the same one-build-per-folder guard as the page). It polls rather
-than watching the folder, because file-change events are unreliable on OneDrive and network folders. A refresh saves the
+days, up to 10 folders that can be found, one folder at a time (through the same one-build-per-folder guard as the page).
+Each folder is looked for with the same time-limited check as a chat's folders, so a network share that is not connected
+counts as not found after a few seconds instead of holding Lumen up; a whole drive or share is never built. A tick that
+comes while the previous one is still running is skipped. It polls rather than watching the folder, because
+file-change events are unreliable on OneDrive and network folders. A refresh saves the
 map first and only then records the changes and the new links' checks, so a failed save never leaves a change recorded
 against a map that was not kept. The timer is off when `LUMEN_NO_MAP_WATCH=1` (the e2e server).
 
@@ -73,21 +76,31 @@ file"); one that is simply not found, because its folder was not covered or its 
 **Marking as checked.** **Still correct**, **Mark all as checked** and **Mark edited ones as checked** call
 `POST /api/map/checked` with `how: "reviewed"`; the server accepts only `reviewed` there (400 otherwise), at most 500
 links, only links that are in the saved map, and records the user name from Settings. Applying a drafted update records
-`applied` for the links the card named. The AI cannot mark anything as checked.
+`applied` for the links the card named that are written in the edited document (its "(updated)" copies count as the
+same document), as the notebook's saved map has them; a link the AI named that is written elsewhere is left as it was.
+The AI cannot mark anything as checked.
 
 **Drafting an update.** `propose_section_update` accepts `.md`, `.markdown` and `.txt` files inside the chat's folders; the
-heading must appear exactly once (a missing or repeated heading is refused, naming the headings or line numbers); text
-over 50,000 characters or identical to the present section is refused. It stages a proposal (`lf-…`) in
+heading must appear exactly once (a missing or repeated heading is refused, naming the headings or line numbers; a `#`
+line inside a fenced code block, ``` or ~~~, is code, not a heading); text over 50,000 characters or identical to the
+present section is refused. `links` are kept only in the shape `<citing item>→<cited item>`; the citing item may be a
+document, `DOC:<path>`, whose path can hold spaces. It stages a proposal (`lf-…`) in
 `data/file-pending/<chat>/` and returns `{"pending": "lf-…"}`; nothing is written. The tool is left out of scheduled runs
 (`FILE_NO_PROPOSALS=1`, nobody is there to approve). A proposal lives 24 hours.
 - The **Approve** card shows the section before and after as a line comparison, the file it will be saved as, and the
   links it will mark as checked. It is not part of **Apply all** (that button is for Azure DevOps change sets).
 - **Apply** writes `<name> (updated).<ext>` with only that section replaced; every other byte, including line endings, is
-  kept, and the original is never changed. When `<name> (updated).<ext>` already exists (an earlier update to another
-  section), the section is replaced in it, so earlier applied updates are kept. Apply is refused, writing nothing, when
-  the section's text is no longer what the draft was made from ("This section changed after the draft was made. Ask for a
-  new draft."), when the chat's folder is not the one the draft was made in, or when the file cannot be written (for
-  example open in another program).
+  kept, and the original is never changed. Of `<name>.<ext>`, `<name> (updated).<ext>` and `<name> (updated) (n).<ext>`
+  in the same folder, the most recently changed one is the one updated (on a tie, the later copy), as the program map
+  reads it: so earlier applied updates are kept, and an "(updated)" or "(updated) (n)" copy keeps its own name. A copy
+  that is a link leading out of the chat's folders is passed over. Apply is refused, writing nothing, when the section's
+  text is no longer what the draft was made from ("This section changed after the draft was made. Ask for a new
+  draft."), when the reply that drafted it is still running ("Wait for the reply to finish, then click Apply."), when
+  the draft is more than 24 hours old ("This draft has expired."), when the chat's folder is not the one the draft was
+  made in, or when the file cannot be written (for example open in another program, or a link leading out of the
+  chat's folders).
+- Applies on one chat run one at a time (with its Undo and Redo), and the chat is read again just before it is saved,
+  so two Applies clicked at once both keep their note for the AI and their place in the reply's record of changes.
 - The write joins the reply's record of file changes, so the file appears in **See changes** and can be undone
   ([13](13-see-file-changes.md), [85](85-undo-file-changes.md)). The AI is told on the chat's next turn what the person
   applied or rejected. **Reject** only records the decision.
@@ -155,6 +168,7 @@ tab loads. Page text avoids "stale", "hash", "fingerprint" and "edge".
 - API: [lib/server/routes/map.js](../lib/server/routes/map.js)
 - Page: [public/js/map.js](../public/js/map.js), [public/js/stale-prompt.js](../public/js/stale-prompt.js), the badge in
   [public/index.html](../public/index.html)
-- Tests: [test/map-changes.test.js](../test/map-changes.test.js), [test/file-proposals.test.js](../test/file-proposals.test.js),
-  [test/stale-alerts.test.js](../test/stale-alerts.test.js), [e2e/stale-alerts.spec.js](../e2e/stale-alerts.spec.js)
+- Tests: [test/map-changes.test.js](../test/map-changes.test.js), [test/map-watch.test.js](../test/map-watch.test.js),
+  [test/file-proposals.test.js](../test/file-proposals.test.js), [test/stale-alerts.test.js](../test/stale-alerts.test.js),
+  [e2e/stale-alerts.spec.js](../e2e/stale-alerts.spec.js)
 - Plan: [docs/plans/29-stale-document-alerts.md](../docs/plans/29-stale-document-alerts.md)

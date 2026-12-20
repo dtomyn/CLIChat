@@ -90,10 +90,11 @@ function walk(dir, depth = 0, out = []) {
 }
 const statOf = (f) => { try { return fs.statSync(f); } catch { return null; } }; // null for a broken link
 
-// settings.briefing ({ voice, say }) from Lumen's data folder; older installs (and a server run outside Lumen) have none.
+// settings.briefing ({ voice, say }) from Lumen's data folder (LUMEN_DATA, else data/ beside Lumen, as
+// onboarding.storedPaths does); older installs (and a server run outside Lumen) have none.
 function briefingSettings() {
   try {
-    const s = JSON.parse(fs.readFileSync(path.join(process.env.LUMEN_DATA, 'settings.json'), 'utf8'));
+    const s = JSON.parse(fs.readFileSync(path.join(process.env.LUMEN_DATA || path.join(__dirname, '..', 'data'), 'settings.json'), 'utf8'));
     return s && s.briefing && typeof s.briefing === 'object' ? s.briefing : {};
   } catch { return {}; }
 }
@@ -115,7 +116,8 @@ const capped = (list) => ({ count: list.length, shown: list.slice(0, MAP_LIST_CA
 // (lib/file-proposals.js, data/file-pending/<LUMEN_CONVERSATION_ID>/); nothing is written here. FILE_NO_PROPOSALS=1 (a
 // scheduled run: nobody is there to approve) leaves the tool out.
 const NO_FILE_PROPOSALS = process.env.FILE_NO_PROPOSALS === '1';
-const LINK_KEY = /^[^\s→]{1,80}→[^\s→]{1,80}$/;
+// "<citing item>→<cited item>": the citing item may be a document, "DOC:<path>", whose path can hold spaces.
+const LINK_KEY = /^[^→\n]{1,400}→[^\s→]{1,80}$/;
 function proposeSectionUpdate(a) {
   const file = resolveIn(a.path);
   if (!fileProposals.EXTENSIONS.includes(path.extname(file).toLowerCase())) throw friendly(`"${path.basename(file)}" isn't a Markdown or text file (.md, .markdown, .txt). For a workbook row use the matching propose tool; for a Word document, give the new text for the person to paste.`);
@@ -123,19 +125,25 @@ function proposeSectionUpdate(a) {
   if (!heading) throw friendly('Give the heading of the section to update.');
   if (typeof a.text !== 'string' || !a.text.trim()) throw friendly('Give the whole new section as text.');
   if (a.text.length > 50000) throw friendly('The new section is too long to propose as one update (more than 50,000 characters).');
-  const { base, target } = fileProposals.targets(file);
+  // An "(updated)" copy that is a link leading out of the chat's folders is never read (the draft comes from the file).
+  const { base, target } = fileProposals.targets(file, { usable: (f) => !outsideRoot(f) });
   const section = fileProposals.findSection(fs.readFileSync(base, 'utf8'), heading);
   if (section.duplicate) throw friendly(`The heading "${heading}" appears ${section.duplicate.length} times in "${shown(base)}" (lines ${section.duplicate.join(', ')}), so Lumen can't tell which section to update. Give the new text for the person to paste instead.`);
   if (section.missing) throw friendly(`There is no heading "${heading}" in "${shown(base)}".${section.missing.length ? ` Its headings are: ${section.missing.slice(0, 20).map((h) => `"${h}"`).join(', ')}${section.missing.length > 20 ? ', …' : ''}.` : ' It has no headings.'}`);
   const after = fileProposals.newSection(section, a.text);
   if (after === section.text) return `The new text is the same as the section "${section.heading}" now, so there is nothing to propose.`;
   const links = (Array.isArray(a.links) ? a.links : []).map((k) => String(k).trim()).filter((k) => LINK_KEY.test(k)).slice(0, 50);
-  const p = fileProposals.stage(process.env.LUMEN_CONVERSATION_ID, { file: shown(file), workspace: ROOT, heading: section.heading, before: section.text, after, reason: String(a.reason || '').slice(0, 1000), links });
+  const p = fileProposals.stage(process.env.LUMEN_CONVERSATION_ID, { file: shown(file), workspace: ROOT, heading: section.heading, before: section.text, after, reason: String(a.reason || '').slice(0, 1000), links, savedAs: target });
   const onto = base === file ? '' : ` It goes onto "${path.basename(base)}", where earlier updates to this document were saved.`;
   return `Drafted the update to "${section.heading}" in ${shown(file)}. Nothing is written until the person clicks Apply on the card; then it is saved as "${path.basename(target)}" and the original stays as it is.${onto} Tell the person in a sentence or two what you changed and why.\n{"pending": "${p.id}"}`;
 }
 
 // ---- onboarding (plan 31). Every path the AI gives is confined with resolveIn before the library sees it.
+// What the write tools save goes under <notebook>/Onboarding/: refused when that folder is a link or junction leading
+// out of the notebook, since writing would follow it.
+function onboardingFolder() {
+  if (confine.outsideRoot(ROOT, path.join(ROOT, 'Onboarding'))) throw friendly(`The "Onboarding" folder in ${ROOT} leads outside the project folder, so Lumen won't save there. Replace the link with an ordinary folder.`);
+}
 const ID_IN_QUERY = /\b[A-Za-z]{1,6}-\d+\b/;
 async function whoToAsk(a) {
   const query = String(a.query || '').trim();
@@ -154,6 +162,7 @@ async function programTerms(a) {
   return { count: terms.length, terms: terms.slice(0, 100), conflicts, ...extra };
 }
 async function buildOnboardingPack(a) {
+  onboardingFolder();
   const pack = await onboarding.buildPack(ROOT, { role: a.role, plan: a.plan ? resolveIn(a.plan) : undefined, raid: a.raid ? resolveIn(a.raid) : undefined, narrative: a.narrative && typeof a.narrative === 'object' ? a.narrative : {} });
   const { md: mdRel, docx: docxRel, json: jsonRel } = onboarding.packPath(pack.roleName || pack.role);
   const markdown = onboarding.renderPackMarkdown(pack);
@@ -171,12 +180,15 @@ async function buildOnboardingPack(a) {
   return { saved: out.saved, docx: docxRel.replace(/\\/g, '/'), json: jsonRel.replace(/\\/g, '/'), missing: pack.missing, ...(word.warning ? { warning: word.warning } : {}), ...(pack.warnings && pack.warnings.length ? { warnings: pack.warnings.slice(0, 10) } : {}) };
 }
 async function saveQuiz(a) {
+  onboardingFolder();
   const file = resolveIn(a.path);
   const { kept, dropped } = await onboarding.checkQuiz(file, a.questions, { root: ROOT });
   const reply = { kept: kept.length, dropped: dropped.length, droppedQuestions: dropped };
   if (kept.length < 3) return { ...reply, note: `Only ${kept.length} question${kept.length === 1 ? '' : 's'} could be checked against the document, and a quiz needs at least 3, so no quiz was saved. Tell the person, and offer to try again with quotes copied word for word from the document.` };
   snapshot.beforeWrite(path.join(ROOT, onboarding.quizPath(ROOT, file)));
-  return { saved: onboarding.saveQuiz(ROOT, file, kept).saved, ...reply };
+  // No `saved`: that would make a file card that opens the answers. The quiz is taken on the New here? page.
+  const quiz = onboarding.saveQuiz(ROOT, file, kept).saved;
+  return { quiz, ...reply, note: `The quiz is ready on the New here? page: "Quiz me" appears under "${path.basename(file)}" when it is a step of the reading path. Tell the person how many questions were kept and where to take it; don't show the answers.` };
 }
 // The ten-minute version as a video (plan 31, task 7): always the saved pack (given, or the role's at
 // onboarding.packPath), never one built on the fly, so the video matches what the New here? page shows.
@@ -198,13 +210,13 @@ function onboardingVideo(a) {
 const TOOLS = [
   {
     name: 'who_to_ask',
-    description: "Find who to ask about a topic, from the program's own files only: document owner lines, approval stamps, the publishing log, RAID owners, plan resources, capacity roles, control owners and backlog assignments. Returns up to 5 names with their roles and, for each, where it was found (file and cell, heading or line), plus `roles`: owners given only as a role (for example the Licensing Business Owner) with where that was found. Names and roles only; no email addresses or phone numbers are ever returned. Never contacts anyone. Say where each name was found; never add a name this tool did not return.",
+    description: "Find who to ask about a topic, from the program's own files only: document owner lines, approval stamps, the publishing log, RAID owners, plan resources, capacity roles, control owners and backlog assignments. Returns up to 5 names with their roles and, for each, why (`why[]`: the topic, how it was found, and the file and cell, heading or line; `why[].how` can be `role` when the person's role matches the question), plus `roles`: owners given only as a role (for example the Licensing Business Owner) with where that was found. Names and roles only; no email addresses or phone numbers are ever returned. Never contacts anyone. Say where each name was found; never add a name this tool did not return.",
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'A topic or an ID, such as "fee rules" or FD-012' } }, required: ['query'] },
     run: whoToAsk,
   },
   {
     name: 'program_terms',
-    description: "The program's own terms and acronyms, read from its documents: each with its expansion or definition, any French equivalent, and where it was found. With `query` it looks one up (exact term, then by prefix, then by words in the expansion). Without it it returns the first 100 terms plus the conflicts (a term with two different expansions in different documents, shown with both sources). Never invent a definition that is not returned.",
+    description: "The program's own terms and acronyms, read from its documents: each with its expansion or definition, any French equivalent, and where it was found. With `query` it looks one up (exact term, then by prefix, then by words in the expansion). Without it it returns the first 100 terms plus the conflicts: a term whose meanings disagree: two expansions, two definitions, or a definition against an expansion; each meaning is in `meanings` with its kind and sources (such a term has `meanings` instead of one definition). Never invent a definition that is not returned.",
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'A term or acronym, such as HIP. Leave out to list the terms.' } } },
     run: programTerms,
   },
@@ -231,7 +243,7 @@ const TOOLS = [
   },
   {
     name: 'save_quiz',
-    description: "Check and save a quiz on one document. Each question has `q`, four distinct `choices`, `answer` (0 to 3) and `quote`: one sentence copied word for word from a single line of the document. Code keeps a question only when the quote is found in the document and the correct choice is supported by it; the rest are dropped with a reason (QUOTE_NOT_FOUND, ANSWER_NOT_SUPPORTED, BAD_SHAPE, DUPLICATE). A quiz needs at least 3 kept questions to be saved, in \"Onboarding/Quizzes/\". The reply says how many were kept and dropped; tell the person.",
+    description: "Check and save a quiz on one document. Each question has `q`, four distinct `choices`, `answer` (0 to 3) and `quote`: one sentence copied word for word from a single line of the document. Code keeps a question only when the quote is found in the document and the correct choice is supported by it; the rest are dropped with a reason (QUOTE_NOT_FOUND, ANSWER_NOT_SUPPORTED, BAD_SHAPE, DUPLICATE). A quiz needs at least 3 kept questions to be saved, in \"Onboarding/Quizzes/\" (returned as `quiz`; it is taken on the New here? page, never opened as a file). The reply says how many were kept and dropped; tell the person.",
     inputSchema: { type: 'object', properties: {
       path: { type: 'string', description: 'The document the questions are about' },
       questions: { type: 'array', items: { type: 'object', properties: { q: { type: 'string' }, choices: { type: 'array', items: { type: 'string' }, description: 'Exactly 4 different choices' }, answer: { type: 'number', description: 'Index 0 to 3 of the correct choice' }, quote: { type: 'string', description: 'One sentence copied exactly from one line of the document that supports the answer' } }, required: ['q', 'choices', 'answer', 'quote'] } },
@@ -457,7 +469,7 @@ const TOOLS = [
   },
   {
     name: 'build_video_briefing',
-    description: 'Make a two-minute narrated briefing from the status facts of a Microsoft Project plan (and optional RAID log): a self-running PowerPoint deck with the narration spoken by Windows speech, saved in "Briefings/<status date> - <Executive|Team|Decisions>/" with briefing.json, the narration (audio/NN.wav) and captions (.vtt, .srt). Code writes every spoken fact from the status model. You may give one sentence of tone per slide in narrative (slide ids: title, rag, milestones, changes, risks, decisions, late, actions, next, close) without numbers, dates or IDs: a line with a number, date or ID that is not on that slide is rejected (narrativeRejected) and never spoken; report rejected lines to the person. kind "decisions" briefs the decisions taken since a date, from the RAID log and an ADR folder. kind "onboarding" narrates a saved ten-minute version (about four minutes, saved in "Briefings/<date made> - Onboarding <Role>/"): give pack (the saved "Onboarding/<Role> - pack.json") or role, and no plan; make the ten-minute version first with build_onboarding_pack if there is none. Its slide ids are title, purpose, dates, how-we-work, decisions, people, path, close; each section\'s "In short" summary is spoken only when its numbers, dates and IDs are on that slide. Tell the person which slides were dropped and why. video says whether an MP4 can be made from the deck later (it needs PowerPoint).',
+    description: 'Make a two-minute narrated briefing from the status facts of a Microsoft Project plan (and optional RAID log): a self-running PowerPoint deck with the narration spoken by Windows speech, saved in "Briefings/<status date> - <Executive|Team|Decisions>/" with briefing.json, the narration (audio/NN.wav) and captions (.vtt, .srt). Code writes every spoken fact from the status model. You may give one sentence of tone per slide in narrative (slide ids: title, rag, milestones, changes, risks, decisions, late, actions, next, close) without numbers, dates or IDs: a line with a number, date or ID that is not on that slide is rejected (narrativeRejected) and never spoken; report rejected lines to the person. kind "decisions" briefs the decisions taken since a date, from the RAID log and an ADR folder; its slide ids are title, decisions-1, decisions-2, decisions-3 (up to three decisions each) and close. kind "onboarding" narrates a saved ten-minute version (about four minutes, saved in "Briefings/<date made> - Onboarding <Role>/"): give pack (the saved "Onboarding/<Role> - pack.json") or role, and no plan; make the ten-minute version first with build_onboarding_pack if there is none. Its slide ids are title, purpose, dates, how-we-work, decisions, people, path, close; each section\'s "In short" summary is spoken only when its numbers, dates and IDs are on that slide. Tell the person which slides were dropped and why. video says whether an MP4 can be made from the deck later (it needs PowerPoint).',
     inputSchema: { type: 'object', properties: {
       plan: { type: 'string', description: 'The project plan (.mpp/.xml); required unless kind is onboarding' },
       raid: { type: 'string', description: 'Optional RAID log workbook' },

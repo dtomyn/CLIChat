@@ -19,7 +19,9 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
 
 ## Behaviour (as implemented)
 - **What a backup holds** (the data folder's own files, same layout): `agents/*.json`; `recipes.json`, `prompts.json`,
-  `pipelines.json`, `schedules.json`; every `*.removed.json` (deleted built-ins); `conversations/*.json`;
+  `pipelines.json`, `schedules.json`; `onboarding.json` (New here? progress: Done ticks and quiz scores per folder,
+  [100](100-onboarding-tutor.md)) and `onboarding-paths.json` (the reading paths); every `*.removed.json` (deleted
+  built-ins, and `onboarding-paths.removed.json` for removed shipped reading paths); `conversations/*.json`;
   `trash/conversations/*.json` (deleted chats, [78](78-chat-trash.md)); `runs/*.json` and their records
   `runs/*.audit.jsonl`; `settings.json`; `builtins.json` (the built-in fingerprints of [81](81-update-built-ins.md));
   `ado-audit.jsonl` and earlier `ado-audit (from backup …).jsonl` copies. Plus `lumen-backup.json`:
@@ -57,11 +59,12 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
   restored. Then, all in one step that nothing else can interrupt:
   - **Add to what's here:** an item whose id is not here is added. One whose id is here is kept, unless the backup's
     copy has a later `updatedAt`, in which case the backup's copy wins. A chat that is in Deleted chats here stays
-    there. Deleted chats from the backup are added to Deleted chats when the chat is nowhere here. A run's record
-    keeps every line here and gains the backup's lines it lacks. Settings and the deleted-built-in lists are not
+    there. Deleted chats from the backup are added to Deleted chats when the chat is nowhere here. New here? progress
+    records and reading paths are added the same way, and the toast may list them ("1 New here? progress record",
+    "2 reading paths"). A run's record keeps every line here and gains the backup's lines it lacks. Settings and the deleted-built-in lists are not
     changed. A built-in agent, guided task or prompt taken from the backup takes the backup's fingerprint with it.
-  - **Replace what's here:** agents, guided tasks, prompts, workflows, schedules, the deleted-built-in lists, chats,
-    deleted chats, runs and their records, settings and the built-in fingerprints become the backup's; items not in it
+  - **Replace what's here:** agents, guided tasks, prompts, workflows, schedules, New here? progress, reading paths, the
+    deleted-built-in lists, chats, deleted chats, runs and their records, settings and the built-in fingerprints become the backup's; items not in it
     are removed. **A kind the backup doesn't hold at all is left as it is:** a list or settings file it doesn't have,
     and the agents, chats, deleted chats or runs when it has none of them and its manifest doesn't record them (Lumen's
     own backups record every kind, empty ones as 0, so restoring one with no chats does clear the chats). So a
