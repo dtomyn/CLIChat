@@ -377,8 +377,10 @@ test('save_quiz keeps checked questions, with a folder in the site, and says how
   assert.equal(r.kept, 3);
   assert.equal(r.dropped, 1);
   assert.deepEqual(r.droppedQuestions, [{ n: 4, reason: 'QUOTE_NOT_FOUND' }]);
-  assert.equal(r.saved, 'Onboarding/Quizzes/Fee Rules.json');
-  const saved = JSON.parse(fs.readFileSync(path.join(root, r.saved), 'utf8'));
+  assert.equal(r.quiz, 'Onboarding/Quizzes/Fee Rules.json');
+  assert.equal(r.saved, undefined, 'no file card that opens the answers');
+  assert.match(r.note, /New here\?/);
+  const saved = JSON.parse(fs.readFileSync(path.join(root, r.quiz), 'utf8'));
   assert.equal(saved.questions.length, 3);
   assert.ok(saved.questions.every((x) => x.site.file === 'Knowledge/Fee Rules.md'), 'the site carries the folder');
   // Fewer than three kept: nothing replaces the saved quiz, and the reply still carries the counts.
@@ -386,7 +388,7 @@ test('save_quiz keeps checked questions, with a folder in the site, and says how
   assert.equal(f.saved, undefined);
   assert.equal(f.kept, 2);
   assert.match(f.note, /at least 3/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, r.saved), 'utf8')).questions.length, 3);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, r.quiz), 'utf8')).questions.length, 3);
 });
 
 test('read-only refuses writes', { timeout: 60000 }, async () => {
