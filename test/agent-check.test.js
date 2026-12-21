@@ -18,6 +18,18 @@ test('leading spaces, "Please" and case do not matter', async () => {
   for (const i of ['  summarize the attached notes', 'Please write a status email', 'PLEASE Turn this into a table']) assert.equal(looksLikePrompt({ ...base, instructions: i }), true, i);
 });
 
+test('"Please," with a comma, and "help me", read as a task', async () => {
+  const { looksLikePrompt } = await load();
+  for (const i of ['Please, summarize these notes', 'please,write a status email', 'Help me write a status email', 'help me to plan the release']) assert.equal(looksLikePrompt({ ...base, instructions: i }), true, i);
+  assert.equal(looksLikePrompt({ ...base, instructions: 'Helpful reviewer for test plans' }), false);
+  assert.equal(looksLikePrompt({ ...base, instructions: 'Help users plan releases' }), false);
+});
+
+test('analyze, find, identify and check start a task too', async () => {
+  const { looksLikePrompt } = await load();
+  for (const i of ['Analyze this budget', 'Analyse the survey results', 'Find the risks in this plan', 'Identify blockers', 'Check this email for tone']) assert.equal(looksLikePrompt({ ...base, instructions: i }), true, i);
+});
+
 test('any skill, access choice or real starter makes it an agent', async () => {
   const { looksLikePrompt } = await load();
   assert.equal(looksLikePrompt({ ...base, skills: ['excel'] }), false);

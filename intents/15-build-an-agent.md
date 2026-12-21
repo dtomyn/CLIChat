@@ -16,7 +16,7 @@ from scratch.
 | **Name** | Required, up to 40 characters. |
 | **Description** | One line, up to 80 characters (the agent's tagline). |
 | **Instructions** | The system prompt, in plain English. |
-| **Capabilities** (**Lumen only**) | One compact row per skill in `skills/` (emoji, title, description cut to one line, full text on hover) in a short scrolling box. Switched-on ones are listed first, then the rest alphabetically; the order is set when the form opens and after **Draft it**, never on a click. The label shows **· N on**. With more than 10 skills a **Search capabilities** box filters by title or description ("No capabilities match."); Escape clears it. |
+| **Capabilities** (**Lumen only**) | One compact row per skill in `skills/` (emoji, title, description cut to one line, full text on hover over it; screen readers hear it once) in a short scrolling box. Switched-on ones are listed first, then the rest alphabetically; the order is set when the form opens and after **Draft it**, never on a click. The label shows **· N on**. With more than 10 skills a **Search capabilities** box filters by title or description ("No capabilities match.", announced to screen readers); Escape clears it, and Escape in an empty box closes the form as usual. |
 | **File access** | **Use my default**, **Just chat**, **Read my files** or **Create & edit files**. |
 | **Starter prompts** | Three inputs, shown as suggestions on home. |
 | **Icon** / **Color** | One of 24 emojis and 7 colours. |
@@ -32,10 +32,10 @@ The fields come in that order: what the agent does first, how it looks last. A l
   not in `skills/` are dropped. Failure toast: "Could not draft the assistant — try describing it differently."
 - **Looks like a prompt** (new agents only, `looksLikePrompt`): on **Create agent**, when no capabilities are on, file
   access is **Use my default**, no starter prompt is filled in and the instructions are 300 characters or fewer and
-  start with a task word (Summarize, Write, Turn, Draft, Create, List, … optionally after "Please"), a dialog says
+  start with a task word (Summarize, Write, Turn, Draft, Create, List, Analyze, Find, Check, … or "Help me", optionally after "Please" or "Please,"), a dialog says
   **This looks like a one-off prompt** — "Prompts are quicker to reuse from the prompt gallery. You can still make it an
   agent." **Save as a prompt instead** opens **Save a prompt** with the name as title and the instructions as the
-  prompt; the builder closes once the prompt is saved, and **Cancel** goes back to it as typed; **Create agent anyway** saves the agent. Closing the dialog goes back to the form as typed.
+  prompt; the builder closes once the prompt is saved, and **Cancel** goes back to it as typed, with the keyboard focus back in it; **Create agent anyway** saves the agent. Closing the dialog goes back to the form as typed.
   **Save changes** on an existing agent never asks.
 - Saving with an empty name is refused ("Give your agent a name"). Empty instructions become
   `You are <name>, a helpful assistant. <description>`. Blank starters are dropped.

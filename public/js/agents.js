@@ -263,9 +263,9 @@ function openAssistantBuilder(existing) {
   const skillsCountText = () => `· ${skillsOn()} on`;
   const skillRowsHTML = () => orderSkills(S.skills, a.skills).map((s) => {
     const on = a.skills.includes(s.id);
-    return `<button type="button" class="option-card skill-toggle compact ${on ? 'active' : ''}" data-toggle-skill="${esc(s.id)}" aria-pressed="${on}" title="${esc(s.description || '')}">
+    return `<button type="button" class="option-card skill-toggle compact ${on ? 'active' : ''}" data-toggle-skill="${esc(s.id)}" aria-pressed="${on}">
       <span class="oc-icon">${esc(s.emoji)}</span>
-      <span class="oc-text"><span class="oc-title">${esc(s.title)}</span><span class="oc-desc">${esc(s.description || '')}</span></span>
+      <span class="oc-text"><span class="oc-title">${esc(s.title)}</span><span class="oc-desc" title="${esc(s.description || '')}">${esc(s.description || '')}</span></span>
       <span class="switch"></span>
     </button>`;
   }).join('');
@@ -285,7 +285,7 @@ function openAssistantBuilder(existing) {
           <div class="help draft-note" id="fSkillsNote" hidden></div>
           ${S.skills.length > 10 ? '<input class="input skill-search" id="fSkillSearch" type="search" placeholder="Search capabilities" aria-label="Search capabilities">' : ''}
           <div class="option-cards skill-list" id="fSkills">${skillRowsHTML()}</div>
-          <div class="help" id="fSkillsEmpty" hidden>No capabilities match.</div></div>` : ''}
+          <div class="help" id="fSkillsEmpty" role="status" hidden>No capabilities match.</div></div>` : ''}
         <div class="field"><label>File access</label>
           <div class="seg" id="fAccess" role="group" aria-label="File access">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
         </div>

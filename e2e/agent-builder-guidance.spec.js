@@ -111,6 +111,17 @@ test('cancelling the prompt dialog goes back to the builder as typed', async ({ 
   await expect(builder.locator('#fName')).toHaveValue('Changed my mind');
 });
 
+test('after cancelling the prompt dialog the keyboard is back in the builder', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await fillPromptLike(builder, 'Focus back');
+  await createBtn(builder).click();
+  await checkDialog(page).getByRole('button', { name: 'Save as a prompt instead' }).click();
+  const editor = page.locator('.modal', { has: page.locator('h2', { hasText: 'Save a prompt' }) });
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.modal')?.querySelector('h2')?.textContent)).toBe('Create an agent');
+});
+
 test('the file access choices are named for screen readers', async ({ page }) => {
   const builder = await openBuilder(page);
   await expect(builder.getByRole('group', { name: 'File access' })).toBeVisible();
@@ -152,7 +163,7 @@ test('search filters, keeps choices, and Escape clears it', async ({ page }) => 
   await excel.click();
   await search.fill('zzz no such capability');
   await expect(builder.locator('[data-toggle-skill]:visible')).toHaveCount(0);
-  await expect(builder.locator('#fSkillsEmpty')).toHaveText('No capabilities match.');
+  await expect(builder.getByRole('status')).toHaveText('No capabilities match.');
   await search.press('Escape');
   await expect(search).toHaveValue('');
   await expect(builder).toBeVisible();
@@ -199,4 +210,20 @@ test('the selected-row ring fits inside the scroll box', async ({ page }) => {
     return Math.min(r.left - b.left, r.top - b.top);
   });
   expect(gap).toBeGreaterThanOrEqual(3);
+});
+
+test('Escape in an empty search box closes the form', async ({ page }) => {
+  const builder = await openBuilder(page);
+  await builder.getByRole('searchbox', { name: 'Search capabilities' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(builder).toHaveCount(0);
+});
+
+test('each description is read once, and its full text shows on hover', async ({ page }) => {
+  const builder = await openBuilder(page);
+  const excel = builder.locator('[data-toggle-skill="excel"]');
+  await expect(excel).not.toHaveAttribute('title');
+  const desc = await excel.locator('.oc-desc').textContent();
+  expect(desc.trim()).not.toBe('');
+  await expect(excel.locator('.oc-desc')).toHaveAttribute('title', desc.trim());
 });
