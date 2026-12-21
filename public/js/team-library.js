@@ -24,10 +24,12 @@ const teamReady = () => !!S.settings?.teamLibrary;
 const sharedByText = (x) => [x.sharedBy ? `Shared by ${x.sharedBy}` : 'Shared', x.sharedAt ? `on ${day(x.sharedAt)}` : ''].filter(Boolean).join(' ');
 const sharedBadge = (x) => (x?.shared ? `<span class="status-tag shared-tag" title="${esc(`${sharedByText(x)}. From your team library: read-only here. Make your own copy to change it.`)}">${icon('users')}Shared</span>` : '');
 
-// The three lists again (after a change to the library), then the open page (unless the caller redraws its own part).
+// The three lists and the skills (team skills come with the library) again after a change to the library, then the open
+// page (unless the caller redraws its own part).
 async function reloadShared({ redraw = true } = {}) {
-  const [agents, recipes, prompts] = await Promise.all([api(URL_OF.assistants), api(URL_OF.recipes), api(URL_OF.prompts)]);
+  const [agents, recipes, prompts, skills] = await Promise.all([api(URL_OF.assistants), api(URL_OF.recipes), api(URL_OF.prompts), api('/api/skills')]);
   setAssistants(agents); S.recipes = recipes; S.prompts = prompts;
+  S.skills = skills.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
   if (!redraw) return;
   if (['assistants', 'recipes', 'prompts'].includes(S.view)) route(); else rerenderCurrent();
   renderConvList();

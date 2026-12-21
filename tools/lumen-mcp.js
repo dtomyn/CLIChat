@@ -57,7 +57,9 @@ function mySkills() {
       const raw = readText(path.join(dir, d.name, 'SKILL.md'));
       if (!raw) return null;
       const { meta } = userSkills.splitSkillMd(raw);
-      const types = /^confirmed$/i.test(meta.autoExtensions || '') && (!team || confirmed[d.name] === true) ? (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+      // Yours: as SKILL.md confirms them. A team skill's: as this person ticked them, whatever its SKILL.md says.
+      const on = team ? confirmed[d.name] === true : /^confirmed$/i.test(meta.autoExtensions || '');
+      const types = on ? (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
       return { id: d.name, title: meta.title || d.name, description: meta.description || '', ...(team ? { team: true } : { yours: true }), fileTypes: types };
     }).filter(Boolean);
   };

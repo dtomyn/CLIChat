@@ -90,7 +90,7 @@ test('a broken trust file allows nothing and is not a crash', async () => {
 });
 
 test('a skill that is not a user skill, or has no folder, is never allowed', async () => {
-  await assert.rejects(() => trust.allow('excel'), /only your own skills/i);
+  await assert.rejects(() => trust.allow('excel'), /only skills of yours or your team's/i);
   await assert.rejects(() => trust.allow('my-missing'), /could not be found/i);
   assert.equal((await trust.check('my-missing')).state, 'none');
 });

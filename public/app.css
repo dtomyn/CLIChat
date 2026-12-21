@@ -1342,6 +1342,13 @@ body { font-size: 14.5px; }
 .skill-file-list li.help { background: none; padding-left: 0; }
 .skill-row svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
 .skills-list-modal .skill-list { max-height: 420px; }
+/* Team skills (the team library's): who shared one, the From your team part of Your skills, and the read-only editor. */
+.oc-desc.skill-shared-by { font-size: 11.5px; color: var(--muted); }
+.skills-list-modal .skill-section { font-size: 14px; font-weight: 650; margin: 18px 0 4px; }
+.skills-list-modal #teamSkills { margin-top: 8px; }
+.skill-readonly .skill-tool, .skill-readonly .emoji-opt:disabled { cursor: default; }
+.skill-readonly .emoji-opt:disabled:not(.active) { opacity: .45; }
+.skill-readonly .skill-network { font-size: 13px; color: var(--text-2); }
 /* Programs of your own skills (plan 32, Release 2): View, allowing a skill, and the cards for a run. */
 .skill-file-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .skill-script-view { margin: 6px 0; max-height: 260px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }

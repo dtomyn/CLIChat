@@ -236,3 +236,135 @@ test('an agent already in the library shares none of its skills either', async (
   assert.equal(r.status, 409);
   assert.ok(!fs.existsSync(path.join(dir, 'skills', 'c')), 'nothing written');
 });
+
+// ---------- Task 6: see team skills, start from one, confirm file types ----------
+
+const { once } = require('node:events');
+let server = null, base = '';
+async function api(p, method = 'GET', body, headers = {}) {
+  if (!server) {
+    store.settings.set({ teamLibrary: '' });
+    server = require('../server');
+    if (!server.listening) await once(server, 'listening');
+    base = `http://127.0.0.1:${server.address().port}`;
+    await team.refresh(); // the read at start settles before the copies below are made
+  }
+  const raw = Buffer.isBuffer(body);
+  const res = await fetch(base + p, { method, headers: { Origin: base, 'Sec-Fetch-Site': 'same-origin', ...(body && !raw ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? (raw ? body : JSON.stringify(body)) : undefined });
+  const type = res.headers.get('content-type') || '';
+  return { status: res.status, data: type.startsWith('application/json') ? await res.json() : Buffer.from(await res.arrayBuffer()) };
+}
+test.after(async () => { if (server) await new Promise((resolve) => server.close(resolve)); });
+const TEAM_REFUSED = 'Team skills are kept in the team library. Start from this skill to make your own version.';
+const STEPS_MD = '---\ntitle: Status steps\ndescription: How we write status\ntools: office:read_spreadsheet\nextensions: .xlsx\nnetwork: api.example.com\n---\n\nEnd with PINEAPPLE.\n';
+const STEPS_FILES = { 'references/r.md': 'R', 'templates/T.md': '# T', 'scripts/t.js': 'console.log(1)' };
+
+test('a team skill is shown read-only, with who shared it and its files, never its paths', async () => {
+  await api('/api/skills'); // starts the server first
+  fs.rmSync(path.join(userSkills.teamDir(), '.file-types.json'), { force: true });
+  makeTeamCopy('status-steps', STEPS_MD, STEPS_FILES);
+  const s = (await api('/api/skills')).data.find((x) => x.id === 'team-status-steps');
+  assert.ok(s, 'listed');
+  assert.equal(s.source, 'team'); assert.equal(s.origin, 'team');
+  assert.equal(s.readOnly, true); assert.equal(s.copyable, true);
+  assert.equal(s.sharedBy, 'Priya'); assert.equal(s.sharedAt, '2026-12-03T10:00:00.000Z');
+  assert.match(s.body, /PINEAPPLE/);
+  assert.deepEqual(s.tools, ['office:read_spreadsheet']);
+  assert.deepEqual(s.fileTypes, ['.xlsx']); assert.equal(s.autoExtensions, false); assert.deepEqual(s.extensions, []);
+  assert.deepEqual(s.references.map((r) => r.rel), ['references/r.md']);
+  assert.deepEqual(s.templates, ['templates/T.md']); assert.deepEqual(s.scripts, ['scripts/t.js']);
+  assert.ok(!JSON.stringify(s).includes('team-skills'), 'no file paths reach the page');
+  const builtin = (await api('/api/skills')).data.find((x) => x.id === 'excel');
+  assert.equal(builtin.readOnly, undefined);
+});
+
+test('start from a team skill: a draft names all its files, and adding it copies them all', async () => {
+  makeTeamCopy('status-steps', STEPS_MD, STEPS_FILES);
+  const draft = await api('/api/skills/team-status-steps/draft');
+  assert.equal(draft.status, 200);
+  assert.equal(draft.data.from, 'team-status-steps');
+  assert.equal(draft.data.title, 'Status steps (my copy)');
+  assert.match(draft.data.body, /PINEAPPLE/);
+  assert.deepEqual(draft.data.tools, ['office:read_spreadsheet']);
+  assert.deepEqual(draft.data.fileTypes, ['.xlsx']); assert.equal(draft.data.autoExtensions, false);
+  assert.deepEqual(draft.data.references, ['references/r.md']);
+  assert.deepEqual(draft.data.templates, ['templates/T.md']);
+  assert.deepEqual(draft.data.scripts, ['scripts/t.js']);
+  assert.deepEqual(draft.data.network, ['api.example.com']);
+  assert.ok(!JSON.stringify(draft.data).includes('team-skills'), 'no file paths reach the page');
+  assert.equal((await api('/api/skills/team-nope/draft')).status, 404);
+
+  const made = await api('/api/skills', 'POST', { ...draft.data, title: 'Status steps (my copy)' });
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  assert.equal(made.data.id, 'my-status-steps-my-copy');
+  const folder = path.join(userSkills.skillsDir(), 'my-status-steps-my-copy');
+  for (const [rel, text] of Object.entries(STEPS_FILES)) assert.equal(fs.readFileSync(path.join(folder, ...rel.split('/')), 'utf8'), text, rel);
+  const origin = JSON.parse(fs.readFileSync(path.join(folder, '.origin.json'), 'utf8'));
+  assert.equal(origin.origin, 'copied'); assert.equal(origin.from, 'team');
+  const mine = skills.all().find((x) => x.id === 'my-status-steps-my-copy');
+  assert.ok(userSkills.promptPart(mine).startsWith(userSkills.PROVENANCE['copied-team']));
+  assert.deepEqual(mine.network, ['api.example.com'], 'the sites its programs may reach come along');
+  assert.ok(fs.existsSync(path.join(userSkills.teamDir(), 'team-status-steps', 'scripts', 't.js')), 'the team copy stays as it is');
+  assert.equal((await api('/api/skills', 'POST', { title: 'Bad', from: 'team-nope' })).status, 400);
+
+  const fromBuiltin = await api('/api/skills', 'POST', { ...(await api('/api/skills/dev-pack/draft')).data, title: 'From builtin' });
+  assert.equal(fromBuiltin.status, 200);
+  const o2 = JSON.parse(fs.readFileSync(path.join(userSkills.skillsDir(), fromBuiltin.data.id, '.origin.json'), 'utf8'));
+  assert.equal(o2.origin, 'copied'); assert.equal(o2.from, 'builtin');
+  await api('/api/skills/my-status-steps-my-copy', 'DELETE');
+  await api(`/api/skills/${fromBuiltin.data.id}`, 'DELETE');
+});
+
+test('a team skill\'s file types join chats once this person ticks them', async () => {
+  makeTeamCopy('status-steps', STEPS_MD, STEPS_FILES);
+  fs.rmSync(path.join(userSkills.teamDir(), '.file-types.json'), { force: true });
+  const on = await api('/api/skills/team-status-steps/file-types', 'POST', { on: true });
+  assert.equal(on.status, 200, JSON.stringify(on.data));
+  assert.equal(on.data.autoExtensions, true); assert.deepEqual(on.data.extensions, ['.xlsx']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(userSkills.teamDir(), '.file-types.json'), 'utf8'))['team-status-steps'], true);
+  assert.deepEqual(skills.all().find((x) => x.id === 'team-status-steps').extensions, ['.xlsx']);
+  const off = await api('/api/skills/team-status-steps/file-types', 'POST', { on: false });
+  assert.equal(off.data.autoExtensions, false); assert.deepEqual(off.data.extensions, []);
+  assert.deepEqual(skills.all().find((x) => x.id === 'team-status-steps').extensions, []);
+  for (const id of ['excel', 'my-anything', 'team-nope']) assert.equal((await api(`/api/skills/${id}/file-types`, 'POST', { on: true })).status, 404, id);
+});
+
+test('a team skill can\'t be changed, deleted, given files or downloaded; it can be viewed and allowed', async () => {
+  makeTeamCopy('status-steps', STEPS_MD, STEPS_FILES);
+  const octet = { 'Content-Type': 'application/octet-stream' };
+  const tries = [
+    ['/api/skills/team-status-steps', 'PUT', { title: 'Changed' }],
+    ['/api/skills/team-status-steps', 'DELETE'],
+    ['/api/skills/team-status-steps/files?kind=references&name=x.md', 'POST', Buffer.from('x'), octet],
+    ['/api/skills/team-status-steps/files?path=references/r.md', 'DELETE'],
+    ['/api/skills/team-status-steps/export', 'GET'],
+  ];
+  for (const [p, m, body, headers] of tries) {
+    const r = await api(p, m, body, headers);
+    assert.equal(r.status, 403, `${m} ${p}`);
+    assert.equal(r.data.error, TEAM_REFUSED, `${m} ${p}`);
+  }
+  assert.ok(fs.existsSync(path.join(userSkills.teamDir(), 'team-status-steps', 'references', 'r.md')), 'nothing changed');
+  assert.match(fs.readFileSync(path.join(userSkills.teamDir(), 'team-status-steps', 'SKILL.md'), 'utf8'), /Status steps/);
+  const view = await api('/api/skills/team-status-steps/files?path=scripts/t.js');
+  assert.equal(view.status, 200); assert.equal(view.data.text, 'console.log(1)');
+  const allowed = await api('/api/skills/team-status-steps/programs', 'POST');
+  assert.equal(allowed.status, 200, JSON.stringify(allowed.data));
+  assert.equal(allowed.data.state, 'ok');
+});
+
+test('messages about a team skill\'s files call it a team skill', () => {
+  assert.throws(() => userSkills.skillFilePath('team-gone', 'references/r.md'), /There is no team skill called "team-gone"/);
+  assert.throws(() => userSkills.skillFilePath('my-gone', 'references/r.md'), /There is no skill of yours called "my-gone"/);
+});
+
+test('list_skills shows a team skill\'s file types once confirmed, whatever its SKILL.md says', () => {
+  makeTeamCopy('plain-types', '---\ntitle: Plain types\nextensions: .csv\n---\n\nBody\n');
+  fs.writeFileSync(path.join(userSkills.teamDir(), '.file-types.json'), JSON.stringify({ 'team-plain-types': true }));
+  const file = require.resolve('../tools/lumen-mcp');
+  delete require.cache[file];
+  try {
+    const rows = require(file).TOOLS.find((t) => t.name === 'lumen_list_skills').run({});
+    assert.deepEqual(rows.find((r) => r.id === 'team-plain-types').opensFileTypes, ['.csv']);
+  } finally { delete require.cache[file]; fs.rmSync(path.join(userSkills.teamDir(), '.file-types.json'), { force: true }); }
+});
