@@ -270,6 +270,52 @@ test('a skill that runs out of time keeps its old copy and the agents still refr
   assert.deepEqual(fs.readdirSync(userSkills.teamDir()).filter((f) => f.startsWith('.incoming') || f.startsWith('.old')), [], 'nothing half-made is left');
 });
 
+test('while one skill\'s look is still out, the other skills are not looked at', async () => {
+  const dir = library();
+  skillIn(dir, 'a-slow', { 'SKILL.md': md('A'), 'references/big.md': 'a' });
+  skillIn(dir, 'b-slow', { 'SKILL.md': md('B'), 'references/big.md': 'b' });
+  put(dir, 'prompts/p.json', JSON.stringify({ title: 'Weekly', text: 'Write the weekly update' }));
+  teamSkills.LIMITS.copyMs = 50;
+  const copyFile = fs.promises.copyFile;
+  const slow = [];
+  fs.promises.copyFile = (src, ...rest) => {
+    if (!String(src).endsWith('big.md')) return copyFile(src, ...rest);
+    slow.push(String(src));
+    return new Promise((resolve) => setTimeout(resolve, 400));
+  };
+  let st;
+  try { st = await use(dir); } finally { fs.promises.copyFile = copyFile; }
+  assert.equal(slow.length, 1, 'only one look left hanging');
+  assert.match(noteFor(st, 'a-slow'), /took too long/);
+  assert.match(noteFor(st, 'b-slow'), /took too long/);
+  assert.equal(st.reachable, true);
+  assert.ok(team.items('prompts').some((p) => p.id === 'team-p'), 'the rest of the library is read');
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  teamSkills.LIMITS.copyMs = TEAM_LIMITS.copyMs;
+  await read();
+  assert.deepEqual(teamIds(), ['team-a-slow', 'team-b-slow'], 'both copied once nothing is out');
+});
+
+test('a copy that finishes after another library is chosen leaves nothing behind', async () => {
+  const dir = library(), other = library();
+  skillIn(dir, 'x', { 'SKILL.md': md('X'), 'references/r.md': 'R' });
+  const copyFile = fs.promises.copyFile;
+  let changed = false;
+  fs.promises.copyFile = async (...args) => {
+    await copyFile(...args);
+    store.settings.set({ teamLibrary: other }); changed = true; // Settings names another library while x is being copied
+  };
+  try {
+    store.settings.set({ teamLibrary: dir });
+    await team.refresh();
+  } finally { fs.promises.copyFile = copyFile; }
+  assert.ok(changed, 'the copy was under way');
+  assert.equal(fs.existsSync(path.join(userSkills.teamDir(), 'team-x')), false, 'no copy of the old library');
+  assert.notEqual(teamSkills.stateFolder(), dir, 'nothing saved for the old library');
+  userSkills.clearCache();
+  assert.deepEqual(teamIds(), []);
+});
+
 test('the skills part has its own time budget and never fails the read', async () => {
   const dir = library();
   skillIn(dir, 'one', { 'SKILL.md': md('One') });
