@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const { ROOT } = require('./paths');
-const { workspace } = require('./chat-helpers');
+const { idle, workspace } = require('./chat-helpers');
 
 const TEAM = path.join(ROOT, 'team');
 const GONE = path.join(ROOT, 'unplugged');
@@ -22,6 +22,7 @@ async function newChat(page) {
   await page.keyboard.press('Enter');
   await expect(page.locator('#folderPill')).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(/#\/c\//);
+  await idle(page); // the message box ignores Enter while a reply is still arriving
   return page.url().split('#/c/')[1];
 }
 async function openOtherFolders(page) {
