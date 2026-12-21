@@ -159,7 +159,7 @@ test('the lists add the shared items after the person\'s own; Settings counts th
   const st = await useLibrary(dir);
   assert.equal(st.configured, true);
   assert.equal(st.reachable, true);
-  assert.deepEqual(st.counts, { agents: 1, tasks: 1, prompts: 1 });
+  assert.deepEqual(st.counts, { agents: 1, tasks: 1, prompts: 1, skills: 0 });
   assert.deepEqual(st.skipped.map((s) => s.file), ['prompts/bad.json']);
   const agents = (await api('/api/assistants')).body;
   assert.equal(agents.length, before + 1);
@@ -167,7 +167,7 @@ test('the lists add the shared items after the person\'s own; Settings counts th
   assert.equal(agents.at(-1).shared, true);
   assert.ok((await api('/api/recipes')).body.some((r) => r.id === 'team-t' && r.shared));
   assert.ok((await api('/api/prompts')).body.some((p) => p.id === 'team-p' && p.shared));
-  assert.deepEqual((await api('/api/team-library')).body.counts, { agents: 1, tasks: 1, prompts: 1 });
+  assert.deepEqual((await api('/api/team-library')).body.counts, { agents: 1, tasks: 1, prompts: 1, skills: 0 });
 });
 
 test('when the folder can\'t be reached, the last good read stays; a folder that never answered lists nothing', async () => {
@@ -191,7 +191,7 @@ test('without a teamLibrary setting nothing changes: no shared items, status say
   const s = store.settings.get(); delete s.teamLibrary; store.settings.replace(s);
   const st = (await api('/api/team-library')).body;
   assert.equal(st.configured, false);
-  assert.deepEqual(st.counts, { agents: 0, tasks: 0, prompts: 0 });
+  assert.deepEqual(st.counts, { agents: 0, tasks: 0, prompts: 0, skills: 0 });
   for (const list of ['assistants', 'recipes', 'prompts']) assert.equal((await api(`/api/${list}`)).body.some((x) => x.shared || String(x.id).startsWith('team-')), false);
 });
 

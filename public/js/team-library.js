@@ -105,11 +105,18 @@ function statusHTML(st) {
   else if (!st.readAt) parts.push('<p class="help">Reading the team library…</p>');
   if (st.readAt) {
     const c = st.counts;
-    parts.push(`<p class="help team-counts">Shared with you: ${plural(c.agents, 'agent', 'agents')}, ${plural(c.tasks, 'guided task', 'guided tasks')} and ${plural(c.prompts, 'prompt', 'prompts')}.${st.reachable === false ? '' : ` Read ${esc(when(st.readAt))}.`}</p>`);
+    parts.push(`<p class="help team-counts">Shared with you: ${plural(c.agents, 'agent', 'agents')}, ${plural(c.tasks, 'guided task', 'guided tasks')}, ${plural(c.prompts, 'prompt', 'prompts')} and ${plural(c.skills || 0, 'skill', 'skills')}.${st.reachable === false ? '' : ` Read ${esc(when(st.readAt))}.`}</p>`);
   }
   if (st.skipped?.length) {
-    parts.push(`<div class="team-skipped"><p class="help">${st.skipped.length === 1 ? "1 file in the team library couldn't be read" : `${st.skipped.length} files in the team library couldn't be read`}:</p>
-      <ul>${st.skipped.slice(0, 20).map((s) => `<li><b>${esc(s.file)}</b> ${esc(s.why)}</li>`).join('')}${st.skipped.length > 20 ? `<li>and ${st.skipped.length - 20} more</li>` : ''}</ul></div>`);
+    const n = st.skipped.length;
+    // Skill folders are skipped as a whole, so the list may name folders as well as files.
+    const what = st.skipped.some((s) => String(s.file).startsWith('skills')) ? (n === 1 ? '1 item' : `${n} items`) : (n === 1 ? '1 file' : `${n} files`);
+    parts.push(`<div class="team-skipped"><p class="help">${what} in the team library couldn't be read:</p>
+      <ul>${st.skipped.slice(0, 20).map((s) => `<li><b>${esc(s.file)}</b> ${esc(s.why)}</li>`).join('')}${n > 20 ? `<li>and ${n - 20} more</li>` : ''}</ul></div>`);
+  }
+  // Team skills not taken yet, or taken as changed by hand (lib/team-skills.js).
+  if (st.notes?.length) {
+    parts.push(`<div class="team-notes"><ul>${st.notes.slice(0, 20).map((x) => `<li>${esc(x.note)}</li>`).join('')}${st.notes.length > 20 ? `<li>and ${st.notes.length - 20} more</li>` : ''}</ul></div>`);
   }
   return parts.join('');
 }
