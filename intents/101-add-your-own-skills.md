@@ -115,8 +115,8 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   person what it would do, and that it can run in a chat set to "Create & edit files" once they allow this skill to run
   programs". No path into the data folder is given.
 - **read_skill_file** `{ skill, file, startAt? }` (lumen server, every access level, read-only) returns the file's text in
-  pages of 60,000 characters; Word, Excel, PowerPoint and PDF files are read as text. It refuses ids that don't start
-  with `my-`, paths with `..`, absolute paths, dot files and anything outside the skill folder once links are followed.
+  pages of 60,000 characters; Word, Excel, PowerPoint and PDF files are read as text. It refuses ids that start with neither `my-` nor `team-`,
+  paths with `..`, absolute paths, dot files and anything outside the skill folder once links are followed.
 - **use_skill_template** `{ skill, template, saveAs? }` (office server, edit only) copies `templates/<file>` into the
   project folder (or `saveAs`, with the same file type), never over a file ("Status (2).md" instead), records it for
   Undo, and returns `saved`, which becomes a file card. The skill's folder is passed to the office server as
