@@ -134,6 +134,46 @@ test('Add a skill from the agent builder switches it on for that agent', async (
   await expect(builder.locator('#fSkillsCount')).toHaveText('· 1 on');
 });
 
+test('start from a built-in skill: copy it, change it, and the copy (not the built-in) reaches the engine', async ({ page }) => {
+  await openAgents(page);
+  await page.locator('.page-head [data-new-assistant]').click();
+  const builder = dialog(page, 'Create an agent');
+  await builder.locator('#fCopySkill').click();
+  const picker = dialog(page, 'Start from a built-in skill');
+  await expect(picker.locator('[data-copy-skill="dev-pack"]')).toBeVisible();
+  // Lumen's own guide and Microsoft 365 (tools a skill of yours can't use) aren't offered.
+  await expect(picker.locator('[data-copy-skill="lumen-guide"]')).toHaveCount(0);
+  await expect(picker.locator('[data-copy-skill="microsoft-365"]')).toHaveCount(0);
+  await picker.locator('[data-copy-skill="dev-pack"]').click();
+  await expect(picker).toBeHidden();
+
+  const editor = dialog(page, 'Add a skill');
+  await expect(editor).toContainText('A copy of Lumen\'s built-in skill');
+  await expect(editor.locator('#skTitle')).toHaveValue(/\(my copy\)$/);
+  await expect(editor.locator('#skBody')).not.toHaveValue('');
+  await expect(editor.locator('.skill-copied-files')).toContainText('coding-standards.md');
+  await editor.locator('#skTitle').fill('Our dev pack');
+  await editor.locator('#skBody').fill(`${await editor.locator('#skBody').inputValue()}\n\nAlways sign off with the word MANGO.`);
+  await editor.getByRole('button', { name: 'Add skill' }).click();
+  await expect(editor).toBeHidden();
+  const row = builder.locator('[data-toggle-skill="my-our-dev-pack"]');
+  await expect(row).toHaveClass(/active/);
+  await expect(row.locator('.skill-yours')).toHaveText('Yours');
+
+  await builder.locator('#fName').fill('Mango helper');
+  await builder.locator('#fInstr').fill('You are Mango helper. You help developers.');
+  await builder.locator('.modal-foot button', { hasText: 'Create agent' }).click();
+  await expect(builder).toBeHidden();
+  await page.locator('#input').fill('Show my instructions');
+  await page.locator('#sendBtn').click();
+  await idle(page);
+  const shown = lastReply(page).locator('pre code');
+  await expect(shown).toContainText('## Skill: Our dev pack');
+  await expect(shown).toContainText('(Skill started from one of Lumen\'s built-in skills');
+  await expect(shown).toContainText('Always sign off with the word MANGO.');
+  await expect(shown).toContainText('references/coding-standards.md');
+});
+
 // Plan 32, Release 2: a skill's program. Look at it and allow the skill in its Files; the AI asks to run it; Run and
 // don't ask again runs it, records the file it made and the chat carries on; the next request runs by itself; an edit
 // to the skill needs allowing again.
@@ -163,7 +203,8 @@ test('allow a skill\'s program, run it from the chat, and let it run again witho
       await expect(how).toContainText('restart Lumen');
     }
     await editor.getByRole('button', { name: 'Allow this skill to run programs' }).click();
-    await expect(editor.locator('#skPrograms')).toContainText('Allowed to run its programs');
+    // The first Allow on a computer makes Lumen's key, starting Windows PowerShell twice (about 3 s each here).
+    await expect(editor.locator('#skPrograms')).toContainText('Allowed to run its programs', { timeout: 20_000 });
     await editor.locator('[data-x]').click();
     await list.locator('[data-x]').click();
 

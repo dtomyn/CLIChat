@@ -31,7 +31,11 @@ function toolChecklist(tools, on) {
     <div><div class="skill-tools-head">Change <span class="help-inline">(only in chats set to Create &amp; edit files)</span></div>${group(true)}</div></div>`;
 }
 
-function filesHTML(s) {
+function filesHTML(s, draft = null) {
+  if (!s && draft?.references?.length) {
+    return `<div class="help skill-copied-files">Its reference files are copied when you add it: ${esc(draft.references.map((r) => r.replace(/^references\//, '')).join(', '))}.</div>
+      <div class="help">Add more files, templates and programs after you save the skill.</div>`;
+  }
   if (!s) return '<div class="help">Add reference files and templates after you save the skill.</div>';
   const row = (rel) => `<li><span>${esc(rel.replace(/^(references|templates|scripts)\//, ''))}</span>${rel.startsWith('scripts/') ? `<button type="button" class="btn ghost sm" data-view-skill-file="${esc(rel)}" aria-label="View ${esc(rel)}">View</button>` : ''}<button type="button" class="icon-btn" data-remove-skill-file="${esc(rel)}" title="Remove ${esc(rel)}" aria-label="Remove ${esc(rel)}">${icon('trash')}</button></li>`;
   const refs = (s.references || []).map((r) => r.rel), tpls = s.templates || [];
@@ -89,20 +93,24 @@ function programsHTML(p) {
 
 /**
  * The skill editor. `existing`: a skill of yours from S.skills, or null for a new one. `onSaved(skill)` runs after a
- * save (the agent builder switches a new skill on).
+ * save (the agent builder switches a new skill on). `draft`: for a new one, a built-in skill's fields to start from
+ * (GET /api/skills/:id/draft); nothing is saved until Add skill, which copies its reference files too.
  */
-async function openSkillEditor(existing = null, { onSaved } = {}) {
+async function openSkillEditor(existing = null, { onSaved, draft = null } = {}) {
   let tools = [];
   try { tools = await api('/api/skills/tools'); } catch (e) { toast(e.message, 'alert'); }
   let current = existing;
-  const s = existing || { title: '', emoji: '🧩', description: '', body: '', tools: [], fileTypes: [], autoExtensions: false };
+  if (existing) draft = null;
+  const s = existing || draft || { title: '', emoji: '🧩', description: '', body: '', tools: [], fileTypes: [], autoExtensions: false };
+  const fromTitle = draft ? (S.skills.find((x) => x.id === draft.from)?.title || draft.from) : '';
   const on = new Set(s.tools || []);
   const budget = existing?.budget || 100 * 1024;
   let emoji = s.emoji || '🧩';
   const budgetText = (text) => `Uses ${kb(bytesOf(text))} of the ${kb(budget)} a chat allows for your skills' instructions together.`;
   const m = modal({
     title: existing ? `Edit ${existing.title}` : 'Add a skill', wide: true, className: 'skill-editor',
-    sub: 'A skill is a set of instructions, with any files it needs, that you can switch on for an agent. Lumen follows it in every chat with that agent.',
+    sub: draft ? `A copy of Lumen's built-in skill "${fromTitle}". Change it to fit how your team works; the built-in skill stays as it is.`
+      : 'A skill is a set of instructions, with any files it needs, that you can switch on for an agent. Lumen follows it in every chat with that agent.',
     body: `<div class="skill-form">
       <h3 class="skill-section">About</h3>
       <div class="field"><label for="skTitle">Name</label><input class="input" id="skTitle" maxlength="80" value="${esc(s.title)}" placeholder="e.g. Our status report steps"></div>
@@ -121,7 +129,7 @@ async function openSkillEditor(existing = null, { onSaved } = {}) {
         <input class="input" id="skExt" value="${esc((s.fileTypes || []).join(', '))}" placeholder="e.g. .xlsx, .csv (leave empty for none)">
         <label class="skill-confirm" id="skExtConfirmRow" ${(s.fileTypes || []).length ? '' : 'hidden'}><input type="checkbox" id="skExtConfirm" ${s.autoExtensions ? 'checked' : ''}> <span id="skExtSentence"></span></label></div>
       <h3 class="skill-section">Files</h3>
-      <div id="skFiles">${filesHTML(current)}</div>
+      <div id="skFiles">${filesHTML(current, draft)}</div>
     </div>`,
     leftAction: existing ? { label: 'Delete', icon: 'trash', danger: true, run: async () => {
       const ok = await new Promise((resolve) => modal({ title: `Delete ${existing.title}?`, sub: 'Agents that use it stop using it. The skill moves to Lumen\'s trash folder.', actions: [{ label: 'Cancel', run: () => resolve(false) }, { label: 'Delete', danger: true, run: () => resolve(true) }] }));
@@ -158,6 +166,7 @@ async function openSkillEditor(existing = null, { onSaved } = {}) {
     extensions: exts(), autoExtensions: !!$('#skExtConfirm', el)?.checked && exts().length > 0,
     // Hosts kept in SKILL.md (Release 3); a new skill has no Files yet, so none.
     network: $('#skNetwork', el) ? $('#skNetwork', el).value : (current?.network || []),
+    ...(draft ? { from: draft.from } : {}),
   });
   el.addEventListener('input', (e) => {
     if (e.target.id === 'skBody') $('#skBudget', el).textContent = budgetText(e.target.value);
@@ -256,15 +265,41 @@ function uploadSkill({ onSaved } = {}) {
   input.click();
 }
 
+/**
+ * Start from a built-in skill: pick one, then the editor opens with a copy of it to change. Built-in skills a skill of
+ * yours can't copy (Lumen's guide, Microsoft 365) aren't listed. `onSaved` as for openSkillEditor.
+ */
+function pickBuiltinSkill({ onSaved } = {}) {
+  const list = S.skills.filter((s) => s.source !== 'user' && s.copyable);
+  const m = modal({
+    title: 'Start from a built-in skill', className: 'skills-list-modal',
+    sub: 'Pick one to copy. You get your own version to change; the built-in skill stays as it is.',
+    body: `<div class="option-cards skill-list" id="builtinSkills">${list.map((s) => `<button type="button" class="option-card compact skill-row" data-copy-skill="${esc(s.id)}" title="${esc(s.description || '')}">
+      <span class="oc-icon">${esc(s.emoji)}</span><span class="oc-text"><span class="oc-title">${esc(s.title)}</span><span class="oc-desc">${esc(s.description || '')}</span></span>${icon('copy')}</button>`).join('') || '<div class="help">There are no built-in skills to start from.</div>'}</div>`,
+    actions: [{ label: 'Cancel' }],
+  });
+  m.el.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-copy-skill]'); if (!t || t.disabled) return;
+    t.disabled = true;
+    try {
+      const draft = await api(`/api/skills/${encodeURIComponent(t.dataset.copySkill)}/draft`);
+      m.close();
+      openSkillEditor(null, { onSaved, draft });
+    } catch (err) { toast(err.message, 'alert'); t.disabled = false; }
+  });
+  return m;
+}
+
 /** Agents › Your skills: the skills you added, with Add a skill and Upload a skill. */
 function openSkillsList() {
   const rows = () => mine().map((s) => `<button type="button" class="option-card compact skill-row" data-edit-skill="${esc(s.id)}" title="${esc(s.description || '')}">
       <span class="oc-icon">${esc(s.emoji)}</span><span class="oc-text"><span class="oc-title">${esc(s.title)} ${skillOriginChip(s)}</span><span class="oc-desc">${esc(s.description || '')}</span></span>${icon('pen')}</button>`).join('')
     || '<div class="help">You haven\'t added any skills yet. A skill holds your team\'s steps, checklists and templates, so you don\'t paste them into every chat.</div>';
   const m = modal({
-    title: 'Your skills', sub: 'Skills you wrote or uploaded. Switch one on for an agent under Capabilities.', wide: false, className: 'skills-list-modal',
+    title: 'Your skills', sub: 'Skills you wrote, copied or uploaded. Switch one on for an agent under Capabilities.', wide: false, className: 'skills-list-modal',
     body: `<div class="option-cards skill-list" id="mySkills">${rows()}</div>`,
-    actions: [{ label: 'Upload a skill', icon: 'upload', run: () => { uploadSkill({ onSaved: refresh }); return false; } }, { label: 'Add a skill', grad: true, icon: 'plus', run: () => { openSkillEditor(null, { onSaved: refresh }); return false; } }],
+    actions: [{ label: 'Upload a skill', icon: 'upload', run: () => { uploadSkill({ onSaved: refresh }); return false; } },
+      { label: 'Start from a built-in skill', icon: 'copy', run: () => { pickBuiltinSkill({ onSaved: refresh }); return false; } }, { label: 'Add a skill', grad: true, icon: 'plus', run: () => { openSkillEditor(null, { onSaved: refresh }); return false; } }],
   });
   function refresh() { const list = $('#mySkills', m.el); if (list) list.innerHTML = rows(); }
   m.el.addEventListener('click', (e) => {
@@ -274,4 +309,4 @@ function openSkillsList() {
   return m;
 }
 
-export { openSkillEditor, openSkillsList, reloadSkills, skillOriginChip, uploadSkill };
+export { openSkillEditor, openSkillsList, pickBuiltinSkill, reloadSkills, skillOriginChip, uploadSkill };
