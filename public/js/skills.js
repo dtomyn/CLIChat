@@ -6,6 +6,7 @@ import { $, $$, api, esc, fieldHasFocus, toast } from './utils.js';
 import { S } from './state.js';
 import { modal } from './modal.js';
 import { md } from './markdown.js';
+import { shareWithTeam, teamReady } from './team-library.js';
 
 const EMOJI_CHOICES = ['🧩', '📣', '🧮', '📋', '📝', '📊', '🗂️', '✅', '🧭', '🛠️', '📐', '🔎'];
 const mine = () => S.skills.filter((s) => s.source === 'user');
@@ -141,6 +142,7 @@ async function openSkillEditor(existing = null, { onSaved, draft = null } = {}) 
     } } : null,
     actions: [
       ...(existing ? [{ label: 'Download', icon: 'save', run: () => { downloadSkill(existing.id); return false; } }] : []),
+      ...(existing && /^my-/.test(existing.id) && teamReady() ? [{ label: 'Share with my team', icon: 'users', run: () => { shareWithTeam('skills', existing); return false; } }] : []),
       { label: 'Cancel' },
       { label: existing ? 'Save changes' : 'Add skill', grad: true, run: async () => {
         const body = collect();

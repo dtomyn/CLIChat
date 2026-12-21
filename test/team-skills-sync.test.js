@@ -339,3 +339,91 @@ test('a shared agent keeps its team skills', async () => {
   await use(dir);
   assert.deepEqual(team.items('assistants')[0].skills, ['team-status-steps', 'excel']);
 });
+
+// ---------- Share with my team ----------
+
+// A skill of yours on this computer: <LUMEN_DATA>/skills/my-<name>/ with SKILL.md and files.
+function mySkill(name, files, { origin = true } = {}) {
+  const folder = path.join(userSkills.skillsDir(), `my-${name}`);
+  fs.rmSync(folder, { recursive: true, force: true });
+  for (const [rel, text] of Object.entries(files)) put(folder, rel, text);
+  if (origin) put(folder, '.origin.json', JSON.stringify({ origin: 'written' }));
+  userSkills.clearCache();
+  return `my-${name}`;
+}
+
+test('Share with my team writes the skill folder and .shared.json; the next read lists it for everyone', async () => {
+  const dir = library();
+  await use(dir);
+  const id = mySkill('status-steps', { 'SKILL.md': md('Status steps', 'End with PINEAPPLE.'), 'references/r.md': '# R', 'templates/t.md': 'T' });
+  const r = await teamSkills.shareSkill(id);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.folder, 'skills/status-steps');
+  const folder = path.join(dir, 'skills', 'status-steps');
+  assert.deepEqual(fs.readdirSync(folder, { recursive: true }).map((f) => String(f).replace(/\\/g, '/')).sort(), ['.shared.json', 'SKILL.md', 'references', 'references/r.md', 'templates', 'templates/t.md']);
+  assert.ok(!fs.existsSync(path.join(folder, '.origin.json')));
+  const shared = JSON.parse(fs.readFileSync(path.join(folder, '.shared.json'), 'utf8'));
+  assert.ok(shared.sharedBy && !Number.isNaN(Date.parse(shared.sharedAt)));
+  assert.deepEqual(Object.keys(shared.files).sort(), ['SKILL.md', 'references/r.md', 'templates/t.md']);
+  assert.equal(shared.files['references/r.md'], sha(Buffer.from('# R')));
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'skills')), ['status-steps'], 'no temporary folder left behind');
+  const st = await read(); // accepted at once because it matches .shared.json, with no second read
+  assert.ok(teamIds().includes('team-status-steps'), JSON.stringify(st));
+  assert.match(copyOf('status-steps'), /PINEAPPLE/);
+  assert.equal(copyOf('status-steps', 'references/r.md'), '# R');
+  assert.ok(skills.all().some((s) => s.id === 'my-status-steps'), 'yours stays');
+});
+
+test('sharing over a skill already there answers who and when, and replaces only when asked', async () => {
+  const dir = library();
+  await use(dir);
+  skillIn(dir, 'status-steps', { 'SKILL.md': md('Old one', 'Old text'), 'references/old.md': 'old' });
+  const id = mySkill('status-steps', { 'SKILL.md': md('New one', 'New text') });
+  const again = await teamSkills.shareSkill(id);
+  assert.equal(again.status, 409);
+  assert.equal(again.exists.sharedBy, 'Priya');
+  assert.equal(again.exists.sharedAt, '2026-12-03T10:00:00.000Z');
+  assert.match(fs.readFileSync(path.join(dir, 'skills', 'status-steps', 'SKILL.md'), 'utf8'), /Old text/, 'nothing written');
+  const r = await teamSkills.shareSkill(id, { replace: true });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const folder = path.join(dir, 'skills', 'status-steps');
+  assert.match(fs.readFileSync(path.join(folder, 'SKILL.md'), 'utf8'), /New text/);
+  assert.ok(!fs.existsSync(path.join(folder, 'references', 'old.md')), 'the old folder is replaced whole');
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'skills')), ['status-steps'], 'old and temporary folders are gone');
+  await read();
+  assert.match(copyOf('status-steps'), /New text/);
+});
+
+test('a skill with links or refused files is not shared, and the message names them', async (t) => {
+  const dir = library();
+  await use(dir);
+  const outside = path.join(temp, `outside ${++n}`);
+  put(outside, 'secret.txt', 'secret');
+  const id = mySkill('linky', { 'SKILL.md': md('Linky'), 'references/ok.md': 'ok' });
+  try { fs.symlinkSync(outside, path.join(userSkills.skillsDir(), id, 'references', 'out'), 'junction'); } catch { t.skip('links not allowed here'); return; }
+  const r = await teamSkills.shareSkill(id);
+  assert.equal(r.status, 400);
+  assert.match(r.error, /references\/out/);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'skills')), [], 'nothing written');
+});
+
+test('sharing needs a library, a skill of yours, and a folder that answers', async () => {
+  const id = mySkill('lonely', { 'SKILL.md': md('Lonely') });
+  assert.match((await teamSkills.shareSkill(id)).error, /team library folder in Settings/);
+  const dir = library();
+  await use(dir);
+  for (const bad of ['team-x', 'excel', 'nope', '../my-x', 'my-UPPER']) assert.equal((await teamSkills.shareSkill(bad)).status, 400, bad);
+  assert.equal((await teamSkills.shareSkill('my-no-such-skill')).status, 404);
+  userSkills.LIMITS.skillMd = 10;
+  assert.match((await teamSkills.shareSkill(id)).error, /larger than/);
+});
+
+test('folders starting with a dot under skills/ are never read as skills', async () => {
+  const dir = library();
+  skillIn(dir, '.sharing-abc', { 'SKILL.md': md('Half done') });
+  skillIn(dir, '.replaced-abc', { 'SKILL.md': md('Old') });
+  skillIn(dir, 'real', { 'SKILL.md': md('Real') });
+  const st = await use(dir);
+  assert.deepEqual(teamIds(), ['team-real']);
+  assert.deepEqual(st.skipped.filter((s) => /\.sharing|\.replaced/.test(s.file)), []);
+});

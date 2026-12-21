@@ -11,11 +11,13 @@ import { pickFolder } from './folder.js';
 import { rerenderCurrent } from './chat-actions.js';
 import { renderConvList } from './sidebar.js';
 
-const NOUN = { assistants: 'agent', recipes: 'guided task', prompts: 'prompt' };
+const NOUN = { assistants: 'agent', recipes: 'guided task', prompts: 'prompt', skills: 'skill' };
 const URL_OF = { assistants: '/api/assistants', recipes: '/api/recipes', prompts: '/api/prompts' };
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
 const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const itemName = (x) => x?.name || x?.title || 'this item';
+// What deleting a shared item takes: one file, or a skill's whole folder.
+const REMOVE_HINT = { skills: 'delete its folder there' };
 const teamReady = () => !!S.settings?.teamLibrary;
 
 // "Shared by Ana on 1 Dec 2026", for the badge's tooltip and the prompt list.
@@ -63,7 +65,7 @@ function shareWithTeam(kind, item, { redraw = true } = {}) {
   };
   modal({
     title: `Share “${itemName(item)}” with your team?`, className: 'team-share',
-    sub: `Lumen saves a copy of this ${NOUN[kind]} in your team library folder, ${S.settings.teamLibrary}. Everyone who can open that folder will see it. To take it out later, delete its file there.`,
+    sub: `Lumen saves a copy of this ${NOUN[kind]} in your team library folder, ${S.settings.teamLibrary}. Everyone who can open that folder will see it. To take it out later, ${REMOVE_HINT[kind] || 'delete its file there'}.`,
     actions: [{ label: 'Cancel' }, { label: 'Share', primary: true, run: () => send(false) }],
   });
 }

@@ -362,3 +362,27 @@ test('a shared item\'s category that names one of the pages\' own tabs is droppe
   assert.equal('sharedBy' in saved || 'sharedAt' in saved || 'shared' in saved, false);
   store.prompts.remove(saved.id);
 });
+
+test('only skills of yours can be shared; a team or built-in skill is refused', async () => {
+  const userSkills = require('../lib/user-skills');
+  const dir = library({});
+  await useLibrary(dir);
+  const share = (id, extra = {}) => api('/api/team-library/share', { method: 'POST', body: { kind: 'skills', id, ...extra } });
+  assert.equal((await share('team-x')).status, 400);
+  assert.equal((await share('excel')).status, 400);
+  assert.equal((await share(undefined)).status, 400);
+  assert.equal((await share('my-no-such-skill')).status, 404);
+  const folder = path.join(userSkills.skillsDir(), 'my-route-skill');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'SKILL.md'), '---\ntitle: Route skill\n---\n\nBody\n');
+  userSkills.clearCache();
+  try {
+    const r = await share('my-route-skill');
+    assert.equal(r.status, 200, r.text);
+    assert.ok(fs.existsSync(path.join(dir, 'skills', 'route-skill', '.shared.json')));
+    const again = await share('my-route-skill');
+    assert.equal(again.status, 409);
+    assert.ok(again.body.exists.sharedAt);
+    assert.equal((await share('my-route-skill', { replace: true })).status, 200);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); userSkills.clearCache(); }
+});
