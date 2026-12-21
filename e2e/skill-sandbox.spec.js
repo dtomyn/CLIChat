@@ -18,7 +18,6 @@ fs.writeFileSync('sandbox-inside.txt', 'ok');
 console.log('outside ' + outside);`;
 
 test('an approved program runs in the sandbox: the card says so, and a write outside the project folder fails', async ({ page, request }) => {
-  test.skip(!process.env.LUMEN_MXC_EXEC, 'LUMEN_MXC_EXEC is not set');
   const outside = path.join(os.homedir(), `lumen-sandbox-e2e-${crypto.randomUUID()}.txt`);
   expect((await request.post('/api/skills', { data: { title: 'Sandbox probe', description: 'Tries to write outside', body: 'Run scripts/probe.js when asked.' } })).ok()).toBeTruthy();
   try {
