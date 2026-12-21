@@ -33,7 +33,7 @@ test('team copies load after yours, marked team, with who shared them', () => {
   assert.deepEqual(s.tools, ['office:read_spreadsheet']); assert.deepEqual(s.dropped, ['office:nope']);
   assert.deepEqual(s.extensions, [], 'file types wait for this person to confirm, whatever SKILL.md says');
   assert.deepEqual(s.fileTypes, ['.xlsx']);
-  fs.writeFileSync(path.join(userSkills.teamDir(), '.file-types.json'), JSON.stringify({ 'team-status-steps': true }));
+  fs.writeFileSync(path.join(userSkills.teamDir(), '.file-types.json'), JSON.stringify({ 'team-status-steps': ['.xlsx'] }));
   userSkills.clearCache();
   assert.deepEqual(skills.all().find((x) => x.id === 'team-status-steps').extensions, ['.xlsx']);
   const ids = skills.all().map((x) => x.id);
@@ -321,7 +321,7 @@ test('a team skill\'s file types join chats once this person ticks them', async 
   const on = await api('/api/skills/team-status-steps/file-types', 'POST', { on: true });
   assert.equal(on.status, 200, JSON.stringify(on.data));
   assert.equal(on.data.autoExtensions, true); assert.deepEqual(on.data.extensions, ['.xlsx']);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(userSkills.teamDir(), '.file-types.json'), 'utf8'))['team-status-steps'], true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(userSkills.teamDir(), '.file-types.json'), 'utf8'))['team-status-steps'], ['.xlsx'], 'the file types ticked, not just yes');
   assert.deepEqual(skills.all().find((x) => x.id === 'team-status-steps').extensions, ['.xlsx']);
   const off = await api('/api/skills/team-status-steps/file-types', 'POST', { on: false });
   assert.equal(off.data.autoExtensions, false); assert.deepEqual(off.data.extensions, []);
@@ -360,11 +360,64 @@ test('messages about a team skill\'s files call it a team skill', () => {
 
 test('list_skills shows a team skill\'s file types once confirmed, whatever its SKILL.md says', () => {
   makeTeamCopy('plain-types', '---\ntitle: Plain types\nextensions: .csv\n---\n\nBody\n');
-  fs.writeFileSync(path.join(userSkills.teamDir(), '.file-types.json'), JSON.stringify({ 'team-plain-types': true }));
+  fs.writeFileSync(path.join(userSkills.teamDir(), '.file-types.json'), JSON.stringify({ 'team-plain-types': ['.csv'] }));
   const file = require.resolve('../tools/lumen-mcp');
   delete require.cache[file];
   try {
     const rows = require(file).TOOLS.find((t) => t.name === 'lumen_list_skills').run({});
     assert.deepEqual(rows.find((r) => r.id === 'team-plain-types').opensFileTypes, ['.csv']);
   } finally { delete require.cache[file]; fs.rmSync(path.join(userSkills.teamDir(), '.file-types.json'), { force: true }); }
+});
+
+// ---------- A file-type tick covers only the file types the person saw ----------
+
+const typesFile = () => path.join(userSkills.teamDir(), '.file-types.json');
+function listedTypes(id) {
+  const file = require.resolve('../tools/lumen-mcp');
+  delete require.cache[file];
+  try { return require(file).TOOLS.find((t) => t.name === 'lumen_list_skills').run({}).find((r) => r.id === id).opensFileTypes; }
+  finally { delete require.cache[file]; }
+}
+
+test('a tick doesn\'t cover a file type the team adds later', async () => {
+  makeTeamCopy('grows', '---\ntitle: Grows\nextensions: .xlsx\n---\n\nBody\n');
+  assert.equal((await api('/api/skills/team-grows/file-types', 'POST', { on: true })).status, 200);
+  assert.deepEqual(skills.all().find((x) => x.id === 'team-grows').extensions, ['.xlsx']);
+  assert.deepEqual(listedTypes('team-grows'), ['.xlsx']);
+  makeTeamCopy('grows', '---\ntitle: Grows\nextensions: .xlsx, .docx\n---\n\nBody\n'); // a later copy from the library
+  const s = skills.all().find((x) => x.id === 'team-grows');
+  assert.deepEqual(s.extensions, [], 'not confirmed until ticked again');
+  assert.equal(s.autoExtensions, false);
+  assert.deepEqual(listedTypes('team-grows'), []);
+  assert.equal((await api('/api/skills/team-grows/file-types', 'POST', { on: true })).data.autoExtensions, true);
+  assert.deepEqual(skills.all().find((x) => x.id === 'team-grows').extensions, ['.xlsx', '.docx']);
+});
+
+test('an older yes-only tick counts as not confirmed', () => {
+  makeTeamCopy('old-yes', '---\ntitle: Old yes\nextensions: .csv\n---\n\nBody\n');
+  fs.writeFileSync(typesFile(), JSON.stringify({ 'team-old-yes': true }));
+  userSkills.clearCache();
+  assert.deepEqual(skills.all().find((x) => x.id === 'team-old-yes').extensions, []);
+  assert.deepEqual(listedTypes('team-old-yes'), []);
+  fs.rmSync(typesFile(), { force: true });
+});
+
+test('a skill removed from the library takes its tick with it, so a new one of that name starts unticked', async () => {
+  await api('/api/skills'); // the server is up
+  const dir = useLibrary();
+  const md = (who) => `---\ntitle: Reused ${who}\nextensions: .csv\n---\n\nBy ${who}\n`;
+  put(path.join(dir, 'skills', 'reused'), 'SKILL.md', md('Ana'));
+  await team.refresh(); await team.refresh(); // unchanged across two reads: taken
+  assert.ok(skills.all().some((x) => x.id === 'team-reused'), 'copied in');
+  assert.equal((await api('/api/skills/team-reused/file-types', 'POST', { on: true })).status, 200);
+  fs.rmSync(path.join(dir, 'skills', 'reused'), { recursive: true, force: true });
+  await team.refresh(); await team.refresh(); // gone from two good reads: removed
+  assert.ok(!skills.all().some((x) => x.id === 'team-reused'), 'removed');
+  assert.equal(JSON.parse(fs.readFileSync(typesFile(), 'utf8'))['team-reused'], undefined, 'its tick is dropped');
+  put(path.join(dir, 'skills', 'reused'), 'SKILL.md', md('Bo'));
+  await team.refresh(); await team.refresh();
+  const s = skills.all().find((x) => x.id === 'team-reused');
+  assert.match(s.body, /By Bo/);
+  assert.deepEqual(s.extensions, [], 'someone else\'s skill under the old name isn\'t ticked');
+  store.settings.set({ teamLibrary: '' });
 });

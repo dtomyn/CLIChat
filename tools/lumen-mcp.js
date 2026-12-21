@@ -49,7 +49,7 @@ function skillsAll() {
 // (the checked local copies): only what the list shows, never their files. A team skill's file types wait for the
 // person to confirm them (<team folder>/.file-types.json), so none are listed until then.
 function mySkills() {
-  const confirmed = (() => { try { return JSON.parse(readText(path.join(userSkills.teamDir(DATA), '.file-types.json'))) || {}; } catch { return {}; } })();
+  const confirmed = userSkills.teamFileTypes(DATA);
   const from = (dir, idRe, team) => {
     let dirs = [];
     try { dirs = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink() && idRe.test(d.name)); } catch { return []; }
@@ -57,9 +57,11 @@ function mySkills() {
       const raw = readText(path.join(dir, d.name, 'SKILL.md'));
       if (!raw) return null;
       const { meta } = userSkills.splitSkillMd(raw);
-      // Yours: as SKILL.md confirms them. A team skill's: as this person ticked them, whatever its SKILL.md says.
-      const on = team ? confirmed[d.name] === true : /^confirmed$/i.test(meta.autoExtensions || '');
-      const types = on ? (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+      // Yours: as SKILL.md confirms them. A team skill's: only when this person ticked exactly these, whatever its
+      // SKILL.md says.
+      const exts = userSkills.extensionsOf(meta.extensions);
+      const on = team ? userSkills.teamTypesConfirmed(confirmed[d.name], exts) : /^confirmed$/i.test(meta.autoExtensions || '');
+      const types = on ? (team ? exts : (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean)) : [];
       return { id: d.name, title: meta.title || d.name, description: meta.description || '', ...(team ? { team: true } : { yours: true }), fileTypes: types };
     }).filter(Boolean);
   };

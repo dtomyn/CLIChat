@@ -57,7 +57,8 @@ it here as it is; to change it, start your own version from it." Name, descripti
 types can't be changed (Write / Preview still switch); Files lists its files without add or remove, with **View** on
 programs and the sites its programs may reach as text; **Allow this skill to run programs** works as for yours (on this
 computer only). The tick box "This skill will join any chat where you attach …" is this person's own choice, saved at
-once (`<data>/team-skills/.file-types.json`); it starts unticked. There is no Save, Delete, Download or Share; the
+once (`<data>/team-skills/.file-types.json`, with the file types shown); it starts unticked. A file type the
+team adds later, or a skill removed and shared again under the same name, needs ticking again. There is no Save, Delete, Download or Share; the
 buttons are **Close** and **Start from this skill**, which opens **Add a skill** filled in from it: "A copy of your team's
 skill "<name>". Change it to fit how you work; the team's skill stays as it is." **Files** says "Its files are copied
 when you add it: …": on **Add skill** all its files (references, templates and programs, where they were) are copied
