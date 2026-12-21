@@ -1342,3 +1342,21 @@ body { font-size: 14.5px; }
 .skill-file-list li.help { background: none; padding-left: 0; }
 .skill-row svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
 .skills-list-modal .skill-list { max-height: 420px; }
+/* Programs of your own skills (plan 32, Release 2): View, allowing a skill, and the cards for a run. */
+.skill-file-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.skill-script-view { margin: 6px 0; max-height: 260px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+.skill-script-view[hidden] { display: none; }
+.skill-programs { display: grid; gap: 8px; margin-top: 8px; font-size: 13px; }
+.skill-programs .help { line-height: 1.45; }
+.skill-warn { color: var(--warn); font-size: 13px; line-height: 1.45; }
+.skill-allowed, .skill-allow-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.skill-allowed .ico { width: 15px; height: 15px; color: var(--success); }
+.ap-script { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; margin: 8px 0; }
+.ap-script dt { color: var(--muted); }
+.ap-script dd { margin: 0; overflow-wrap: anywhere; }
+.ap-script code { font-size: 12px; }
+.ap-risk { color: var(--text-2); font-size: 12.5px; line-height: 1.45; margin: 4px 0 8px; }
+.ap-output { margin: 6px 0 0; max-height: 220px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+.msg.user.auto-line { justify-content: center; }
+.auto-line .auto-text { color: var(--muted); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+.auto-line .auto-text .ico { width: 14px; height: 14px; }

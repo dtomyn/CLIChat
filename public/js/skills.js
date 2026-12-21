@@ -33,7 +33,7 @@ function toolChecklist(tools, on) {
 
 function filesHTML(s) {
   if (!s) return '<div class="help">Add reference files and templates after you save the skill.</div>';
-  const row = (rel) => `<li><span>${esc(rel.replace(/^(references|templates)\//, ''))}</span><button type="button" class="icon-btn" data-remove-skill-file="${esc(rel)}" title="Remove ${esc(rel)}" aria-label="Remove ${esc(rel)}">${icon('trash')}</button></li>`;
+  const row = (rel) => `<li><span>${esc(rel.replace(/^(references|templates|scripts)\//, ''))}</span>${rel.startsWith('scripts/') ? `<button type="button" class="btn ghost sm" data-view-skill-file="${esc(rel)}" aria-label="View ${esc(rel)}">View</button>` : ''}<button type="button" class="icon-btn" data-remove-skill-file="${esc(rel)}" title="Remove ${esc(rel)}" aria-label="Remove ${esc(rel)}">${icon('trash')}</button></li>`;
   const refs = (s.references || []).map((r) => r.rel), tpls = s.templates || [];
   return `
     <div class="skill-files">
@@ -43,10 +43,25 @@ function filesHTML(s) {
       <div><div class="skill-tools-head">Templates <span class="help-inline">(Word, Excel, PowerPoint or text files to fill in)</span></div>
         <ul class="skill-file-list" id="skTemplates">${tpls.map(row).join('') || '<li class="help">None yet.</li>'}</ul>
         <button type="button" class="btn ghost sm" data-add-skill-file="templates">${icon('plus')}Add a template</button></div>
-      ${(s.scripts || []).length ? `<div><div class="skill-tools-head">Programs (not run yet)</div><ul class="skill-file-list">${s.scripts.map((r) => `<li><span>${esc(r.replace(/^scripts\//, ''))}</span></li>`).join('')}</ul>
-        <div class="help">Lumen doesn't run a skill's programs yet. They are kept with the skill.</div></div>` : ''}
+      <div><div class="skill-tools-head">Programs <span class="help-inline">(PowerShell, Node or Python programs the AI can ask to run)</span></div>
+        <ul class="skill-file-list" id="skScripts">${(s.scripts || []).map(row).join('') || '<li class="help">None.</li>'}</ul>
+        <button type="button" class="btn ghost sm" data-add-skill-file="scripts">${icon('plus')}Add a program</button>
+        <pre class="skill-script-view" id="skScriptView" hidden></pre>
+        <div class="skill-programs" id="skPrograms">${(s.scripts || []).length ? '<span class="help">Checking…</span>' : ''}</div></div>
     </div>
     <input type="file" id="skFileInput" hidden>`;
+}
+
+// Whether the skill may run its programs (plan 32, Release 2), from GET /api/skills/:id/programs.
+const RISK = 'A program runs on your computer with your permissions: it can read and change your files and use your accounts. The AI can only ask to run one; Lumen asks you before each run, and only in chats set to Create &amp; edit files. Allow only programs you trust, and look at each with View first.';
+function programsHTML(p) {
+  if (!p.supported) return '<div class="help">Running programs from a skill is only available on Windows.</div>';
+  const warn = p.dataInFolder ? '<div class="skill-warn">Lumen\'s own data folder is inside your project folder or a folder every chat uses, so the AI could change your skills there. Programs won\'t run until you use a project folder that doesn\'t contain it.</div>' : '';
+  const print = p.short ? `<span class="help-inline">Fingerprint ${esc(p.short)}</span>` : '';
+  if (p.state === 'ok') return `${warn}<div class="skill-allowed">${icon('check')}<span>Allowed to run its programs, as it is now.</span> ${print}<button type="button" class="btn ghost sm" data-sk-disallow>Stop allowing</button></div>`;
+  const head = p.state === 'changed' ? '<div class="skill-warn">Changed since you allowed it. Look at the programs again before you allow it.</div>'
+    : p.state === 'forged' ? '<div class="skill-warn">Lumen couldn\'t confirm that you allowed this skill. Allow it again if you trust it.</div>' : '';
+  return `${warn}${head}<div class="help">${RISK}</div><div class="skill-allow-row"><button type="button" class="btn soft sm" data-sk-allow>${icon('shield')}Allow this skill to run programs</button> ${print}</div>`;
 }
 
 /**
@@ -123,8 +138,33 @@ async function openSkillEditor(existing = null, { onSaved } = {}) {
     if (e.target.id === 'skBody') $('#skBudget', el).textContent = budgetText(e.target.value);
     if (e.target.id === 'skExt') updateExt();
   });
+  // The Programs part of Files: whether this skill may run them (asked again after each change to its files).
+  async function loadPrograms() {
+    const box = $('#skPrograms', el);
+    if (!box || !current?.id || !(current.scripts || []).length) { if (box) box.innerHTML = ''; return; }
+    try { box.innerHTML = programsHTML(await api(`/api/skills/${encodeURIComponent(current.id)}/programs`)); }
+    catch (err) { box.innerHTML = `<div class="help">${esc(err.message)}</div>`; }
+  }
+  const showFiles = () => { $('#skFiles', el).innerHTML = filesHTML(current); loadPrograms(); };
+  loadPrograms();
   el.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-sk-emoji],[data-sk-view],[data-add-skill-file],[data-remove-skill-file]'); if (!t) return;
+    const t = e.target.closest('[data-sk-emoji],[data-sk-view],[data-add-skill-file],[data-remove-skill-file],[data-view-skill-file],[data-sk-allow],[data-sk-disallow]'); if (!t) return;
+    if (t.dataset.viewSkillFile !== undefined) {
+      const view = $('#skScriptView', el);
+      if (!view.hidden && view.dataset.file === t.dataset.viewSkillFile) { view.hidden = true; return; }
+      try {
+        const r = await api(`/api/skills/${encodeURIComponent(current.id)}/files?path=${encodeURIComponent(t.dataset.viewSkillFile)}`);
+        view.textContent = r.tooLarge ? 'This file is too large to show here.' : r.binary ? 'This file isn\'t text.' : r.text || '(empty)';
+        view.dataset.file = t.dataset.viewSkillFile; view.hidden = false;
+      } catch (err) { toast(err.message, 'alert'); }
+      return;
+    }
+    if (t.dataset.skAllow !== undefined || t.dataset.skDisallow !== undefined) {
+      t.disabled = true;
+      try { $('#skPrograms', el).innerHTML = programsHTML(await api(`/api/skills/${encodeURIComponent(current.id)}/programs`, { method: t.dataset.skAllow !== undefined ? 'POST' : 'DELETE' })); }
+      catch (err) { toast(err.message, 'alert'); t.disabled = false; }
+      return;
+    }
     if (t.dataset.skEmoji) { emoji = t.dataset.skEmoji; $$('[data-sk-emoji]', el).forEach((b) => b.classList.toggle('active', b === t)); }
     else if (t.dataset.skView) {
       const preview = t.dataset.skView === 'preview';
@@ -138,7 +178,7 @@ async function openSkillEditor(existing = null, { onSaved } = {}) {
         if (!f) return;
         try {
           const r = await api(`/api/skills/${encodeURIComponent(current.id)}/files?kind=${t.dataset.addSkillFile}&name=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
-          current = r.skill; $('#skFiles', el).innerHTML = filesHTML(current);
+          current = r.skill; showFiles();
           await reloadSkills();
           toast(`Added ${f.name}`, 'check');
         } catch (err) { toast(err.message, 'alert'); }
@@ -147,7 +187,7 @@ async function openSkillEditor(existing = null, { onSaved } = {}) {
     } else if (t.dataset.removeSkillFile) {
       try {
         const r = await api(`/api/skills/${encodeURIComponent(current.id)}/files?path=${encodeURIComponent(t.dataset.removeSkillFile)}`, { method: 'DELETE' });
-        current = r.skill; $('#skFiles', el).innerHTML = filesHTML(current);
+        current = r.skill; showFiles();
         await reloadSkills();
       } catch (err) { toast(err.message, 'alert'); }
     }
@@ -182,7 +222,7 @@ function uploadSkill({ onSaved } = {}) {
       await reloadSkills();
       const notes = [`Added ${s.title}.`];
       if ((s.dropped || []).length) notes.push(`Left out tools Lumen doesn't have: ${s.dropped.join(', ')}.`);
-      if ((s.scripts || []).length) notes.push(`Its programs (${s.scripts.length}) are kept but not run.`);
+      if ((s.scripts || []).length) notes.push(`It has ${s.scripts.length === 1 ? 'a program' : `${s.scripts.length} programs`}: look at ${s.scripts.length === 1 ? 'it' : 'them'} under Files before you allow ${s.scripts.length === 1 ? 'it' : 'them'} to run.`);
       toast(notes.join(' '), 'check', { ms: 7000 });
       onSaved?.(s);
       openSkillEditor(S.skills.find((x) => x.id === s.id) || s, { onSaved });

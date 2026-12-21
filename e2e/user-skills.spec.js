@@ -85,7 +85,8 @@ test('upload a zip with a template, fill it in an edit chat, then delete the ski
   await expect(page.locator('.toast').filter({ hasText: 'Added Team status pack. Left out tools Lumen doesn\'t have: run_anything.' })).toBeVisible();
   const editor = dialog(page, 'Edit Team status pack');
   await expect(editor.locator('#skTemplates')).toContainText('Status.md');
-  await expect(editor).toContainText('Programs (not run yet)');
+  await expect(editor.locator('#skScripts')).toContainText('tidy.ps1');
+  await expect(editor.locator('#skPrograms')).toContainText('Allow this skill to run programs');
   await expect(editor.locator('.skill-dropped')).toContainText('run_anything');
   await editor.getByRole('button', { name: 'Save changes' }).click();
   await expect(editor).toBeHidden();
@@ -131,6 +132,72 @@ test('Add a skill from the agent builder switches it on for that agent', async (
   const row = builder.locator('[data-toggle-skill="my-estimation-checklist"]');
   await expect(row).toHaveClass(/active/);
   await expect(builder.locator('#fSkillsCount')).toHaveText('· 1 on');
+});
+
+// Plan 32, Release 2: a skill's program. Look at it and allow the skill in its Files; the AI asks to run it; Run and
+// don't ask again runs it, records the file it made and the chat carries on; the next request runs by itself; an edit
+// to the skill needs allowing again.
+test('allow a skill\'s program, run it from the chat, and let it run again without asking', async ({ page, request }) => {
+  const made = await (await request.post('/api/skills', { data: { title: 'Tracker tools', description: 'Tidies the tracker', body: 'Run scripts/tidy.js when asked.' } })).json();
+  expect(made.id).toBe('my-tracker-tools');
+  const program = 'const fs=require("fs");const n=process.argv[2];fs.writeFileSync(n+".txt","tidied "+n);console.log("tidied "+n)';
+  expect((await request.post('/api/skills/my-tracker-tools/files?kind=scripts&name=tidy.js', { headers: { 'Content-Type': 'application/octet-stream' }, data: Buffer.from(program) })).ok()).toBeTruthy();
+  try {
+    await openAgents(page);
+    await page.locator('[data-my-skills]').click();
+    const list = dialog(page, 'Your skills');
+    await list.locator('[data-edit-skill="my-tracker-tools"]').click();
+    const editor = dialog(page, 'Edit Tracker tools');
+    await expect(editor.locator('#skScripts')).toContainText('tidy.js');
+    await editor.getByRole('button', { name: 'View scripts/tidy.js' }).click();
+    await expect(editor.locator('#skScriptView')).toContainText('tidied');
+    await expect(editor.locator('#skPrograms')).toContainText('runs on your computer with your permissions');
+    await editor.getByRole('button', { name: 'Allow this skill to run programs' }).click();
+    await expect(editor.locator('#skPrograms')).toContainText('Allowed to run its programs');
+    await editor.locator('[data-x]').click();
+    await list.locator('[data-x]').click();
+
+    await makeAgent(page, 'Tracker helper', 'my-tracker-tools', { chip: 'Yours', access: 'edit' });
+    await page.locator('#input').fill('Run program "scripts/tidy.js" from "my-tracker-tools" with "alpha"');
+    await page.locator('#sendBtn').click();
+    await expect(page).toHaveURL(/#\/c\//);
+    await idle(page);
+    const card = page.locator('.approval-card.script').last();
+    await expect(card).toContainText('Run tidy.js');
+    await expect(card).toContainText('alpha');
+    await expect(card.locator('dt', { hasText: 'Fingerprint' })).toBeVisible();
+    const folder = await workspace(request);
+    expect(fs.existsSync(path.join(folder, 'alpha.txt'))).toBe(false);
+    await card.getByRole('button', { name: 'Run and don\'t ask again in this chat' }).click();
+    await expect(page.locator('.toast').filter({ hasText: 'Ran tidy.js' })).toBeVisible();
+    // Lumen carries on with the result: a small line, then the AI's reply.
+    await expect(page.locator('.msg.user.auto-line').last()).toHaveText('Lumen ran tidy.js and is continuing.');
+    await expect(lastReply(page)).toContainText('Carrying on. The user ran tidy.js from the skill "my-tracker-tools" with inputs "alpha". It ended with exit code 0.', { timeout: 20_000 });
+    await idle(page);
+    expect(fs.readFileSync(path.join(folder, 'alpha.txt'), 'utf8')).toBe('tidied alpha');
+    const ran = page.locator('.approval-card.script').first();
+    await expect(ran.locator('.status-tag')).toContainText('Ran');
+    await expect(ran).toContainText('Files changed: alpha.txt');
+    await expect(page.locator('.msg.assistant', { has: ran }).locator('.file-card')).toContainText('alpha.txt');
+
+    // Allowed for this chat: the next request runs by itself.
+    await page.locator('#input').fill('Run program "scripts/tidy.js" from "my-tracker-tools" with "beta"');
+    await page.locator('#sendBtn').click();
+    await expect(page.locator('.approval-card.script').last().locator('.status-tag')).toContainText('Ran automatically', { timeout: 20_000 });
+    await expect(lastReply(page)).toContainText('Lumen ran tidy.js from the skill "my-tracker-tools" with inputs "beta"', { timeout: 20_000 });
+    await idle(page);
+    expect(fs.readFileSync(path.join(folder, 'beta.txt'), 'utf8')).toBe('tidied beta');
+
+    // An edit to the skill needs allowing again.
+    await openAgents(page);
+    await page.locator('[data-my-skills]').click();
+    await list.locator('[data-edit-skill="my-tracker-tools"]').click();
+    await editor.locator('#skBody').fill('Run scripts/tidy.js when asked. Always say what it did.');
+    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await expect(editor).toBeHidden();
+    await list.locator('[data-edit-skill="my-tracker-tools"]').click();
+    await expect(editor.locator('#skPrograms')).toContainText('Changed since you allowed it');
+  } finally { await request.delete('/api/skills/my-tracker-tools'); }
 });
 
 // The page loads the skill list in the background after it first appears. If that answer arrives after a skill was
