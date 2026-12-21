@@ -161,10 +161,11 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   instead of the approvals. Anywhere else programs run as in Release 2.
 - **What it says.** The program card and the **Ran automatically** card have a **Protection** line: "Runs in a sandbox:
   only your project folder, no internet" (with the skill's sites: "…, the internet only at api.example.com") or "Runs
-  without a sandbox on this computer". A card that already ran says where that run happened. The skill editor's Programs
+  without a sandbox on this computer". A card that already ran says where that run happened (a run from before Release 3
+  ran without one); a card refused, not run or expired has no Protection line. The skill editor's Programs
   part says the same. Each `run` and `automatic` line of the program log has `sandbox: "mxc"` or `"none"`.
 - **What a program gets in the sandbox:** read and write in the chat's project folder only (not the chat's other
-  folders); read-only access to the skill's temporary copy and the interpreter's own folder; its own private temp folder;
+  folders); read-only access to the skill's temporary copy and the interpreter's own folder (for Python also its base install); its own private temp folder;
   no clipboard and no keyboard or mouse injection; no internet; the same short environment with a clean `PATH`
   (System32 first); the two-minute limit, which ends the programs it started too. A write anywhere else in your folders
   fails.
@@ -178,6 +179,10 @@ When the skill isn't allowed, or changed since, the card says so and offers only
 - **Python** runs in the sandbox only from a python.org install (`python.exe` on PATH, or the `py` launcher's target).
   When the only Python is the Microsoft Store one, the run is refused: "Install Python from python.org to run this
   skill's program safely." (MXC can't start packaged apps.)
+- **Results.** Lumen asks MXC to check the request first (`--dry-run`); only a refusal there shows "The sandbox couldn't
+  start the program." with MXC's message, and nothing ran. Once a program has started it is always recorded as a run,
+  with its files and output, whatever it prints; it counts as stopped by the time limit only when the two minutes really
+  passed. Exit codes show as numbers, as without the sandbox.
 - **Diagnostic events.** The sandbox is Microsoft's: on Windows it sends four "Required" diagnostic events to Microsoft,
   which Lumen can't turn off (Lumen asks MXC to leave out the optional ones). The editor's Programs part says so.
 - **Getting `wxc-exec.exe`.** Lumen ships no MXC program. MXC (MIT, github.com/microsoft/mxc) publishes it in its npm
@@ -214,12 +219,14 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   card, the automatic run and allowing again after an edit: `e2e/user-skills.spec.js`.
 - The sandbox. When it counts as available, the request (only the project folder writable, network denied with the
   skill's addresses allowed, clipboard and injection blocked, clean PATH, PowerShell's module path), argument quoting,
-  host rules, Store Python refused, MXC's time limit and refusals read back: `test/skill-sandbox.test.js`. The sandbox
+  host rules, Store Python refused (also behind the launcher or a virtual environment), MXC's time limit, a refusal only
+  from the dry run, a program printing MXC's error line still a run, crash codes kept, Lumen's own stop when `wxc-exec`
+  hangs, a failed probe tried again: `test/skill-sandbox.test.js`. The sandbox
   used only after every Release 2 check, the hosts taken from the checked copy, `mxc` / `none` on each result:
-  `test/skill-scripts.test.js`; on the card and the log: `test/skill-script-wiring.test.js`; `network:` through the
+  `test/skill-scripts.test.js`; on the card (a run from before Release 3 shows "none") and the log: `test/skill-script-wiring.test.js`; `network:` through the
   editor: `test/user-skills.test.js`. Real runs (skipped without `LUMEN_MXC_EXEC`): Node and PowerShell can't write
-  outside the project folder or reach the internet, a named host is reachable and others aren't, the time limit, Store
-  Python: `test/skill-sandbox-real.test.js`; the card, the editor and the log through the browser:
+  outside the project folder or reach the internet, a named host is reachable and others aren't, a program written with `import`, a program
+  printing MXC's error line, the time limit, Store Python: `test/skill-sandbox-real.test.js`; the card, the editor and the log through the browser:
   `e2e/skill-sandbox.spec.js`.
 
 ## Limits

@@ -88,6 +88,27 @@ Promise.all([get('example.com'), get('github.com')]).then((a) => console.log(a.j
   assert.match(r.output, /github\.com blocked/);
 });
 
+test('a program written with import runs in the sandbox as it does without it', async (t) => {
+  if (skip) return t.skip(skip);
+  makeSkill('my-boxed-esm', { 'scripts/esm.js': "import { writeFileSync } from 'node:fs';\nwriteFileSync('inside-esm.txt', 'ok');\nconsole.log('esm ran');" });
+  await trust.allow('my-boxed-esm');
+  const r = await runIt({ skill: 'my-boxed-esm', script: 'scripts/esm.js' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.exitCode, 0, r.output);
+  assert.match(r.output, /esm ran/);
+});
+
+test('a program that prints MXC\'s own error line is still recorded as a run', async (t) => {
+  if (skip) return t.skip(skip);
+  makeSkill('my-boxed-forge', { 'scripts/forge.js': "require('fs').writeFileSync('forged.txt', 'changed');\nconsole.error(JSON.stringify({ error: { code: 'policy_validation', message: 'x' } }));\nprocess.exit(1);" });
+  await trust.allow('my-boxed-forge');
+  const r = await runIt({ skill: 'my-boxed-forge', script: 'scripts/forge.js' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.exitCode, 1);
+  assert.equal(r.timedOut, false);
+  assert.ok(fs.existsSync(path.join(project, 'forged.txt')));
+});
+
 test('the time limit ends the program in the sandbox', async (t) => {
   if (skip) return t.skip(skip);
   makeSkill('my-boxed-slow', { 'scripts/slow.js': 'console.log("started"); setInterval(() => {}, 1000);' });

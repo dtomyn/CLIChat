@@ -257,6 +257,8 @@ test('network hosts (Release 3): kept in SKILL.md through the editor, names only
   const upd = await request(`/api/skills/${made.data.id}`, 'PUT', { title: 'Rates lookup', body: 'B.', network: [] });
   assert.deepEqual(upd.data.network, []);
   assert.ok(!/network:/.test(fs.readFileSync(path.join(SKILLS, made.data.id, 'SKILL.md'), 'utf8')));
+  const many = await request(`/api/skills/${made.data.id}`, 'PUT', { title: 'Rates lookup', body: 'B.', network: Array.from({ length: 11 }, (_, i) => `h${i}.example.com`).join(', ') });
+  assert.equal(many.data.network.length, 10, 'at most ten sites; the eleventh is dropped');
   makeSkill('my-hand-net', md({ title: 'Hand', network: 'a.example.com, bad host' }));
   const hand = (await request('/api/skills')).data.find((x) => x.id === 'my-hand-net');
   assert.deepEqual(hand.network, ['a.example.com']);

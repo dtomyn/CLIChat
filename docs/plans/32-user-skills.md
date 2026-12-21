@@ -255,15 +255,22 @@ needs that wasn't written down:
   stays off the command line. The program's exit code is `wxc-exec`'s; its stdout and stderr pass through.
 - **`process.env` must contain `LOCALAPPDATA`** (any value), or MXC refuses the request (`policy_validation`).
 - **MXC's own errors** are one JSON line on stderr, `{"error":{"code","message"}}`. A timeout is `backend_error`
-  "script timed out after …" with exit `0xFFFFFFFF`; Lumen shows it as Release 2's "stopped after … seconds". Anything
-  else with no output from the program counts as "The sandbox couldn't start the program." Lumen also ends `wxc-exec`
-  itself 20 s after the limit, in case MXC doesn't.
+  "script timed out after …" with exit `0xFFFFFFFF`. But the program's own stderr shares that pipe, so the program can
+  print such a line too (code review, 2026-12-21). Ruling: Lumen first runs the same request with `wxc-exec --dry-run`
+  (MXC parses and checks it, about 40 ms, nothing starts); only a dry run that fails is "The sandbox couldn't start the
+  program." with MXC's message. Once the real run starts it is always a run: its file changes are recorded and its output
+  kept as written. MXC's "timed out" line counts only when the time limit has really passed; it is then shown as
+  Release 2's "stopped after … seconds". Exit codes are kept as numbers (a crash such as `0xC0000005` shows as
+  3221225477, as in Release 2); only a timed-out run has none. Lumen also ends `wxc-exec` itself 20 s after the limit, in
+  case MXC doesn't.
 - **Node reads the nearest `package.json` above the script.** One in a parent folder the sandbox can't read stops Node
-  with `ERR_INVALID_PACKAGE_CONFIG` (`EPERM`). Lumen writes `{"type":"commonjs"}` into the temporary copy when the skill
-  has no `package.json` of its own (after the fingerprint check; the skill folder itself is untouched).
+  with `ERR_INVALID_PACKAGE_CONFIG` (`EPERM`). Lumen writes an empty `{}` `package.json` into the temporary copy when the
+  skill has none of its own (after the fingerprint check; the skill folder itself is untouched). Empty, so Node still
+  detects a program written with `import` by itself, as it does without the sandbox.
 - **TEMP** inside the container is its own private folder (`…\Packages\sandbox.{…}\AC\Temp`), whatever is passed.
-- **Availability** also asks `wxc-exec --probe`: it answers JSON with a `tier` when native ProcessContainer works. Run
-  once per `wxc-exec` file (path and time changed).
+- **Availability** also asks `wxc-exec --probe`: it answers JSON with a `tier` when native ProcessContainer works. A probe
+  that passed is kept per `wxc-exec` file (path and time changed); one that failed or was slow is tried again next time,
+  so a slow first start doesn't leave programs without the sandbox until Lumen restarts.
 - **Network rules take addresses only** (`to: [{ cidr }]`, optional `ports`), no host names. Ruling (S3): Lumen looks
   the skill's names up when the program starts and allows those addresses on TCP 80 and 443. Spike: with such a rule,
   name lookups work for every name (not only the allowed ones), connections to allowed addresses work, and others fail
@@ -280,8 +287,11 @@ Rulings beyond S1–S5:
   sandbox (Release 2's before/after listing still covers them).
 - **The editor** has an "Internet sites its programs may reach" field, because saving from the editor rewrites SKILL.md;
   without it a hand-written `network:` line would be lost on the next save.
-- **Python (S4):** the real interpreter behind `py.exe` is found with `py -3 -I -c "import sys; print(sys.executable)"`
-  and its folder is made readable. Store Python's `python.exe` is an app execution alias that `stat` can't open, so it
+- **Python (S4):** Lumen asks the Python it found (`py -3 -I` or `python -I`) for `sys.executable` and
+  `sys.base_prefix`; the sandbox runs that `python.exe` and makes both folders readable, so a virtual environment's
+  base install (its standard library) is there too. A Python whose executable or base install is under `WindowsApps` is
+  refused as Store Python. Only answers are kept: a Python that didn't answer, or was installed while Lumen runs, is asked
+  again next time. Store Python's `python.exe` is an app execution alias that `stat` can't open, so it
   is detected with `lstat`. Untested with a real python.org install: the development computer has only Store Python
   3.12, where the refusal was checked for real.
 

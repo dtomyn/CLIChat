@@ -44,7 +44,8 @@ const batchable = (d) => d?.status === 'pending' && d.kind !== 'foundry' && d.so
 // A request to run a program of the person's own skill (plan 32, Release 2). Drawn from what the server stored and the
 // skill folder's fingerprint now; Run sends that fingerprint back, so a skill changed meanwhile doesn't run.
 const ORIGIN = { written: 'yours', uploaded: 'uploaded', team: 'from your team\'s library' };
-// Release 3: whether it runs (or ran) in the MXC sandbox, from the server; the sites the skill may reach there.
+// Release 3: whether it runs (or ran) in the MXC sandbox, from the server (null when it was decided without running);
+// the sites the skill may reach there.
 function sandboxText(d) {
   const hosts = d.network || [];
   if (d.sandbox !== 'mxc') return 'Runs without a sandbox on this computer';
@@ -57,7 +58,7 @@ function scriptCard(id, d) {
   const inputs = (d.args || []).length ? d.args.map((a) => `<code>${esc(a)}</code>`).join(' ') : '<span class="ap-empty">none</span>';
   const facts = `<dl class="ap-script"><dt>Skill</dt><dd>${esc(d.skillTitle)} <span class="help-inline">(${esc(ORIGIN[d.origin] || 'yours')})</span></dd>
     <dt>Program</dt><dd><code>${esc(d.script)}</code></dd><dt>Inputs</dt><dd>${inputs}</dd>
-    <dt>Runs in</dt><dd>This chat's project folder</dd><dt>Protection</dt><dd class="ap-sandbox ${d.sandbox === 'mxc' ? 'on' : 'none'}">${esc(sandboxText(d))}</dd>${d.short ? `<dt>Fingerprint</dt><dd><code>${esc(d.short)}</code></dd>` : ''}</dl>`;
+    <dt>Runs in</dt><dd>This chat's project folder</dd>${d.sandbox ? `<dt>Protection</dt><dd class="ap-sandbox ${d.sandbox === 'mxc' ? 'on' : 'none'}">${esc(sandboxText(d))}</dd>` : ''}${d.short ? `<dt>Fingerprint</dt><dd><code>${esc(d.short)}</code></dd>` : ''}</dl>`;
   let body = '';
   if (pending && d.trusted === 'ok') {
     const risk = d.sandbox === 'mxc' ? 'This runs a program on your computer, in a sandbox: it can change files only in this chat\'s project folder.' : 'This runs a program on your computer with your permissions. It can read and change your files.';

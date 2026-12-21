@@ -34,13 +34,23 @@ test('available only on Windows 11 24H2 or later, with LUMEN_MXC_EXEC naming wxc
   await sandbox.status({ platform: 'win32', env: { LUMEN_MXC_EXEC: fakeExec }, release: WIN11, probe: counted });
   await sandbox.status({ platform: 'win32', env: { LUMEN_MXC_EXEC: fakeExec }, release: WIN11, probe: counted });
   assert.equal(probes, 1, 'the probe runs once per wxc-exec file');
+  sandbox.clearCache();
+  // A probe that failed (a slow first start) is tried again; once it passes it is kept.
+  let answers = [false, true], tries = 0;
+  const flaky = async () => { tries++; return answers.shift(); };
+  const args = { platform: 'win32', env: { LUMEN_MXC_EXEC: fakeExec }, release: WIN11, probe: flaky };
+  assert.equal((await sandbox.status(args)).sandbox, false);
+  await new Promise((r) => setImmediate(r));
+  assert.equal((await sandbox.status(args)).sandbox, true);
+  assert.equal((await sandbox.status(args)).sandbox, true);
+  assert.equal(tries, 2);
   assert.equal(sandbox.windowsBuild('10.0.26100'), 26100);
   assert.equal(sandbox.windowsBuild('garbage'), 0);
   sandbox.clearCache();
 });
 
 test('the request: only the project folder is writable, the network is denied, the clipboard and input injection are blocked', () => {
-  const r = sandbox.buildRequest({ command: 'C:\\Program Files\\nodejs\\node.exe', args: ['--preserve-symlinks-main', 'C:\\t\\copy\\scripts\\a.js', 'a b'], readDir: 'C:\\Program Files\\nodejs', copy: 'C:\\t\\copy', workspace: 'C:\\proj', env: ENV, timeoutMs: 120000 });
+  const r = sandbox.buildRequest({ command: 'C:\\Program Files\\nodejs\\node.exe', args: ['--preserve-symlinks-main', 'C:\\t\\copy\\scripts\\a.js', 'a b'], readDirs: ['C:\\Program Files\\nodejs'], copy: 'C:\\t\\copy', workspace: 'C:\\proj', env: ENV, timeoutMs: 120000 });
   assert.equal(r.version, '1.0.0');
   assert.equal(r.containment, 'processcontainer');
   assert.deepEqual(r.filesystem.readwritePaths, ['C:\\proj']);
@@ -99,27 +109,45 @@ test('Python: the Microsoft Store version is refused with a plain message; a pyt
   assert.equal(store.refuse, 'python-store');
   assert.match(sandbox.MESSAGES['python-store'], /Install Python from python\.org to run this skill's program safely/);
   assert.equal((await sandbox.interpreter('.py', 'x.py', [], { ...ENV, PATH: temp }, null)).refuse, 'python-missing');
-  const org = await sandbox.interpreter('.py', 'x.py', ['a'], env, { command: 'C:\\Python313\\python.exe', args: ['-I'] });
-  assert.deepEqual(org, { command: 'C:\\Python313\\python.exe', args: ['-I', 'x.py', 'a'], readDir: 'C:\\Python313' });
+  // python.org, also behind the py launcher: the real python.exe, and its folder readable.
+  const info = async (cmd) => (/py\.exe$/i.test(cmd) || /Python313/.test(cmd) ? { exe: 'C:\\Python313\\python.exe', dirs: ['C:\\Python313'] } : null);
+  const org = await sandbox.interpreter('.py', 'x.py', ['a'], env, { command: 'C:\\Windows\\py.exe', args: ['-3', '-I'] }, info);
+  assert.deepEqual(org, { command: 'C:\\Python313\\python.exe', args: ['-I', 'x.py', 'a'], readDirs: ['C:\\Python313'] });
+  // A virtual environment: its base install (the standard library) is readable too.
+  const venv = await sandbox.interpreter('.py', 'x.py', [], env, { command: 'C:\\proj\\venv\\Scripts\\python.exe', args: ['-I'] },
+    async () => ({ exe: 'C:\\proj\\venv\\Scripts\\python.exe', dirs: ['C:\\proj\\venv\\Scripts', 'C:\\Python313'] }));
+  assert.deepEqual(venv.readDirs, ['C:\\proj\\venv\\Scripts', 'C:\\Python313']);
+  // The launcher pointing at Store Python, or a venv built on it: refused the same way.
+  const viaStore = await sandbox.interpreter('.py', 'x.py', [], { ...ENV, PATH: temp }, { command: 'C:\\Windows\\py.exe', args: [] },
+    async () => ({ exe: 'C:\\v\\python.exe', dirs: ['C:\\v', 'C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.12'] }));
+  assert.equal(viaStore.refuse, 'python-store');
+  // A Python that doesn't answer is missing.
+  assert.equal((await sandbox.interpreter('.py', 'x.py', [], { ...ENV, PATH: temp }, { command: 'C:\\gone\\python.exe', args: [] }, async () => null)).refuse, 'python-missing');
   const node = await sandbox.interpreter('.js', 'x.js', [], env, null);
   assert.deepEqual(node.args.slice(0, 2), ['--preserve-symlinks-main', 'x.js']);
-  assert.equal(node.readDir, path.dirname(process.execPath));
+  assert.deepEqual(node.readDirs, [path.dirname(process.execPath)]);
 });
 
-// A stand-in for wxc-exec: records the request it got and answers as told.
-function fakeSpawn(answer) {
-  const seen = {};
+// A stand-in for wxc-exec: records the request it got and answers as told. `--dry-run` answers `dry` (passes by
+// default); the run answers `answer` after `answer.delay` ms, or never closes when `answer.hang`.
+function fakeSpawn(answer, dry = { code: 0 }) {
+  const seen = { calls: [] };
   const impl = (cmd, args, opts) => {
-    seen.cmd = cmd; seen.args = args; seen.opts = opts;
+    const isDry = args.includes('--dry-run');
+    seen.calls.push(args);
+    if (!isDry) { seen.cmd = cmd; seen.args = args; seen.opts = opts; }
     seen.request = JSON.parse(Buffer.from(opts.env.MXC_CONFIG_BASE64, 'base64').toString('utf8'));
+    const a = isDry ? dry : answer;
     const child = new EventEmitter();
     child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.pid = 0;
-    setImmediate(() => {
-      if (answer.stdout) child.stdout.write(answer.stdout);
-      if (answer.stderr) child.stderr.write(answer.stderr);
+    if (!isDry) seen.child = child;
+    const finish = () => {
+      if (a.stdout) child.stdout.write(a.stdout);
+      if (a.stderr) child.stderr.write(a.stderr);
       child.stdout.end(); child.stderr.end();
-      setImmediate(() => child.emit('close', answer.code));
-    });
+      setImmediate(() => child.emit('close', a.code));
+    };
+    if (!a.hang) setTimeout(finish, a.delay || 0);
     return child;
   };
   return { impl, seen };
@@ -134,6 +162,7 @@ test('run: wxc-exec is started directly with --config-env, the request off the c
   const p = plan();
   const r = await sandbox.run(p, { exec: fakeExec, spawnImpl: impl });
   assert.equal(seen.cmd, fakeExec);
+  assert.deepEqual(seen.calls, [['--config-env', '--dry-run'], ['--config-env']], 'MXC checks the request first, then runs it');
   assert.deepEqual(seen.args, ['--config-env']);
   assert.ok(!JSON.stringify(seen.args).includes('readwritePaths'));
   assert.ok(!Object.keys(seen.opts.env).some((k) => /^path$/i.test(k) && seen.opts.env[k].includes('Git')), 'wxc-exec gets a clean PATH');
@@ -144,25 +173,56 @@ test('run: wxc-exec is started directly with --config-env, the request off the c
   assert.match(r.output, /hello/);
   assert.match(r.output, /warn/);
   assert.equal(typeof r.ms, 'number');
-  assert.equal(fs.readFileSync(path.join(p.copy, 'package.json'), 'utf8').trim(), '{"type":"commonjs"}', 'Node stops looking for package.json at the copy');
+  assert.equal(fs.readFileSync(path.join(p.copy, 'package.json'), 'utf8').trim(), '{}', 'Node stops looking for package.json at the copy, without a module type');
 });
 
 test('run: MXC\'s time limit shows as timed out, without its JSON line', async () => {
-  const { impl } = fakeSpawn({ stdout: 'started\n', stderr: '{"error":{"code":"backend_error","message":"script timed out after 5000ms"}}\n', code: 4294967295 });
-  const r = await sandbox.run(plan(), { exec: fakeExec, spawnImpl: impl });
+  const { impl } = fakeSpawn({ stdout: 'started\n', stderr: '{"error":{"code":"backend_error","message":"script timed out after 1000ms"}}\n', code: 4294967295, delay: 1050 });
+  const r = await sandbox.run(plan({ timeoutMs: 1000 }), { exec: fakeExec, spawnImpl: impl });
   assert.equal(r.ok, true);
   assert.equal(r.timedOut, true);
   assert.equal(r.exitCode, null);
   assert.ok(!r.output.includes('backend_error'));
-  assert.match(r.output, /stopped after 5 seconds/);
+  assert.match(r.output, /stopped after 1 seconds/);
 });
 
-test('run: a request the sandbox refuses is a failure to start, in plain words', async () => {
-  const { impl } = fakeSpawn({ stderr: '{"error":{"code":"policy_validation","message":"The supplied process.env is missing LOCALAPPDATA."}}\n', code: 1 });
+test('run: a request the sandbox refuses (its dry run) is a failure to start, in plain words, and nothing runs', async () => {
+  const { impl, seen } = fakeSpawn({ stdout: 'ran', code: 0 }, { stderr: '{"error":{"code":"malformed_request","message":"Unsupported contract version."}}\n', code: 1 });
   const r = await sandbox.run(plan(), { exec: fakeExec, spawnImpl: impl });
   assert.equal(r.ok, false);
   assert.equal(r.reason, 'sandbox-failed');
-  assert.match(r.message, /^The sandbox couldn't start the program\./);
+  assert.equal(r.detail, 'malformed_request');
+  assert.match(r.message, /^The sandbox couldn't start the program\. Unsupported contract version\./);
+  assert.deepEqual(seen.calls, [['--config-env', '--dry-run']], 'the program never started');
+});
+
+test('run: a program that prints MXC\'s error line itself is still a run, not "didn\'t start" or "timed out"', async () => {
+  for (const line of ['{"error":{"code":"policy_validation","message":"x"}}', '{"error":{"code":"backend_error","message":"script timed out after 5000ms"}}']) {
+    const { impl } = fakeSpawn({ stderr: line + '\n', code: 1 });
+    const r = await sandbox.run(plan(), { exec: fakeExec, spawnImpl: impl });
+    assert.equal(r.ok, true, line);
+    assert.equal(r.timedOut, false, line);
+    assert.equal(r.exitCode, 1);
+    assert.ok(r.output.includes(line), 'its output is kept as it wrote it');
+  }
+});
+
+test('run: a crash code (0xC0000005) is kept, not shown as null', async () => {
+  const { impl } = fakeSpawn({ code: 3221225477 });
+  const r = await sandbox.run(plan(), { exec: fakeExec, spawnImpl: impl });
+  assert.equal(r.exitCode, 3221225477);
+});
+
+test('run: when wxc-exec hangs past the limit, Lumen ends it itself and says it timed out', async () => {
+  const { impl, seen } = fakeSpawn({ hang: true });
+  let stopped = 0;
+  const stopImpl = (child) => { stopped++; child.stdout.end(); child.stderr.end(); setImmediate(() => child.emit('close', null)); };
+  const r = await sandbox.run(plan({ timeoutMs: 50 }), { exec: fakeExec, spawnImpl: impl, stopImpl, graceMs: 50 });
+  assert.equal(stopped, 1);
+  assert.equal(r.ok, true);
+  assert.equal(r.timedOut, true);
+  assert.equal(r.exitCode, null);
+  assert.ok(seen.child);
 });
 
 test('run: hosts are resolved into the request, and a host that can\'t be found is named in the output', async () => {

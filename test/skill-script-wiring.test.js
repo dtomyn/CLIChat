@@ -206,6 +206,16 @@ test('the AI asks, the card shows it, Run runs it, records the files and the cha
   assert.ok(reply);
 });
 
+test('a run stored before Release 3 (no sandbox field) shows as run without a sandbox, whatever this computer has now', async () => {
+  makeSkill('my-tidy', TIDY);
+  const p = scriptProposals.stage('c-old', { skill: 'my-tidy', script: 'scripts/tidy.js', args: [] });
+  p.status = 'ran'; p.result = { exitCode: 0, output: 'did', files: [], message: 'Ran successfully.' };
+  scriptProposals.save(p);
+  assert.equal((await decisions.describe(p)).sandbox, 'none');
+  p.result.sandbox = 'mxc';
+  assert.equal((await decisions.describe(p)).sandbox, 'mxc');
+});
+
 test('Don\'t run tells the AI and starts nothing', async () => {
   makeSkill('my-tidy', TIDY);
   await request('/api/skills/my-tidy/programs', 'POST');
@@ -216,6 +226,7 @@ test('Don\'t run tells the AI and starts nothing', async () => {
   runs.length = 0;
   const r = await request(`/api/chat/${id}/approvals/${c.id}`, 'DELETE');
   assert.equal(r.data.status, 'not-run');
+  assert.equal(r.data.sandbox, null, 'a card decided without a run has no protection line');
   await idle(id);
   assert.equal(runs.length, 0);
   assert.equal(fs.existsSync(path.join(project, 'never.txt')), false);
