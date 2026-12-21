@@ -1,6 +1,6 @@
 # Plan 32: Add your own skills
 
-**Size:** large (two releases; three to four sessions)
+**Size:** large (two releases built; Release 3 proposed)
 **Files:**
 - Release 1: changes to `lib/skills.js`, `lib/server/chat.js` (size budget), `server.js` (route list), `tools/lumen-mcp.js` (`read_skill_file`), `tools/office-mcp.js` (`use_skill_template`), `lib/tool-labels.js`, `lib/backup.js`, `public/js/agents.js`, `public/js/main.js`, `public/app.css`; new `lib/user-skills.js`, `lib/server/routes/skills.js`, `public/js/skills.js`; new tests `test/user-skills.test.js`, `e2e/user-skills.spec.js`; new intent `intents/101-add-your-own-skills.md`; updates to `intents/15-build-an-agent.md`.
 - Release 2 (scripts): new `lib/skill-scripts.js`, `lib/skill-trust.js`; changes to `tools/lumen-mcp.js` (`run_skill_script`), `lib/tool-labels.js`, `lib/server/chat.js`, `lib/server/routes/chat.js`, `providers/claude-cli.js`, `providers/copilot-cli.js`, `lib/cli-bin.js` (tree kill), `public/js/ado-approvals.js`; new test `test/skill-scripts.test.js`; a widened check in `test/windows-powershell.test.js`.
@@ -198,15 +198,60 @@ Every request, decision and run is appended to `data/skill-script-audit.jsonl`: 
 11. **Wiring:** `run_skill_script`, the `ls-` prefix, the `runTurn` store, routes, both providers, notes and the follow-up turn, the D9 allowance. Tests: an unapproved or changed skill is refused, D9 resets on a hash change, no tool in scheduled or stage chats.
 12. **UI + e2e:** allow scripts, the approval card, the "Ran automatically" card; Playwright with the fake engine requesting a run.
 
-**Later:** M365 export of user skills (`lib/copilot-export.js`; the VS Code export was built with Release 2), "Start from a built-in skill", and the team library (`<library>/skills/<name>/`, read-only, the same cleaning and limits, scripts always approved per machine).
+**Later:** M365 export of user skills (`lib/copilot-export.js`; the VS Code export was built with Release 2), "Start from a built-in skill", the team library (`<library>/skills/<name>/`, read-only, the same cleaning and limits, scripts always approved per machine), and Release 3 below.
+
+## Release 3 (proposed): a sandbox under the approvals (Microsoft MXC)
+
+Approvals stay the control. This release adds a containment layer under them: when the computer supports it, an approved program runs inside a Microsoft eXecution Container ([microsoft/mxc](https://github.com/microsoft/mxc), MIT) instead of as a plain child process. Where MXC isn't available, Lumen runs programs as Release 2 does, and the card says which one the person is getting.
+
+### What a spike showed (2026-12-21, Windows 11 build 26300, SDK 1.3.0, no administrator rights)
+
+A throw-away test outside Lumen ran a Node and a PowerShell script with the request Release 2 already builds.
+
+| Check | Node | PowerShell |
+|---|---|---|
+| Write in the project folder | allowed | allowed |
+| Read or write a file elsewhere in the user folder | blocked | blocked |
+| Internet | blocked (name lookup fails) | blocked |
+| Time limit ends child programs too | yes (a grandchild writing every 100 ms stopped at the limit) | not checked |
+| Startup overhead | about 0.2 s | about 1.4 s |
+
+Settings it needed:
+- `ui: { disable: false, clipboard: 'none', allowInputInjection: false }`. With UI fully disabled (the default), Node and PowerShell fail to start (exit `0xC0000142`, denial `ConvertToGui`). Clipboard and input injection stay blocked.
+- Node needs `--preserve-symlinks-main`; otherwise it fails resolving the script's path through parent folders it may not read (`EPERM lstat C:\Users\<name>\AppData`).
+- `readonlyPaths` includes the interpreter's own folder (Node's; `System32` is already readable) and the skill's temp copy; `readwritePaths` is the project folder only; `network.egress.default: 'deny'`; `environment` is Release 2's allow-list.
+
+What didn't work or costs something:
+- **Microsoft Store Python cannot run**: MXC refuses packaged (MSIX) apps. A python.org install is needed. It hasn't been tested yet. Until it is, `.py` programs keep Release 2's behaviour.
+- **The npm SDK** (`@microsoft/mxc-sdk`) needs Node 24+ (Lumen supports 18+), is about 125 MB unpacked, is ESM only, and brings native add-ons (`koffi`, `node-pty`).
+- **Telemetry:** on Windows, four "Required" diagnostic events are sent and can't be turned off by the caller.
+- The SDK finds `whoami` on `PATH`; a `PATH` where Git's `whoami` comes first breaks it. Lumen passes a clean `PATH`.
+- **Windows 11 only** (24H2 and later). Windows 10 is not listed.
+
+### Decisions to make before building
+
+| # | Question | Recommendation |
+|---|---|---|
+| S1 | SDK package or the bundled `wxc-exec.exe`? | **`wxc-exec.exe` with a JSON request**, started with `execFile` (never `cmd.exe`). Keeps Node 18+ and adds no npm dependency. Lumen ships the program for x64 and arm64, or finds it on the computer; either way it needs the owner's OK (it is a new third-party binary). |
+| S2 | Sandbox on by default? | **On where available, with the fallback labelled.** The card says "Runs in a sandbox: only your project folder, no internet" or "Runs without a sandbox on this computer". |
+| S3 | Network | **Blocked.** A skill that needs the internet asks for it in its front matter (`network: [hosts]`). The person approves those hosts with the skill, and they're part of the folder fingerprint. |
+| S4 | Python | **Sandboxed only with a python.org install**; Store Python is refused in the sandbox with a plain message ("Install Python from python.org to run this skill's program safely"). |
+| S5 | Telemetry | Owner's call. Say so in the intent and the editor. If that's not acceptable, don't build this release. |
+
+### Tasks (after S1–S5 are decided)
+1. `lib/skill-sandbox.js`: detect support (`wxc-exec` present, Windows 11 build), build the request from Release 2's run plan, run it with a timeout, and map the results. Tests: the request has only the project folder writable, the network denied and the clipboard blocked; Store Python is refused; it falls back when unsupported.
+2. `lib/skill-scripts.js` uses it when available. Its audit line records `sandbox: mxc | none`.
+3. The card and editor show which one is in use. The intent (101) is updated.
+4. e2e: a real sandboxed run, skipped where MXC isn't available; it proves a write outside the project folder fails.
 
 ## Out of scope
 - Giving the AI a general shell, at any access level.
 - User skills that bring their own MCP servers.
 - Loading the engines' own skill folders (`~/.claude/skills`, Copilot skills).
 - Editing built-in skills in place.
-- A real sandbox for scripts (Windows Sandbox, AppContainer). Worth looking at later; the approvals are the control for now, and the plan says so to the person.
+- A sandbox that replaces approvals. Release 3 (MXC) adds one under them; Windows Sandbox and VM-based isolation stay out.
 
 ## Open questions for the owner
 - D5–D7 confirmed as built (2026-12-21).
 - Release 2's design note (Task 8) approved (2026-12-21); Release 2 built. VS Code export of your skills built with it.
+- Release 3 (MXC sandbox): S1–S5 are open. S1 (shipping `wxc-exec.exe`) and S5 (telemetry) need the owner.
