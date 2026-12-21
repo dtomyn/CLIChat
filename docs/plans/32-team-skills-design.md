@@ -1,6 +1,6 @@
 # Plan 32, Later: skills in the team library (design)
 
-Status: design, 2026-12-21. Builds on plan 32 (`32-user-skills.md`, intent 101) and the team library (intent 80,
+Status: built, 2026-12-21 (intents 80 and 101 describe it as implemented). Builds on plan 32 (`32-user-skills.md`, intent 101) and the team library (intent 80,
 `lib/team-library.js`).
 
 ## Intent and why
