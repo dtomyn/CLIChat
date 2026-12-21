@@ -10,7 +10,7 @@ async function openAdvanced(page) {
     await page.locator('#settingsBtn').click();
     await expect(page.locator('#sBackup')).toBeAttached({ timeout: 1500 });
   }).toPass({ timeout: 15_000 });
-  await page.locator('details.advanced summary').click();
+  await page.locator('details.advanced:has(#sBackup) summary').click();
   await expect(page.locator('#sBackup')).toBeVisible();
 }
 

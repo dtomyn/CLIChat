@@ -68,7 +68,7 @@ test('81 · Restore defaults keeps the agents the user created unless the box is
     await page.locator('#settingsBtn').click();
     await expect(page.locator('#sReset')).toBeAttached({ timeout: 1500 });
   }).toPass({ timeout: 15_000 });
-  await page.locator('details.advanced summary').click();
+  await page.locator('details.advanced:has(#sReset) summary').click();
   await page.locator('#sReset').click();
   const dialog = page.locator('.modal', { hasText: 'Restore defaults?' });
   await expect(dialog).toContainText('Ones you created are kept.');
