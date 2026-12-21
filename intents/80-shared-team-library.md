@@ -21,6 +21,7 @@ everyone's Lumen reads, so that a good prompt written by one person is there for
 | **Browse** (Team library) | Opens the folder picker; the chosen folder is saved at once (`settings.teamLibrary`) and read. |
 | **Clear** | Removes the team library: shared items leave the lists at once. |
 | **Refresh** | Reads the folder again now; toast "Team library read again." |
+| **Share with my team** (an agent that uses skills of mine) | The confirmation also lists those skills as ticked boxes ("Share these skills of yours too"). Each ticked skill is shared first and named `team-<name>` in the agent's file; an unticked or not-shared one is left out of it. When a skill's name is already in the library, it is not shared and is left out; Lumen says who shared it and when and offers a **Replace** box (off) before sharing again. Source: `share` in lib/team-library.js, `shareWithTeam` in public/js/team-library.js. |
 | **Share with my team** | A confirmation that names the folder ("Lumen saves a copy of this prompt in your team library folder, <folder>. Everyone who can open that folder will see it. To take it out later, delete its file there."), then writes one file. |
 | **Replace** (when a file for the item is there already) | "Replace the shared copy?": "<name> already shared “<item>” in the team library on <date>. Replace it with yours?" **Cancel** writes nothing. |
 | **Make my own copy** | Saves the shared item as one of mine (new id, no shared marks), where it can be edited; toast "Your own copy of “<name>” is saved. You can change it now." |

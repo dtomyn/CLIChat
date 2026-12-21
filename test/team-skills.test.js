@@ -176,3 +176,63 @@ test('a team skill counts toward the chat\'s size budget', () => {
   assert.match(userSkills.budgetProblem([big]), /too long together/);
   assert.equal(userSkills.budgetProblem([{ ...big, source: 'builtin' }]), null);
 });
+
+// ---------- Share an agent with the skills of yours it uses ----------
+
+const team = require('../lib/team-library');
+const teamSkills = require('../lib/team-skills');
+let libN = 0;
+function useLibrary() {
+  const dir = path.join(temp, `library ${++libN}`);
+  fs.mkdirSync(path.join(dir, 'skills'), { recursive: true });
+  store.settings.set({ teamLibrary: dir });
+  return dir;
+}
+function myAgentWith(id, skillIds) {
+  for (const s of skillIds.filter((x) => x.startsWith('my-'))) {
+    put(path.join(userSkills.skillsDir(), s), 'SKILL.md', `---\ntitle: ${s}\n---\n\nBody of ${s}\n`);
+  }
+  userSkills.clearCache();
+  return store.assistants.upsert({ id, name: id, instructions: 'Help.', skills: skillIds });
+}
+const written = (dir, id) => JSON.parse(fs.readFileSync(path.join(dir, 'agents', `${id}.json`), 'utf8'));
+
+test('sharing an agent shares the chosen skills of yours and names them team-…', async () => {
+  const dir = useLibrary();
+  const agent = myAgentWith('agent-one', ['excel', 'my-a', 'my-b']);
+  const r = await team.share('assistants', agent, { skills: [{ id: 'my-a' }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.skills, [{ id: 'my-a', shared: true }]);
+  assert.deepEqual(written(dir, 'agent-one').skills, ['excel', 'team-a'], 'my-b was not chosen: dropped');
+  assert.ok(fs.existsSync(path.join(dir, 'skills', 'a', 'SKILL.md')));
+  assert.ok(!fs.existsSync(path.join(dir, 'skills', 'b')));
+  await team.refresh();
+});
+
+test('an agent skill whose name is taken is dropped unless replaced', async () => {
+  const dir = useLibrary();
+  put(path.join(dir, 'skills', 'a'), 'SKILL.md', '---\ntitle: Someone else\n---\n\nTheirs\n');
+  put(path.join(dir, 'skills', 'a'), '.shared.json', JSON.stringify({ sharedBy: 'Priya', sharedAt: '2026-12-03T10:00:00.000Z', files: {} }));
+  const agent = myAgentWith('agent-two', ['excel', 'my-a']);
+  const r = await team.share('assistants', agent, { skills: [{ id: 'my-a' }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.skills[0].shared, false);
+  assert.equal(r.skills[0].exists.sharedBy, 'Priya');
+  assert.deepEqual(written(dir, 'agent-two').skills, ['excel'], 'never linked by name to someone else\'s skill');
+  assert.match(fs.readFileSync(path.join(dir, 'skills', 'a', 'SKILL.md'), 'utf8'), /Theirs/);
+  const again = await team.share('assistants', agent, { replace: true, skills: [{ id: 'my-a', replace: true }] });
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.deepEqual(again.skills, [{ id: 'my-a', shared: true }]);
+  assert.deepEqual(written(dir, 'agent-two').skills, ['excel', 'team-a']);
+  assert.match(fs.readFileSync(path.join(dir, 'skills', 'a', 'SKILL.md'), 'utf8'), /Body of my-a/);
+});
+
+test('an agent already in the library shares none of its skills either', async () => {
+  const dir = useLibrary();
+  fs.mkdirSync(path.join(dir, 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'agents', 'agent-three.json'), JSON.stringify({ name: 'Old', sharedBy: 'Priya', sharedAt: '2026-12-03T10:00:00.000Z' }));
+  const agent = myAgentWith('agent-three', ['my-c']);
+  const r = await team.share('assistants', agent, { skills: [{ id: 'my-c' }] });
+  assert.equal(r.status, 409);
+  assert.ok(!fs.existsSync(path.join(dir, 'skills', 'c')), 'nothing written');
+});

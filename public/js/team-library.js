@@ -48,25 +48,45 @@ async function makeOwnCopy(kind, item, { redraw = true } = {}) {
 // say who shared it and when, and ask before replacing it.
 function shareWithTeam(kind, item, { redraw = true } = {}) {
   if (!teamReady()) { toast('Choose a team library folder in Settings first.', 'alert'); return; }
-  const send = async (replace) => {
+  // An agent also offers the skills of yours it uses: each one ticked is shared with it (an agent is never linked to a
+  // skill that stays only on this computer). A skill whose name the library already has is left out of the agent, and
+  // the person is asked once whether to replace it.
+  const mySkills = kind === 'assistants' ? (item.skills || []).filter((id) => /^my-/.test(id)).map((id) => ({ id, title: S.skills.find((s) => s.id === id)?.title || id })) : [];
+  const tickedIn = (el) => [...el.querySelectorAll('[data-share-skill]')].filter((c) => c.checked)
+    .map((c) => ({ id: c.dataset.shareSkill, replace: !!el.querySelector(`[data-replace-skill="${CSS.escape(c.dataset.shareSkill)}"]`)?.checked }));
+  const skillRow = (s, x) => `<div class="team-skill-row"><label><input type="checkbox" data-share-skill="${esc(s.id)}" checked> ${esc(s.title)}</label>${x ? `<p class="help">Already in the library, shared by ${esc(x.sharedBy || 'someone')}${x.sharedAt ? ` on ${esc(day(x.sharedAt))}` : ''}. <label><input type="checkbox" data-replace-skill="${esc(s.id)}"> Replace it with mine</label></p>` : ''}</div>`;
+  const send = async (replace, skills = [], again = false) => {
     try {
-      const r = await api('/api/team-library/share', { method: 'POST', body: { kind, id: item.id, replace } });
+      const r = await api('/api/team-library/share', { method: 'POST', body: { kind, id: item.id, replace, ...(mySkills.length ? { skills } : {}) } });
       toast(`Shared “${itemName(item)}” with your team (${r.file}).`, 'check', { ms: 5000 });
       reloadShared({ redraw }).catch(() => {});
+      const out = (r.skills || []).filter((x) => !x.shared);
+      for (const x of out.filter((y) => !y.exists)) toast(x.error || 'A skill could not be shared.', 'alert', { ms: 6000 });
+      const taken = out.filter((x) => x.exists);
+      if (taken.length && !again) {
+        const done = (r.skills || []).filter((x) => x.shared).map((x) => ({ id: x.id, replace: true })); // ours from a moment ago
+        const m = modal({
+          title: 'Some skills are already in the library', className: 'team-share team-share-skills',
+          sub: 'The agent was shared without them, because the library already has a skill with the same name. To put yours there instead, tick Replace and share again.',
+          body: taken.map((x) => skillRow(mySkills.find((s) => s.id === x.id) || { id: x.id, title: x.id }, x.exists)).join(''),
+          actions: [{ label: 'Leave them out' }, { label: 'Share again', primary: true, run: () => send(true, [...done, ...tickedIn(m.el)], true) }],
+        });
+      }
     } catch (e) {
       if (e.status !== 409 || !e.data?.exists) { toast(e.message, 'alert', { ms: 6000 }); return; }
       const x = e.data.exists;
       modal({
         title: 'Replace the shared copy?', className: 'team-replace',
         sub: `${x.sharedBy || 'Someone'} already shared ${x.name ? `“${x.name}”` : `this ${NOUN[kind]}`} in the team library${x.sharedAt ? ` on ${day(x.sharedAt)}` : ''}. Replace it with yours? Everyone who uses the library will get your version.`,
-        actions: [{ label: 'Cancel' }, { label: 'Replace', primary: true, run: () => send(true) }],
+        actions: [{ label: 'Cancel' }, { label: 'Replace', primary: true, run: () => send(true, skills) }],
       });
     }
   };
-  modal({
+  const shareModal = modal({
     title: `Share “${itemName(item)}” with your team?`, className: 'team-share',
     sub: `Lumen saves a copy of this ${NOUN[kind]} in your team library folder, ${S.settings.teamLibrary}. Everyone who can open that folder will see it. To take it out later, ${REMOVE_HINT[kind] || 'delete its file there'}.`,
-    actions: [{ label: 'Cancel' }, { label: 'Share', primary: true, run: () => send(false) }],
+    body: mySkills.length ? `<p class="help">Share these skills of yours too</p>${mySkills.map((s) => skillRow(s)).join('')}` : '',
+    actions: [{ label: 'Cancel' }, { label: 'Share', primary: true, run: () => send(false, tickedIn(shareModal.el)) }],
   });
 }
 
