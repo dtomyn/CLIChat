@@ -47,8 +47,8 @@ test('every place Lumen starts Windows PowerShell gives it its own module path',
   for (const f of files) {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
     const started = (src.match(/\b(?:execFile|execFileSync|spawn|spawnSync)\(\s*'powershell\.exe'/g) || []).length;
-    const cleaned = (src.match(/\benv: windowsPowerShellEnv\(\)/g) || []).length;
-    assert.equal(cleaned, started, `${f}: ${started} launch(es) of powershell.exe, ${cleaned} with env: windowsPowerShellEnv()`);
+    const cleaned = (src.match(/\benv: windowsPowerShellEnv\([^)]*\)/g) || []).length;
+    assert.equal(cleaned, started, `${f}: ${started} launch(es) of powershell.exe, ${cleaned} with env: windowsPowerShellEnv(…)`);
     launches += started;
   }
   assert.ok(launches >= 4, `expected the known launches (secrets, Excel, Project, Work IQ), found ${launches}`);

@@ -22,6 +22,8 @@ function modal({ title, sub, body = '', actions = [], wide = false, className = 
     wrap.remove(); document.removeEventListener('keydown', onKey);
     // Back to where the person was, unless that is gone or behind another dialog that is still open.
     if (prev?.isConnected && (!root.children.length || root.lastElementChild.contains(prev))) prev.focus?.({ preventScroll: true });
+    // That place went with a dialog that closed first: stay in the dialog still on top rather than drop to the page.
+    else if (root.children.length && !root.lastElementChild.contains(document.activeElement)) $('.modal', root.lastElementChild)?.focus({ preventScroll: true });
   };
   const onKey = (e) => { if (e.key === 'Escape' && dismissable && root.lastElementChild === wrap) close(); };
   document.addEventListener('keydown', onKey);

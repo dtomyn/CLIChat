@@ -10,10 +10,13 @@ import { modal } from './modal.js';
 import { currentWorkspace } from './composer.js';
 import { lumenOnlyBadge } from './home.js';
 import { rerenderCurrent } from './chat-actions.js';
+import { draftSkillsNote, looksLikePrompt, orderSkills, skillMatches } from './agent-check.js';
+import { openPromptEditor } from './prompt-lab.js';
 import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
 import { makeOwnCopy, newSharedNote, shareWithTeam, sharedBadge, teamReady } from './team-library.js';
+import { openSkillEditor, openSkillsList, skillOriginChip, uploadSkill } from './skills.js';
 
 // Agents page tabs: All, one per category in use, My agents, Shared (the team library's, intent 80), and Microsoft Foundry
 // (always there, so the Contoso agents can be found).
@@ -44,7 +47,7 @@ function renderAssistantsPage() {
     <div class="page"><div class="page-inner">
       <div class="page-head">
         <div><h1>Agents</h1><p>Agents are helpers with their own expertise and instructions, the same idea as agents in Microsoft 365 Copilot. Pick one to start a chat, or create your own in under a minute.</p></div>
-        <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn soft" data-export-engineering title="Save the developer, test automation and pipeline packs into a code repository for VS Code">${icon('code')}Engineering packs</button><button class="btn soft" data-export-all title="Save every agent in a form Microsoft 365 Copilot can use">${icon('external')}Export all to Copilot</button><button class="btn grad" data-new-assistant>${icon('plus')}Create agent</button></div>
+        <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn soft" data-export-engineering title="Save the developer, test automation and pipeline packs into a code repository for VS Code">${icon('code')}Engineering packs</button><button class="btn soft" data-export-all title="Save every agent in a form Microsoft 365 Copilot can use">${icon('external')}Export all to Copilot</button><button class="btn soft" data-my-skills title="Skills you wrote or uploaded: your team's steps, checklists and templates">${icon('spark')}Your skills</button><button class="btn grad" data-new-assistant>${icon('plus')}Create agent</button></div>
       </div>
       <div class="agent-toolbar">
         <div class="search-wrap agent-search">${icon('search')}<input id="agentSearch" type="search" placeholder="Search agents by name, what they do or skill" autocomplete="off" aria-label="Search agents" value="${esc(S.agentSearch || '')}"></div>
@@ -91,12 +94,13 @@ function renderAssistantsPage() {
   filterAgentCards();
   setTimeout(() => { if (pageMayFocus()) search.focus(); }, 50);
   $('#view').firstElementChild.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant]'); if (!t) return;
+    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant],[data-my-skills]'); if (!t) return;
     if (t.dataset.builtinUpdate) openBuiltinUpdate('assistants', assistantById(t.dataset.builtinUpdate), reloadAssistants);
     else if (t.dataset.agentTab) { S.agentTab = t.dataset.agentTab; renderAssistantsPage(); }
     else if ('openSettings' in t.dataset) openSettings('foundry');
     else if ('exportAll' in t.dataset) exportToCopilot(null, t);
     else if ('exportEngineering' in t.dataset) exportEngineeringPacks();
+    else if ('mySkills' in t.dataset) openSkillsList();
     else if ('newAssistant' in t.dataset) openAssistantBuilder();
     else if (t.dataset.chatWith) { S.draft.assistantId = t.dataset.chatWith; S.draft.access = assistantById(t.dataset.chatWith).access || null; go(''); }
     else if (t.dataset.editAssistant) openAssistantBuilder(assistantById(t.dataset.editAssistant));
@@ -254,6 +258,19 @@ function openAssistantBuilder(existing) {
       ${skillChips(a)}
       <div class="starter-list">${a.starters.filter(Boolean).slice(0, 3).map((s) => `<div class="starter" style="font-size:12.5px;padding:8px 10px">${esc(s)}</div>`).join('')}</div>
     </div>`;
+  // Capabilities: compact rows, switched-on first. Re-ordered when the form opens and after Draft it, never on a click,
+  // so a row doesn't move under the pointer.
+  // Only installed skills count: an agent can still name one that was removed.
+  const skillsOn = () => a.skills.filter((id) => S.skills.some((s) => s.id === id)).length;
+  const skillsCountText = () => `· ${skillsOn()} on`;
+  const skillRowsHTML = () => orderSkills(S.skills, a.skills).map((s) => {
+    const on = a.skills.includes(s.id);
+    return `<button type="button" class="option-card skill-toggle compact ${on ? 'active' : ''}" data-toggle-skill="${esc(s.id)}" aria-pressed="${on}">
+      <span class="oc-icon">${esc(s.emoji)}</span>
+      <span class="oc-text"><span class="oc-title">${esc(s.title)}${skillOriginChip(s)}</span><span class="oc-desc" title="${esc(s.description || '')}">${esc(s.description || '')}</span></span>
+      <span class="switch"></span>
+    </button>`;
+  }).join('');
   const m = modal({
     title: existing ? `Customize ${existing.name}` : 'Create an agent', sub: existing ? 'Change how this agent looks and behaves.' : 'The same fields as Agent Builder in Microsoft 365 Copilot, so it exports cleanly later.', wide: true,
     body: `<div class="builder">
@@ -262,25 +279,23 @@ function openAssistantBuilder(existing) {
           <div class="label">${icon('wand')} Describe: tell Lumen what you need and it fills in the rest</div>
           <div class="magic-row"><input class="input" id="magicInput" placeholder="e.g. Helps me write clear test plans for our HR system" aria-label="Describe the agent you need"><button class="btn grad" id="magicBtn">${icon('spark')}Draft it</button></div>
         </div><div class="divider-text">or configure it yourself</div>`}
-        <div class="row">
-          <div class="field" style="flex:2"><label for="fName">Name</label><input class="input" id="fName" value="${esc(a.name)}" placeholder="e.g. Test Plan Pro" maxlength="40"></div>
-          <div class="field"><label>Color</label><div class="chip-list" id="fColors" style="padding-top:4px">${COLORS.map((c) => `<button class="color-opt ${c === a.color ? 'active' : ''}" data-color="${c}" data-set-color="${c}" title="${c}"></button>`).join('')}</div></div>
-        </div>
-        <div class="field"><label>Icon</label><div class="emoji-grid" id="fEmojis">${EMOJIS.map((e) => `<button class="emoji-opt ${e === a.emoji ? 'active' : ''}" data-set-emoji="${e}">${e}</button>`).join('')}</div></div>
+        <div class="field"><label for="fName">Name</label><input class="input" id="fName" value="${esc(a.name)}" placeholder="e.g. Test Plan Pro" maxlength="40"></div>
         <div class="field"><label for="fTagline">Description</label><input class="input" id="fTagline" value="${esc(a.tagline)}" placeholder="What does it help with? One short line" maxlength="80"></div>
-        <div class="field"><label for="fCategory">Category</label><select class="select" id="fCategory">${[MY_AGENTS, ...AGENT_CATEGORIES, ...(a.category && a.category !== MY_AGENTS && !AGENT_CATEGORIES.includes(a.category) ? [a.category] : [])].map((c) => `<option value="${esc(c)}" ${c === (a.category || MY_AGENTS) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><div class="help">Where it appears on the Agents page.</div></div>
         <div class="field"><label for="fInstr">Instructions</label><textarea class="textarea" id="fInstr" rows="6" placeholder="Describe its expertise, tone and the format you like. e.g. You are a QA lead. Write test cases as tables with steps, expected result and priority. Keep language simple.">${esc(a.instructions)}</textarea><div class="help">Write it like you'd brief a new colleague. Plain English is perfect.</div></div>
+        ${S.skills.length ? `<div class="field"><label>Capabilities <span class="skills-count" id="fSkillsCount" ${skillsOn() ? '' : 'hidden'}>${skillsCountText()}</span> ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
+          <div class="help">Switch on what this agent should be able to work with.</div>
+          <div class="help draft-note" id="fSkillsNote" hidden></div>
+          ${S.skills.length > 10 ? '<input class="input skill-search" id="fSkillSearch" type="search" placeholder="Search capabilities" aria-label="Search capabilities">' : ''}
+          <div class="option-cards skill-list" id="fSkills">${skillRowsHTML()}</div>
+          <div class="help" id="fSkillsEmpty" role="status" hidden>No capabilities match.</div>
+          <div class="help skill-add-row"><button type="button" class="link" id="fAddSkill">${icon('plus')}Add a skill</button><button type="button" class="link" id="fUploadSkill">${icon('upload')}Upload a skill</button></div></div>` : ''}
+        <div class="field"><label>File access</label>
+          <div class="seg" id="fAccess" role="group" aria-label="File access">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
+        </div>
         <div class="field"><label>Starter prompts <span style="color:var(--muted);font-weight:400">(shown as suggestions)</span></label>${a.starters.slice(0, 3).map((s, i) => `<input class="input" data-starter-i="${i}" value="${esc(s)}" placeholder="Example ${i + 1}" aria-label="Starter prompt ${i + 1}" style="margin-bottom:8px">`).join('')}</div>
-        ${S.skills.length ? `<div class="field"><label>Capabilities ${lumenOnlyBadge('These skills use Lumen’s local document tools and won’t carry over to Microsoft 365 Copilot.')}</label>
-          <div class="option-cards" id="fSkills">${S.skills.map((s) => `
-            <button type="button" class="option-card skill-toggle ${a.skills.includes(s.id) ? 'active' : ''}" data-toggle-skill="${s.id}">
-              <span class="oc-icon">${esc(s.emoji)}</span>
-              <span class="oc-text"><span class="oc-title">${esc(s.title)}</span><span class="oc-desc">${esc(s.description)}</span></span>
-              <span class="switch"></span>
-            </button>`).join('')}</div></div>` : ''}
-        <details class="advanced"><summary>${icon('shield')} File access</summary>
-          <div class="seg" id="fAccess">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
-        </details>
+        <div class="field"><label>Icon</label><div class="emoji-grid" id="fEmojis">${EMOJIS.map((e) => `<button class="emoji-opt ${e === a.emoji ? 'active' : ''}" data-set-emoji="${e}">${e}</button>`).join('')}</div></div>
+        <div class="field"><label>Color</label><div class="chip-list" id="fColors" style="padding-top:4px">${COLORS.map((c) => `<button class="color-opt ${c === a.color ? 'active' : ''}" data-color="${c}" data-set-color="${c}" title="${c}"></button>`).join('')}</div></div>
+        <div class="field"><label for="fCategory">Category</label><select class="select" id="fCategory">${[MY_AGENTS, ...AGENT_CATEGORIES, ...(a.category && a.category !== MY_AGENTS && !AGENT_CATEGORIES.includes(a.category) ? [a.category] : [])].map((c) => `<option value="${esc(c)}" ${c === (a.category || MY_AGENTS) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><div class="help">Where it appears on the Agents page.</div></div>
       </div>
       <div class="preview-pane" id="previewPane">${preview()}</div>
     </div>`,
@@ -288,28 +303,61 @@ function openAssistantBuilder(existing) {
     actions: [{ label: 'Cancel' }, { label: existing ? 'Save changes' : 'Create agent', grad: true, run: async () => {
       collect();
       if (!a.name.trim()) { toast('Give your agent a name', 'alert'); $('#fName').focus(); return false; }
-      if (!a.instructions.trim()) a.instructions = `You are ${a.name}, a helpful assistant. ${a.tagline}`;
-      a.starters = a.starters.filter((s) => s.trim());
-      const { builtin, customized, updateAvailable, ...body } = a;
-      const saved = existing ? await api(`/api/assistants/${existing.id}`, { method: 'PUT', body }) : await api('/api/assistants', { method: 'POST', body });
-      await reloadAssistants();
-      toast(existing ? 'Changes saved' : `${saved.name} is ready!`, 'spark');
-      if (!existing) { S.draft.assistantId = saved.id; S.draft.access = saved.access || null; go(''); }
+      // A new agent that is really a one-off task: suggest a prompt, but let them make the agent anyway.
+      if (!existing && looksLikePrompt(a)) {
+        modal({ title: 'This looks like a one-off prompt', sub: 'Prompts are quicker to reuse from the prompt gallery. You can still make it an agent.',
+          actions: [{ label: 'Create agent anyway', run: async () => { await save(); m.close(); } },
+            { label: 'Save as a prompt instead', primary: true, run: () => { openPromptEditor(null, { title: a.name.trim(), text: a.instructions.trim(), agentId: 'lumen' }, () => m.close()); } }] });
+        return false;
+      }
+      await save();
     } }],
   });
+  const save = async () => {
+    if (!a.instructions.trim()) a.instructions = `You are ${a.name}, a helpful assistant. ${a.tagline}`;
+    a.starters = a.starters.filter((s) => s.trim());
+    const { builtin, customized, updateAvailable, ...body } = a;
+    const saved = existing ? await api(`/api/assistants/${existing.id}`, { method: 'PUT', body }) : await api('/api/assistants', { method: 'POST', body });
+    await reloadAssistants();
+    toast(existing ? 'Changes saved' : `${saved.name} is ready!`, 'spark');
+    if (!existing) { S.draft.assistantId = saved.id; S.draft.access = saved.access || null; go(''); }
+  };
   const el = m.el;
   const collect = () => {
     a.category = $('#fCategory', el).value; a.name = $('#fName', el).value; a.tagline = $('#fTagline', el).value; a.instructions = $('#fInstr', el).value;
     $$('[data-starter-i]', el).forEach((i) => { a.starters[+i.dataset.starterI] = i.value; });
   };
   const refresh = () => { collect(); $('#previewPane', el).innerHTML = preview(); };
-  el.addEventListener('input', refresh);
+  // Capabilities count, and the search box hiding rows that don't match.
+  const updateSkillsCount = () => { const c = $('#fSkillsCount', el); if (c) { c.textContent = skillsCountText(); c.hidden = !skillsOn(); } };
+  const filterSkills = () => {
+    const q = $('#fSkillSearch', el)?.value || '';
+    let shown = 0;
+    $$('[data-toggle-skill]', el).forEach((b) => { const ok = skillMatches(S.skills.find((s) => s.id === b.dataset.toggleSkill), q); b.hidden = !ok; shown += ok; });
+    const empty = $('#fSkillsEmpty', el); if (empty) empty.hidden = shown > 0;
+  };
+  el.addEventListener('input', (e) => { if (e.target.id === 'fSkillSearch') filterSkills(); else refresh(); });
+  // Escape in the search box with text in it clears the search instead of closing the form.
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && e.target.id === 'fSkillSearch' && e.target.value) { e.stopPropagation(); e.preventDefault(); e.target.value = ''; filterSkills(); }
+  });
   el.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-set-color],[data-set-emoji],[data-set-access],[data-toggle-skill],#magicBtn'); if (!t) return;
-    if (t.dataset.toggleSkill) {
+    const t = e.target.closest('[data-set-color],[data-set-emoji],[data-set-access],[data-toggle-skill],#magicBtn,#fAddSkill,#fUploadSkill'); if (!t) return;
+    if (t.id === 'fAddSkill' || t.id === 'fUploadSkill') {
+      // A skill added from here is switched on for this agent and listed first.
+      const onSaved = (saved) => {
+        if (saved?.id && !a.skills.includes(saved.id)) a.skills = [...a.skills, saved.id];
+        a.skills = a.skills.filter((id) => S.skills.some((x) => x.id === id) || !id.startsWith('my-'));
+        const rows = $('#fSkills', el); if (rows) { rows.innerHTML = skillRowsHTML(); filterSkills(); }
+        updateSkillsCount(); refresh();
+      };
+      if (t.id === 'fAddSkill') openSkillEditor(null, { onSaved }); else uploadSkill({ onSaved });
+    } else if (t.dataset.toggleSkill) {
       const id = t.dataset.toggleSkill;
       a.skills = a.skills.includes(id) ? a.skills.filter((x) => x !== id) : [...a.skills, id];
       t.classList.toggle('active', a.skills.includes(id));
+      t.setAttribute('aria-pressed', String(a.skills.includes(id)));
+      updateSkillsCount();
       refresh();
     } else if (t.dataset.setColor) { a.color = t.dataset.setColor; $$('.color-opt', el).forEach((b) => b.classList.toggle('active', b === t)); }
     else if (t.dataset.setEmoji) { a.emoji = t.dataset.setEmoji; $$('.emoji-opt', el).forEach((b) => b.classList.toggle('active', b === t)); }
@@ -322,7 +370,16 @@ function openAssistantBuilder(existing) {
         const d = await api('/api/assistants/draft', { method: 'POST', body: { description: desc } });
         $('#fName', el).value = d.name || ''; $('#fTagline', el).value = d.tagline || ''; $('#fInstr', el).value = d.instructions || '';
         (d.starters || []).slice(0, 3).forEach((s, i) => { const inp = $(`[data-starter-i="${i}"]`, el); if (inp) inp.value = s; });
-        if (Array.isArray(d.skills)) { a.skills = d.skills.filter((id) => S.skills.some((s) => s.id === id)); $$('[data-toggle-skill]', el).forEach((b) => b.classList.toggle('active', a.skills.includes(b.dataset.toggleSkill))); }
+        if (Array.isArray(d.skills)) {
+          a.skills = d.skills.filter((id) => S.skills.some((s) => s.id === id));
+          const rows = $('#fSkills', el);
+          // Its picks are listed first; a search typed earlier is cleared so they show.
+          const search = $('#fSkillSearch', el); if (search) search.value = '';
+          if (rows) { rows.innerHTML = skillRowsHTML(); rows.scrollTop = 0; filterSkills(); }
+          updateSkillsCount();
+        }
+        const note = $('#fSkillsNote', el);
+        if (note) { note.textContent = draftSkillsNote(a.skills.map((id) => S.skills.find((s) => s.id === id).title)); note.hidden = false; }
         if (d.emoji) { a.emoji = d.emoji; $$('.emoji-opt', el).forEach((b) => b.classList.toggle('active', b.dataset.setEmoji === d.emoji)); }
         refresh();
         toast('Drafted! Tweak anything you like.', 'spark');

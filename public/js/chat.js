@@ -115,6 +115,8 @@ function emptyChatHTML(a) {
 }
 
 function msgHTML(m, c) {
+  // A turn Lumen started by itself after running a skill's program (plan 32): a small line, not a message of the person.
+  if (m.role === 'user' && m.auto) return `<div class="msg user auto-line" data-mid="${m.id}"><span class="auto-text">${icon('play')}${esc(m.content)}</span></div>`;
   if (m.role === 'user') {
     const attach = m.attachments?.length ? `<div class="attach-list">${m.attachments.map((f) => `<span class="attach-chip">${icon('file')}<span class="name">${esc(f.name)}</span><button data-pin-file="${esc(f.path)}" title="Pin to this chat">📌</button></span>`).join('')}</div>` : '';
     if (S.editing === m.id) {

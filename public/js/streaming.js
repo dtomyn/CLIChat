@@ -7,6 +7,7 @@ import { renderConvList } from './sidebar.js';
 import { bindComposer, composerHTML } from './composer.js';
 import { assistantInner, renderChat } from './chat.js';
 import { replyFinished } from './notify.js';
+import { afterScriptReply } from './ado-approvals.js';
 
 // --- streaming
 // `skills`: for a new chat only, skills it starts with besides its agent's (Draft an update on the Program map).
@@ -158,6 +159,8 @@ function finishReply(live) {
   renderConvList();
   // Only a reply the server says has ended counts (its errors included); a refused send or a lost connection doesn't.
   if (!msg.stopped && live.done) replyFinished(conv, msg);
+  // A program the reply asked to run that the person allowed for this chat runs now, and the chat carries on (plan 32).
+  if (!msg.stopped && live.done) afterScriptReply(conv, msg);
 }
 
 // Follows a reply that is running on the server but was not started by this page (after a refresh, or in another tab):

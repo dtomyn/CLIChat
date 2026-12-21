@@ -54,6 +54,7 @@ extracted from what the application *currently implements* (not from a wish list
 | 14 | Pick an agent and pin favourites | [14-use-and-pin-agents.md](14-use-and-pin-agents.md) |
 | 71 | Ask Lumen about its own agents, prompts and features | [71-ask-lumen-about-itself.md](71-ask-lumen-about-itself.md) |
 | 15 | Create or customize an agent | [15-build-an-agent.md](15-build-an-agent.md) |
+| 101 | Add your own skills | [101-add-your-own-skills.md](101-add-your-own-skills.md) |
 | 16 | Run a guided task | [16-run-a-prompt.md](16-run-a-prompt.md) |
 | 72 | Quick prompts and the Prompt Lab | [72-quick-prompts-and-prompt-lab.md](72-quick-prompts-and-prompt-lab.md) |
 | 73 | Use the Contoso agents hosted in Microsoft Foundry | [73-contoso-foundry-agents.md](73-contoso-foundry-agents.md) |
