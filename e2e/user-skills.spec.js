@@ -132,3 +132,42 @@ test('Add a skill from the agent builder switches it on for that agent', async (
   await expect(row).toHaveClass(/active/);
   await expect(builder.locator('#fSkillsCount')).toHaveText('· 1 on');
 });
+
+// The page loads the skill list in the background after it first appears. If that answer arrives after a skill was
+// added, it must not put back the older list (it used to, on a slow machine: the new skill vanished from Capabilities).
+test('a late first skill list does not hide a skill added in the meantime', async ({ page, request }) => {
+  let first = true;
+  await page.route('**/api/skills', async (route) => {
+    if (route.request().method() !== 'GET' || !first) return route.continue();
+    first = false;
+    const res = await route.fetch(); // the list as it was when the page asked
+    setTimeout(() => route.fulfill({ response: res }).catch(() => {}), 4000);
+  });
+  try {
+    await openAgents(page);
+    await page.locator('[data-my-skills]').click();
+    await dialog(page, 'Your skills').getByRole('button', { name: 'Add a skill' }).click();
+    const editor = dialog(page, 'Add a skill');
+    await editor.locator('#skTitle').fill('Late list check');
+    await editor.locator('#skBody').fill('Nothing to see.');
+    await editor.getByRole('button', { name: 'Add skill' }).click();
+    await expect(editor).toBeHidden();
+    await page.waitForTimeout(5000); // the late answer lands
+    await page.locator('[data-x]').click();
+    await page.locator('.page-head [data-new-assistant]').click();
+    await expect(dialog(page, 'Create an agent').locator('[data-toggle-skill="my-late-list-check"]')).toHaveCount(1);
+  } finally { await request.delete('/api/skills/my-late-list-check'); }
+});
+
+// The editor puts the cursor in the name box just after it opens. On a slow machine that can come after the person
+// has already clicked into another box; it must not pull the cursor (and the rest of their typing) away.
+test('the skill editor leaves the cursor where the person already put it', async ({ page }) => {
+  await page.clock.install();
+  await openAgents(page);
+  await page.locator('[data-my-skills]').click();
+  await dialog(page, 'Your skills').getByRole('button', { name: 'Add a skill' }).click();
+  const editor = dialog(page, 'Add a skill');
+  await editor.locator('#skBody').focus();
+  await page.clock.runFor(200); // the editor's own "focus the name" moment passes
+  await expect(editor.locator('#skBody')).toBeFocused();
+});

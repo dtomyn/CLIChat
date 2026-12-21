@@ -2,7 +2,7 @@
 // of your skills (Agents › Your skills), upload, download and delete. Your skills appear in the agent builder's
 // Capabilities list through S.skills like the built-in ones.
 import { icon } from './icons.js';
-import { $, $$, api, esc, toast } from './utils.js';
+import { $, $$, api, esc, fieldHasFocus, toast } from './utils.js';
 import { S } from './state.js';
 import { modal } from './modal.js';
 import { md } from './markdown.js';
@@ -152,7 +152,8 @@ async function openSkillEditor(existing = null, { onSaved } = {}) {
       } catch (err) { toast(err.message, 'alert'); }
     }
   });
-  setTimeout(() => $('#skTitle', el)?.focus(), 60);
+  // The name box takes the cursor once the dialog is up, unless the person has already clicked into a box of it.
+  setTimeout(() => { if (!fieldHasFocus(el)) $('#skTitle', el)?.focus(); }, 60);
   return m;
 }
 
