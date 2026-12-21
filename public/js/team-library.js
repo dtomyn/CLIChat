@@ -58,20 +58,21 @@ function shareWithTeam(kind, item, { redraw = true } = {}) {
   const send = async (replace, skills = [], again = false) => {
     try {
       const r = await api('/api/team-library/share', { method: 'POST', body: { kind, id: item.id, replace, ...(mySkills.length ? { skills } : {}) } });
-      toast(`Shared “${itemName(item)}” with your team (${r.file}).`, 'check', { ms: 5000 });
       reloadShared({ redraw }).catch(() => {});
-      const out = (r.skills || []).filter((x) => !x.shared);
-      for (const x of out.filter((y) => !y.exists)) toast(x.error || 'A skill could not be shared.', 'alert', { ms: 6000 });
-      const taken = out.filter((x) => x.exists);
-      if (taken.length && !again) {
-        const done = (r.skills || []).filter((x) => x.shared).map((x) => ({ id: x.id, replace: true })); // ours from a moment ago
+      const title = (x) => `“${mySkills.find((s) => s.id === x.id)?.title || x.id}”`;
+      const list = (xs) => xs.map(title).join(', ');
+      const went = (r.skills || []).filter((x) => x.shared), out = (r.skills || []).filter((x) => !x.shared);
+      const taken = out.filter((x) => x.exists), failed = out.filter((x) => !x.exists);
+      const summary = `Shared “${itemName(item)}” with your team (${r.file})${went.length ? `, with the skills ${list(went)}` : ''}.${taken.length ? ` Left out, already in the library: ${list(taken)}.` : ''}${failed.length ? ` Left out, could not be shared: ${list(failed)}.` : ''}`;
+      if (taken.length && !again) { // no success toast ahead of this: the dialog says what was shared and what was left out
+        const done = went.map((x) => ({ id: x.id, replace: true })); // ours from a moment ago
         const m = modal({
           title: 'Some skills are already in the library', className: 'team-share team-share-skills',
-          sub: 'The agent was shared without them, because the library already has a skill with the same name. To put yours there instead, tick Replace and share again.',
+          sub: `${summary} To put yours there instead, tick Replace and share again.`,
           body: taken.map((x) => skillRow(mySkills.find((s) => s.id === x.id) || { id: x.id, title: x.id }, x.exists)).join(''),
           actions: [{ label: 'Leave them out' }, { label: 'Share again', primary: true, run: () => send(true, [...done, ...tickedIn(m.el)], true) }],
         });
-      }
+      } else toast(summary, out.length ? 'alert' : 'check', { ms: out.length ? 8000 : 5000 });
     } catch (e) {
       if (e.status !== 409 || !e.data?.exists) { toast(e.message, 'alert', { ms: 6000 }); return; }
       const x = e.data.exists;
