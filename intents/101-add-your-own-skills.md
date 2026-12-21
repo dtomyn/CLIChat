@@ -6,11 +6,12 @@ checklist, our Word template for design documents) and switch it on for an agent
 built-in skills, so that Lumen follows my team's practice without me pasting the same instructions into every chat.
 
 ## Where
-- **Agents › Your skills** (page header): the list of skills you added, with **Add a skill** and **Upload a skill**.
-  Clicking one opens it in the skill editor.
+- **Agents › Your skills** (page header): the list of skills you added ("Skills you wrote, copied or uploaded."), with
+  **Upload a skill**, **Start from a built-in skill** and **Add a skill**. Clicking one opens it in the skill editor.
 - **Agents › Create agent / Customize › Capabilities**: your skills are listed with the built-in ones (same compact
   rows, same order and search, [15](15-build-an-agent.md)), marked **Yours**, **Uploaded** or **Team**. Under the list,
-  **Add a skill** and **Upload a skill**; a skill added there is switched on for the agent being edited.
+  **Add a skill**, **Upload a skill** and **Start from a built-in skill**; a skill added there is switched on for the
+  agent being edited.
 - **Settings › Advanced › Back up now / Restore from a backup** ([79](79-backup-and-restore.md)): your skills are part
   of a backup (the **Your skills** row).
 - In chat, tools Lumen adds by itself: `read_skill_file` ("Reading <file> from your skill “<name>”"), in **Create &
@@ -39,6 +40,14 @@ top folder, with optional `references/`, `templates/` and `scripts/`). The toast
 out ("Added Team status pack. Left out tools Lumen doesn't have: run_anything. It has a program: look at it under Files
 before you allow it to run."), and the editor opens on the new skill so its file types can be confirmed. An uploaded
 skill is never allowed to run programs until you allow it.
+
+**Start from a built-in skill** opens a list of Lumen's built-in skills ("Pick one to copy. You get your own version to
+change; the built-in skill stays as it is."). Lumen's own guide and Microsoft 365 (its tools can't be used by a skill of
+yours) aren't listed. Picking one opens **Add a skill** filled in from it: "A copy of Lumen's built-in skill "<name>".
+Change it to fit how your team works; the built-in skill stays as it is." The name is "<name> (my copy)"; its icon,
+description, instructions and tools are the built-in's; its file types are filled in but the tick box isn't ticked (as
+for an upload); **Files** says "Its reference files are copied when you add it: …". Nothing is saved until **Add skill**.
+Cancel leaves nothing behind. The built-in skill is never changed.
 
 **The program card** in a reply (**Run <program>**, "Program"): the skill and where it came from (yours / uploaded /
 from your team's library), the program, its inputs, "Runs in: This chat's project folder", the fingerprint, and "This
@@ -71,7 +80,8 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   `references/…`) is a reference. Dot files are left out. A link or junction inside the folder, or anything whose real
   path is outside it, is left out.
 - **In the prompt** a skill of yours reads `## Skill: <title>`, then where it came from — "(Skill written by the person
-  using this computer.)", "(Skill uploaded from a file.)" or "(Skill from the team library.)" (from `.origin.json`,
+  using this computer.)", "(Skill uploaded from a file.)", "(Skill started from one of Lumen's built-in skills and
+  changed by the person using this computer.)" or "(Skill from the team library.)" (from `.origin.json`,
   which Lumen writes) — then its instructions and a list of its files by name, telling the AI to open them with
   `read_skill_file` and copy templates with `use_skill_template`. Programs are listed with how to ask for a run
   (`run_skill_script`), and "If you don't have run_skill_script in this chat, don't try to run it another way: tell the
@@ -91,7 +101,10 @@ When the skill isn't allowed, or changed since, the card says so and offers only
 - **Limits on a new chat.** A new chat accepts at most 5 extra skills besides its agent's (built-in and yours together).
 - **API** (`lib/server/routes/skills.js`, behind the same request checks as every route): `GET /api/skills` (built-in
   first, then yours with `source`, `origin`, `body`, `tools`, `dropped`, `templates`, `scripts`; never file paths),
-  `GET /api/skills/tools`, `POST /api/skills`, `PUT /api/skills/:id`, `DELETE /api/skills/:id` (to
+  `GET /api/skills/tools`, `POST /api/skills` (with `from: <built-in id>`: a copy of that skill, its reference files
+  copied under `references/`, origin `copied`; a `from` that isn't a built-in skill that can be copied is refused, 400),
+  `GET /api/skills/:id/draft` (a built-in skill as the editor's fields, writing nothing; built-in skills in the list
+  carry `copyable`), `PUT /api/skills/:id`, `DELETE /api/skills/:id` (to
   `data/trash/skills/<id>-<time>`), `GET /api/skills/:id/export` (without `.origin.json`), `POST /api/skills/upload?name=`,
   `POST /api/skills/:id/files?kind=references|templates|scripts&name=` (programs: `.ps1`, `.js`, `.py`),
   `GET /api/skills/:id/files?path=` (a file as text, for **View**), `DELETE /api/skills/:id/files?path=`, and
@@ -207,9 +220,11 @@ When the skill isn't allowed, or changed since, the card says so and offers only
 - Loading, tools kept and dropped, write tools, file types only when confirmed, files by kind, links and junctions left
   out, `LUMEN_DATA`, no folder, edits on disk, the prompt's provenance line, the size allowance (also on a real turn),
   `read_skill_file` and `use_skill_template` confinement, the API with every upload check, export, the tool checklist and
-  the backup: `test/user-skills.test.js`.
+  the backup, starting from a built-in skill (what is offered, the draft, the copy and its files, bad `from`):
+  `test/user-skills.test.js`.
 - Writing a skill, switching it on for an agent and seeing its text reach the engine; uploading a zip with a template and
-  copying it in an edit chat (twice: a numbered copy); deleting; adding a skill from the agent builder:
+  copying it in an edit chat (twice: a numbered copy); deleting; adding a skill from the agent builder; starting from a
+  built-in skill in the agent builder and seeing the changed copy reach the engine:
   `e2e/user-skills.spec.js`.
 - Export to VS Code with your skills' files, never `.origin.json` or links, built-in output unchanged:
   `test/vscode-export-user-skills.test.js`, `test/copilot-export.test.js`.
@@ -238,7 +253,8 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   and accounts. The approvals are the control either way; the sandbox only limits what an approved program can reach.
 - The sandbox lets a program write anywhere in the project folder, including files it shouldn't change; **See changes** /
   **Undo** are the remedy, as without it. It doesn't cover the chat's other folders.
-- No "start from a built-in skill", team library skills, or Microsoft 365 Copilot export of your skills yet.
+- No team library skills, or Microsoft 365 Copilot export of your skills yet.
+- A copy doesn't follow later changes to the built-in skill it started from.
 - Tools are limited to the ones built-in skills use; a skill can't bring its own tool server.
 - Chats don't have their own skill switches in the UI: a skill is switched on through an agent (or by file type).
 

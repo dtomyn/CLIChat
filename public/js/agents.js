@@ -16,7 +16,7 @@ import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
 import { makeOwnCopy, newSharedNote, shareWithTeam, sharedBadge, teamReady } from './team-library.js';
-import { openSkillEditor, openSkillsList, skillOriginChip, uploadSkill } from './skills.js';
+import { openSkillEditor, openSkillsList, pickBuiltinSkill, skillOriginChip, uploadSkill } from './skills.js';
 
 // Agents page tabs: All, one per category in use, My agents, Shared (the team library's, intent 80), and Microsoft Foundry
 // (always there, so the Contoso agents can be found).
@@ -288,7 +288,7 @@ function openAssistantBuilder(existing) {
           ${S.skills.length > 10 ? '<input class="input skill-search" id="fSkillSearch" type="search" placeholder="Search capabilities" aria-label="Search capabilities">' : ''}
           <div class="option-cards skill-list" id="fSkills">${skillRowsHTML()}</div>
           <div class="help" id="fSkillsEmpty" role="status" hidden>No capabilities match.</div>
-          <div class="help skill-add-row"><button type="button" class="link" id="fAddSkill">${icon('plus')}Add a skill</button><button type="button" class="link" id="fUploadSkill">${icon('upload')}Upload a skill</button></div></div>` : ''}
+          <div class="help skill-add-row"><button type="button" class="link" id="fAddSkill">${icon('plus')}Add a skill</button><button type="button" class="link" id="fUploadSkill">${icon('upload')}Upload a skill</button><button type="button" class="link" id="fCopySkill">${icon('copy')}Start from a built-in skill</button></div></div>` : ''}
         <div class="field"><label>File access</label>
           <div class="seg" id="fAccess" role="group" aria-label="File access">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
         </div>
@@ -342,8 +342,8 @@ function openAssistantBuilder(existing) {
     if (e.key === 'Escape' && e.target.id === 'fSkillSearch' && e.target.value) { e.stopPropagation(); e.preventDefault(); e.target.value = ''; filterSkills(); }
   });
   el.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-set-color],[data-set-emoji],[data-set-access],[data-toggle-skill],#magicBtn,#fAddSkill,#fUploadSkill'); if (!t) return;
-    if (t.id === 'fAddSkill' || t.id === 'fUploadSkill') {
+    const t = e.target.closest('[data-set-color],[data-set-emoji],[data-set-access],[data-toggle-skill],#magicBtn,#fAddSkill,#fUploadSkill,#fCopySkill'); if (!t) return;
+    if (t.id === 'fAddSkill' || t.id === 'fUploadSkill' || t.id === 'fCopySkill') {
       // A skill added from here is switched on for this agent and listed first.
       const onSaved = (saved) => {
         if (saved?.id && !a.skills.includes(saved.id)) a.skills = [...a.skills, saved.id];
@@ -351,7 +351,9 @@ function openAssistantBuilder(existing) {
         const rows = $('#fSkills', el); if (rows) { rows.innerHTML = skillRowsHTML(); filterSkills(); }
         updateSkillsCount(); refresh();
       };
-      if (t.id === 'fAddSkill') openSkillEditor(null, { onSaved }); else uploadSkill({ onSaved });
+      if (t.id === 'fAddSkill') openSkillEditor(null, { onSaved });
+      else if (t.id === 'fCopySkill') pickBuiltinSkill({ onSaved });
+      else uploadSkill({ onSaved });
     } else if (t.dataset.toggleSkill) {
       const id = t.dataset.toggleSkill;
       a.skills = a.skills.includes(id) ? a.skills.filter((x) => x !== id) : [...a.skills, id];

@@ -293,6 +293,47 @@ test('create, update and delete through the API; built-in ids are refused', asyn
   assert.equal((await request('/api/skills/my-estimation-checklist-2', 'DELETE')).status, 404);
 });
 
+test('start from a built-in skill: a draft of its fields, and saving it copies its reference files', async () => {
+  const list = (await request('/api/skills')).data;
+  // Lumen's guide and the Microsoft 365 skill (tools a skill of yours can't use) aren't offered; the rest are.
+  assert.equal(list.find((s) => s.id === 'dev-pack').copyable, true);
+  assert.equal(list.find((s) => s.id === 'azure-devops').copyable, true);
+  assert.equal(list.find((s) => s.id === skills.GUIDE).copyable, false);
+  assert.equal(list.find((s) => s.id === 'microsoft-365').copyable, false);
+
+  const builtin = skills.builtins().find((s) => s.id === 'dev-pack');
+  const draft = await request('/api/skills/dev-pack/draft');
+  assert.equal(draft.status, 200);
+  assert.equal(draft.data.from, 'dev-pack');
+  assert.equal(draft.data.title, `${builtin.title} (my copy)`);
+  assert.equal(draft.data.body, builtin.body);
+  assert.equal(draft.data.emoji, builtin.emoji);
+  assert.deepEqual(draft.data.tools, builtin.grants.map((g) => `${g.server}:${g.tool}`));
+  assert.deepEqual(draft.data.fileTypes, builtin.extensions);
+  assert.equal(draft.data.autoExtensions, false, 'file types wait for confirming, as for an upload');
+  assert.deepEqual(draft.data.references, builtin.references.map((r) => r.rel));
+  assert.ok(!JSON.stringify(draft.data).includes(path.sep === '\\' ? 'skills\\\\dev-pack' : 'skills/dev-pack'), 'no file paths reach the page');
+  assert.ok(!fs.existsSync(path.join(SKILLS, 'my-dev-pack-my-copy')), 'a draft writes nothing');
+  assert.equal((await request('/api/skills/microsoft-365/draft')).status, 400);
+  assert.equal((await request('/api/skills/nope/draft')).status, 404);
+
+  const made = await request('/api/skills', 'POST', { ...draft.data, title: 'Our dev pack', body: `${builtin.body}\n\nAlso: squash merges.` });
+  assert.equal(made.status, 200);
+  assert.equal(made.data.id, 'my-our-dev-pack');
+  assert.equal(made.data.origin, 'copied');
+  assert.deepEqual(made.data.references.map((r) => r.rel), builtin.references.map((r) => r.rel));
+  for (const r of builtin.references) {
+    assert.equal(fs.readFileSync(path.join(SKILLS, 'my-our-dev-pack', ...r.rel.split('/')), 'utf8'), fs.readFileSync(r.file, 'utf8'));
+  }
+  assert.match(userSkills.promptPart(skills.all().find((s) => s.id === 'my-our-dev-pack')), /^\(Skill started from one of Lumen's built-in skills/);
+  // `from` must name a built-in skill that can be copied; anything else is refused and nothing is written.
+  for (const from of ['microsoft-365', 'my-our-dev-pack', '../dev-pack', 'nope']) {
+    assert.equal((await request('/api/skills', 'POST', { title: `Bad ${from}`, from })).status, 400, from);
+  }
+  assert.ok(!fs.readdirSync(SKILLS).some((n) => n.startsWith('my-bad')));
+  await request('/api/skills/my-our-dev-pack', 'DELETE');
+});
+
 test('files can be added to and removed from a skill', async () => {
   const add = await request('/api/skills/my-estimation-checklist/files?kind=templates&name=Plan.xlsx', 'POST', Buffer.from('xlsx'), { 'Content-Type': 'application/octet-stream' });
   assert.equal(add.status, 200);
