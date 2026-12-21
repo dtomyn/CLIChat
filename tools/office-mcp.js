@@ -337,7 +337,7 @@ const TOOLS = [
   },
   {
     name: 'use_skill_template',
-    description: 'Copy a template from one of the person\'s own skills (skill ids start with "my-") into the project folder as a new file, so you can fill it in with the other document tools. Never replaces a file: a numbered copy is saved instead. The skill\'s own template is never changed. Needs "Create & edit files".',
+    description: 'Copy a template from one of the person\'s own skills or their team\'s (skill ids start with "my-" or "team-") into the project folder as a new file, so you can fill it in with the other document tools. Never replaces a file: a numbered copy is saved instead. The skill\'s own template is never changed. Needs "Create & edit files".',
     inputSchema: { type: 'object', properties: { skill: { type: 'string', description: 'The skill id, e.g. "my-status-pack"' }, template: { type: 'string', description: 'The template as the skill lists it, e.g. "templates/Status report.docx"' }, saveAs: { type: 'string', description: 'Optional path for the copy, relative to the project folder, with the same file type' } }, required: ['skill', 'template'] },
     run: write(useSkillTemplate),
   },

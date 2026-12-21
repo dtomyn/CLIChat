@@ -93,3 +93,86 @@ test('VS Code export takes a team skill an agent uses with its files', () => {
   assert.ok(rels.includes('.claude/skills/team-status-steps/references/r.md'), rels.join('\n'));
   assert.ok(s);
 });
+
+// ---------- Task 2: files, templates and programs in chats ----------
+
+test('read_skill_file and use_skill_template work for a team skill', async () => {
+  makeTeamCopy('status-steps', '---\ntitle: Status steps\n---\n\nBody\n', { 'references/r.md': '# Ref text', 'templates/Report.docx': 'x' });
+  assert.match(await userSkills.readSkillFile({ skill: 'team-status-steps', file: 'references/r.md' }), /# Ref text/);
+  const project = path.join(temp, 'project'); fs.mkdirSync(project, { recursive: true });
+  const execFile = require('node:util').promisify(require('node:child_process').execFile);
+  const script = `
+    const office = require(${JSON.stringify(path.join(__dirname, '..', 'tools', 'office-mcp.js'))});
+    const tool = office.TOOLS.find((t) => t.name === 'use_skill_template');
+    Promise.resolve().then(() => tool.run({ skill: 'team-status-steps', template: 'templates/Report.docx' })).then((r) => process.stdout.write(JSON.stringify(r)), (e) => process.stdout.write(JSON.stringify({ error: e.message })));`;
+  const r = JSON.parse((await execFile(process.execPath, ['-e', script], { env: { ...process.env, OFFICE_MCP_ROOT: project, OFFICE_MCP_FOLDERS: '[]', OFFICE_MCP_READONLY: '0', OFFICE_MCP_SKILLS: userSkills.skillsDir() } })).stdout);
+  assert.equal(r.saved, 'Report.docx', JSON.stringify(r));
+  assert.equal(fs.readFileSync(path.join(project, 'Report.docx'), 'utf8'), 'x');
+  assert.equal(fs.readFileSync(path.join(userSkills.teamDir(), 'team-status-steps', 'templates', 'Report.docx'), 'utf8'), 'x', 'the copy of the skill is unchanged');
+});
+
+test('a changed team skill needs allowing again; don\'t ask again needs a run by hand', async () => {
+  const trust = require('../lib/skill-trust');
+  const scripts = require('../lib/skill-scripts');
+  const decisions = require('../lib/server/script-decisions');
+  trust.useKeyForTests(Buffer.alloc(32, 4));
+  const folder = makeTeamCopy('tidy', '---\ntitle: Tidy\n---\n\nTidy.\n', { 'scripts/t.js': 'console.log(1)' });
+  assert.equal((await trust.check('team-tidy')).state, 'none');
+  await trust.allow('team-tidy');
+  assert.equal((await trust.check('team-tidy')).state, 'ok');
+  fs.writeFileSync(path.join(folder, 'scripts', 't.js'), 'console.log(2)');
+  assert.equal((await trust.check('team-tidy')).state, 'changed');
+  await trust.allow('team-tidy');
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-team-ws-'));
+  try {
+    assert.equal((await scripts.run({ skill: 'team-nope', script: 'scripts/t.js', workspace: ws, sandbox: null })).reason, 'not-allowed');
+    const ran = await scripts.run({ skill: 'team-tidy', script: 'scripts/t.js', workspace: ws, sandbox: null });
+    assert.equal(ran.ok, true, JSON.stringify(ran));
+    assert.match(ran.output, /2/, 'the program of the team copy ran');
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+
+  const card = async (id, convId) => (await decisions.describe({ id: 'ls-1', skill: id, script: 'scripts/t.js', args: [], status: 'pending', conversationId: convId, createdAt: Date.now(), expiresAt: Date.now() + 1e6 })).offerAlways;
+  assert.equal(await card('team-tidy', 'c-team'), false, 'a team skill: not before a run by hand');
+  scripts.audit({ event: 'run', conversationId: 'c-team', skill: 'team-tidy', script: 'scripts/t.js', args: [] });
+  assert.equal(await card('team-tidy', 'c-team'), true, 'after a run by hand');
+
+  const mine = (id, origin) => {
+    const f = path.join(userSkills.skillsDir(), id);
+    put(f, 'SKILL.md', '---\ntitle: Mine\n---\n\nBody\n'); put(f, 'scripts/t.js', 'console.log(1)'); put(f, '.origin.json', JSON.stringify(origin));
+    userSkills.clearCache();
+  };
+  mine('my-from-team', { origin: 'copied', from: 'team', at: 1 });
+  mine('my-from-builtin', { origin: 'copied', from: 'builtin', at: 1 });
+  mine('my-written', { origin: 'written' });
+  for (const id of ['my-from-team', 'my-from-builtin', 'my-written']) await trust.allow(id);
+  assert.equal(await card('my-from-team', 'c-x'), false, 'a copy of a team skill: not before a run by hand');
+  assert.equal(await card('my-from-builtin', 'c-x'), true);
+  assert.equal(await card('my-written', 'c-x'), true);
+});
+
+test('tool labels name a team skill as your team\'s', () => {
+  const { lumenLabel } = require('../lib/tool-labels');
+  assert.match(lumenLabel('read_skill_file', { skill: 'team-status-steps', file: 'references/r.md' }).label, /from your team's skill “status-steps”/);
+  assert.match(lumenLabel('run_skill_script', { skill: 'team-status-steps', script: 'scripts/t.js' }).label, /from your team's skill “status-steps”/);
+  assert.match(lumenLabel('read_skill_file', { skill: 'my-abc', file: 'references/r.md' }).label, /from your skill “abc”/);
+});
+
+test('list_skills in the lumen server lists team skills with no file types until confirmed', () => {
+  makeTeamCopy('status-steps', '---\ntitle: Status steps\nextensions: .xlsx\nautoExtensions: confirmed\n---\n\nBody\n');
+  fs.rmSync(path.join(userSkills.teamDir(), '.file-types.json'), { force: true });
+  const file = require.resolve('../tools/lumen-mcp');
+  delete require.cache[file];
+  try {
+    const rows = require(file).TOOLS.find((t) => t.name === 'lumen_list_skills').run({});
+    const row = rows.find((r) => r.id === 'team-status-steps');
+    assert.ok(row, 'listed');
+    assert.deepEqual(row.opensFileTypes, []);
+    assert.match(row.madeBy, /team/);
+  } finally { delete require.cache[file]; }
+});
+
+test('a team skill counts toward the chat\'s size budget', () => {
+  const big = { id: 'team-big', title: 'Big', source: 'team', bytes: userSkills.LIMITS.budget + 1 };
+  assert.match(userSkills.budgetProblem([big]), /too long together/);
+  assert.equal(userSkills.budgetProblem([{ ...big, source: 'builtin' }]), null);
+});

@@ -45,16 +45,23 @@ function skillsAll() {
     return { id: meta.name || d.name, title: meta.title || meta.name || d.name, description: meta.description || '', fileTypes: (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) };
   }).filter(Boolean).concat(mySkills());
 }
-// The person's own skills (plan 32), from <LUMEN_DATA>/skills/my-*/: only what the list shows, never their files.
+// The person's own skills (plan 32), from <LUMEN_DATA>/skills/my-*/, and their team's, from <LUMEN_DATA>/team-skills/team-*/
+// (the checked local copies): only what the list shows, never their files. A team skill's file types wait for the
+// person to confirm them (<team folder>/.file-types.json), so none are listed until then.
 function mySkills() {
-  let dirs = [];
-  try { dirs = fs.readdirSync(userSkills.skillsDir(DATA), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink() && userSkills.ID_RE.test(d.name)); } catch { return []; }
-  return dirs.map((d) => {
-    const raw = readText(path.join(userSkills.skillsDir(DATA), d.name, 'SKILL.md'));
-    if (!raw) return null;
-    const { meta } = userSkills.splitSkillMd(raw);
-    return { id: d.name, title: meta.title || d.name, description: meta.description || '', yours: true, fileTypes: /^confirmed$/i.test(meta.autoExtensions || '') ? (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) : [] };
-  }).filter(Boolean);
+  const confirmed = (() => { try { return JSON.parse(readText(path.join(userSkills.teamDir(DATA), '.file-types.json'))) || {}; } catch { return {}; } })();
+  const from = (dir, idRe, team) => {
+    let dirs = [];
+    try { dirs = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink() && idRe.test(d.name)); } catch { return []; }
+    return dirs.map((d) => {
+      const raw = readText(path.join(dir, d.name, 'SKILL.md'));
+      if (!raw) return null;
+      const { meta } = userSkills.splitSkillMd(raw);
+      const types = /^confirmed$/i.test(meta.autoExtensions || '') && (!team || confirmed[d.name] === true) ? (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+      return { id: d.name, title: meta.title || d.name, description: meta.description || '', ...(team ? { team: true } : { yours: true }), fileTypes: types };
+    }).filter(Boolean);
+  };
+  return [...from(userSkills.skillsDir(DATA), userSkills.ID_RE, false), ...from(userSkills.teamDir(DATA), userSkills.TEAM_ID_RE, true)];
 }
 function readText(file) { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } }
 
@@ -137,7 +144,7 @@ function scheduleRows() {
 }
 function skillRows() {
   const agents = list('assistants');
-  return skillsAll().map((s) => ({ kind: 'skill', id: s.id, name: s.title, description: s.description, opensFileTypes: s.fileTypes, ...(s.yours ? { madeBy: 'the person using this computer' } : {}),
+  return skillsAll().map((s) => ({ kind: 'skill', id: s.id, name: s.title, description: s.description, opensFileTypes: s.fileTypes, ...(s.yours ? { madeBy: 'the person using this computer' } : {}), ...(s.team ? { madeBy: 'the person\'s team (from the team library)' } : {}),
     usedBy: agents.filter((a) => (a.skills || []).includes(s.id)).map((a) => a.name), _text: `${s.id} ${s.description}` }));
 }
 
@@ -357,7 +364,7 @@ if (process.env.LUMEN_NO_PROPOSALS !== '1') TOOLS.push(...PROPOSAL_TOOLS);
 // Running a program of one of the person's own skills (plan 32, Release 2). This only ASKS: it stages the request and
 // returns {"pending": "ls-<id>"}; the chat shows a card and nothing runs until the person clicks Run (or allowed that
 // program for the chat). Lumen's server runs it and tells you the result on your next turn.
-const SCRIPT_SKILLS = String(process.env.LUMEN_SCRIPT_SKILLS || '').split(',').map((s) => s.trim()).filter((s) => userSkills.ID_RE.test(s));
+const SCRIPT_SKILLS = String(process.env.LUMEN_SCRIPT_SKILLS || '').split(',').map((s) => s.trim()).filter((s) => userSkills.ANY_ID_RE.test(s));
 function runSkillScript({ skill, script, args, reason }) {
   if (!SCRIPT_SKILLS.includes(String(skill || ''))) throw friendly(`"${skill}" can't run programs in this chat. Skills that can: ${SCRIPT_SKILLS.join(', ') || 'none'}.`);
   const rel = String(script || '').replace(/\\/g, '/');
