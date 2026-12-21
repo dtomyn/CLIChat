@@ -427,3 +427,55 @@ test('folders starting with a dot under skills/ are never read as skills', async
   assert.deepEqual(teamIds(), ['team-real']);
   assert.deepEqual(st.skipped.filter((s) => /\.sharing|\.replaced/.test(s.file)), []);
 });
+
+test('a skills/ folder that is a link leading outside the library is not written to', async (t) => {
+  const dir = path.join(temp, `library ${++n}`);
+  const outside = path.join(temp, `outside ${++n}`);
+  fs.mkdirSync(path.join(dir), { recursive: true }); fs.mkdirSync(outside, { recursive: true });
+  try { fs.symlinkSync(outside, path.join(dir, 'skills'), 'junction'); } catch { t.skip('links not allowed here'); return; }
+  await use(dir);
+  const r = await teamSkills.shareSkill(mySkill('via-link', { 'SKILL.md': md('Via link') }));
+  assert.equal(r.status, 400); assert.match(r.error, /leads somewhere else/);
+  assert.deepEqual(fs.readdirSync(outside), [], 'nothing written outside');
+});
+
+test('a target that is a link is never replaced or written through', async (t) => {
+  const dir = library();
+  const outside = path.join(temp, `outside ${++n}`);
+  put(outside, 'keep.txt', 'keep');
+  try { fs.symlinkSync(outside, path.join(dir, 'skills', 'linked'), 'junction'); } catch { t.skip('links not allowed here'); return; }
+  await use(dir);
+  const id = mySkill('linked', { 'SKILL.md': md('Linked') });
+  for (const replace of [false, true]) {
+    const r = await teamSkills.shareSkill(id, { replace });
+    assert.equal(r.status, 400, JSON.stringify(r)); assert.match(r.error, /something other than a skill folder/);
+  }
+  assert.deepEqual(fs.readdirSync(outside), ['keep.txt']);
+});
+
+test('Replace puts the old folder back when the new one cannot be renamed in', async () => {
+  const dir = library();
+  skillIn(dir, 'status-steps', { 'SKILL.md': md('Old one', 'Old text') });
+  await use(dir);
+  const id = mySkill('status-steps', { 'SKILL.md': md('New one', 'New text') });
+  const real = fs.promises.rename;
+  fs.promises.rename = async (from, to) => { if (path.basename(from).startsWith('.sharing-')) throw Object.assign(new Error('denied'), { code: 'EPERM' }); return real(from, to); };
+  let r;
+  try { r = await teamSkills.shareSkill(id, { replace: true }); } finally { fs.promises.rename = real; }
+  assert.equal(r.status, 500); assert.match(r.error, /EPERM/);
+  assert.match(fs.readFileSync(path.join(dir, 'skills', 'status-steps', 'SKILL.md'), 'utf8'), /Old text/, 'the old folder is back');
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'skills')), ['status-steps'], 'no temporary or replaced folder left');
+});
+
+test('if the old folder cannot be put back either, the answer says where it is', async () => {
+  const dir = library();
+  skillIn(dir, 'status-steps', { 'SKILL.md': md('Old one', 'Old text') });
+  await use(dir);
+  const id = mySkill('status-steps', { 'SKILL.md': md('New one', 'New text') });
+  const real = fs.promises.rename;
+  fs.promises.rename = async (from, to) => { if (/^\.(sharing|replaced)-/.test(path.basename(from))) throw Object.assign(new Error('denied'), { code: 'EPERM' }); return real(from, to); };
+  let r;
+  try { r = await teamSkills.shareSkill(id, { replace: true }); } finally { fs.promises.rename = real; }
+  assert.equal(r.status, 500); assert.match(r.error, /skills\/\.replaced-/);
+  assert.ok(fs.readdirSync(path.join(dir, 'skills')).some((f) => f.startsWith('.replaced-')));
+});
