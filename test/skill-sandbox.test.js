@@ -17,6 +17,32 @@ fs.writeFileSync(fakeExec, 'MZ');
 const WIN11 = '10.0.26300';
 const ENV = { SystemRoot: 'C:\\Windows', LOCALAPPDATA: 'C:\\Users\\p\\AppData\\Local', USERPROFILE: 'C:\\Users\\p', PATH: 'C:\\Program Files\\Git\\usr\\bin;C:\\Windows\\System32', LUMEN_SKILL_DIR: 'C:\\t\\copy', LUMEN_WORKSPACE: 'C:\\proj' };
 
+test('finds wxc-exec.exe from LUMEN_MXC_EXEC, else in Microsoft\'s npm package installed for the whole computer, never on PATH', async () => {
+  const appData = path.join(temp, 'appdata');
+  const npmExec = (prefix, arch) => path.join(prefix, 'node_modules', '@microsoft', 'mxc-sdk', 'bin', arch, 'wxc-exec.exe');
+  for (const arch of ['x64', 'arm64']) { fs.mkdirSync(path.dirname(npmExec(path.join(appData, 'npm'), arch)), { recursive: true }); fs.writeFileSync(npmExec(path.join(appData, 'npm'), arch), 'MZ'); }
+  const prefix = path.join(temp, 'prefix');
+  fs.mkdirSync(path.dirname(npmExec(prefix, 'x64')), { recursive: true }); fs.writeFileSync(npmExec(prefix, 'x64'), 'MZ');
+  // npm's default global folder (%APPDATA%\npm), the folder that matches this computer's chip.
+  assert.equal(sandbox.execPath({ APPDATA: appData }, 'x64'), npmExec(path.join(appData, 'npm'), 'x64'));
+  assert.equal(sandbox.execPath({ APPDATA: appData }, 'arm64'), npmExec(path.join(appData, 'npm'), 'arm64'));
+  assert.equal(sandbox.execPath({ APPDATA: appData }, 'ia32'), null, 'MXC has no 32-bit build');
+  // A global folder moved with NPM_CONFIG_PREFIX (npm reads it in any case) is used instead of the default.
+  assert.equal(sandbox.execPath({ APPDATA: appData, NPM_CONFIG_PREFIX: prefix }, 'x64'), npmExec(prefix, 'x64'));
+  assert.equal(sandbox.execPath({ APPDATA: appData, npm_config_prefix: prefix }, 'x64'), npmExec(prefix, 'x64'));
+  assert.equal(sandbox.execPath({ APPDATA: appData, NPM_CONFIG_PREFIX: 'relative' }, 'x64'), null, 'a relative prefix is not used');
+  // LUMEN_MXC_EXEC wins, and once set it is the only place looked at, so a wrong path shows as not installed.
+  assert.equal(sandbox.execPath({ APPDATA: appData, LUMEN_MXC_EXEC: fakeExec }, 'x64'), fakeExec);
+  assert.equal(sandbox.execPath({ APPDATA: appData, LUMEN_MXC_EXEC: path.join(temp, 'none.exe') }, 'x64'), null);
+  assert.equal(sandbox.execPath({ APPDATA: appData, LUMEN_MXC_EXEC: 'off' }, 'x64'), null, '"off" turns the sandbox off even when it is installed');
+  // Not on PATH, and nothing without APPDATA.
+  assert.equal(sandbox.execPath({ PATH: temp }, 'x64'), null);
+  assert.equal(sandbox.execPath({}, 'x64'), null);
+  sandbox.clearCache();
+  assert.deepEqual(await sandbox.status({ platform: 'win32', env: { APPDATA: appData }, arch: 'x64', release: WIN11, probe: async () => true }), { sandbox: true, exec: npmExec(path.join(appData, 'npm'), 'x64') });
+  sandbox.clearCache();
+});
+
 test('available only on Windows 11 24H2 or later, with LUMEN_MXC_EXEC naming wxc-exec.exe and its probe passing', async () => {
   sandbox.clearCache();
   const yes = async () => true;

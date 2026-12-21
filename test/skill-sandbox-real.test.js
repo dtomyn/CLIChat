@@ -1,6 +1,7 @@
 // Plan 32, Release 3: real runs in the Microsoft MXC sandbox, through lib/skill-scripts.js as Lumen runs them. Skipped
-// unless LUMEN_MXC_EXEC names wxc-exec.exe and this computer supports the sandbox (Windows 11 24H2 or later), so other
-// machines and CI stay green. To run: set LUMEN_MXC_EXEC to wxc-exec.exe (intent 101 says how to get it), then
+// unless Lumen finds wxc-exec.exe (Microsoft's npm package installed for the whole computer, or LUMEN_MXC_EXEC) and this
+// computer supports the sandbox (Windows 11 24H2 or later), so other machines and CI stay green. To run: install it
+// (intent 101 says how), then
 //   node --test test/skill-sandbox-real.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,10 +21,10 @@ fs.mkdirSync(project, { recursive: true });
 // A file in the person's own folder, outside the project: the sandbox must not let a program write it.
 const outside = path.join(os.homedir(), `lumen-sandbox-test-${crypto.randomUUID()}.txt`);
 
-let skip = 'LUMEN_MXC_EXEC is not set';
+let skip = 'the sandbox isn\'t available here';
 test.before(async () => {
   trust.useKeyForTests(Buffer.alloc(32, 7));
-  if (process.env.LUMEN_MXC_EXEC) { const s = await sandbox.status(); skip = s.sandbox ? false : `the sandbox isn't available here (${s.reason})`; }
+  const s = await sandbox.status(); skip = s.sandbox ? false : `the sandbox isn't available here (${s.reason})`;
 });
 test.after(() => { fs.rmSync(temp, { recursive: true, force: true }); fs.rmSync(outside, { force: true }); });
 

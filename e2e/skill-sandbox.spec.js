@@ -7,8 +7,8 @@ const { idle, workspace } = require('./chat-helpers');
 
 // Plan 32, Release 3 (intent 101): an approved program runs in the Microsoft MXC sandbox. The card says so, the program
 // writes in the project folder, and a write to a file elsewhere in the person's folder fails. Skipped unless the test
-// server was started with LUMEN_MXC_EXEC naming wxc-exec.exe on a computer that supports the sandbox:
-//   $env:LUMEN_MXC_EXEC = 'C:\path\to\wxc-exec.exe'; npx playwright test e2e/skill-sandbox.spec.js
+// server finds wxc-exec.exe (Microsoft's npm package installed for the whole computer, or LUMEN_MXC_EXEC) on a computer
+// that supports the sandbox: npx playwright test e2e/skill-sandbox.spec.js
 
 const SKILL = 'my-sandbox-probe';
 const PROBE = `const fs = require('fs');

@@ -13,7 +13,7 @@ const project = path.join(temp, 'project');
 fs.mkdirSync(project);
 process.env.LUMEN_DATA = path.join(temp, 'data');
 process.env.PORT = '0';
-delete process.env.LUMEN_MXC_EXEC; // no MXC sandbox here: programs run as in Release 2 and say so (Release 3)
+process.env.LUMEN_MXC_EXEC = 'off'; // no MXC sandbox here, even if it is installed: programs run as in Release 2 and say so (Release 3)
 const server = require('../server');
 const store = require('../lib/store');
 const skills = require('../lib/skills');

@@ -152,8 +152,16 @@ test('allow a skill\'s program, run it from the chat, and let it run again witho
     await editor.getByRole('button', { name: 'View scripts/tidy.js' }).click();
     await expect(editor.locator('#skScriptView')).toContainText('tidied');
     await expect(editor.locator('#skPrograms')).toContainText('A program runs on your computer');
-    // Release 3: it says whether programs run in the sandbox here (with LUMEN_MXC_EXEC set, they do).
-    await expect(editor.locator('#skPrograms .skill-sandbox')).toContainText(process.env.LUMEN_MXC_EXEC ? 'Runs in a sandbox' : 'Runs without a sandbox on this computer');
+    // Release 3: it says whether programs run in the sandbox here, as the server found it; without one, how to turn it on.
+    const boxed = (await (await request.get('/api/skills/my-tracker-tools/programs')).json()).sandbox;
+    await expect(editor.locator('#skPrograms .skill-sandbox')).toContainText(boxed ? 'Runs in a sandbox' : 'Runs without a sandbox on this computer');
+    if (!boxed) {
+      const how = editor.locator('#skPrograms details.skill-sandbox-how');
+      await expect(how).not.toHaveAttribute('open');
+      await how.getByText('How to turn the sandbox on').click();
+      await expect(how).toContainText('npm install -g --ignore-scripts @microsoft/mxc-sdk@1.3.0');
+      await expect(how).toContainText('restart Lumen');
+    }
     await editor.getByRole('button', { name: 'Allow this skill to run programs' }).click();
     await expect(editor.locator('#skPrograms')).toContainText('Allowed to run its programs');
     await editor.locator('[data-x]').click();
@@ -168,7 +176,7 @@ test('allow a skill\'s program, run it from the chat, and let it run again witho
     await expect(card).toContainText('Run tidy.js');
     await expect(card).toContainText('alpha');
     await expect(card.locator('dt', { hasText: 'Fingerprint' })).toBeVisible();
-    await expect(card.locator('.ap-sandbox')).toContainText(process.env.LUMEN_MXC_EXEC ? 'Runs in a sandbox' : 'Runs without a sandbox on this computer');
+    await expect(card.locator('.ap-sandbox')).toContainText(boxed ? 'Runs in a sandbox' : 'Runs without a sandbox on this computer');
     const folder = await workspace(request);
     expect(fs.existsSync(path.join(folder, 'alpha.txt'))).toBe(false);
     await card.getByRole('button', { name: 'Run and don\'t ask again in this chat' }).click();

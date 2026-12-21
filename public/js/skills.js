@@ -59,10 +59,18 @@ const RISK = 'A program runs on your computer with your permissions: it can read
 const RISK_BOXED = 'A program runs on your computer. The AI can only ask to run one; Lumen asks you before each run, and only in chats set to Create &amp; edit files. Allow only programs you trust, and look at each with View first.';
 // Release 3: whether programs run in the sandbox on this computer, the sites they may reach, and what the sandbox sends.
 const TELEMETRY = 'The sandbox is Microsoft\'s (MXC). On Windows it sends a few required diagnostic events to Microsoft, which can\'t be turned off.';
+// Why there's no sandbox (lib/skill-sandbox.js status reasons), and how to turn it on when it isn't installed.
+const SANDBOX_WHY = { 'old-windows': ' It needs Windows 11 24H2 or later.', 'not-supported': ' This computer\'s Windows doesn\'t support it.' };
+const SANDBOX_HOW = `<details class="skill-sandbox-how"><summary>How to turn the sandbox on</summary>
+  <p class="help">For whoever looks after this computer: install Microsoft's sandbox with Node.js, then restart Lumen.</p>
+  <pre>npm install -g --ignore-scripts @microsoft/mxc-sdk@1.3.0</pre>
+  <p class="help">It needs Windows 11 24H2 or later. Lumen finds it on its own. Installed somewhere else? Set LUMEN_MXC_EXEC to the full path of its wxc-exec.exe.</p></details>`;
 function sandboxLine(p) {
   const hosts = p.network || [];
   if (!p.sandbox) {
-    return `<div class="skill-sandbox none">${icon('alert')}<span>Runs without a sandbox on this computer${hosts.length ? `. The internet isn't limited to ${esc(hosts.join(', '))}` : ''}.</span></div>`;
+    const why = SANDBOX_WHY[p.sandboxReason] || '';
+    const how = p.sandboxReason === 'not-installed' ? SANDBOX_HOW : '';
+    return `<div class="skill-sandbox none">${icon('alert')}<span>Runs without a sandbox on this computer${hosts.length ? `. The internet isn't limited to ${esc(hosts.join(', '))}` : ''}.${why}</span></div>${how}`;
   }
   const net = hosts.length ? `the internet only at ${esc(hosts.join(', '))}` : 'no internet';
   return `<div class="skill-sandbox on">${icon('shield')}<span>Runs in a sandbox: only your project folder, ${net}.</span></div><div class="help">${TELEMETRY}</div>`;

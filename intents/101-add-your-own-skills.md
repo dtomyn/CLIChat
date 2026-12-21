@@ -155,15 +155,16 @@ When the skill isn't allowed, or changed since, the card says so and offers only
 - **Apply all** never runs a program; deleting a chat removes its waiting requests.
 
 ### The sandbox (plan 32, Release 3: Microsoft MXC, under the approvals)
-- **Where it's used.** On Windows 11 24H2 or later (build 26100+), when `LUMEN_MXC_EXEC` names Microsoft's
-  `wxc-exec.exe` and its `--probe` reports support, every approved program runs inside a Microsoft eXecution Container
+- **Where it's used.** On Windows 11 24H2 or later (build 26100+), when Lumen finds Microsoft's `wxc-exec.exe` (below)
+  and its `--probe` reports support, every approved program runs inside a Microsoft eXecution Container
   (`lib/skill-sandbox.js`). It runs after every check above (allowed, fingerprint, the card, the folders) and never
   instead of the approvals. Anywhere else programs run as in Release 2.
 - **What it says.** The program card and the **Ran automatically** card have a **Protection** line: "Runs in a sandbox:
   only your project folder, no internet" (with the skill's sites: "…, the internet only at api.example.com") or "Runs
   without a sandbox on this computer". A card that already ran says where that run happened (a run from before Release 3
   ran without one); a card refused, not run or expired has no Protection line. The skill editor's Programs
-  part says the same. Each `run` and `automatic` line of the program log has `sandbox: "mxc"` or `"none"`.
+  part says the same, and why there's none: "It needs Windows 11 24H2 or later.", "This computer's Windows doesn't
+  support it.", or, when it isn't installed, a closed **How to turn the sandbox on** with the install command below. Each `run` and `automatic` line of the program log has `sandbox: "mxc"` or `"none"`.
 - **What a program gets in the sandbox:** read and write in the chat's project folder only (not the chat's other
   folders); read-only access to the skill's temporary copy and the interpreter's own folder (for Python also its base install); its own private temp folder;
   no clipboard and no keyboard or mouse injection; no internet; the same short environment with a clean `PATH`
@@ -185,11 +186,14 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   passed. Exit codes show as numbers, as without the sandbox.
 - **Diagnostic events.** The sandbox is Microsoft's: on Windows it sends four "Required" diagnostic events to Microsoft,
   which Lumen can't turn off (Lumen asks MXC to leave out the optional ones). The editor's Programs part says so.
-- **Getting `wxc-exec.exe`.** Lumen ships no MXC program. MXC (MIT, github.com/microsoft/mxc) publishes it in its npm
-  package; to get it without adding it to Lumen, in an empty folder outside Lumen run
-  `npm install --ignore-scripts @microsoft/mxc-sdk@1.3.0` and take `node_modules/@microsoft/mxc-sdk/bin/x64/wxc-exec.exe`
-  (`arm64` on Arm). Set `LUMEN_MXC_EXEC` to its full path and restart Lumen. The SDK isn't used and needn't stay
-  installed, but keep the other files of `bin/<arch>/` next to `wxc-exec.exe`. Lumen sends contract version `1.0.0`; a
+- **Getting `wxc-exec.exe`.** Lumen ships no MXC program, and MXC (MIT, github.com/microsoft/mxc) has no installer: it
+  publishes `wxc-exec.exe` in its npm package. Whoever looks after the computer runs
+  `npm install -g --ignore-scripts @microsoft/mxc-sdk@1.3.0` and restarts Lumen. Lumen then finds it on its own in npm's
+  global folder (`NPM_CONFIG_PREFIX`, else `%APPDATA%\npm`): `node_modules\@microsoft\mxc-sdk\bin\<x64|arm64>\wxc-exec.exe`,
+  the folder for this computer's chip. Lumen never looks on PATH or in a project folder, since it runs this file and
+  believes what it says about the sandbox. Installed elsewhere (or a global folder set only in `.npmrc`): set
+  `LUMEN_MXC_EXEC` to the full path of `wxc-exec.exe`; once set it is the only place Lumen looks, and
+  `LUMEN_MXC_EXEC=off` turns the sandbox off. Keep the other files of `bin/<arch>/` next to `wxc-exec.exe`. Lumen sends contract version `1.0.0`; a
   `wxc-exec.exe` from another MXC release may need another contract version, and then refuses the request ("The sandbox
   couldn't start the program. …").
 
@@ -221,13 +225,13 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   skill's addresses allowed, clipboard and injection blocked, clean PATH, PowerShell's module path), argument quoting,
   host rules, Store Python refused (also behind the launcher or a virtual environment), MXC's time limit, a refusal only
   from the dry run, a program printing MXC's error line still a run, crash codes kept, Lumen's own stop when `wxc-exec`
-  hangs, a failed probe tried again: `test/skill-sandbox.test.js`. The sandbox
+  hangs, a failed probe tried again, where `wxc-exec.exe` is looked for: `test/skill-sandbox.test.js`. The sandbox
   used only after every Release 2 check, the hosts taken from the checked copy, `mxc` / `none` on each result:
   `test/skill-scripts.test.js`; on the card (a run from before Release 3 shows "none") and the log: `test/skill-script-wiring.test.js`; `network:` through the
-  editor: `test/user-skills.test.js`. Real runs (skipped without `LUMEN_MXC_EXEC`): Node and PowerShell can't write
+  editor: `test/user-skills.test.js`. Real runs (skipped where Lumen finds no sandbox): Node and PowerShell can't write
   outside the project folder or reach the internet, a named host is reachable and others aren't, a program written with `import`, a program
   printing MXC's error line, the time limit, Store Python: `test/skill-sandbox-real.test.js`; the card, the editor and the log through the browser:
-  `e2e/skill-sandbox.spec.js`.
+  `e2e/skill-sandbox.spec.js`; the editor's **How to turn the sandbox on**: `e2e/user-skills.spec.js`.
 
 ## Limits
 - Without the sandbox (Windows 10, older Windows 11, or `LUMEN_MXC_EXEC` not set), programs run as you, with your files

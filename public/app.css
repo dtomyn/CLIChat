@@ -1360,6 +1360,9 @@ body { font-size: 14.5px; }
 .skill-sandbox .ico { width: 15px; height: 15px; flex: none; }
 .skill-sandbox.on .ico, .ap-sandbox.on { color: var(--success); }
 .skill-sandbox.none .ico, .ap-sandbox.none { color: var(--warn); }
+.skill-sandbox-how { margin: 4px 0 0 23px; }
+.skill-sandbox-how summary { cursor: pointer; color: var(--accent); }
+.skill-sandbox-how pre { margin: 6px 0; padding: 6px 8px; background: var(--code-bg); border-radius: 6px; white-space: pre-wrap; user-select: all; }
 .skill-network { margin-top: 8px; }
 .ap-risk { color: var(--text-2); font-size: 12.5px; line-height: 1.45; margin: 4px 0 8px; }
 .ap-output { margin: 6px 0 0; max-height: 220px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }

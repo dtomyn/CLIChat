@@ -312,4 +312,6 @@ Rulings beyond S1–S5:
 - D5–D7 confirmed as built (2026-12-21).
 - Release 2's design note (Task 8) approved (2026-12-21); Release 2 built. VS Code export of your skills built with it.
 - Release 3 (MXC sandbox): S1–S5 decided as recommended and built (2026-12-21). Still the owner's: whether Lumen should
-  ship `wxc-exec.exe` itself (today a person installs it and sets `LUMEN_MXC_EXEC`), and a python.org test of S4.
+  ship `wxc-exec.exe` itself, and a python.org test of S4. Decided 2026-12-21: Lumen doesn't ship it; it finds Microsoft's
+  npm package installed for the whole computer (`npm install -g --ignore-scripts @microsoft/mxc-sdk@1.3.0`), never on
+  PATH, with `LUMEN_MXC_EXEC` still first, and the skill editor says how to turn the sandbox on (built 2026-12-21).
