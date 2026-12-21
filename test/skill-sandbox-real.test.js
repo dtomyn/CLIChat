@@ -122,16 +122,29 @@ test('the time limit ends the program in the sandbox', async (t) => {
   assert.ok(r.ms < 20000);
 });
 
-test('Python: a Microsoft Store install is refused in plain words; a python.org install runs', async (t) => {
+// Which result is right depends on this computer, so the test works it out first: a python.org Python on PATH (not a
+// Microsoft Store one) must run in the sandbox; with none, the run must be refused in plain words. So a refusal can't
+// pass on a computer that has the right Python (a terminal opened before Python was installed still has the old PATH).
+async function usablePython() {
+  const found = scripts.findPython(process.env);
+  const info = found ? await sandbox.pythonInfo(found.command, found.args) : null;
+  return !!info && ![info.exe, ...info.dirs].some((p) => /[\\/]WindowsApps([\\/]|$)/i.test(p));
+}
+
+test('Python: a python.org install runs in the sandbox; without one, the run is refused in plain words', async (t) => {
   if (skip) return t.skip(skip);
   makeSkill('my-boxed-py', { 'scripts/p.py': 'import os\nopen("inside-py.txt", "w").write("ok")\nprint("python ran")' });
   await trust.allow('my-boxed-py');
+  const usable = await usablePython();
   const r = await runIt({ skill: 'my-boxed-py', script: 'scripts/p.py' });
-  if (r.ok) {
+  t.diagnostic(usable ? 'a python.org Python is on PATH: it must run' : 'no python.org Python on PATH: it must be refused');
+  if (usable) {
+    assert.ok(r.ok, `a python.org Python is on PATH, so it should run: ${JSON.stringify(r)}`);
     assert.equal(r.sandbox, 'mxc');
     assert.match(r.output, /python ran/);
+    assert.equal(fs.readFileSync(path.join(project, 'inside-py.txt'), 'utf8'), 'ok');
   } else {
-    assert.ok(['python-store', 'python-missing'].includes(r.reason), JSON.stringify(r));
+    assert.ok(!r.ok && ['python-store', 'python-missing'].includes(r.reason), JSON.stringify(r));
     if (r.reason === 'python-store') assert.match(r.message, /Install Python from python\.org/);
   }
 });
