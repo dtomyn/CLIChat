@@ -46,6 +46,8 @@ function filesHTML(s) {
       <div><div class="skill-tools-head">Programs <span class="help-inline">(PowerShell, Node or Python programs the AI can ask to run)</span></div>
         <ul class="skill-file-list" id="skScripts">${(s.scripts || []).map(row).join('') || '<li class="help">None.</li>'}</ul>
         <button type="button" class="btn ghost sm" data-add-skill-file="scripts">${icon('plus')}Add a program</button>
+        <div class="field skill-network"><label for="skNetwork">Internet sites its programs may reach <span class="help-inline">(in the sandbox; separate with commas, for example api.example.com)</span></label>
+          <input class="input" id="skNetwork" maxlength="1000" value="${esc((s.network || []).join(', '))}" placeholder="None: no internet"></div>
         <pre class="skill-script-view" id="skScriptView" hidden></pre>
         <div class="skill-programs" id="skPrograms">${(s.scripts || []).length ? '<span class="help">Checking…</span>' : ''}</div></div>
     </div>
@@ -54,14 +56,27 @@ function filesHTML(s) {
 
 // Whether the skill may run its programs (plan 32, Release 2), from GET /api/skills/:id/programs.
 const RISK = 'A program runs on your computer with your permissions: it can read and change your files and use your accounts. The AI can only ask to run one; Lumen asks you before each run, and only in chats set to Create &amp; edit files. Allow only programs you trust, and look at each with View first.';
+const RISK_BOXED = 'A program runs on your computer. The AI can only ask to run one; Lumen asks you before each run, and only in chats set to Create &amp; edit files. Allow only programs you trust, and look at each with View first.';
+// Release 3: whether programs run in the sandbox on this computer, the sites they may reach, and what the sandbox sends.
+const TELEMETRY = 'The sandbox is Microsoft\'s (MXC). On Windows it sends a few required diagnostic events to Microsoft, which can\'t be turned off.';
+function sandboxLine(p) {
+  const hosts = p.network || [];
+  if (!p.sandbox) {
+    return `<div class="skill-sandbox none">${icon('alert')}<span>Runs without a sandbox on this computer${hosts.length ? `. The internet isn't limited to ${esc(hosts.join(', '))}` : ''}.</span></div>`;
+  }
+  const net = hosts.length ? `the internet only at ${esc(hosts.join(', '))}` : 'no internet';
+  return `<div class="skill-sandbox on">${icon('shield')}<span>Runs in a sandbox: only your project folder, ${net}.</span></div><div class="help">${TELEMETRY}</div>`;
+}
 function programsHTML(p) {
   if (!p.supported) return '<div class="help">Running programs from a skill is only available on Windows.</div>';
   const warn = p.dataInFolder ? '<div class="skill-warn">Lumen\'s own data folder is inside your project folder or a folder every chat uses, so the AI could change your skills there. Programs won\'t run until you use a project folder that doesn\'t contain it.</div>' : '';
   const print = p.short ? `<span class="help-inline">Fingerprint ${esc(p.short)}</span>` : '';
-  if (p.state === 'ok') return `${warn}<div class="skill-allowed">${icon('check')}<span>Allowed to run its programs, as it is now.</span> ${print}<button type="button" class="btn ghost sm" data-sk-disallow>Stop allowing</button></div>`;
+  const box = sandboxLine(p);
+  if (p.state === 'ok') return `${warn}${box}<div class="skill-allowed">${icon('check')}<span>Allowed to run its programs, as it is now.</span> ${print}<button type="button" class="btn ghost sm" data-sk-disallow>Stop allowing</button></div>`;
   const head = p.state === 'changed' ? '<div class="skill-warn">Changed since you allowed it. Look at the programs again before you allow it.</div>'
     : p.state === 'forged' ? '<div class="skill-warn">Lumen couldn\'t confirm that you allowed this skill. Allow it again if you trust it.</div>' : '';
-  return `${warn}${head}<div class="help">${RISK}</div><div class="skill-allow-row"><button type="button" class="btn soft sm" data-sk-allow>${icon('shield')}Allow this skill to run programs</button> ${print}</div>`;
+  const sites = (p.network || []).length ? `<div class="help">It asks to reach these sites on the internet: <b>${esc(p.network.join(', '))}</b>. Allowing the skill allows them too.</div>` : '';
+  return `${warn}${head}${box}<div class="help">${p.sandbox ? RISK_BOXED : RISK}</div>${sites}<div class="skill-allow-row"><button type="button" class="btn soft sm" data-sk-allow>${icon('shield')}Allow this skill to run programs</button> ${print}</div>`;
 }
 
 /**
@@ -133,6 +148,8 @@ async function openSkillEditor(existing = null, { onSaved } = {}) {
     title: $('#skTitle', el).value.trim(), description: $('#skDesc', el).value.trim(), emoji, body: $('#skBody', el).value,
     tools: $$('[data-skill-tool]', el).filter((c) => c.checked).map((c) => c.dataset.skillTool),
     extensions: exts(), autoExtensions: !!$('#skExtConfirm', el)?.checked && exts().length > 0,
+    // Hosts kept in SKILL.md (Release 3); a new skill has no Files yet, so none.
+    network: $('#skNetwork', el) ? $('#skNetwork', el).value : (current?.network || []),
   });
   el.addEventListener('input', (e) => {
     if (e.target.id === 'skBody') $('#skBudget', el).textContent = budgetText(e.target.value);
