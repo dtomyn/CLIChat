@@ -208,5 +208,5 @@ Every request, decision and run is appended to `data/skill-script-audit.jsonl`: 
 - A real sandbox for scripts (Windows Sandbox, AppContainer). Worth looking at later; the approvals are the control for now, and the plan says so to the person.
 
 ## Open questions for the owner
-- D5–D7 are recommendations to confirm when building starts.
+- D5–D7 confirmed as built (2026-12-21).
 - Release 2's design note (Task 8) needs the owner's approval before scripts are built.
