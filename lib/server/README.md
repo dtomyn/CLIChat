@@ -8,13 +8,13 @@ Each file in `routes/` exports `async route(req, res, url, { resource, rid, acti
 
 | Route file | Resources |
 | --- | --- |
-| `skills.js` | `skills`: the list, and your own skills' create, update, delete, upload, export and files (intent 101) |
+| `skills.js` | `skills`: the list, and your own skills' create, update, delete, upload, export and files, and `programs` (allowing a skill to run its programs; intent 101) |
 | `core.js` | `status`, `demo`, `reset`, `settings`, `insights` |
 | `pipelines.js` | `pipelines` (and `draft`: "Draft it" in the workflow editor; intent 77) |
 | `runs.js` | `runs` |
 | `files.js` | `diff`, `file-pair`, `changes` (a reply's file changes, `undo`, `redo`; intent 85), `file-status`, `export`, `upload`, `folder` |
 | `connections.js` | `connections/workiq`, `connections/ado` |
-| `chat.js` | `chat` (send, stop, approvals), `conversations` |
+| `chat.js` | `chat` (send, stop, approvals, including the program cards of your own skills), `conversations` |
 | `schedules.js` | `schedules` |
 | `library.js` | `assistants`, `recipes`, `prompts` (and `/:id/builtin` for a changed built-in; shared items from the team library added to the lists), `team-library` (status, `refresh`, `share`; intent 80) |
 | `backup.js` | `backup` (download a backup, `check` and `restore` one, open the automatic backups `folder`; intent 79) |
@@ -32,6 +32,7 @@ To add an API route, put it in the matching file (or add a new file and list it 
 | `changes.js` | What a reply changed in the chat's files and taking it back (intent 85): `startTurn` / `finishTurn` (start-of-turn copies, the reply's record), `loadManifest`, `status`, `undo`, `redo`, `record`, `serial` (one Undo or Redo at a time per chat), `cleanUp` / `cleanUpAll` (copies older than 30 days, at start), `options` (start-of-turn budgets) |
 | `lifecycle.js` | Pipeline validation, `createRun`, `startStage`, `approveStage`, autopilot's `advance` / `advanceLater` / `nudgeAutopilot` / `autopilotBusy` / `pauseAutopilot` / `setAutopilot`, `sendBack`, `resetAttempt` (what every new attempt at a stage forgets), `reconcileRun`, `startRunTurn`, `diffFiles` (with `diffKind` and `sequenceDiff`: line and paragraph comparison) |
 | `notes.js` | `addNote`: tell the AI on a chat's next turn what happened to an Approve card (stored as `adoNotes`) |
+| `script-decisions.js` | Programs of your own skills (plan 32, Release 2): `decideScript` (Run / Don't run on a card), `afterTurn` (runs a program allowed for the chat after the reply that asked), `stopAllowing`, `describe`; records what a program changed on the reply and starts the follow-up turn |
 | `workflow-decisions.js` | Apply / Discard of a chat's proposal to start a lifecycle run or stage (`decideWorkflowProposal`, `describeProposal`; staged by `lib/workflow-proposals.js`) |
 | `autopilot.js` | Autopilot's rules, free of the store: `autoApproveBlocker`, `waitingForYou`, `waitingView`, `restartable` (which stages autopilot may start), `isGate`, `MAX_RUNNING` |
 | `stage-output.js` | Approval stamp and "unapproved inputs" label in stage output files |

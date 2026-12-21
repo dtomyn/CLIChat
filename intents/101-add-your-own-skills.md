@@ -13,8 +13,11 @@ built-in skills, so that Lumen follows my team's practice without me pasting the
   **Add a skill** and **Upload a skill**; a skill added there is switched on for the agent being edited.
 - **Settings › Advanced › Back up now / Restore from a backup** ([79](79-backup-and-restore.md)): your skills are part
   of a backup (the **Your skills** row).
-- In chat, two tools Lumen adds by itself: `read_skill_file` ("Reading <file> from your skill “<name>”") and, in
-  **Create & edit files** chats, `use_skill_template` ("Copying the template <file> into your project folder").
+- In chat, tools Lumen adds by itself: `read_skill_file` ("Reading <file> from your skill “<name>”"), in **Create &
+  edit files** chats `use_skill_template` ("Copying the template <file> into your project folder"), and, for a skill
+  you allowed to run programs, `run_skill_script` ("Asking to run <program> from your skill “<name>”"), which shows a
+  **Run <program>** card in the reply.
+- **Agents › Export to VS Code** ([15](15-build-an-agent.md)): an exported agent takes the skills of yours it uses.
 
 ## Inputs & controls
 **The skill editor** (dialog titled **Add a skill** or **Edit <name>**):
@@ -25,15 +28,28 @@ built-in skills, so that Lumen follows my team's practice without me pasting the
 | **Instructions** + **Write / Preview** | The skill's text (Markdown). **Preview** shows it formatted. The line below says how much of the per-chat allowance it uses: "Uses 3 KB of the 100 KB a chat allows for your skills' instructions together." |
 | **What it can use** | A checklist of Lumen's own tools, in plain words, grouped **Read** and **Change** ("only in chats set to Create & edit files"). Only tools the built-in skills use are offered (office, lumen and Azure DevOps tools; not Microsoft 365). Tools an uploaded skill asked for that Lumen doesn't have are listed under "Left out because Lumen doesn't have them: …". |
 | **Join chats automatically when these file types are attached** | File types such as `.xlsx, .csv`. Once typed, a tick box says "This skill will join any chat where you attach .xlsx, .csv files."; the skill joins by file type only when it is ticked. |
-| **Files** | **Reference files** (notes, examples, checklists the AI reads) and **Templates** (Word, Excel, PowerPoint or text files to fill in), each with **Add a reference file** / **Add a template** and a remove button per file. A new skill says "Add reference files and templates after you save the skill." Programs in an uploaded skill are listed under **Programs (not run yet)**: "Lumen doesn't run a skill's programs yet. They are kept with the skill." |
+| **Files** | **Reference files** (notes, examples, checklists the AI reads), **Templates** (Word, Excel, PowerPoint or text files to fill in) and **Programs** ("PowerShell, Node or Python programs the AI can ask to run"), each with **Add a reference file** / **Add a template** / **Add a program** (`.ps1`, `.js` or `.py` only) and a remove button per file. Each program has **View** (its text). A new skill says "Add reference files and templates after you save the skill." |
+| **Allow this skill to run programs** (under Programs, when the skill has any) | Shown with the warning "A program runs on your computer with your permissions: it can read and change your files and use your accounts. The AI can only ask to run one; Lumen asks you before each run, and only in chats set to Create & edit files. Allow only programs you trust, and look at each with View first." and the folder's **Fingerprint** (12 characters). Once allowed: "Allowed to run its programs, as it is now." with **Stop allowing**. After any change to the skill's files (an edit, a new upload, a file added or removed, or a change in Explorer): "Changed since you allowed it. Look at the programs again before you allow it." On other systems than Windows: "Running programs from a skill is only available on Windows." When Lumen's data folder is inside the default project folder or a folder every chat uses, a warning says programs won't run until it isn't. |
 | **Add skill** / **Save changes** | Saves; toast "<name> is ready. Switch it on for an agent." or "Skill saved". |
 | **Download** (existing skills) | A zip of the skill folder. |
 | **Delete** (existing skills) | Asks "Delete <name>?" ("Agents that use it stop using it. The skill moves to Lumen's trash folder."), then "Skill deleted". |
 
 **Upload a skill** takes a `SKILL.md` (or `.md`) file or a `.zip` of a skill folder (SKILL.md at the top or inside one
 top folder, with optional `references/`, `templates/` and `scripts/`). The toast says what was added and what was left
-out ("Added Team status pack. Left out tools Lumen doesn't have: run_anything. Its programs (1) are kept but not run."),
-and the editor opens on the new skill so its file types can be confirmed.
+out ("Added Team status pack. Left out tools Lumen doesn't have: run_anything. It has a program: look at it under Files
+before you allow it to run."), and the editor opens on the new skill so its file types can be confirmed. An uploaded
+skill is never allowed to run programs until you allow it.
+
+**The program card** in a reply (**Run <program>**, "Program"): the skill and where it came from (yours / uploaded /
+from your team's library), the program, its inputs, "Runs in: This chat's project folder", the fingerprint, and "This
+runs a program on your computer with your permissions. It can read and change your files."
+| Control | Effect |
+|---|---|
+| **Run** | Runs it now (toast "Ran <program>"). The card then shows **Ran** with "Ran successfully." / "Ended with exit code N." / "Stopped after two minutes.", **Files changed: …**, and the **Output**. |
+| **Run and don't ask again in this chat** | Runs it, and later requests for the same program in this chat run without a card's click, "with whatever inputs the AI chooses" (the card says so). For an uploaded or team skill it is offered only after you have run that program by hand in this chat. |
+| **Don't run** | Nothing runs; the card shows **Not run** and the AI is told. |
+| **Stop allowing** (on a **Ran automatically** card) | Lumen asks again before the next run of that program in this chat. |
+When the skill isn't allowed, or changed since, the card says so and offers only **Don't run**.
 
 ## Behaviour (as implemented)
 - **Where skills live.** `<LUMEN_DATA>/skills/my-<slug>/` (the data folder, kept across updates). Lumen loads only
@@ -57,8 +73,10 @@ and the editor opens on the new skill so its file types can be confirmed.
 - **In the prompt** a skill of yours reads `## Skill: <title>`, then where it came from — "(Skill written by the person
   using this computer.)", "(Skill uploaded from a file.)" or "(Skill from the team library.)" (from `.origin.json`,
   which Lumen writes) — then its instructions and a list of its files by name, telling the AI to open them with
-  `read_skill_file` and copy templates with `use_skill_template`. Programs are listed with "Lumen can't run a skill's
-  programs yet; don't try". No path into the data folder is given.
+  `read_skill_file` and copy templates with `use_skill_template`. Programs are listed with how to ask for a run
+  (`run_skill_script`), and "If you don't have run_skill_script in this chat, don't try to run it another way: tell the
+  person what it would do, and that it can run in a chat set to "Create & edit files" once they allow this skill to run
+  programs". No path into the data folder is given.
 - **read_skill_file** `{ skill, file, startAt? }` (lumen server, every access level, read-only) returns the file's text in
   pages of 60,000 characters; Word, Excel, PowerPoint and PDF files are read as text. It refuses ids that don't start
   with `my-`, paths with `..`, absolute paths, dot files and anything outside the skill folder once links are followed.
@@ -75,18 +93,65 @@ and the editor opens on the new skill so its file types can be confirmed.
   first, then yours with `source`, `origin`, `body`, `tools`, `dropped`, `templates`, `scripts`; never file paths),
   `GET /api/skills/tools`, `POST /api/skills`, `PUT /api/skills/:id`, `DELETE /api/skills/:id` (to
   `data/trash/skills/<id>-<time>`), `GET /api/skills/:id/export` (without `.origin.json`), `POST /api/skills/upload?name=`,
-  `POST /api/skills/:id/files?kind=references|templates&name=` and `DELETE /api/skills/:id/files?path=`. Built-in ids are
-  refused (403). Raw uploads sent as a form or plain text are refused (415).
+  `POST /api/skills/:id/files?kind=references|templates|scripts&name=` (programs: `.ps1`, `.js`, `.py`),
+  `GET /api/skills/:id/files?path=` (a file as text, for **View**), `DELETE /api/skills/:id/files?path=`, and
+  `GET|POST|DELETE /api/skills/:id/programs` (whether it may run programs: `{ supported, state, short, dataInFolder }`;
+  allow; stop allowing). Built-in ids are refused (403). Raw uploads sent as a form or plain text are refused (415).
+  Deleting a skill also stops allowing it.
 - **Upload checks**, all before anything is written (then into a temporary folder renamed into place): SKILL.md at most
   64 KB; a zip at most 20 MB, at most 200 files and 20 MB unpacked (counted while unpacking); no `..`, absolute paths,
   backslashes, links, names with `:`, Windows device names (`NUL.txt`), names ending in a dot or space, or names that
   differ only in capitals. `__MACOSX` and dot files in the zip are skipped (the zip's own `.origin.json` too). An uploaded
   skill never joins chats by file type until confirmed: `autoExtensions` is removed from its SKILL.md.
-- **Agents keep the id** of a deleted skill; it is ignored while missing. Exports to VS Code and Microsoft 365 Copilot
-  leave skills of yours out for now.
+- **Agents keep the id** of a deleted skill; it is ignored while missing.
+- **Export to VS Code** includes your skills: each skill of yours an exported agent uses is written to
+  `.claude/skills/<id>/` and `.github/skills/<id>/` with its SKILL.md and all its reference, template and program files,
+  and the agent files list them. `.origin.json`, hidden files and anything behind a link are never copied; built-in
+  skills export exactly as before. The Microsoft 365 Copilot export still leaves skills of yours out.
 - **Backup** holds each skill of yours file by file under `skills/<id>/`, with `.origin.json`. Replace makes your skills
-  match the backup; Add adds the ones whose id isn't here and keeps the rest. A backup holding `skill-trust.json` (whether
-  a skill may run programs, a later release) is refused.
+  match the backup; Add adds the ones whose id isn't here and keeps the rest. Whether a skill may run programs is never
+  backed up or restored (nor the key that signs it, the program log or requests waiting for a decision): a restored
+  skill must be allowed again. A backup holding `skill-trust.json` is refused.
+
+### Programs (plan 32, Release 2; design note `docs/plans/32-user-skills-design-note.md`)
+- **The AI only asks.** `run_skill_script { skill, script, args?, reason? }` (lumen server) checks the request's shape
+  (`scripts/<name>.ps1|.js|.py`, at most 20 inputs of 2,000 characters), stages it as
+  `data/script-pending/<chat>/ls-<id>.json` and returns `{"pending": "ls-<id>"}`; the reply shows the card. It never
+  runs anything. It is offered only in **Create & edit files** chats a person started (never a scheduled check or a
+  workflow stage's chat), and only for skills that are on in the chat and allowed to run programs with their files
+  unchanged since. No skill can ask for the tool by name.
+- **Allowing** (`lib/skill-trust.js`) records the skill folder's fingerprint: SHA-256 over the sorted list of every file
+  (SKILL.md, references, templates, programs; not `.origin.json`, dot files or links) with each file's SHA-256. It is
+  stored in `data/skill-trust.json` with an HMAC under a random key kept with Windows DPAPI (`data/secrets/`), so an
+  entry written by anything else, copied to another skill, or re-dated, doesn't count.
+- **Lumen runs it** (`lib/server/script-decisions.js`, `lib/skill-scripts.js`) only when, at that moment: the chat is
+  set to **Create & edit files** and isn't a scheduled check or stage chat; no reply is running in it; Lumen's data folder
+  isn't inside (or the same as) any of the chat's folders; the skill is allowed and its fingerprint now equals both the
+  allowed one and the one on the card that was clicked. The folder is copied into a fresh temporary folder while it is
+  fingerprinted again, and the copy is what runs (removed afterwards). `.ps1` runs in Windows PowerShell (`-NoProfile
+  -NonInteractive -ExecutionPolicy Bypass -File`), `.js` in Lumen's own Node, `.py` with `py -3 -I` or `python -I` from
+  PATH (the Microsoft Store stand-in doesn't count; otherwise "Python isn't installed on this computer, so this program
+  can't run."); anything else is refused. It starts directly with an argument list (never a shell), in the chat's project
+  folder, with the inputs as arguments, `LUMEN_SKILL_DIR` (the copy) and `LUMEN_WORKSPACE`, and only a short list of
+  environment variables (`PATH`, `SystemRoot`, `TEMP`, `USERPROFILE`, `APPDATA`, …): no Azure DevOps key, tokens or
+  other variables. This keeps secrets out of its output by accident; it is not a sandbox: the program runs as you.
+- **Limits:** two minutes, then the program and everything it started are ended (`taskkill /T /F`); output kept up to
+  200 KB.
+- **What it changed.** The chat's folders are listed (and recently changed files copied, 20 MB each, 100 MB and 2 s in
+  all) before the run and listed again after. Changed and new files are recorded on the reply that holds the card: they
+  become file cards, and **See changes** / **Undo** work as for any reply; a file with no earlier copy is listed as
+  changed with no earlier version.
+- **The AI hears back** in a note on its next turn: who ran it, the inputs, the exit code (or the two-minute stop), the
+  files changed and the first 20,000 characters of output. After a run, Lumen starts that next turn itself: the chat shows
+  a small line "Lumen ran <program> and is continuing." instead of a message from you. **Don't run** adds a note and starts
+  nothing. At most five such turns follow one another without a message from you.
+- **Run and don't ask again** is kept in memory only, for that chat, skill, program and fingerprint: it ends when Lumen
+  restarts, the skill changes, or you click **Stop allowing**; another chat never has it. Programs run this way show
+  **Ran automatically** and run after the reply that asked has ended.
+- **Program log.** Every request decision and run is added to `data/skill-script-audit.jsonl`: when, chat, reply,
+  skill, program, inputs, fingerprint, what happened (`run`, `automatic`, `refused` with the reason, `not-run`,
+  `stopped-allowing`), exit code, time taken and files changed (never the output).
+- **Apply all** never runs a program; deleting a chat removes its waiting requests.
 
 ## Outputs
 - Your skills in the Capabilities list, the **Your skills** dialog, and the chats of agents that use them; copied
@@ -102,10 +167,20 @@ and the editor opens on the new skill so its file types can be confirmed.
 - Writing a skill, switching it on for an agent and seeing its text reach the engine; uploading a zip with a template and
   copying it in an edit chat (twice: a numbered copy); deleting; adding a skill from the agent builder:
   `e2e/user-skills.spec.js`.
+- Export to VS Code with your skills' files, never `.origin.json` or links, built-in output unchanged:
+  `test/vscode-export-user-skills.test.js`, `test/copilot-export.test.js`.
+- Programs. The fingerprint, allowing, a forged, moved or re-dated entry, a changed file, no key store:
+  `test/skill-trust.test.js`. Only .ps1/.js/.py from `scripts/`, run from a copy in the project folder, no secrets in the
+  environment, refused when the data folder is inside a chat folder, the time limit ends a grandchild, the output cap,
+  Python missing, the log: `test/skill-scripts.test.js`. The tool only in edit chats a person started and only for
+  allowed active skills, the staged request, Run with the card's fingerprint, files recorded on the reply, the note and
+  the follow-up turn, Don't run, "don't ask again" and what ends it, uploaded skills, read-only chats, Apply all, chat
+  delete, at most five automatic turns: `test/skill-script-wiring.test.js`. Allowing in the editor, running from the
+  card, the automatic run and allowing again after an edit: `e2e/user-skills.spec.js`.
 
 ## Limits
-- A skill's programs (`scripts/`) are kept and listed but never run (Release 2 of plan 32).
-- No "start from a built-in skill", team library skills or exports of your skills yet.
+- Programs aren't sandboxed: they run as you, with your files and accounts. The approvals are the control.
+- No "start from a built-in skill", team library skills, or Microsoft 365 Copilot export of your skills yet.
 - Tools are limited to the ones built-in skills use; a skill can't bring its own tool server.
 - Chats don't have their own skill switches in the UI: a skill is switched on through an agent (or by file type).
 
@@ -113,4 +188,9 @@ and the editor opens on the new skill so its file types can be confirmed.
 `lib/user-skills.js`, `lib/skills.js` (`grants`, `catalogue`, `toolConfig`, `promptFor`, `budgetProblem`),
 `lib/server/routes/skills.js`, `lib/server/chat.js` (size check), `tools/lumen-mcp.js` (`read_skill_file`),
 `tools/office-mcp.js` (`use_skill_template`), `lib/tool-labels.js` (`toolTitle`, labels), `lib/backup.js` (`skillFile`),
-`public/js/skills.js`, `public/js/agents.js`, `public/app.css`; plan `docs/plans/32-user-skills.md`.
+`lib/copilot-export.js` (`vsCodeKitFiles`, `skillFiles`), `lib/server/exports.js`,
+`public/js/skills.js`, `public/js/agents.js`, `public/app.css`. Programs: `lib/skill-trust.js`, `lib/skill-scripts.js`,
+`lib/script-proposals.js`, `lib/server/script-decisions.js`, `lib/cli-bin.js` (`stopTree`), `tools/lumen-mcp.js`
+(`run_skill_script`), `lib/server/chat.js` (`runTurn`'s `auto` turn, `afterTurn`), `lib/server/routes/chat.js` (the
+card's routes), `public/js/ado-approvals.js` (`scriptCard`, `followRun`), `public/js/chat.js` (the "is continuing"
+line). Plan `docs/plans/32-user-skills.md` and its design note `docs/plans/32-user-skills-design-note.md`.

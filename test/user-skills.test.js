@@ -179,7 +179,8 @@ test('the prompt labels where a user skill came from and lists its files by name
   assert.match(p, /## Skill: Files\n\n\(Skill written by the person using this computer\.\)/);
   assert.match(p, /open one with read_skill_file, skill "my-files"/);
   assert.match(p, /Templates: templates\/Report\.docx/);
-  assert.match(p, /Programs: scripts\/tidy\.ps1\. Lumen can't run a skill's programs yet/);
+  assert.match(p, /Programs: scripts\/tidy\.ps1\. To run one, ask with run_skill_script \(skill "my-files"\)/);
+  assert.match(p, /If you don't have run_skill_script in this chat, don't try to run it another way/);
   assert.ok(!p.includes(SKILLS), 'no path into the data folder');
   fs.writeFileSync(path.join(SKILLS, 'my-files', '.origin.json'), JSON.stringify({ origin: 'uploaded', at: 1 }));
   userSkills.clearCache();

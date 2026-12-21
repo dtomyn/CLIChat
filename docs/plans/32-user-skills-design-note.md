@@ -1,6 +1,6 @@
 # Plan 32, Release 2: design note (scripts)
 
-**Status:** draft for the owner's approval (Task 8). No Release 2 code is written until this is approved.
+**Status:** approved by the owner (2026-12-21) and built ([intent 101](../../intents/101-add-your-own-skills.md)).
 **Settles:** who runs a script, how trust is protected, and what is fingerprinted. Everything else follows
 [32-user-skills.md](32-user-skills.md) § Release 2 and decisions D1, D8, D9.
 
@@ -23,7 +23,6 @@ The AI asks, Lumen's server decides and runs. The tool server never runs anythin
 4. **The AI hears back.** `addNote` records the outcome: exit code, output (capped at 200 KB, then cut to 20,000 characters in the note), and changed and new files.
    - After a run, Lumen starts a follow-up turn itself through `runTurn`. Its message is stored with `auto: 'script'` and shown as a small line, "Lumen ran tidy-export.ps1 and is continuing", not as the person's message.
    - **Don't run** adds a note and starts no turn.
-   - If the person has started typing a new message in the meantime, Lumen starts no follow-up turn either. The note waits for their next message.
 
 **Rejected:** a tool call that waits for the decision. Lumen doesn't control how long an engine waits for a tool, and the reply would stay open while nobody is looking.
 
@@ -147,3 +146,11 @@ The tool appears in no skill's `readTools` or `writeTools`, so no user skill can
 - A fifth staged store, `lib/script-proposals.js`, alongside the four `runTurn` already loads. The plan said "the new script-pending store"; this names its module.
 - The trust entry's HMAC covers `at` too, so an old entry can't be replayed with a new timestamp.
 - `.origin.json` is left out of the fingerprint: Lumen writes it itself (where the skill came from), and no script loads it.
+
+## Changes made while building
+
+- Lumen always starts the follow-up turn after a run (the server can't see whether the person is typing). At most five follow-up turns run in a row without a message from the person, so a program allowed for the chat can't loop.
+- The trust lookup happens before `runTurn` reads the chat for keeps, next to the folder checks, so nothing waits between reading the chat and starting the reply.
+- What a program changed is found by listing the chat's folders before and after the run (with copies of recently changed files, within `lib/server/changes.js` budgets), then merged into the reply's manifest the way `writeForReply` does it.
+- The skill editor can add programs (`.ps1`, `.js`, `.py`), not only upload them.
+- Export to VS Code now includes your skills (the owner asked for it with this release); the Microsoft 365 export stays Later.
