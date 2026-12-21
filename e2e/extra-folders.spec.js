@@ -4,7 +4,8 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { PROJECT, ROOT } = require('./paths');
+const { ROOT } = require('./paths');
+const { workspace } = require('./chat-helpers');
 
 const TEAM = path.join(ROOT, 'team');
 const GONE = path.join(ROOT, 'unplugged');
@@ -156,7 +157,7 @@ test('Remove buttons name their folder, and focus stays in the list after a remo
 
 test('a file card says which folder a file was saved to, while the reply arrives and after the chat is reopened', async ({ page, request }) => {
   await request.put('/api/settings', { data: { extraFolders: [TEAM] } }); // an every-chat folder (Review Focus 1)
-  fs.writeFileSync(path.join(PROJECT, 'notes.md'), '# Notes'); // a reply keeps cards only for files that exist
+  fs.writeFileSync(path.join(await workspace(request), 'notes.md'), '# Notes'); // a reply keeps cards only for files that exist; earlier specs may have moved the project folder
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await newChat(page);
