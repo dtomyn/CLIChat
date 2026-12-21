@@ -250,6 +250,20 @@ test('use_skill_template copies a template into the project folder as a new file
 
 // ---------- Task 3: write API and upload ----------
 
+test('network hosts (Release 3): kept in SKILL.md through the editor, names only, wildcards dropped', async () => {
+  const made = await request('/api/skills', 'POST', { title: 'Rates lookup', body: 'B.', network: 'api.example.com, *.evil.com, https://rates.example.org/v1' });
+  assert.deepEqual(made.data.network, ['api.example.com', 'rates.example.org']);
+  assert.match(fs.readFileSync(path.join(SKILLS, made.data.id, 'SKILL.md'), 'utf8'), /^network: api\.example\.com, rates\.example\.org$/m);
+  const upd = await request(`/api/skills/${made.data.id}`, 'PUT', { title: 'Rates lookup', body: 'B.', network: [] });
+  assert.deepEqual(upd.data.network, []);
+  assert.ok(!/network:/.test(fs.readFileSync(path.join(SKILLS, made.data.id, 'SKILL.md'), 'utf8')));
+  makeSkill('my-hand-net', md({ title: 'Hand', network: 'a.example.com, bad host' }));
+  const hand = (await request('/api/skills')).data.find((x) => x.id === 'my-hand-net');
+  assert.deepEqual(hand.network, ['a.example.com']);
+  assert.deepEqual(hand.networkDropped, ['bad host']);
+  await request(`/api/skills/${made.data.id}`, 'DELETE');
+});
+
 test('create, update and delete through the API; built-in ids are refused', async () => {
   const made = await request('/api/skills', 'POST', { title: 'Estimation checklist', emoji: '🧮', description: 'How we estimate', body: 'Use t-shirt sizes.', tools: ['office:read_spreadsheet', 'office:nope'], extensions: ['.xlsx'], autoExtensions: true });
   assert.equal(made.status, 200);

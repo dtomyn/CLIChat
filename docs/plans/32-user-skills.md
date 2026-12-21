@@ -1,6 +1,6 @@
 # Plan 32: Add your own skills
 
-**Size:** large (two releases built; Release 3 proposed)
+**Size:** large (three releases built)
 **Files:**
 - Release 1: changes to `lib/skills.js`, `lib/server/chat.js` (size budget), `server.js` (route list), `tools/lumen-mcp.js` (`read_skill_file`), `tools/office-mcp.js` (`use_skill_template`), `lib/tool-labels.js`, `lib/backup.js`, `public/js/agents.js`, `public/js/main.js`, `public/app.css`; new `lib/user-skills.js`, `lib/server/routes/skills.js`, `public/js/skills.js`; new tests `test/user-skills.test.js`, `e2e/user-skills.spec.js`; new intent `intents/101-add-your-own-skills.md`; updates to `intents/15-build-an-agent.md`.
 - Release 2 (scripts): new `lib/skill-scripts.js`, `lib/skill-trust.js`; changes to `tools/lumen-mcp.js` (`run_skill_script`), `lib/tool-labels.js`, `lib/server/chat.js`, `lib/server/routes/chat.js`, `providers/claude-cli.js`, `providers/copilot-cli.js`, `lib/cli-bin.js` (tree kill), `public/js/ado-approvals.js`; new test `test/skill-scripts.test.js`; a widened check in `test/windows-powershell.test.js`.
@@ -200,7 +200,7 @@ Every request, decision and run is appended to `data/skill-script-audit.jsonl`: 
 
 **Later:** M365 export of user skills (`lib/copilot-export.js`; the VS Code export was built with Release 2), "Start from a built-in skill", the team library (`<library>/skills/<name>/`, read-only, the same cleaning and limits, scripts always approved per machine), and Release 3 below.
 
-## Release 3 (proposed): a sandbox under the approvals (Microsoft MXC)
+## Release 3 (built 2026-12-21): a sandbox under the approvals (Microsoft MXC)
 
 Approvals stay the control. This release adds a containment layer under them: when the computer supports it, an approved program runs inside a Microsoft eXecution Container ([microsoft/mxc](https://github.com/microsoft/mxc), MIT) instead of as a plain child process. Where MXC isn't available, Lumen runs programs as Release 2 does, and the card says which one the person is getting.
 
@@ -228,7 +228,7 @@ What didn't work or costs something:
 - The SDK finds `whoami` on `PATH`; a `PATH` where Git's `whoami` comes first breaks it. Lumen passes a clean `PATH`.
 - **Windows 11 only** (24H2 and later). Windows 10 is not listed.
 
-### Decisions to make before building
+### Decisions (settled 2026-12-21: built as recommended)
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -238,7 +238,54 @@ What didn't work or costs something:
 | S4 | Python | **Sandboxed only with a python.org install**; Store Python is refused in the sandbox with a plain message ("Install Python from python.org to run this skill's program safely"). |
 | S5 | Telemetry | Owner's call. Say so in the intent and the editor. If that's not acceptable, don't build this release. |
 
-### Tasks (after S1–S5 are decided)
+The owner accepted the recommendations: S1 `wxc-exec.exe` found through `LUMEN_MXC_EXEC` (nothing vendored), S2 on where
+available with the fallback labelled, S3 blocked with `network:` hosts, S4 python.org only, S5 accepted and stated.
+
+### As built: what the `wxc-exec` spike showed, and rulings
+A second spike called `wxc-exec.exe` (from `@microsoft/mxc-sdk@1.3.0`, installed with `--ignore-scripts` outside the
+repo) directly with a JSON request, as Lumen now does. Node and PowerShell ran; writes outside the project folder and
+reads of `Documents` failed (`EPERM` / `UnauthorizedAccessException`); name lookups failed with the network denied;
+MXC's time limit ended a grandchild; inputs with quotes, `&`, `|` and `%VAR%` arrived unchanged. What the request
+needs that wasn't written down:
+- **The request** is contract `1.0.0`: `{ version, containment: "processcontainer", filesystem: { readonlyPaths,
+  readwritePaths }, network: { egress: { default: "deny", allow } }, ui: { disable: false, clipboard: "none", injection:
+  false }, telemetry: { enabled: false }, process: { commandLine, cwd, env: ["K=V", …], timeout } }`. The SDK's
+  `allowInputInjection` is `ui.injection` on the wire; `commandLine` is one Windows command line, so Lumen quotes each
+  argument as `CommandLineToArgvW` reads it back. It is passed base64 in `MXC_CONFIG_BASE64` with `--config-env`, so it
+  stays off the command line. The program's exit code is `wxc-exec`'s; its stdout and stderr pass through.
+- **`process.env` must contain `LOCALAPPDATA`** (any value), or MXC refuses the request (`policy_validation`).
+- **MXC's own errors** are one JSON line on stderr, `{"error":{"code","message"}}`. A timeout is `backend_error`
+  "script timed out after …" with exit `0xFFFFFFFF`; Lumen shows it as Release 2's "stopped after … seconds". Anything
+  else with no output from the program counts as "The sandbox couldn't start the program." Lumen also ends `wxc-exec`
+  itself 20 s after the limit, in case MXC doesn't.
+- **Node reads the nearest `package.json` above the script.** One in a parent folder the sandbox can't read stops Node
+  with `ERR_INVALID_PACKAGE_CONFIG` (`EPERM`). Lumen writes `{"type":"commonjs"}` into the temporary copy when the skill
+  has no `package.json` of its own (after the fingerprint check; the skill folder itself is untouched).
+- **TEMP** inside the container is its own private folder (`…\Packages\sandbox.{…}\AC\Temp`), whatever is passed.
+- **Availability** also asks `wxc-exec --probe`: it answers JSON with a `tier` when native ProcessContainer works. Run
+  once per `wxc-exec` file (path and time changed).
+- **Network rules take addresses only** (`to: [{ cidr }]`, optional `ports`), no host names. Ruling (S3): Lumen looks
+  the skill's names up when the program starts and allows those addresses on TCP 80 and 443. Spike: with such a rule,
+  name lookups work for every name (not only the allowed ones), connections to allowed addresses work, and others fail
+  with `EACCES`. So DNS itself is open while any site is allowed; documented in intent 101. A name Lumen can't look up
+  doesn't stop the run: the program would fail to reach it anyway, and the output names it. Addresses that change
+  between Lumen's lookup and the program's (round-robin, CDNs) can be refused.
+
+Rulings beyond S1–S5:
+- **Where `wxc-exec.exe` is found:** only `LUMEN_MXC_EXEC` (a full path). MXC documents no install location of its own
+  (the SDK looks in its own package folder or `MXC_BIN_DIR`), so there is no second place to look.
+- **Contract version** is fixed at `1.0.0`, what SDK 1.3.0's `wxc-exec` takes. A `wxc-exec` from another release that
+  needs another version refuses the request, which shows as "The sandbox couldn't start the program." with MXC's message.
+- **Writable folder:** the project folder only. The chat's other folders are neither readable nor writable in the
+  sandbox (Release 2's before/after listing still covers them).
+- **The editor** has an "Internet sites its programs may reach" field, because saving from the editor rewrites SKILL.md;
+  without it a hand-written `network:` line would be lost on the next save.
+- **Python (S4):** the real interpreter behind `py.exe` is found with `py -3 -I -c "import sys; print(sys.executable)"`
+  and its folder is made readable. Store Python's `python.exe` is an app execution alias that `stat` can't open, so it
+  is detected with `lstat`. Untested with a real python.org install: the development computer has only Store Python
+  3.12, where the refusal was checked for real.
+
+### Tasks (built)
 1. `lib/skill-sandbox.js`: detect support (`wxc-exec` present, Windows 11 build), build the request from Release 2's run plan, run it with a timeout, and map the results. Tests: the request has only the project folder writable, the network denied and the clipboard blocked; Store Python is refused; it falls back when unsupported.
 2. `lib/skill-scripts.js` uses it when available. Its audit line records `sandbox: mxc | none`.
 3. The card and editor show which one is in use. The intent (101) is updated.
@@ -254,4 +301,5 @@ What didn't work or costs something:
 ## Open questions for the owner
 - D5–D7 confirmed as built (2026-12-21).
 - Release 2's design note (Task 8) approved (2026-12-21); Release 2 built. VS Code export of your skills built with it.
-- Release 3 (MXC sandbox): S1–S5 are open. S1 (shipping `wxc-exec.exe`) and S5 (telemetry) need the owner.
+- Release 3 (MXC sandbox): S1–S5 decided as recommended and built (2026-12-21). Still the owner's: whether Lumen should
+  ship `wxc-exec.exe` itself (today a person installs it and sets `LUMEN_MXC_EXEC`), and a python.org test of S4.

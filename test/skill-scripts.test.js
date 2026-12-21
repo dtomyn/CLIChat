@@ -29,7 +29,8 @@ function makeSkill(id, files) {
   }
   return folder;
 }
-const runIt = (o) => scripts.run({ workspace: project, folders: [project], timeoutMs: 20000, ...o });
+// Release 2's plain run (sandbox: null); the sandbox is tested with a stand-in below and for real in e2e/skill-sandbox.spec.js.
+const runIt = (o) => scripts.run({ workspace: project, folders: [project], timeoutMs: 20000, sandbox: null, ...o });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('a .js script runs from a copy, in the project folder, with its inputs and Lumen\'s variables', async () => {
@@ -115,13 +116,16 @@ test('stopTree ends a process and its children', async () => {
   const beat = path.join(temp, 'beat2.txt');
   const child = `setInterval(()=>require('fs').appendFileSync(${JSON.stringify(beat)},'.'),50)`;
   const p = spawn(process.execPath, ['-e', `require('child_process').spawn(process.execPath,['-e',${JSON.stringify(child)}],{stdio:'ignore'});setInterval(()=>{},1000)`], { stdio: 'ignore' });
-  await sleep(700);
-  assert.ok(fs.existsSync(beat));
-  await stopTree(p);
-  await sleep(300);
-  const size = fs.statSync(beat).size;
-  await sleep(500);
-  assert.equal(fs.statSync(beat).size, size);
+  try {
+    // Under the full suite's load the grandchild can take a while to start: wait for its first beat.
+    for (let i = 0; i < 100 && !fs.existsSync(beat); i++) await sleep(100);
+    assert.ok(fs.existsSync(beat));
+    await stopTree(p);
+    await sleep(300);
+    const size = fs.statSync(beat).size;
+    await sleep(500);
+    assert.equal(fs.statSync(beat).size, size);
+  } finally { await stopTree(p); } // a failed check must not leave the process keeping the test file alive
 });
 
 test('output is capped at 200 KB', async () => {
@@ -161,4 +165,65 @@ test('the audit log gets one line per event, without the output', async () => {
   assert.equal(lines[1].reason, 'changed');
   assert.equal(scripts.ranByHand('c1', 'my-tidy', 'scripts/tidy.js'), true);
   assert.equal(scripts.ranByHand('c2', 'my-tidy', 'scripts/tidy.js'), false);
+});
+
+// Release 3: a stand-in for lib/skill-sandbox.js, available or not.
+function stubSandbox(available, answer = { ok: true, exitCode: 0, output: 'boxed', timedOut: false, ms: 5 }) {
+  const calls = [];
+  return { calls, status: async () => (available ? { sandbox: true, exec: 'C:\\mxc\\wxc-exec.exe' } : { sandbox: false, reason: 'not-installed' }),
+    run: async (plan, opts) => { calls.push({ plan, opts, skillMd: fs.readFileSync(path.join(plan.copy, 'SKILL.md'), 'utf8') }); return answer; } };
+}
+
+test('with a sandbox, an approved program runs in it, from the checked copy, with the skill\'s network hosts; the result says mxc', async () => {
+  makeSkill('my-boxed', { 'SKILL.md': '---\ntitle: Boxed\nnetwork: api.example.com, *.bad.com\n---\n\nB.\n', 'scripts/b.js': 'console.log(1)' });
+  const { hash } = await trust.allow('my-boxed');
+  const sb = stubSandbox(true);
+  const r = await runIt({ skill: 'my-boxed', script: 'scripts/b.js', args: ['a', 2], sandbox: sb, expectHash: hash });
+  assert.equal(r.ok, true);
+  assert.equal(r.sandbox, 'mxc');
+  assert.equal(r.hash, hash);
+  assert.equal(r.output, 'boxed');
+  const [{ plan, opts }] = sb.calls;
+  assert.equal(opts.exec, 'C:\\mxc\\wxc-exec.exe');
+  assert.equal(plan.ext, '.js');
+  assert.deepEqual(plan.args, ['a', '2']);
+  assert.deepEqual(plan.hosts, ['api.example.com']);
+  assert.ok(plan.file.startsWith(plan.copy));
+  assert.ok(!plan.copy.toLowerCase().startsWith(SKILLS.toLowerCase()), 'the copy runs, not the skill folder');
+  assert.equal(plan.workspace.toLowerCase(), path.resolve(project).toLowerCase());
+  assert.equal(plan.env.LUMEN_SKILL_DIR, plan.copy);
+  assert.equal(plan.env.SECRET_TOKEN, undefined);
+  assert.equal(fs.existsSync(plan.copy), false, 'the copy is removed afterwards');
+});
+
+test('with a sandbox, every Release 2 check still comes first: a skill not allowed or changed never reaches it', async () => {
+  const folder = makeSkill('my-boxed-guard', { 'scripts/b.js': 'console.log(1)' });
+  const sb = stubSandbox(true);
+  assert.equal((await runIt({ skill: 'my-boxed-guard', script: 'scripts/b.js', sandbox: sb })).reason, 'not-allowed');
+  await trust.allow('my-boxed-guard');
+  fs.writeFileSync(path.join(folder, 'scripts', 'b.js'), 'console.log(2)');
+  assert.equal((await runIt({ skill: 'my-boxed-guard', script: 'scripts/b.js', sandbox: sb })).reason, 'changed');
+  assert.equal((await runIt({ skill: 'my-boxed-guard', script: 'scripts/x.cmd', sandbox: sb })).reason, 'type');
+  assert.equal(sb.calls.length, 0);
+});
+
+test('without a sandbox on this computer, the program runs as in Release 2 and the result says none', async () => {
+  makeSkill('my-plain', { 'scripts/p.js': 'console.log("plain")' });
+  await trust.allow('my-plain');
+  const sb = stubSandbox(false);
+  const r = await runIt({ skill: 'my-plain', script: 'scripts/p.js', sandbox: sb });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.sandbox, 'none');
+  assert.match(r.output, /plain/);
+  assert.equal(sb.calls.length, 0);
+});
+
+test('a sandbox refusal (Store Python) reaches the person in plain words', async () => {
+  makeSkill('my-boxed-py', { 'scripts/x.py': 'print(1)' });
+  await trust.allow('my-boxed-py');
+  const sb = stubSandbox(true, { ok: false, reason: 'python-store' });
+  const r = await runIt({ skill: 'my-boxed-py', script: 'scripts/x.py', sandbox: sb, env: { PATH: path.join(temp, 'empty') } });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'python-store');
+  assert.match(r.message, /Install Python from python\.org to run this skill's program safely/);
 });

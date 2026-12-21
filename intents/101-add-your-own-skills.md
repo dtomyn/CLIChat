@@ -134,7 +134,8 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   can't run."); anything else is refused. It starts directly with an argument list (never a shell), in the chat's project
   folder, with the inputs as arguments, `LUMEN_SKILL_DIR` (the copy) and `LUMEN_WORKSPACE`, and only a short list of
   environment variables (`PATH`, `SystemRoot`, `TEMP`, `USERPROFILE`, `APPDATA`, …): no Azure DevOps key, tokens or
-  other variables. This keeps secrets out of its output by accident; it is not a sandbox: the program runs as you.
+  other variables. This keeps secrets out of its output by accident; without the sandbox (below) the program runs as
+  you.
 - **Limits:** two minutes, then the program and everything it started are ended (`taskkill /T /F`); output kept up to
   200 KB.
 - **What it changed.** The chat's folders are listed (and recently changed files copied, 20 MB each, 100 MB and 2 s in
@@ -152,6 +153,40 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   skill, program, inputs, fingerprint, what happened (`run`, `automatic`, `refused` with the reason, `not-run`,
   `stopped-allowing`), exit code, time taken and files changed (never the output).
 - **Apply all** never runs a program; deleting a chat removes its waiting requests.
+
+### The sandbox (plan 32, Release 3: Microsoft MXC, under the approvals)
+- **Where it's used.** On Windows 11 24H2 or later (build 26100+), when `LUMEN_MXC_EXEC` names Microsoft's
+  `wxc-exec.exe` and its `--probe` reports support, every approved program runs inside a Microsoft eXecution Container
+  (`lib/skill-sandbox.js`). It runs after every check above (allowed, fingerprint, the card, the folders) and never
+  instead of the approvals. Anywhere else programs run as in Release 2.
+- **What it says.** The program card and the **Ran automatically** card have a **Protection** line: "Runs in a sandbox:
+  only your project folder, no internet" (with the skill's sites: "…, the internet only at api.example.com") or "Runs
+  without a sandbox on this computer". A card that already ran says where that run happened. The skill editor's Programs
+  part says the same. Each `run` and `automatic` line of the program log has `sandbox: "mxc"` or `"none"`.
+- **What a program gets in the sandbox:** read and write in the chat's project folder only (not the chat's other
+  folders); read-only access to the skill's temporary copy and the interpreter's own folder; its own private temp folder;
+  no clipboard and no keyboard or mouse injection; no internet; the same short environment with a clean `PATH`
+  (System32 first); the two-minute limit, which ends the programs it started too. A write anywhere else in your folders
+  fails.
+- **Internet sites.** A skill can name the hosts its programs need in its SKILL.md front matter, `network:
+  api.example.com, example.org` (or in the editor: **Internet sites its programs may reach**). Names only (an `https://`
+  prefix or path is dropped; wildcards and anything else that isn't a host name are ignored), at most ten. They are shown
+  when you allow the skill, and SKILL.md is part of the fingerprint, so changing them needs allowing again. MXC's rules
+  take addresses, not names: when the program starts Lumen looks each name up and allows those addresses on ports 80 and
+  443. While any site is allowed, name lookups work for every name, but connections go only to the allowed addresses. A
+  name Lumen can't look up is named at the end of the output. Without the sandbox, `network:` has no effect.
+- **Python** runs in the sandbox only from a python.org install (`python.exe` on PATH, or the `py` launcher's target).
+  When the only Python is the Microsoft Store one, the run is refused: "Install Python from python.org to run this
+  skill's program safely." (MXC can't start packaged apps.)
+- **Diagnostic events.** The sandbox is Microsoft's: on Windows it sends four "Required" diagnostic events to Microsoft,
+  which Lumen can't turn off (Lumen asks MXC to leave out the optional ones). The editor's Programs part says so.
+- **Getting `wxc-exec.exe`.** Lumen ships no MXC program. MXC (MIT, github.com/microsoft/mxc) publishes it in its npm
+  package; to get it without adding it to Lumen, in an empty folder outside Lumen run
+  `npm install --ignore-scripts @microsoft/mxc-sdk@1.3.0` and take `node_modules/@microsoft/mxc-sdk/bin/x64/wxc-exec.exe`
+  (`arm64` on Arm). Set `LUMEN_MXC_EXEC` to its full path and restart Lumen. The SDK isn't used and needn't stay
+  installed, but keep the other files of `bin/<arch>/` next to `wxc-exec.exe`. Lumen sends contract version `1.0.0`; a
+  `wxc-exec.exe` from another MXC release may need another contract version, and then refuses the request ("The sandbox
+  couldn't start the program. …").
 
 ## Outputs
 - Your skills in the Capabilities list, the **Your skills** dialog, and the chats of agents that use them; copied
@@ -177,9 +212,21 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   the follow-up turn, Don't run, "don't ask again" and what ends it, uploaded skills, read-only chats, Apply all, chat
   delete, at most five automatic turns: `test/skill-script-wiring.test.js`. Allowing in the editor, running from the
   card, the automatic run and allowing again after an edit: `e2e/user-skills.spec.js`.
+- The sandbox. When it counts as available, the request (only the project folder writable, network denied with the
+  skill's addresses allowed, clipboard and injection blocked, clean PATH, PowerShell's module path), argument quoting,
+  host rules, Store Python refused, MXC's time limit and refusals read back: `test/skill-sandbox.test.js`. The sandbox
+  used only after every Release 2 check, the hosts taken from the checked copy, `mxc` / `none` on each result:
+  `test/skill-scripts.test.js`; on the card and the log: `test/skill-script-wiring.test.js`; `network:` through the
+  editor: `test/user-skills.test.js`. Real runs (skipped without `LUMEN_MXC_EXEC`): Node and PowerShell can't write
+  outside the project folder or reach the internet, a named host is reachable and others aren't, the time limit, Store
+  Python: `test/skill-sandbox-real.test.js`; the card, the editor and the log through the browser:
+  `e2e/skill-sandbox.spec.js`.
 
 ## Limits
-- Programs aren't sandboxed: they run as you, with your files and accounts. The approvals are the control.
+- Without the sandbox (Windows 10, older Windows 11, or `LUMEN_MXC_EXEC` not set), programs run as you, with your files
+  and accounts. The approvals are the control either way; the sandbox only limits what an approved program can reach.
+- The sandbox lets a program write anywhere in the project folder, including files it shouldn't change; **See changes** /
+  **Undo** are the remedy, as without it. It doesn't cover the chat's other folders.
 - No "start from a built-in skill", team library skills, or Microsoft 365 Copilot export of your skills yet.
 - Tools are limited to the ones built-in skills use; a skill can't bring its own tool server.
 - Chats don't have their own skill switches in the UI: a skill is switched on through an agent (or by file type).
@@ -190,7 +237,7 @@ When the skill isn't allowed, or changed since, the card says so and offers only
 `tools/office-mcp.js` (`use_skill_template`), `lib/tool-labels.js` (`toolTitle`, labels), `lib/backup.js` (`skillFile`),
 `lib/copilot-export.js` (`vsCodeKitFiles`, `skillFiles`), `lib/server/exports.js`,
 `public/js/skills.js`, `public/js/agents.js`, `public/app.css`. Programs: `lib/skill-trust.js`, `lib/skill-scripts.js`,
-`lib/script-proposals.js`, `lib/server/script-decisions.js`, `lib/cli-bin.js` (`stopTree`), `tools/lumen-mcp.js`
+`lib/script-proposals.js`, `lib/server/script-decisions.js`, `lib/skill-sandbox.js` (Release 3), `lib/cli-bin.js` (`stopTree`), `tools/lumen-mcp.js`
 (`run_skill_script`), `lib/server/chat.js` (`runTurn`'s `auto` turn, `afterTurn`), `lib/server/routes/chat.js` (the
 card's routes), `public/js/ado-approvals.js` (`scriptCard`, `followRun`), `public/js/chat.js` (the "is continuing"
 line). Plan `docs/plans/32-user-skills.md` and its design note `docs/plans/32-user-skills-design-note.md`.

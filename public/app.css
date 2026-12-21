@@ -1355,6 +1355,12 @@ body { font-size: 14.5px; }
 .ap-script dt { color: var(--muted); }
 .ap-script dd { margin: 0; overflow-wrap: anywhere; }
 .ap-script code { font-size: 12px; }
+/* Release 3: whether the program runs in the MXC sandbox here. */
+.skill-sandbox { display: flex; align-items: center; gap: 8px; line-height: 1.45; }
+.skill-sandbox .ico { width: 15px; height: 15px; flex: none; }
+.skill-sandbox.on .ico, .ap-sandbox.on { color: var(--success); }
+.skill-sandbox.none .ico, .ap-sandbox.none { color: var(--warn); }
+.skill-network { margin-top: 8px; }
 .ap-risk { color: var(--text-2); font-size: 12.5px; line-height: 1.45; margin: 4px 0 8px; }
 .ap-output { margin: 6px 0 0; max-height: 220px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
 .msg.user.auto-line { justify-content: center; }
