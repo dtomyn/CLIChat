@@ -198,7 +198,7 @@ Every request, decision and run is appended to `data/skill-script-audit.jsonl`: 
 11. **Wiring:** `run_skill_script`, the `ls-` prefix, the `runTurn` store, routes, both providers, notes and the follow-up turn, the D9 allowance. Tests: an unapproved or changed skill is refused, D9 resets on a hash change, no tool in scheduled or stage chats.
 12. **UI + e2e:** allow scripts, the approval card, the "Ran automatically" card; Playwright with the fake engine requesting a run.
 
-**Later:** VS Code / M365 export of user skills (`lib/copilot-export.js`), "Start from a built-in skill", and the team library (`<library>/skills/<name>/`, read-only, the same cleaning and limits, scripts always approved per machine).
+**Later:** M365 export of user skills (`lib/copilot-export.js`; the VS Code export was built with Release 2), "Start from a built-in skill", and the team library (`<library>/skills/<name>/`, read-only, the same cleaning and limits, scripts always approved per machine).
 
 ## Out of scope
 - Giving the AI a general shell, at any access level.
@@ -209,4 +209,4 @@ Every request, decision and run is appended to `data/skill-script-audit.jsonl`: 
 
 ## Open questions for the owner
 - D5–D7 confirmed as built (2026-12-21).
-- Release 2's design note (Task 8) needs the owner's approval before scripts are built.
+- Release 2's design note (Task 8) approved (2026-12-21); Release 2 built. VS Code export of your skills built with it.

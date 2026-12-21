@@ -6,7 +6,7 @@ import { md } from './markdown.js';
 import { modal } from './modal.js';
 import { go } from './router.js';
 import { pinsFor, setPins, submit } from './composer.js';
-import { approvalCache, batchable, decideApproval } from './ado-approvals.js';
+import { approvalCache, batchable, decideApproval, stopAllowing } from './ado-approvals.js';
 import { branchFrom, rateReply, rewind, saveAsPrompt, saveEdit, saveReplyMenu, setEditing } from './chat-actions.js';
 import { showDiff } from './runs.js';
 import { redoChanges, undoChanges } from './file-changes.js';
@@ -14,6 +14,8 @@ import { rerenderMsg } from './chat.js';
 import { briefingClick } from './briefing.js';
 
 function chatClicks(e) {
+  const stopAllow = e.target.closest('[data-ap-stop-allowing]');
+  if (stopAllow) return stopAllowing(stopAllow, stopAllow.dataset.apStopAllowing);
   const ap = e.target.closest('[data-ap-apply],[data-ap-discard],[data-ap-apply-all]');
   if (ap) {
     if (ap.dataset.apApply) decideApproval(ap, [ap.dataset.apApply]);

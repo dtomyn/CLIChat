@@ -132,6 +132,29 @@ if (!REAL) registry.providers.fake = {
         emit({ type: 'text', text: `Copied the template to ${r.saved}.` });
         return;
       }
+      // "Run program "<script>" from "<skill>"" (optionally 'with "<input>"'): calls the real run_skill_script with the
+      // chat's lumen server settings and shows its card, the way a real engine's would (plan 32, Release 2).
+      const prog = /Run program "([^"]+)" from "([^"]+)"(?: with "([^"]*)")?/.exec(said);
+      if (prog) {
+        if (!opts.tools?.allow?.some((t) => t.tool === 'run_skill_script')) { emit({ type: 'text', text: `I can't run programs in this chat (${opts.access}).` }); return; }
+        const env = opts.tools.servers.lumen.env;
+        for (const k of ['LUMEN_CONVERSATION_ID', 'LUMEN_WORKSPACE', 'LUMEN_SCRIPT_SKILLS', 'LUMEN_NO_PROPOSALS']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+        delete require.cache[require.resolve('../tools/lumen-mcp')]; // it reads which skills may run programs when it loads
+        const input = { skill: prog[2], script: prog[1], args: prog[3] === undefined ? [] : [prog[3]], reason: 'You asked me to run it.' };
+        emit({ type: 'tool', id: 't1', ...lumenLabel('run_skill_script', input) });
+        const text = require('../tools/lumen-mcp').TOOLS.find((x) => x.name === 'run_skill_script').run(input);
+        emit({ type: 'tool_done', id: 't1', ok: true });
+        emit({ type: 'approval', id: pendingChangeSet(text) });
+        emit({ type: 'text', text: 'It is waiting for you to click **Run**.' });
+        return;
+      }
+      // The turn Lumen starts after running a program: says what it was told.
+      if (/^Continue with the task, using the result of the program above\./.test(said)) {
+        // The last one: a replayed chat also holds the results of earlier runs.
+        const told = [...String(opts.prompt || '').matchAll(/(?:The user|Lumen) ran [^\n]*?(?:exit code -?\d+|two minutes)\./g)].pop();
+        emit({ type: 'text', text: `Carrying on. ${told ? told[0] : 'I was not told what happened.'}` });
+        return;
+      }
       const say = /Say "([\s\S]*)"/.exec(said);
       if (say) { emit({ type: 'text', text: say[1] }); return; }
       // "Start a run of "<workflow>" named "<name>" on "<file>"": calls the Lumen guide's real proposal tool, with the

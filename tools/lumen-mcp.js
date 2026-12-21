@@ -5,6 +5,8 @@
 // Lumen's server then creates or starts anything. No tool approves, decides, sends back, skips or overrides.
 //   LUMEN_CONVERSATION_ID  the chat proposals belong to      LUMEN_WORKSPACE  the chat's project folder
 //   LUMEN_NO_PROPOSALS=1   hide the proposal tools (read-only access, scheduled runs: nobody is there to approve)
+//   LUMEN_SCRIPT_SKILLS    the person's own skills allowed to run programs in this chat (comma-separated; plan 32).
+//                          Only a hint for the tool list: Lumen's server checks everything again before a run.
 
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +19,7 @@ const { cleanRunInputs } = require('../lib/server/run-inputs');
 const { describeRequires } = require('../lib/server/output-checks');
 const proposals = require('../lib/workflow-proposals');
 const userSkills = require('../lib/user-skills');
+const scriptProposals = require('../lib/script-proposals');
 
 const APP = path.join(__dirname, '..');
 const DATA = path.resolve(process.env.LUMEN_DATA || path.join(APP, 'data'));
@@ -350,6 +353,27 @@ const PROPOSAL_TOOLS = [
     run: proposeStageStart },
 ];
 if (process.env.LUMEN_NO_PROPOSALS !== '1') TOOLS.push(...PROPOSAL_TOOLS);
+
+// Running a program of one of the person's own skills (plan 32, Release 2). This only ASKS: it stages the request and
+// returns {"pending": "ls-<id>"}; the chat shows a card and nothing runs until the person clicks Run (or allowed that
+// program for the chat). Lumen's server runs it and tells you the result on your next turn.
+const SCRIPT_SKILLS = String(process.env.LUMEN_SCRIPT_SKILLS || '').split(',').map((s) => s.trim()).filter((s) => userSkills.ID_RE.test(s));
+function runSkillScript({ skill, script, args, reason }) {
+  if (!SCRIPT_SKILLS.includes(String(skill || ''))) throw friendly(`"${skill}" can't run programs in this chat. Skills that can: ${SCRIPT_SKILLS.join(', ') || 'none'}.`);
+  const rel = String(script || '').replace(/\\/g, '/');
+  if (!/^scripts\/[^/]+\.(ps1|js|py)$/i.test(rel)) throw friendly('Name a program in the skill\'s scripts folder, such as "scripts/tidy.ps1". Only .ps1, .js and .py programs can run.');
+  const p = scriptProposals.stage(CONV(), { skill, script: rel, args, reason });
+  return `The request to run ${rel} is waiting for the person to approve it in the chat. Nothing has run yet; you'll be told the result. Stop here and tell the person what the program will do.\n{"pending": "${p.id}"}`;
+}
+if (process.env.LUMEN_NO_PROPOSALS !== '1' && SCRIPT_SKILLS.length) {
+  TOOLS.push({ name: 'run_skill_script', description: `Ask to run a program from the scripts folder of one of the person's own skills (${SCRIPT_SKILLS.join(', ')}). Only the programs the skill lists can run (.ps1, .js, .py); read one first with read_skill_file to know what it does. The person approves each run in the chat; nothing runs until then, and you get the result (exit code, output, files changed) on your next turn. The program runs in the project folder with the inputs you give as its arguments.`,
+    inputSchema: { type: 'object', properties: {
+      skill: { type: 'string', description: 'The skill id, e.g. "my-tracker-tools".' },
+      script: { type: 'string', description: 'The program as the skill lists it, e.g. "scripts/tidy-export.ps1".' },
+      args: { type: 'array', items: { type: 'string' }, description: 'Inputs passed to the program as its arguments (at most 20).' },
+      reason: { type: 'string', description: 'One line on why, shown on the card.' } }, required: ['skill', 'script'] },
+    run: runSkillScript });
+}
 
 if (require.main === module) {
   serve({ name: 'lumen', instructions: 'Facts about this Lumen install: its agents, prompts, workflows, lifecycle runs, schedules, skills and how-to guides. Starting a run or a stage is only proposed; a person applies it.', tools: TOOLS });

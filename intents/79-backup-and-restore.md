@@ -26,7 +26,7 @@ bring it back, so that a new laptop, a reinstall or a mistake doesn't lose it.
   `runs/*.audit.jsonl`; `settings.json`; `builtins.json` (the built-in fingerprints of [81](81-update-built-ins.md));
   `ado-audit.jsonl` and earlier `ado-audit (from backup …).jsonl` copies; your own skills, file by file under
   `skills/my-*/` with their `.origin.json` ([101](101-add-your-own-skills.md): Replace makes them match the backup, Add
-  adds the ones whose id isn't here; a backup holding `skill-trust.json` is refused). Plus `lumen-backup.json`:
+  adds the ones whose id isn't here; whether a skill may run programs is never backed up, so a restored skill must be allowed again, and a backup holding `skill-trust.json` is refused). Plus `lumen-backup.json`:
   `{ format: 1, version, createdAt, counts: { chats, deletedChats, agents, guidedTasks, prompts, workflows, runs, schedules, skills } }`.
   A file here that can't be read or isn't valid JSON (or a list item without an id) is left out and named in the
   manifest's `skipped`, so a backup never holds a file its own restore would refuse. Such files are never deleted by a

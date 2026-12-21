@@ -179,7 +179,8 @@ test('the prompt labels where a user skill came from and lists its files by name
   assert.match(p, /## Skill: Files\n\n\(Skill written by the person using this computer\.\)/);
   assert.match(p, /open one with read_skill_file, skill "my-files"/);
   assert.match(p, /Templates: templates\/Report\.docx/);
-  assert.match(p, /Programs: scripts\/tidy\.ps1\. Lumen can't run a skill's programs yet/);
+  assert.match(p, /Programs: scripts\/tidy\.ps1\. To run one, ask with run_skill_script \(skill "my-files"\)/);
+  assert.match(p, /If you don't have run_skill_script in this chat, don't try to run it another way/);
   assert.ok(!p.includes(SKILLS), 'no path into the data folder');
   fs.writeFileSync(path.join(SKILLS, 'my-files', '.origin.json'), JSON.stringify({ origin: 'uploaded', at: 1 }));
   userSkills.clearCache();
@@ -283,7 +284,12 @@ test('files can be added to and removed from a skill', async () => {
   assert.deepEqual(add.data.skill.templates, ['templates/Plan.xlsx']);
   const again = await request('/api/skills/my-estimation-checklist/files?kind=templates&name=Plan.xlsx', 'POST', Buffer.from('2'), { 'Content-Type': 'application/octet-stream' });
   assert.equal(again.data.rel, 'templates/Plan (2).xlsx');
-  assert.equal((await request('/api/skills/my-estimation-checklist/files?kind=scripts&name=a.ps1', 'POST', Buffer.from('x'), { 'Content-Type': 'application/octet-stream' })).status, 400);
+  // Programs (Release 2): .ps1, .js and .py only.
+  assert.equal((await request('/api/skills/my-estimation-checklist/files?kind=scripts&name=a.cmd', 'POST', Buffer.from('x'), { 'Content-Type': 'application/octet-stream' })).status, 400);
+  assert.equal((await request('/api/skills/my-estimation-checklist/files?kind=other&name=a.md', 'POST', Buffer.from('x'), { 'Content-Type': 'application/octet-stream' })).status, 400);
+  const prog = await request('/api/skills/my-estimation-checklist/files?kind=scripts&name=a.ps1', 'POST', Buffer.from('x'), { 'Content-Type': 'application/octet-stream' });
+  assert.equal(prog.data.rel, 'scripts/a.ps1');
+  await request('/api/skills/my-estimation-checklist/files?path=scripts/a.ps1', 'DELETE');
   assert.equal((await request('/api/skills/my-estimation-checklist/files?kind=references&name=CON.txt', 'POST', Buffer.from('x'), { 'Content-Type': 'application/octet-stream' })).status, 400);
   assert.equal((await request('/api/skills/my-estimation-checklist/files?kind=references&name=a.txt', 'POST', Buffer.from('x'), { 'Content-Type': 'text/plain' })).status, 415);
   const rm = await request(`/api/skills/my-estimation-checklist/files?path=${encodeURIComponent('templates/Plan (2).xlsx')}`, 'DELETE');
@@ -372,12 +378,19 @@ test('the tool checklist lists only tools built-in skills use, with plain names'
 
 test('a backup holds the person\'s skills with their origin, restores them, and never holds the trust file', async () => {
   fs.writeFileSync(path.join(store.DATA, 'skill-trust.json'), JSON.stringify([{ skillId: 'my-status-pack', folderHash: 'x', mac: 'y' }]));
+  // Release 2: the key that signs trust, the program log and requests waiting for a decision are never backed up either.
+  fs.mkdirSync(path.join(store.DATA, 'secrets'), { recursive: true });
+  fs.writeFileSync(path.join(store.DATA, 'secrets', 'skill-trust-key.dpapi'), 'ab');
+  fs.writeFileSync(path.join(store.DATA, 'skill-script-audit.jsonl'), '{}\n');
+  fs.mkdirSync(path.join(store.DATA, 'script-pending', 'c1'), { recursive: true });
+  fs.writeFileSync(path.join(store.DATA, 'script-pending', 'c1', 'ls-x.json'), '{}');
   const zip = await JSZip.loadAsync(await backup.build());
   const names = Object.keys(zip.files);
   assert.ok(names.includes('skills/my-status-pack/SKILL.md'));
   assert.ok(names.includes('skills/my-status-pack/.origin.json'));
   assert.ok(names.includes('skills/my-status-pack/templates/Status.docx'));
   assert.ok(!names.some((n) => /skill-trust/.test(n)), 'trust is never backed up');
+  assert.ok(!names.some((n) => /^secrets\/|skill-script-audit|script-pending/.test(n)));
   const buffer = await zip.generateAsync({ type: 'nodebuffer' });
   const info = await backup.inspect(buffer);
   assert.ok(info.items.skills.total >= 3);
