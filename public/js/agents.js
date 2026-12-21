@@ -16,6 +16,7 @@ import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
 import { makeOwnCopy, newSharedNote, shareWithTeam, sharedBadge, teamReady } from './team-library.js';
+import { openSkillEditor, openSkillsList, skillOriginChip, uploadSkill } from './skills.js';
 
 // Agents page tabs: All, one per category in use, My agents, Shared (the team library's, intent 80), and Microsoft Foundry
 // (always there, so the Contoso agents can be found).
@@ -46,7 +47,7 @@ function renderAssistantsPage() {
     <div class="page"><div class="page-inner">
       <div class="page-head">
         <div><h1>Agents</h1><p>Agents are helpers with their own expertise and instructions, the same idea as agents in Microsoft 365 Copilot. Pick one to start a chat, or create your own in under a minute.</p></div>
-        <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn soft" data-export-engineering title="Save the developer, test automation and pipeline packs into a code repository for VS Code">${icon('code')}Engineering packs</button><button class="btn soft" data-export-all title="Save every agent in a form Microsoft 365 Copilot can use">${icon('external')}Export all to Copilot</button><button class="btn grad" data-new-assistant>${icon('plus')}Create agent</button></div>
+        <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn soft" data-export-engineering title="Save the developer, test automation and pipeline packs into a code repository for VS Code">${icon('code')}Engineering packs</button><button class="btn soft" data-export-all title="Save every agent in a form Microsoft 365 Copilot can use">${icon('external')}Export all to Copilot</button><button class="btn soft" data-my-skills title="Skills you wrote or uploaded: your team's steps, checklists and templates">${icon('spark')}Your skills</button><button class="btn grad" data-new-assistant>${icon('plus')}Create agent</button></div>
       </div>
       <div class="agent-toolbar">
         <div class="search-wrap agent-search">${icon('search')}<input id="agentSearch" type="search" placeholder="Search agents by name, what they do or skill" autocomplete="off" aria-label="Search agents" value="${esc(S.agentSearch || '')}"></div>
@@ -93,12 +94,13 @@ function renderAssistantsPage() {
   filterAgentCards();
   setTimeout(() => { if (pageMayFocus()) search.focus(); }, 50);
   $('#view').firstElementChild.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant]'); if (!t) return;
+    const t = e.target.closest('[data-agent-tab],[data-open-settings],[data-new-assistant],[data-chat-with],[data-edit-assistant],[data-assistant-menu],[data-export-all],[data-export-engineering],[data-builtin-update],[data-copy-assistant],[data-my-skills]'); if (!t) return;
     if (t.dataset.builtinUpdate) openBuiltinUpdate('assistants', assistantById(t.dataset.builtinUpdate), reloadAssistants);
     else if (t.dataset.agentTab) { S.agentTab = t.dataset.agentTab; renderAssistantsPage(); }
     else if ('openSettings' in t.dataset) openSettings('foundry');
     else if ('exportAll' in t.dataset) exportToCopilot(null, t);
     else if ('exportEngineering' in t.dataset) exportEngineeringPacks();
+    else if ('mySkills' in t.dataset) openSkillsList();
     else if ('newAssistant' in t.dataset) openAssistantBuilder();
     else if (t.dataset.chatWith) { S.draft.assistantId = t.dataset.chatWith; S.draft.access = assistantById(t.dataset.chatWith).access || null; go(''); }
     else if (t.dataset.editAssistant) openAssistantBuilder(assistantById(t.dataset.editAssistant));
@@ -265,7 +267,7 @@ function openAssistantBuilder(existing) {
     const on = a.skills.includes(s.id);
     return `<button type="button" class="option-card skill-toggle compact ${on ? 'active' : ''}" data-toggle-skill="${esc(s.id)}" aria-pressed="${on}">
       <span class="oc-icon">${esc(s.emoji)}</span>
-      <span class="oc-text"><span class="oc-title">${esc(s.title)}</span><span class="oc-desc" title="${esc(s.description || '')}">${esc(s.description || '')}</span></span>
+      <span class="oc-text"><span class="oc-title">${esc(s.title)}${skillOriginChip(s)}</span><span class="oc-desc" title="${esc(s.description || '')}">${esc(s.description || '')}</span></span>
       <span class="switch"></span>
     </button>`;
   }).join('');
@@ -285,7 +287,8 @@ function openAssistantBuilder(existing) {
           <div class="help draft-note" id="fSkillsNote" hidden></div>
           ${S.skills.length > 10 ? '<input class="input skill-search" id="fSkillSearch" type="search" placeholder="Search capabilities" aria-label="Search capabilities">' : ''}
           <div class="option-cards skill-list" id="fSkills">${skillRowsHTML()}</div>
-          <div class="help" id="fSkillsEmpty" role="status" hidden>No capabilities match.</div></div>` : ''}
+          <div class="help" id="fSkillsEmpty" role="status" hidden>No capabilities match.</div>
+          <div class="help skill-add-row"><button type="button" class="link" id="fAddSkill">${icon('plus')}Add a skill</button><button type="button" class="link" id="fUploadSkill">${icon('upload')}Upload a skill</button></div></div>` : ''}
         <div class="field"><label>File access</label>
           <div class="seg" id="fAccess" role="group" aria-label="File access">${[['', 'Use my default'], ...Object.entries(ACCESS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button data-set-access="${k}" class="${(a.access || '') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div>
         </div>
@@ -339,8 +342,17 @@ function openAssistantBuilder(existing) {
     if (e.key === 'Escape' && e.target.id === 'fSkillSearch' && e.target.value) { e.stopPropagation(); e.preventDefault(); e.target.value = ''; filterSkills(); }
   });
   el.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-set-color],[data-set-emoji],[data-set-access],[data-toggle-skill],#magicBtn'); if (!t) return;
-    if (t.dataset.toggleSkill) {
+    const t = e.target.closest('[data-set-color],[data-set-emoji],[data-set-access],[data-toggle-skill],#magicBtn,#fAddSkill,#fUploadSkill'); if (!t) return;
+    if (t.id === 'fAddSkill' || t.id === 'fUploadSkill') {
+      // A skill added from here is switched on for this agent and listed first.
+      const onSaved = (saved) => {
+        if (saved?.id && !a.skills.includes(saved.id)) a.skills = [...a.skills, saved.id];
+        a.skills = a.skills.filter((id) => S.skills.some((x) => x.id === id) || !id.startsWith('my-'));
+        const rows = $('#fSkills', el); if (rows) { rows.innerHTML = skillRowsHTML(); filterSkills(); }
+        updateSkillsCount(); refresh();
+      };
+      if (t.id === 'fAddSkill') openSkillEditor(null, { onSaved }); else uploadSkill({ onSaved });
+    } else if (t.dataset.toggleSkill) {
       const id = t.dataset.toggleSkill;
       a.skills = a.skills.includes(id) ? a.skills.filter((x) => x !== id) : [...a.skills, id];
       t.classList.toggle('active', a.skills.includes(id));

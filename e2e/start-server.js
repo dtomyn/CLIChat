@@ -114,6 +114,24 @@ if (!REAL) registry.providers.fake = {
         return;
       }
       if (/What did I send\?/.test(said)) { emit({ type: 'text', text: whatWasSent(opts) }); return; }
+      // "Show my instructions": the instructions the engine was given (agent, skills), in a code block (intent 101).
+      if (/Show my instructions/.test(said)) { emit({ type: 'text', text: ['````text', opts.systemPrompt || '', '````'].join('\n') }); return; }
+      // "Use template "<file>" from "<skill>"": calls the real use_skill_template with the chat's office server settings
+      // and reports the copy, the way a real engine's would (a step, then the file card).
+      const tpl = /Use template "([^"]+)" from "([^"]+)"/.exec(said);
+      if (tpl) {
+        if (!opts.tools?.allow?.some((t) => t.tool === 'use_skill_template')) { emit({ type: 'text', text: `I can't copy templates in this chat (${opts.access}).` }); return; }
+        const env = opts.tools.servers.office.env;
+        for (const k of ['OFFICE_MCP_ROOT', 'OFFICE_MCP_FOLDERS', 'OFFICE_MCP_READONLY', 'OFFICE_MCP_SKILLS', 'LUMEN_SNAPSHOT_DIR']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+        delete require.cache[require.resolve('../tools/office-mcp')]; // it reads its folders when it loads
+        const input = { skill: tpl[2], template: tpl[1] };
+        emit({ type: 'tool', id: 't1', ...officeLabel('use_skill_template', input) });
+        const r = require('../tools/office-mcp').TOOLS.find((x) => x.name === 'use_skill_template').run(input);
+        emit({ type: 'tool_done', id: 't1', ok: true });
+        emit({ type: 'file', path: path.resolve(opts.cwd, r.saved) });
+        emit({ type: 'text', text: `Copied the template to ${r.saved}.` });
+        return;
+      }
       const say = /Say "([\s\S]*)"/.exec(said);
       if (say) { emit({ type: 'text', text: say[1] }); return; }
       // "Start a run of "<workflow>" named "<name>" on "<file>"": calls the Lumen guide's real proposal tool, with the
