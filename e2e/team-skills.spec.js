@@ -43,6 +43,9 @@ test('a team skill: listed with Team and who shared it, opened read-only, starte
   await page.goto('/');
   expect((await request.put('/api/settings', { data: { teamLibrary: dir } })).ok()).toBeTruthy();
   await page.reload();
+  // The page draws the message box only after it has wired its buttons (main.js boot → bindChrome → route); a click on
+  // Settings before then does nothing.
+  await expect(page.locator('#input')).toBeVisible({ timeout: 15_000 });
   // Refresh in Settings reads the library; the skill comes along without loading the page again.
   await page.locator('#settingsBtn').click();
   await page.locator('#sTeamRefresh').click();
