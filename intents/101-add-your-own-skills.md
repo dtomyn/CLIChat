@@ -8,8 +8,11 @@ built-in skills, so that Lumen follows my team's practice without me pasting the
 ## Where
 - **Agents › Your skills** (page header): the list of skills you added ("Skills you wrote, copied or uploaded."), with
   **Upload a skill**, **Start from a built-in skill** and **Add a skill**. Clicking one opens it in the skill editor.
+  Below, **From your team** lists the team library's skills ([80](80-shared-team-library.md)) with the **Team** mark and
+  "Shared by <who> on <date>"; clicking one opens it read-only (see below).
 - **Agents › Create agent / Customize › Capabilities**: your skills are listed with the built-in ones (same compact
-  rows, same order and search, [15](15-build-an-agent.md)), marked **Yours**, **Uploaded** or **Team**. Under the list,
+  rows, same order and search, [15](15-build-an-agent.md)), marked **Yours** or **Uploaded**; team skills are marked
+  **Team** with "Shared by <who> on <date>" under their description. Under the list,
   **Add a skill**, **Upload a skill** and **Start from a built-in skill**; a skill added there is switched on for the
   agent being edited.
 - **Settings › Advanced › Back up now / Restore from a backup** ([79](79-backup-and-restore.md)): your skills are part
@@ -49,6 +52,29 @@ description, instructions and tools are the built-in's; its file types are fille
 for an upload); **Files** says "Its reference files are copied when you add it: …". Nothing is saved until **Add skill**.
 Cancel leaves nothing behind. The built-in skill is never changed.
 
+**A team skill** opens read-only: its name as the title and "Shared by <who> on <date> in your team library. You can use
+it here as it is; to change it, start your own version from it." Name, description, icon, instructions, tools and file
+types can't be changed (Write / Preview still switch); Files lists its files without add or remove, with **View** on
+programs and the sites its programs may reach as text; **Allow this skill to run programs** works as for yours (on this
+computer only). The tick box "This skill will join any chat where you attach …" is this person's own choice, saved at
+once (`<data>/team-skills/.file-types.json`, with the file types shown); it starts unticked. A file type the
+team adds later needs ticking again (the tick covers exactly the list shown when it was made), and it is dropped when the
+skill leaves the library (so a skill later shared under the same name starts unticked) and when the library in Settings
+changes. There is no Save, Delete, Download or Share; the
+buttons are **Close** and **Start from this skill**, which opens **Add a skill** filled in from it: "A copy of your team's
+skill "<name>". Change it to fit how you work; the team's skill stays as it is." **Files** says "Its files are copied
+when you add it: …": on **Add skill** all its files (references, templates and programs, where they were) are copied
+and `.origin.json` reads `{ origin: 'copied', from: 'team' }`. Changing, deleting, adding or removing files of, or
+downloading, a team skill is refused (403): "Team skills are kept in the team library. Start from this skill to make
+your own version." Team skills are never part of a backup, and can't be restored from one.
+
+**Share with my team** (in the editor of a skill of yours, shown when a team library is set): after the usual
+confirmation naming the folder, it writes the skill's folder into the library (`skills/<name>/`, `<name>` the id without
+`my-`, never `.origin.json`). A skill with links, over the upload limits or with a file name Lumen can't share is refused
+with the reason. If the library has that folder already, the answer says who shared it and when, and **Replace** writes
+over it. You then see both your skill (**Yours**) and the team's (**Team**). Sharing an agent that uses skills of yours
+offers those skills as ticked boxes, see [80](80-shared-team-library.md).
+
 **The program card** in a reply (**Run <program>**, "Program"): the skill and where it came from (yours / uploaded /
 from your team's library), the program, its inputs, "Runs in: This chat's project folder", the fingerprint, and "This
 runs a program on your computer with your permissions. It can read and change your files."
@@ -81,15 +107,16 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   path is outside it, is left out.
 - **In the prompt** a skill of yours reads `## Skill: <title>`, then where it came from — "(Skill written by the person
   using this computer.)", "(Skill uploaded from a file.)", "(Skill started from one of Lumen's built-in skills and
-  changed by the person using this computer.)" or "(Skill from the team library.)" (from `.origin.json`,
+  changed by the person using this computer.)", "(Skill started from the team library and changed by the person using
+  this computer.)" or "(Skill from the team library.)" (from `.origin.json`,
   which Lumen writes) — then its instructions and a list of its files by name, telling the AI to open them with
   `read_skill_file` and copy templates with `use_skill_template`. Programs are listed with how to ask for a run
   (`run_skill_script`), and "If you don't have run_skill_script in this chat, don't try to run it another way: tell the
   person what it would do, and that it can run in a chat set to "Create & edit files" once they allow this skill to run
   programs". No path into the data folder is given.
 - **read_skill_file** `{ skill, file, startAt? }` (lumen server, every access level, read-only) returns the file's text in
-  pages of 60,000 characters; Word, Excel, PowerPoint and PDF files are read as text. It refuses ids that don't start
-  with `my-`, paths with `..`, absolute paths, dot files and anything outside the skill folder once links are followed.
+  pages of 60,000 characters; Word, Excel, PowerPoint and PDF files are read as text. It refuses ids that start with neither `my-` nor `team-`,
+  paths with `..`, absolute paths, dot files and anything outside the skill folder once links are followed.
 - **use_skill_template** `{ skill, template, saveAs? }` (office server, edit only) copies `templates/<file>` into the
   project folder (or `saveAs`, with the same file type), never over a file ("Status (2).md" instead), records it for
   Undo, and returns `saved`, which becomes a file card. The skill's folder is passed to the office server as
@@ -98,13 +125,21 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   built-in skills and files don't count. Over it the reply doesn't start and the chat says "This chat's skills are too
   long together (110 KB of 100 KB). Turn off one of: Huge A (60 KB), Huge B (50 KB)." (largest first). A scheduled check
   records the same message as its error.
+- **Team skills** (`source: 'team'`, [80](80-shared-team-library.md)) are loaded by `loadTeam` from the checked copies in
+  `<LUMEN_DATA>/team-skills/team-<name>/`, parsed like yours, after yours in `skills.all()`; they use `read_skill_file`,
+  `use_skill_template`, the size allowance, the VS Code export and the programs' allowing (by the local copy's
+  fingerprint, per computer; "Run and don't ask again" needs a run by hand first) like yours, and are refused edit,
+  delete, files, zip download and backup. Their file types apply only when this person confirmed exactly that list.
 - **Limits on a new chat.** A new chat accepts at most 5 extra skills besides its agent's (built-in and yours together).
 - **API** (`lib/server/routes/skills.js`, behind the same request checks as every route): `GET /api/skills` (built-in
   first, then yours with `source`, `origin`, `body`, `tools`, `dropped`, `templates`, `scripts`; never file paths),
   `GET /api/skills/tools`, `POST /api/skills` (with `from: <built-in id>`: a copy of that skill, its reference files
-  copied under `references/`, origin `copied`; a `from` that isn't a built-in skill that can be copied is refused, 400),
-  `GET /api/skills/:id/draft` (a built-in skill as the editor's fields, writing nothing; built-in skills in the list
-  carry `copyable`), `PUT /api/skills/:id`, `DELETE /api/skills/:id` (to
+  copied under `references/`, origin `copied`; with `from: <team- id>`: a copy of that team skill with all its files,
+  origin `{ origin: 'copied', from: 'team' }`; a `from` that isn't a built-in skill that can be copied or a team skill
+  this computer has is refused, 400), `GET /api/skills/:id/draft` (a built-in or team skill as the editor's fields,
+  writing nothing; built-in skills in the list carry `copyable`), `POST /api/skills/:id/file-types` (a team skill only:
+  `{ on }` ticks or unticks its file types on this computer, as the list shows them now; answers the skill; another
+  id is 404), `PUT /api/skills/:id`, `DELETE /api/skills/:id` (to
   `data/trash/skills/<id>-<time>`), `GET /api/skills/:id/export` (without `.origin.json`), `POST /api/skills/upload?name=`,
   `POST /api/skills/:id/files?kind=references|templates|scripts&name=` (programs: `.ps1`, `.js`, `.py`),
   `GET /api/skills/:id/files?path=` (a file as text, for **View**), `DELETE /api/skills/:id/files?path=`, and
@@ -226,6 +261,12 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   copying it in an edit chat (twice: a numbered copy); deleting; adding a skill from the agent builder; starting from a
   built-in skill in the agent builder and seeing the changed copy reach the engine:
   `e2e/user-skills.spec.js`.
+- Team skills: shown read-only with who shared them, the draft and copy of all their files, the file-type tick box,
+  the refused changes and their wording, a tick not covering a file type the team adds later or surviving a skill
+  that left, sharing an agent with its skills (a name already taken is dropped unless replaced): `test/team-skills.test.js`;
+  copying, settled folders, removal after two reads, limits, links, time limits, sharing and Replace:
+  `test/team-skills-sync.test.js`; From your team, the read-only editor, Start from
+  this skill, Share with my team and a team skill's text reaching the engine: `e2e/team-skills.spec.js`.
 - Export to VS Code with your skills' files, never `.origin.json` or links, built-in output unchanged:
   `test/vscode-export-user-skills.test.js`, `test/copilot-export.test.js`.
 - Programs. The fingerprint, allowing, a forged, moved or re-dated entry, a changed file, no key store:
@@ -253,7 +294,7 @@ When the skill isn't allowed, or changed since, the card says so and offers only
   and accounts. The approvals are the control either way; the sandbox only limits what an approved program can reach.
 - The sandbox lets a program write anywhere in the project folder, including files it shouldn't change; **See changes** /
   **Undo** are the remedy, as without it. It doesn't cover the chat's other folders.
-- No team library skills, or Microsoft 365 Copilot export of your skills yet.
+- No Microsoft 365 Copilot export of your skills yet.
 - A copy doesn't follow later changes to the built-in skill it started from.
 - Tools are limited to the ones built-in skills use; a skill can't bring its own tool server.
 - Chats don't have their own skill switches in the UI: a skill is switched on through an agent (or by file type).
@@ -263,7 +304,9 @@ When the skill isn't allowed, or changed since, the card says so and offers only
 `lib/server/routes/skills.js`, `lib/server/chat.js` (size check), `tools/lumen-mcp.js` (`read_skill_file`),
 `tools/office-mcp.js` (`use_skill_template`), `lib/tool-labels.js` (`toolTitle`, labels), `lib/backup.js` (`skillFile`),
 `lib/copilot-export.js` (`vsCodeKitFiles`, `skillFiles`), `lib/server/exports.js`,
-`public/js/skills.js`, `public/js/agents.js`, `public/app.css`. Programs: `lib/skill-trust.js`, `lib/skill-scripts.js`,
+`public/js/skills.js`, `public/js/agents.js`, `public/app.css`. Team skills: `lib/team-skills.js`,
+`lib/team-library.js`, `public/js/team-library.js`, `test/team-skills.test.js`, `test/team-skills-sync.test.js`,
+`e2e/team-skills.spec.js`; design `docs/plans/32-team-skills-design.md`. Programs: `lib/skill-trust.js`, `lib/skill-scripts.js`,
 `lib/script-proposals.js`, `lib/server/script-decisions.js`, `lib/skill-sandbox.js` (Release 3), `lib/cli-bin.js` (`stopTree`), `tools/lumen-mcp.js`
 (`run_skill_script`), `lib/server/chat.js` (`runTurn`'s `auto` turn, `afterTurn`), `lib/server/routes/chat.js` (the
 card's routes), `public/js/ado-approvals.js` (`scriptCard`, `followRun`), `public/js/chat.js` (the "is continuing"

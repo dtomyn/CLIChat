@@ -90,7 +90,7 @@ test('a broken trust file allows nothing and is not a crash', async () => {
 });
 
 test('a skill that is not a user skill, or has no folder, is never allowed', async () => {
-  await assert.rejects(() => trust.allow('excel'), /only your own skills/i);
+  await assert.rejects(() => trust.allow('excel'), /only skills of yours or your team's/i);
   await assert.rejects(() => trust.allow('my-missing'), /could not be found/i);
   assert.equal((await trust.check('my-missing')).state, 'none');
 });
@@ -102,6 +102,26 @@ test('copying fingerprints what it copies, and the copy is what runs', async () 
   assert.equal(copied.hash, (await trust.fingerprint(folder)).hash);
   assert.equal(fs.readFileSync(path.join(dest, 'scripts', 'tidy.js'), 'utf8'), 'console.log(1)');
   assert.equal(fs.existsSync(path.join(dest, '.origin.json')), false);
+});
+
+test('a skill never allowed is not fingerprinted when a chat looks for skills that may run programs', async () => {
+  const folder = makeSkill('my-never', SKILL);
+  makeSkill('my-tidy', SKILL);
+  await trust.allow('my-tidy');
+  const real = fs.promises.readFile;
+  const read = [];
+  fs.promises.readFile = function (p, ...rest) { read.push(String(p)); return real.call(this, p, ...rest); };
+  let ids;
+  try {
+    ids = await trust.scriptSkills([
+      { id: 'my-never', source: 'user', scripts: ['scripts/tidy.js'] },
+      { id: 'my-tidy', source: 'user', scripts: ['scripts/tidy.js'] },
+    ]);
+  } finally { fs.promises.readFile = real; }
+  assert.deepEqual(ids, ['my-tidy']);
+  assert.ok(read.some((p) => p.includes('my-tidy')), 'the allowed one is checked');
+  assert.deepEqual(read.filter((p) => p.startsWith(folder)), [], 'no file of the one never allowed is read');
+  await trust.revoke('my-tidy');
 });
 
 test('without a key store (not Windows), nothing can be allowed', async () => {

@@ -16,7 +16,7 @@ import { pickFolder } from './folder.js';
 import { openSettings } from './settings.js';
 import { openBuiltinUpdate, restoreOriginal, updateMarkHTML } from './builtin-updates.js';
 import { makeOwnCopy, newSharedNote, shareWithTeam, sharedBadge, teamReady } from './team-library.js';
-import { openSkillEditor, openSkillsList, pickBuiltinSkill, skillOriginChip, uploadSkill } from './skills.js';
+import { openSkillEditor, openSkillsList, pickBuiltinSkill, skillOriginChip, skillSharedBy, uploadSkill } from './skills.js';
 
 // Agents page tabs: All, one per category in use, My agents, Shared (the team library's, intent 80), and Microsoft Foundry
 // (always there, so the Contoso agents can be found).
@@ -267,7 +267,7 @@ function openAssistantBuilder(existing) {
     const on = a.skills.includes(s.id);
     return `<button type="button" class="option-card skill-toggle compact ${on ? 'active' : ''}" data-toggle-skill="${esc(s.id)}" aria-pressed="${on}">
       <span class="oc-icon">${esc(s.emoji)}</span>
-      <span class="oc-text"><span class="oc-title">${esc(s.title)}${skillOriginChip(s)}</span><span class="oc-desc" title="${esc(s.description || '')}">${esc(s.description || '')}</span></span>
+      <span class="oc-text"><span class="oc-title">${esc(s.title)}${skillOriginChip(s)}</span><span class="oc-desc" title="${esc(s.description || '')}">${esc(s.description || '')}</span>${skillSharedBy(s)}</span>
       <span class="switch"></span>
     </button>`;
   }).join('');
