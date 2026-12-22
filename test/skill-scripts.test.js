@@ -96,6 +96,9 @@ test('no secrets reach the script: only a short list of variables, plus Lumen\'s
   } finally { for (const k of ['ADO_PAT', 'GITHUB_TOKEN', 'OPENAI_API_KEY', 'MY_PASSWORD']) delete process.env[k]; }
   const env = scripts.reducedEnv({ PATH: 'p', SystemRoot: 'r', AZURE_DEVOPS_EXT_PAT: 'x', psmodulepath: 'm' });
   assert.deepEqual(Object.keys(env).sort(), ['PATH', 'SystemRoot']);
+  // Where Windows PowerShell keeps its list of commands. Without it, a computer that moved the list (GitHub's test
+  // machines) builds it again on every run, which takes 20 seconds or more.
+  assert.deepEqual(scripts.reducedEnv({ PSModuleAnalysisCachePath: 'C:\\cache\\list' }), { PSModuleAnalysisCachePath: 'C:\\cache\\list' });
 });
 
 test('the time limit ends the script and the program it started', async () => {
