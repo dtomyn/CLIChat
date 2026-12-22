@@ -5,6 +5,9 @@ const JSZip = require('jszip');
 const { ROOT } = require('./paths');
 const { idle, send, lastReply, workspace } = require('./chat-helpers');
 
+// A held or changed answer still on its way when a test ends must not fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 // Add your own skills (plan 32, intent 101): write a skill, switch it on for an agent and see its text reach the engine;
 // upload a zip with a template and fill the template in an edit chat; delete a skill.
 

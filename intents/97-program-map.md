@@ -142,6 +142,8 @@ not a gap), and what its section refers to is referred to by the document.
   Test case, Plan task, RAID, Security control, Decision record, Work item, then any other kind). Items are small
   chips; hovering one draws its links in SVG and dims the rest. A column shows the first 400 and "+ n more (use
   search)". Documents are not shown as items.
+- What is typed in the search box, and the cursor in it, stay when the page is drawn again, for example when a check of
+  the files ends.
 - **Ask about this** starts a new chat with the Lumen agent and sends "What would be affected if FD-012 changed? Use the
   program map." with the defining file attached and the **Program map** skill turned on for that chat (so an edited Lumen
   agent without it still has the map tools), as **Draft an update** does. Files are attached from the folder the page
@@ -191,6 +193,7 @@ not a gap), and what its section refers to is referred to by the document.
 - A named folder that doesn't exist, a whole drive or a relative path is refused by every map route (400), never mapped
   instead of another; `GET /api/map/folders` lists recent chat folders and other folders once each, without the notebook
   or folders that can't be found (`test/stale-alerts.test.js`).
+- An ID typed while the files are being checked is still there when the check ends (`e2e/program-map.spec.js`).
 - On the AIDLC sample, `BR-001` shows "Business Requirements!A2" in the traceability workbook and **What depends on
   this?** lists items each with "cited in <file> › <place>" (`e2e/program-map.spec.js`).
 

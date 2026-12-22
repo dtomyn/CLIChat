@@ -18,6 +18,7 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
     let current = '';
     let drive = false;
     let settled = false;
+    let opening = null; // the folder being opened now (a promise of whether it opened)
     const finish = (p) => { if (!settled) { settled = true; resolve(p); } };
     modal({
       title: opts.title || 'Choose a project folder', sub: opts.sub || 'Open the folder Lumen should work in, then choose “Use this folder”.', wide: true,
@@ -28,7 +29,9 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
           <div class="fp-list" id="fpList"><div class="fp-empty"><span class="spinner"></span></div></div>
           <div class="row" style="gap:6px;align-items:center"><input class="input" id="fpNew" placeholder="New folder name (optional)"><button class="btn soft sm" id="fpMk" style="flex:0 0 auto">${icon('plus')}Create folder</button></div>
         </div></div>`,
-      actions: [{ label: 'Cancel', run: () => finish(null) }, { label: opts.action || 'Use this folder', primary: true, run: () => {
+      actions: [{ label: 'Cancel', run: () => finish(null) }, { label: opts.action || 'Use this folder', primary: true, run: async () => {
+        // A folder just typed or clicked may still be opening: use that one, not the one shown before it.
+        while (opening) if (!(await opening)) return false;
         if (!current) { toast('Open a folder first', 'alert'); return false; }
         if (drive && !opts.allowDrive) { toast('Choose a folder, not a whole drive.', 'alert'); return false; }
         finish(current);
@@ -36,12 +39,21 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
       onOpen: (el) => {
         // Closing with ×, Escape or the backdrop counts as Cancel.
         new MutationObserver((_, obs) => { if (!el.isConnected) { obs.disconnect(); finish(null); } }).observe($('#modalRoot'), { childList: true });
-        const go = async (p) => {
+        let typed = false; // something was typed in the path box since the last folder was asked for
+        // Only the last folder asked for is shown: an earlier one that answers late is dropped (true: nothing to do).
+        const go = (p) => {
+          typed = false;
+          const mine = show(p, () => opening === mine).finally(() => { if (opening === mine) opening = null; });
+          opening = mine;
+          return mine;
+        };
+        const show = async (p, latest) => {
           const list = $('#fpList', el);
           let r;
-          try { r = await api(`/api/folder/browse?path=${encodeURIComponent(p || '')}`); } catch (e) { toast(e.message, 'alert'); return false; }
+          try { r = await api(`/api/folder/browse?path=${encodeURIComponent(p || '')}`); } catch (e) { if (!latest()) return true; toast(e.message, 'alert'); return false; }
+          if (!latest()) return true;
           current = r.path; drive = !!r.drive;
-          $('#fpPath', el).value = r.path;
+          if (!typed) $('#fpPath', el).value = r.path;
           $('#fpUp', el).disabled = r.parent === null;
           $('#fpUp', el).onclick = () => go(r.parent);
           $('#fpPlaces', el).innerHTML = [...r.places, { name: 'Drives', path: '' }]
@@ -52,6 +64,7 @@ function pickFolder(start = currentWorkspace(), opts = {}) {
           return true;
         };
         el.addEventListener('click', (e) => { const b = e.target.closest('[data-fp]'); if (b) go(b.dataset.fp); });
+        $('#fpPath', el).addEventListener('input', () => { typed = true; });
         $('#fpPath', el).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(e.target.value.trim()); } });
         $('#fpMk', el).addEventListener('click', async () => {
           const name = $('#fpNew', el).value.trim();

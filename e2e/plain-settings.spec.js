@@ -2,6 +2,9 @@
 const { test, expect } = require('@playwright/test');
 const { home, startChat } = require('./chat-helpers');
 
+// A held or changed answer still on its way when a test ends must not fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 const COPILOT = {
   id: 'copilot-cli', name: 'GitHub Copilot', vendor: 'GitHub', description: 'GitHub Copilot', models: [], available: false, problem: 'missing',
   message: 'GitHub Copilot isn\'t installed on this computer.',

@@ -180,9 +180,13 @@ function openPromptLab(conv = null) {
   $('#promptSearch', m.el).focus();
 }
 
-function renderPromptsPage() {
+// The section and search of the open page. A redraw behind the scenes (the lists or the engine check arriving) keeps
+// them; opening the page starts afresh.
+let pageState = null;
+function renderPromptsPage({ redraw = false } = {}) {
   S.view = 'prompts'; setNav('prompts');
-  const st = { section: 'builtin', q: '' };
+  if (!redraw || !pageState) pageState = { section: 'builtin', q: '' };
+  const st = pageState;
   $('#view').innerHTML = `<div class="page"><div class="page-inner">
     <div class="page-head">
       <div><h1>Prompts</h1><p>Ready-made prompts you can change before sending, like the Prompt Lab in Microsoft 365 Copilot. Click one to put it in the message box. For a finished deliverable, use a <a href="#/recipes" data-go-tasks>guided task</a>.</p></div>

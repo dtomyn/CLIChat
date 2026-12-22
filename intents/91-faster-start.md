@@ -26,8 +26,11 @@ None.
   each fill in when their own request answers, and the open page is drawn again (`refreshView`) unless a reply is
   streaming or a message is being typed. An empty message box that had the focus gets it back in the same step, so a
   key pressed just as the page is drawn again lands in the new box instead of being lost. Focus outside the page (a
-  sidebar or rail button) stays where it is: only opening a page moves it to that page's box. The full status (`loadEngines`) updates the engine line, then fires a
+  sidebar or rail button) stays where it is: only opening a page moves it to that page's
+  box, and the home page leaves it alone if you moved it to something else meanwhile. The full status (`loadEngines`) updates the engine line, then fires a
   `lumen:engines` event that the open Settings and welcome dialogs listen for.
+- **A page drawn again keeps working**: its buttons answer while it waits for the server (the Lifecycle page asks for its
+  workflows again first), and the Prompts page keeps the chosen section.
 - **While engines are unknown** (`S.providers === null`, `enginesKnown()` false) the sidebar's engine line says
   "Checking…", the engine cards in Settings and the welcome say "Checking…", the message box works, and no "no AI
   engine" warning is shown. Sending still works: a chat turn looks the engine up by its id and does not wait. If the
@@ -45,6 +48,7 @@ None stored. `GET /api/status` gains the `fast` option.
 - A second load shows the engine's name at once.
 - No "no engine" warning or welcome error shows while the list is unknown; a message can be sent in that time.
 - If any of the six later lists fails, the page still loads and shows the notice (`e2e/fast-start.spec.js`).
+- A click on **Customize** while the Lifecycle page is being drawn again opens the workflow (`e2e/fast-start.spec.js`).
 - `cached()`, the shared check and the refresh-behind rule are unit tested (`test/engine-check.test.js`).
 
 ## Limits

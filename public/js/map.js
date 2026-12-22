@@ -28,7 +28,7 @@ const plural = (kind) => PLURAL[kind] || kind;
 const LIST_CAP = 200;
 
 // What the page shows, kept while it is drawn again (refreshView in main.js); started over for another folder.
-const blank = () => ({ key: null, ws: '', notice: '', tab: 'map', group: '', q: '', card: null, ripple: null, summary: null, cols: null, gaps: null, stale: null, diffOpen: new Set(), busy: false, error: '' });
+const blank = () => ({ key: null, ws: '', notice: '', tab: 'map', group: '', q: '', typed: null, card: null, ripple: null, summary: null, cols: null, gaps: null, stale: null, diffOpen: new Set(), busy: false, error: '' });
 const M = blank();
 // The folder the page shows: the one chosen on this page (M.ws), else the default notebook as the server resolved it
 // (summary.workspace: the one in Settings, or the server's choice when that is empty or can't be found), so a file path
@@ -186,6 +186,9 @@ async function folderMenu(btn) {
 }
 
 function draw() {
+  // What is typed in the search box, and the cursor in it, survive a redraw (a check of the files can end at any moment).
+  const old = document.activeElement?.id === 'mapSearch' ? document.activeElement : null;
+  const sel = old && [old.selectionStart, old.selectionEnd];
   $('#view').innerHTML = `<div class="page"><div class="page-inner map-page">
     <div class="page-head"><div><h1>Program map</h1><p>How the requirements, design, stories, tests, plan tasks, RAID items, controls and decisions in a folder refer to each other, with the file and cell or heading where each link is written.</p></div>
       <div class="map-head-actions" id="mapHead">${headHTML()}</div></div>
@@ -197,6 +200,8 @@ function draw() {
     <div id="mapBody">${M.tab === 'gaps' ? gapsHTML() : M.tab === 'stale' ? staleHTML() : mapTabHTML()}</div>` : `<div class="conv-empty">${M.busy ? '<span class="spinner" style="width:18px;height:18px"></span>' : 'Nothing to show yet.'}</div>`}
   </div></div>`;
   bind();
+  const box = sel && $('#mapSearch');
+  if (box) { box.focus({ preventScroll: true }); box.setSelectionRange(...sel); }
 }
 const drawHead = () => { const el = $('#mapHead'); if (el && S.view === 'map') el.innerHTML = headHTML(); };
 const gapCount = () => { const f = M.summary?.findings; return f ? f.dangling + f.duplicates + f.uncited : 0; };
@@ -204,7 +209,7 @@ const gapCount = () => { const f = M.summary?.findings; return f ? f.dangling + 
 // ---------- Map tab: search, the item's card, the columns ----------
 function mapTabHTML() {
   return `<div class="map-search">
-      <input class="input" id="mapSearch" placeholder="An ID such as FD-012, or words from a title" value="${esc(M.q)}" aria-label="Search the program map">
+      <input class="input" id="mapSearch" placeholder="An ID such as FD-012, or words from a title" value="${esc(M.typed ?? M.q)}" aria-label="Search the program map">
       <button class="btn primary sm" data-map-search>${icon('search')}Find</button>
     </div>
     <div id="mapCard">${cardHTML()}</div>
@@ -413,7 +418,7 @@ async function pollMapBadge() {
 
 // ---------- actions ----------
 async function lookup(q) {
-  M.q = q.trim(); M.ripple = null;
+  M.q = q.trim(); M.typed = null; M.ripple = null;
   if (!M.q) { M.card = null; return drawCard(); }
   try { M.card = await api(`/api/map/node${qs(`&id=${encodeURIComponent(M.q)}`)}`); } catch (e) { toast(e.message, 'alert'); return; }
   drawCard();
@@ -477,6 +482,7 @@ function bind() {
       $('#mapCard')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   };
+  $('#mapSearch')?.addEventListener('input', (e) => { M.typed = e.target.value; });
   $('#mapSearch')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lookup(e.target.value); } });
   bindColumns();
 }

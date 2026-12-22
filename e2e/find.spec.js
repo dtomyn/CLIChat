@@ -3,6 +3,9 @@
 const { test, expect } = require('@playwright/test');
 const { busy, home, idle, lastReply, startChat, unique } = require('./chat-helpers');
 
+// A held or changed answer still on its way when a test ends must not fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 const dialog = (page) => page.locator('.find-modal');
 const box = (page) => page.locator('.find-input');
 const group = (page, label) => page.locator(`.find-group[aria-label="${label}"]`);

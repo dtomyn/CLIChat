@@ -35,6 +35,8 @@ Microsoft 365 Copilot), so that I can start quickly without filling in a form.
   you saved for that agent).
 - Picking a prompt on Home switches to the prompt's agent (unless it is Lumen) and raises file access if the
   guided task it came from needs more. Inside a chat it only fills the message box.
+- The **Prompts** page keeps the section and search you chose when Lumen redraws it just after start-up (its lists and
+  the engine check arrive in the background). Opening the page again starts at **Built-in prompts**.
 - **Save prompt** under a sent message replaces each attached file's name with `[file N]`, adding one at the end
   if the name wasn't in the text.
 - The question form of a guided task has **Just give me the prompt**: answers given so far go in, empty questions
@@ -47,6 +49,7 @@ Microsoft 365 Copilot), so that I can start quickly without filling in a form.
 - `e2e/quick-prompts.spec.js`: a tab prompt fills the box with `[recipient]` selected, Tab moves to `[topic]`,
   nothing is sent. The Prompt Lab filters by topic, search finds guided tasks, and **Just give me the prompt** works.
   **Save prompt** shows up under **Your saved prompts**.
+- `e2e/fast-start.spec.js`: the chosen section stays when the page is redrawn after start-up.
 
 ## Limits
 - Blanks are plain text in the message box. A blank you don't fill is sent as written.

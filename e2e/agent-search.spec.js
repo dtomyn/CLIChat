@@ -1,5 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
+// A held or changed answer still on its way when a test ends must not fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 // The Agents page has a search box that filters the cards as you type.
 test('Agents page search filters by name and skill, and Escape clears it', async ({ page }) => {
   await page.goto('/');

@@ -43,7 +43,9 @@ function renderHome() {
   bindComposer(root);
   bindPromptTabs(root, a.id);
   root.firstElementChild.addEventListener('click', homeClicks);
-  setTimeout(() => { if (pageMayFocus()) $('#input')?.focus(); }, 50);
+  // Not when something else was focused in the meantime: a key pressed there must not land in the message box.
+  const at = document.activeElement;
+  setTimeout(() => { const a = document.activeElement; if (pageMayFocus() && (a === at || a === document.body)) $('#input')?.focus(); }, 50);
 }
 
 // Sample packs: one list drives the Samples page (rail) and the "You're in the …" banner on the home screen.
