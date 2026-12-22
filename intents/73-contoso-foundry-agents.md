@@ -28,7 +28,7 @@ with its sources, and approve the agent's pauses, without having to know how the
 ## Behaviour (as implemented)
 - **Before Foundry is set up**, an old chat, workflow stage or scheduled run with a Contoso agent is answered by the
   agent's regular twin (`foundry.fallback`, for example Schedule Analyst for Schedule Variance) on the chat's normal
-  engine, and the reply says so; the chat keeps its Contoso agent ([101](101-retired-agents.md)).
+  engine, and the reply says so; the chat keeps its Contoso agent ([102](102-retired-agents.md)).
 - Agents with a `foundry` section always run on the **Microsoft Foundry** engine ([providers/foundry-agents.js](../providers/foundry-agents.js)),
   whatever engine is set for other chats. The engine is hidden from the engine picker (`agentOnly`) and can't be saved
   as the default engine.

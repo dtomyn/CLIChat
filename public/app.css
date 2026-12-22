@@ -197,15 +197,17 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .lab-meta .status-tag.shared-tag { font-size: 10.5px; padding: 1px 6px; vertical-align: middle; }
 .help.team-new { display: flex; align-items: center; gap: 6px; margin: -6px 0 12px; }
 .help.team-new svg { width: 14px; height: 14px; }
-/* A built-in agent Lumen retired, whose changed copy was kept (intent 101). */
+/* A built-in agent Lumen retired, whose changed copy was kept (intent 102). */
 .help.retired-notice { display: flex; align-items: flex-start; gap: 8px; margin: -6px 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .help.retired-notice svg { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 3px; }
 .help.retired-notice > div { flex: 1; }
 .help.retired-notice p { margin: 0; }
 .help.retired-notice p + p { margin-top: 4px; }
+.help.draft-note { color: var(--text); font-weight: 600; margin-bottom: 8px; }
+.help.draft-note[hidden] { display: none; }
 .team-status .help { margin: 6px 0 0; }
 .team-status .team-unreachable { color: var(--warn); }
-.team-skipped ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-2); max-height: 140px; overflow: auto; }
+.team-skipped ul, .team-notes ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-2); max-height: 140px; overflow: auto; }
 /* Intent 79: Back up and restore in Settings › Advanced, and the restore dialog's summary of a backup. */
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .backup-summary { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 10px; }
@@ -1311,3 +1313,71 @@ body { font-size: 14.5px; }
 .ob-card-note { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
 .ob-link-btn { background: none; border: 0; padding: 0; font-family: inherit; }
 .ob-term.ob-conflict .ob-kind { color: var(--muted); font-size: 12px; }
+
+/* Agent builder: the Capabilities list as compact rows in a short scrolling box (Settings toggles stay full size). */
+.skill-search { margin-bottom: 8px; }
+.skill-list { max-height: 320px; overflow-x: hidden; overflow-y: auto; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 4px; } /* room for the 3px selected ring and focus outline */
+.skill-list [hidden] { display: none; }
+.option-card.compact { gap: 10px; padding: 8px 10px; }
+.option-card.compact .oc-icon { width: 28px; height: 28px; font-size: 15px; }
+.option-card.compact .oc-title { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.option-card.compact .oc-desc { display: block; font-size: 12px; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skills-count { color: var(--muted); font-weight: 400; }
+.skills-count[hidden] { display: none; }
+
+/* Your own skills (plan 32, intent 101): the "Yours" mark, Add a skill under Capabilities, and the skill editor. */
+.badge.skill-yours { font-size: 10.5px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
+.skill-add-row { display: flex; gap: 16px; margin-top: 8px; }
+.skill-add-row .link { display: inline-flex; align-items: center; gap: 4px; }
+.skill-add-row .link svg { width: 14px; height: 14px; }
+.skill-form .skill-section { font-size: 14px; font-weight: 650; margin: 18px 0 8px; }
+.skill-form .skill-section:first-child { margin-top: 0; }
+.skill-seg { margin-bottom: 8px; max-width: 220px; }
+.skill-preview { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; min-height: 200px; max-height: 360px; overflow: auto; background: var(--bg); }
+.skill-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 8px 0 12px; max-height: 260px; overflow-y: auto; }
+.skill-tools-head { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.help-inline { font-weight: 400; color: var(--muted); }
+.skill-tool { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
+.skill-confirm[hidden] { display: none; }
+.skill-confirm { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 8px; cursor: pointer; }
+.skill-dropped { color: var(--warn); }
+.skill-files { display: grid; gap: 14px; }
+.skill-file-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.skill-file-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 8px; border-radius: 8px; background: var(--panel-2); margin-bottom: 4px; }
+.skill-file-list li.help { background: none; padding-left: 0; }
+.skill-row svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
+.skills-list-modal .skill-list { max-height: 420px; }
+/* Team skills (the team library's): who shared one, the From your team part of Your skills, and the read-only editor. */
+.oc-desc.skill-shared-by { font-size: 11.5px; color: var(--muted); }
+.skills-list-modal .skill-section { font-size: 14px; font-weight: 650; margin: 18px 0 4px; }
+.skills-list-modal #teamSkills { margin-top: 8px; }
+.skill-readonly .skill-tool, .skill-readonly .emoji-opt:disabled { cursor: default; }
+.skill-readonly .emoji-opt:disabled:not(.active) { opacity: .45; }
+.skill-readonly .skill-network { font-size: 13px; color: var(--text-2); }
+/* Programs of your own skills (plan 32, Release 2): View, allowing a skill, and the cards for a run. */
+.skill-file-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.skill-script-view { margin: 6px 0; max-height: 260px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+.skill-script-view[hidden] { display: none; }
+.skill-programs { display: grid; gap: 8px; margin-top: 8px; font-size: 13px; }
+.skill-programs .help { line-height: 1.45; }
+.skill-warn { color: var(--warn); font-size: 13px; line-height: 1.45; }
+.skill-allowed, .skill-allow-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.skill-allowed .ico { width: 15px; height: 15px; color: var(--success); }
+.ap-script { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; margin: 8px 0; }
+.ap-script dt { color: var(--muted); }
+.ap-script dd { margin: 0; overflow-wrap: anywhere; }
+.ap-script code { font-size: 12px; }
+/* Release 3: whether the program runs in the MXC sandbox here. */
+.skill-sandbox { display: flex; align-items: center; gap: 8px; line-height: 1.45; }
+.skill-sandbox .ico { width: 15px; height: 15px; flex: none; }
+.skill-sandbox.on .ico, .ap-sandbox.on { color: var(--success); }
+.skill-sandbox.none .ico, .ap-sandbox.none { color: var(--warn); }
+.skill-sandbox-how { margin: 4px 0 0 23px; }
+.skill-sandbox-how summary { cursor: pointer; color: var(--accent); }
+.skill-sandbox-how pre { margin: 6px 0; padding: 6px 8px; background: var(--code-bg); border-radius: 6px; white-space: pre-wrap; user-select: all; }
+.skill-network { margin-top: 8px; }
+.ap-risk { color: var(--text-2); font-size: 12.5px; line-height: 1.45; margin: 4px 0 8px; }
+.ap-output { margin: 6px 0 0; max-height: 220px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+.msg.user.auto-line { justify-content: center; }
+.auto-line .auto-text { color: var(--muted); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+.auto-line .auto-text .ico { width: 14px; height: 14px; }

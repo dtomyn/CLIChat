@@ -54,13 +54,14 @@ extracted from what the application *currently implements* (not from a wish list
 | 14 | Pick an agent and pin favourites | [14-use-and-pin-agents.md](14-use-and-pin-agents.md) |
 | 71 | Ask Lumen about its own agents, prompts and features | [71-ask-lumen-about-itself.md](71-ask-lumen-about-itself.md) |
 | 15 | Create or customize an agent | [15-build-an-agent.md](15-build-an-agent.md) |
+| 101 | Add your own skills | [101-add-your-own-skills.md](101-add-your-own-skills.md) |
 | 16 | Run a guided task | [16-run-a-prompt.md](16-run-a-prompt.md) |
 | 72 | Quick prompts and the Prompt Lab | [72-quick-prompts-and-prompt-lab.md](72-quick-prompts-and-prompt-lab.md) |
 | 73 | Use the Contoso agents hosted in Microsoft Foundry | [73-contoso-foundry-agents.md](73-contoso-foundry-agents.md) |
 | 76 | A tidier agent catalogue: categories, tabs and a sensible default | [76-agent-catalogue.md](76-agent-catalogue.md) |
 | 81 | Update built-in agents, guided tasks and prompts without losing mine | [81-update-built-ins.md](81-update-built-ins.md) |
 | 80 | A shared team library | [80-shared-team-library.md](80-shared-team-library.md) |
-| 101 | Retired built-in agents | [101-retired-agents.md](101-retired-agents.md) |
+| 102 | Retired built-in agents | [102-retired-agents.md](102-retired-agents.md) |
 | 17 | Save a chat as a prompt and build prompts | [17-save-and-build-prompts.md](17-save-and-build-prompts.md) |
 | 18 | Run prompts on a schedule | [18-schedule-prompts.md](18-schedule-prompts.md) |
 | 92 | Change a schedule without recreating it | [92-edit-schedules.md](92-edit-schedules.md) |

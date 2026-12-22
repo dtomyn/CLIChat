@@ -114,6 +114,47 @@ if (!REAL) registry.providers.fake = {
         return;
       }
       if (/What did I send\?/.test(said)) { emit({ type: 'text', text: whatWasSent(opts) }); return; }
+      // "Show my instructions": the instructions the engine was given (agent, skills), in a code block (intent 101).
+      if (/Show my instructions/.test(said)) { emit({ type: 'text', text: ['````text', opts.systemPrompt || '', '````'].join('\n') }); return; }
+      // "Use template "<file>" from "<skill>"": calls the real use_skill_template with the chat's office server settings
+      // and reports the copy, the way a real engine's would (a step, then the file card).
+      const tpl = /Use template "([^"]+)" from "([^"]+)"/.exec(said);
+      if (tpl) {
+        if (!opts.tools?.allow?.some((t) => t.tool === 'use_skill_template')) { emit({ type: 'text', text: `I can't copy templates in this chat (${opts.access}).` }); return; }
+        const env = opts.tools.servers.office.env;
+        for (const k of ['OFFICE_MCP_ROOT', 'OFFICE_MCP_FOLDERS', 'OFFICE_MCP_READONLY', 'OFFICE_MCP_SKILLS', 'LUMEN_SNAPSHOT_DIR']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+        delete require.cache[require.resolve('../tools/office-mcp')]; // it reads its folders when it loads
+        const input = { skill: tpl[2], template: tpl[1] };
+        emit({ type: 'tool', id: 't1', ...officeLabel('use_skill_template', input) });
+        const r = require('../tools/office-mcp').TOOLS.find((x) => x.name === 'use_skill_template').run(input);
+        emit({ type: 'tool_done', id: 't1', ok: true });
+        emit({ type: 'file', path: path.resolve(opts.cwd, r.saved) });
+        emit({ type: 'text', text: `Copied the template to ${r.saved}.` });
+        return;
+      }
+      // "Run program "<script>" from "<skill>"" (optionally 'with "<input>"'): calls the real run_skill_script with the
+      // chat's lumen server settings and shows its card, the way a real engine's would (plan 32, Release 2).
+      const prog = /Run program "([^"]+)" from "([^"]+)"(?: with "([^"]*)")?/.exec(said);
+      if (prog) {
+        if (!opts.tools?.allow?.some((t) => t.tool === 'run_skill_script')) { emit({ type: 'text', text: `I can't run programs in this chat (${opts.access}).` }); return; }
+        const env = opts.tools.servers.lumen.env;
+        for (const k of ['LUMEN_CONVERSATION_ID', 'LUMEN_WORKSPACE', 'LUMEN_SCRIPT_SKILLS', 'LUMEN_NO_PROPOSALS']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+        delete require.cache[require.resolve('../tools/lumen-mcp')]; // it reads which skills may run programs when it loads
+        const input = { skill: prog[2], script: prog[1], args: prog[3] === undefined ? [] : [prog[3]], reason: 'You asked me to run it.' };
+        emit({ type: 'tool', id: 't1', ...lumenLabel('run_skill_script', input) });
+        const text = require('../tools/lumen-mcp').TOOLS.find((x) => x.name === 'run_skill_script').run(input);
+        emit({ type: 'tool_done', id: 't1', ok: true });
+        emit({ type: 'approval', id: pendingChangeSet(text) });
+        emit({ type: 'text', text: 'It is waiting for you to click **Run**.' });
+        return;
+      }
+      // The turn Lumen starts after running a program: says what it was told.
+      if (/^Continue with the task, using the result of the program above\./.test(said)) {
+        // The last one: a replayed chat also holds the results of earlier runs.
+        const told = [...String(opts.prompt || '').matchAll(/(?:The user|Lumen) ran [^\n]*?(?:exit code -?\d+|two minutes)\./g)].pop();
+        emit({ type: 'text', text: `Carrying on. ${told ? told[0] : 'I was not told what happened.'}` });
+        return;
+      }
       const say = /Say "([\s\S]*)"/.exec(said);
       if (say) { emit({ type: 'text', text: say[1] }); return; }
       // "Start a run of "<workflow>" named "<name>" on "<file>"": calls the Lumen guide's real proposal tool, with the
@@ -179,6 +220,11 @@ if (!REAL) registry.providers.fake = {
   // "Draft it" in the workflow editor (intent 77) gets a fixed workflow: its second stage names an agent this install
   // doesn't have, so it is drafted with Lumen. Every other short answer (chat titles) is "Test chat".
   async complete({ prompt } = {}) {
+    // "Draft it" in the agent builder (intent 15): one real skill and one this install doesn't have, which is dropped.
+    if (/^Design a helpful AI assistant persona/.test(prompt || '')) {
+      return JSON.stringify({ name: 'Sheet Helper', emoji: '📊', tagline: 'Tidies workbooks', instructions: 'You are Sheet Helper. You tidy Excel workbooks and explain what you changed.',
+        starters: ['Clean this sheet', 'Find duplicates', 'Add totals'], skills: ['excel', 'no-such-skill'] });
+    }
     if (/^Design a delivery workflow/.test(prompt || '')) {
       return JSON.stringify({ name: 'Vendor onboarding', emoji: '🤝', stages: [
         { name: 'Gather requirements', agent: 'requirements-refiner', instructions: 'List the vendor requirements in {{sources}}.' },

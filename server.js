@@ -38,7 +38,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 // ---------- router ----------
 // Checked in this order; each returns without responding when the request isn't one of its routes.
-const ROUTES = ['core', 'pipelines', 'runs', 'files', 'connections', 'chat', 'schedules', 'library', 'backup', 'map', 'briefings', 'onboarding'].map((name) => require(`./lib/server/routes/${name}`));
+const ROUTES = ['skills', 'core', 'pipelines', 'runs', 'files', 'connections', 'chat', 'schedules', 'library', 'backup', 'map', 'briefings', 'onboarding'].map((name) => require(`./lib/server/routes/${name}`));
 
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
@@ -126,7 +126,7 @@ try {
   const { updated } = builtinUpdates.sync(store);
   if (updated) state.builtinsUpdated = { count: updated, at: Date.now() };
 } catch (e) { console.error(`Lumen couldn't check its built-in agents and prompts for updates: ${e.message}`); }
-// Built-in agents Lumen no longer ships (merged into another, or now prompts; intent 101): an unchanged copy goes, a
+// Built-in agents Lumen no longer ships (merged into another, or now prompts; intent 102): an unchanged copy goes, a
 // changed one stays as the person's own agent and the Agents page says so once.
 try { retiredAgents.retire(store); } catch (e) { console.error(`Lumen couldn't tidy up the agents it no longer ships: ${e.message}`); }
 

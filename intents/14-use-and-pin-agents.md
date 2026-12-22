@@ -43,7 +43,7 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 - The chat keeps the agent it started with (`conv.assistantId`); the agent pill only appears on the home composer, so
   the agent cannot be changed inside an existing chat.
 - A chat, saved workflow, schedule or guided task that names a retired built-in agent keeps working: the id resolves
-  to the agent that took over its work ([101](101-retired-agents.md)).
+  to the agent that took over its work ([102](102-retired-agents.md)).
 - Picking an agent with an `access` value (most built-ins use `read`) sets the draft's file access to it
   (see [06](06-control-access-and-response-mode.md)).
 - **Shared agents** ([80](80-shared-team-library.md)) come from the team library folder with ids starting `team-`. They

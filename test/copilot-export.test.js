@@ -90,6 +90,18 @@ test('VS Code kit copies skill reference files next to SKILL.md and points the a
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('VS Code kit files for a built-in skill keep their exact format', () => {
+  const skill = { id: 'excel', title: 'Excel workbooks', description: 'Read and\nwrite workbooks', body: 'Use the tools.', source: 'builtin', references: [] };
+  const files = ex.vsCodeKitFiles([agent], [skill]).map((f) => [f.rel.split(path.sep).join('/'), f.content]);
+  const skillNote = '\n\nUse the excel skill and the "office" MCP tools for documents, Excel workbooks, Microsoft Project plans and traceability.';
+  assert.deepEqual(files, [
+    ['.claude/skills/excel/SKILL.md', '---\nname: excel\ndescription: "Read and write workbooks"\n---\n\nUse the tools.\n'],
+    ['.github/skills/excel/SKILL.md', '---\nname: excel\ndescription: "Read and write workbooks"\n---\n\nUse the tools.\n'],
+    ['.claude/agents/budget-controller.md', `---\nname: budget-controller\ndescription: "Keeps the budget honest"\n---\n\nYou are a budget controller.${skillNote}\n`],
+    ['.github/agents/budget-controller.agent.md', '---\nname: "Budget Controller"\ndescription: "Keeps the budget honest"\n---\n\nYou are a budget controller.\n\n## Excel workbooks\n\nUse the tools.\n'],
+  ]);
+});
+
 test('the engineering packs bundle names three shipped agents and explains how to load them', () => {
   const assistants = require('../lib/builtin-agents').all();
   const agents = ex.ENGINEERING_PACKS.map((id) => assistants.find((a) => a.id === id));

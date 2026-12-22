@@ -11,21 +11,25 @@ import { pickFolder } from './folder.js';
 import { rerenderCurrent } from './chat-actions.js';
 import { renderConvList } from './sidebar.js';
 
-const NOUN = { assistants: 'agent', recipes: 'guided task', prompts: 'prompt' };
+const NOUN = { assistants: 'agent', recipes: 'guided task', prompts: 'prompt', skills: 'skill' };
 const URL_OF = { assistants: '/api/assistants', recipes: '/api/recipes', prompts: '/api/prompts' };
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
 const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const itemName = (x) => x?.name || x?.title || 'this item';
+// What deleting a shared item takes: one file, or a skill's whole folder.
+const REMOVE_HINT = { skills: 'delete its folder there' };
 const teamReady = () => !!S.settings?.teamLibrary;
 
 // "Shared by Ana on 1 Dec 2026", for the badge's tooltip and the prompt list.
 const sharedByText = (x) => [x.sharedBy ? `Shared by ${x.sharedBy}` : 'Shared', x.sharedAt ? `on ${day(x.sharedAt)}` : ''].filter(Boolean).join(' ');
 const sharedBadge = (x) => (x?.shared ? `<span class="status-tag shared-tag" title="${esc(`${sharedByText(x)}. From your team library: read-only here. Make your own copy to change it.`)}">${icon('users')}Shared</span>` : '');
 
-// The three lists again (after a change to the library), then the open page (unless the caller redraws its own part).
+// The three lists and the skills (team skills come with the library) again after a change to the library, then the open
+// page (unless the caller redraws its own part).
 async function reloadShared({ redraw = true } = {}) {
-  const [agents, recipes, prompts] = await Promise.all([api(URL_OF.assistants), api(URL_OF.recipes), api(URL_OF.prompts)]);
+  const [agents, recipes, prompts, skills] = await Promise.all([api(URL_OF.assistants), api(URL_OF.recipes), api(URL_OF.prompts), api('/api/skills')]);
   setAssistants(agents); S.recipes = recipes; S.prompts = prompts;
+  S.skills = skills.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
   if (!redraw) return;
   if (['assistants', 'recipes', 'prompts'].includes(S.view)) route(); else rerenderCurrent();
   renderConvList();
@@ -46,25 +50,48 @@ async function makeOwnCopy(kind, item, { redraw = true } = {}) {
 // say who shared it and when, and ask before replacing it.
 function shareWithTeam(kind, item, { redraw = true } = {}) {
   if (!teamReady()) { toast('Choose a team library folder in Settings first.', 'alert'); return; }
-  const send = async (replace) => {
+  // An agent also offers the skills of yours it uses: each one ticked is shared with it (an agent is never linked to a
+  // skill that stays only on this computer). A skill whose name the library already has is left out of the agent, and
+  // the person is asked once whether to replace it.
+  const mySkills = kind === 'assistants' ? (item.skills || []).filter((id) => /^my-/.test(id)).map((id) => ({ id, title: S.skills.find((s) => s.id === id)?.title || id })) : [];
+  const tickedIn = (el) => [...el.querySelectorAll('[data-share-skill]')].filter((c) => c.checked)
+    .map((c) => ({ id: c.dataset.shareSkill, replace: !!el.querySelector(`[data-replace-skill="${CSS.escape(c.dataset.shareSkill)}"]`)?.checked }));
+  // A skill already in the library: Replace comes ticked when it was this person's own earlier share.
+  const skillRow = (s, x) => `<div class="team-skill-row"><label><input type="checkbox" data-share-skill="${esc(s.id)}" checked> ${esc(s.title)}</label>${x ? `<p class="help">${x.mine ? 'An earlier version you shared is in the library' : `Already in the library, shared by ${esc(x.sharedBy || 'someone')}`}${x.sharedAt ? ` on ${esc(day(x.sharedAt))}` : ''}. <label><input type="checkbox" data-replace-skill="${esc(s.id)}"${x.mine ? ' checked' : ''}> Replace it with mine</label></p>` : ''}</div>`;
+  const send = async (replace, skills = [], again = false) => {
     try {
-      const r = await api('/api/team-library/share', { method: 'POST', body: { kind, id: item.id, replace } });
-      toast(`Shared “${itemName(item)}” with your team (${r.file}).`, 'check', { ms: 5000 });
+      const r = await api('/api/team-library/share', { method: 'POST', body: { kind, id: item.id, replace, ...(mySkills.length ? { skills } : {}) } });
       reloadShared({ redraw }).catch(() => {});
+      const title = (x) => `“${mySkills.find((s) => s.id === x.id)?.title || x.id}”`;
+      const list = (xs) => xs.map(title).join(', ');
+      const went = (r.skills || []).filter((x) => x.shared), out = (r.skills || []).filter((x) => !x.shared);
+      const taken = out.filter((x) => x.exists), failed = out.filter((x) => !x.exists);
+      if (r.unchanged) { toast(`“${itemName(item)}” is already in your team library just as it is here.`, 'check'); return; }
+      const summary = `Shared “${itemName(item)}” with your team (${r.file})${went.length ? `, with the skills ${list(went)}` : ''}.${taken.length ? ` Left out, already in the library: ${list(taken)}.` : ''}${failed.length ? ` Left out, could not be shared: ${list(failed)}.` : ''}`;
+      if (taken.length && !again) { // no success toast ahead of this: the dialog says what was shared and what was left out
+        const done = went.map((x) => ({ id: x.id, replace: true })); // ours from a moment ago
+        const m = modal({
+          title: 'Some skills are already in the library', className: 'team-share team-share-skills',
+          sub: `${summary} A skill left out won't be used by the shared agent. To put yours there instead, tick Replace and share again.`,
+          body: taken.map((x) => skillRow(mySkills.find((s) => s.id === x.id) || { id: x.id, title: x.id }, x.exists)).join(''),
+          actions: [{ label: 'Leave them out' }, { label: 'Share again', primary: true, run: () => send(true, [...done, ...tickedIn(m.el)], true) }],
+        });
+      } else toast(summary, out.length ? 'alert' : 'check', { ms: out.length ? 8000 : 5000 });
     } catch (e) {
       if (e.status !== 409 || !e.data?.exists) { toast(e.message, 'alert', { ms: 6000 }); return; }
       const x = e.data.exists;
       modal({
         title: 'Replace the shared copy?', className: 'team-replace',
         sub: `${x.sharedBy || 'Someone'} already shared ${x.name ? `“${x.name}”` : `this ${NOUN[kind]}`} in the team library${x.sharedAt ? ` on ${day(x.sharedAt)}` : ''}. Replace it with yours? Everyone who uses the library will get your version.`,
-        actions: [{ label: 'Cancel' }, { label: 'Replace', primary: true, run: () => send(true) }],
+        actions: [{ label: 'Cancel' }, { label: 'Replace', primary: true, run: () => send(true, skills) }],
       });
     }
   };
-  modal({
+  const shareModal = modal({
     title: `Share “${itemName(item)}” with your team?`, className: 'team-share',
-    sub: `Lumen saves a copy of this ${NOUN[kind]} in your team library folder, ${S.settings.teamLibrary}. Everyone who can open that folder will see it. To take it out later, delete its file there.`,
-    actions: [{ label: 'Cancel' }, { label: 'Share', primary: true, run: () => send(false) }],
+    sub: `Lumen saves a copy of this ${NOUN[kind]} in your team library folder, ${S.settings.teamLibrary}. Everyone who can open that folder will see it. To take it out later, ${REMOVE_HINT[kind] || 'delete its file there'}.`,
+    body: mySkills.length ? `<p class="help">Share these skills of yours too</p>${mySkills.map((s) => skillRow(s)).join('')}` : '',
+    actions: [{ label: 'Cancel' }, { label: 'Share', primary: true, run: () => send(false, tickedIn(shareModal.el)) }],
   });
 }
 
@@ -105,11 +132,18 @@ function statusHTML(st) {
   else if (!st.readAt) parts.push('<p class="help">Reading the team library…</p>');
   if (st.readAt) {
     const c = st.counts;
-    parts.push(`<p class="help team-counts">Shared with you: ${plural(c.agents, 'agent', 'agents')}, ${plural(c.tasks, 'guided task', 'guided tasks')} and ${plural(c.prompts, 'prompt', 'prompts')}.${st.reachable === false ? '' : ` Read ${esc(when(st.readAt))}.`}</p>`);
+    parts.push(`<p class="help team-counts">Shared with you: ${plural(c.agents, 'agent', 'agents')}, ${plural(c.tasks, 'guided task', 'guided tasks')}, ${plural(c.prompts, 'prompt', 'prompts')} and ${plural(c.skills || 0, 'skill', 'skills')}.${st.reachable === false ? '' : ` Read ${esc(when(st.readAt))}.`}</p>`);
   }
   if (st.skipped?.length) {
-    parts.push(`<div class="team-skipped"><p class="help">${st.skipped.length === 1 ? "1 file in the team library couldn't be read" : `${st.skipped.length} files in the team library couldn't be read`}:</p>
-      <ul>${st.skipped.slice(0, 20).map((s) => `<li><b>${esc(s.file)}</b> ${esc(s.why)}</li>`).join('')}${st.skipped.length > 20 ? `<li>and ${st.skipped.length - 20} more</li>` : ''}</ul></div>`);
+    const n = st.skipped.length;
+    // Skill folders are skipped as a whole, so the list may name folders as well as files.
+    const what = st.skipped.some((s) => String(s.file).startsWith('skills')) ? (n === 1 ? '1 item' : `${n} items`) : (n === 1 ? '1 file' : `${n} files`);
+    parts.push(`<div class="team-skipped"><p class="help">${what} in the team library couldn't be read:</p>
+      <ul>${st.skipped.slice(0, 20).map((s) => `<li><b>${esc(s.file)}</b> ${esc(s.why)}</li>`).join('')}${n > 20 ? `<li>and ${n - 20} more</li>` : ''}</ul></div>`);
+  }
+  // Team skills not taken yet, or taken as changed by hand (lib/team-skills.js).
+  if (st.notes?.length) {
+    parts.push(`<div class="team-notes"><ul>${st.notes.slice(0, 20).map((x) => `<li>${esc(x.note)}</li>`).join('')}${st.notes.length > 20 ? `<li>and ${st.notes.length - 20} more</li>` : ''}</ul></div>`);
   }
   return parts.join('');
 }

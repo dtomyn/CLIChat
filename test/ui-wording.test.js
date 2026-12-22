@@ -6,8 +6,9 @@ const path = require('path');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const BANNED = /\b(CLI|sessions?|tokens?|MCP|stdio|npm|providers?|pluggable)\b/i;
-// Text that has to name one of these: Azure DevOps's own menu, and the like.
-const ALLOWED = [/personal access tokens?/i];
+// Text that has to name one of these: Azure DevOps's own menu, the sandbox's install command to copy (intent 101), and
+// the like. Only the matched words are let through; the rest of the text is still checked.
+const ALLOWED = [/personal access tokens?/gi, /npm install -g --ignore-scripts @microsoft\/mxc-sdk@[\d.]+/g];
 
 /** The text inside quotes and template literals of a script: comments and regular expressions skipped, `${…}` and
  *  `<tags …>` removed, so only words a person could read are left. */
@@ -52,9 +53,8 @@ function offenders(text) {
   for (const raw of text) {
     const t = words(raw).replace(/\s+/g, ' ').trim();
     if (!t || !readable(t)) continue;
-    const m = BANNED.exec(t);
-    if (!m) continue;
-    if (ALLOWED.some((a) => a.test(t))) continue;
+    const rest = ALLOWED.reduce((x, a) => x.replace(a, ' '), t);
+    if (!BANNED.test(rest)) continue;
     found.push(t.slice(0, 100));
   }
   return found;

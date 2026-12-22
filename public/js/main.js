@@ -69,7 +69,9 @@ const failedLists = new Set();
 
 async function loadLists(names = Object.keys(LISTS)) {
   await Promise.all(names.map(async (n) => {
-    try { LISTS[n].set(await api(LISTS[n].url)); failedLists.delete(n); }
+    // A list saved and reloaded while this request was out (S[n] replaced) is newer than this answer: keep it.
+    const asked = S[n];
+    try { const v = await api(LISTS[n].url); if (S[n] === asked) LISTS[n].set(v); failedLists.delete(n); }
     catch { failedLists.add(n); }
   }));
   showListNotice();

@@ -1,4 +1,4 @@
-// Plan 32 / intent 101: built-in agents that were merged into another (or became prompts) keep old chats, workflows,
+// Plan 32 / intent 102: built-in agents that were merged into another (or became prompts) keep old chats, workflows,
 // schedules and prompts working through an alias map, and a saved copy is removed or kept as the user's own.
 const test = require('node:test');
 const assert = require('node:assert/strict');

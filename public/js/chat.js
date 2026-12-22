@@ -110,7 +110,7 @@ function forkedFromHTML(c) {
   return `<div class="forked-from">${icon('branch')}<span>Branched from ${src ? `<a href="#/c/${esc(src.id)}" data-go-conv="${esc(src.id)}">${esc(src.title)}</a>` : `<i>${esc(c.forkedFrom.title || 'a deleted chat')}</i>`}</span></div>`;
 }
 
-// A chat whose agent Lumen retired carries on with the agent that took over its work (intent 101).
+// A chat whose agent Lumen retired carries on with the agent that took over its work (intent 102).
 function retiredNoteHTML(c) {
   const r = retiredAgent(c.assistantId);
   if (!r) return '';
@@ -122,6 +122,8 @@ function emptyChatHTML(a) {
 }
 
 function msgHTML(m, c) {
+  // A turn Lumen started by itself after running a skill's program (plan 32): a small line, not a message of the person.
+  if (m.role === 'user' && m.auto) return `<div class="msg user auto-line" data-mid="${m.id}"><span class="auto-text">${icon('play')}${esc(m.content)}</span></div>`;
   if (m.role === 'user') {
     const attach = m.attachments?.length ? `<div class="attach-list">${m.attachments.map((f) => `<span class="attach-chip">${icon('file')}<span class="name">${esc(f.name)}</span><button data-pin-file="${esc(f.path)}" title="Pin to this chat">📌</button></span>`).join('')}</div>` : '';
     if (S.editing === m.id) {

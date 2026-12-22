@@ -29,7 +29,7 @@ async function backupNow(btn) {
   } catch (e) { toast(e.message, 'alert', { ms: 6000 }); } finally { if (btn) btn.disabled = false; }
 }
 
-const ROWS = [['chats', 'Chats'], ['agents', 'Agents'], ['guidedTasks', 'Guided tasks'], ['prompts', 'Prompts'], ['workflows', 'Workflows'], ['runs', 'Workflow runs'], ['schedules', 'Schedules']];
+const ROWS = [['chats', 'Chats'], ['agents', 'Agents'], ['guidedTasks', 'Guided tasks'], ['prompts', 'Prompts'], ['workflows', 'Workflows'], ['runs', 'Workflow runs'], ['schedules', 'Schedules'], ['skills', 'Your skills']];
 const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'at an unknown time');
 
 async function restore(id, mode) {
@@ -69,7 +69,7 @@ async function restoreFrom(file) {
 function confirmReplace(summary) {
   modal({
     title: 'Replace what\'s here?', className: 'backup-replace',
-    sub: `Your agents, guided tasks, prompts, workflows, schedules, chats, workflow runs and settings become the backup's from ${when(summary.createdAt)}. Anything not in the backup is removed, except kinds of items the backup doesn't hold at all. Lumen saves a copy of what is here first.`,
+    sub: `Your agents, guided tasks, prompts, workflows, schedules, chats, workflow runs, your own skills and settings become the backup's from ${when(summary.createdAt)}. Anything not in the backup is removed, except kinds of items the backup doesn't hold at all. Lumen saves a copy of what is here first.`,
     actions: [{ label: 'Cancel' }, { label: 'Replace', danger: true, run: () => restore(summary.id, 'replace') }],
   });
 }
@@ -88,7 +88,7 @@ function bindBackup(el) {
 }
 
 const backupFieldHTML = (icon) => `<div class="field" id="backupField"><label>Back up and restore</label>
-  <div class="help" style="margin:0 0 8px">Save your agents, guided tasks, prompts, workflows, schedules, chats and settings to one file, and bring them back here or on another computer. The file holds the text of your chats, so keep it where you keep your other work files.</div>
+  <div class="help" style="margin:0 0 8px">Save your agents, guided tasks, prompts, workflows, schedules, chats, your own skills and settings to one file, and bring them back here or on another computer. The file holds the text of your chats, so keep it where you keep your other work files.</div>
   <div class="backup-actions"><button type="button" class="btn soft sm" id="sBackup">${icon('save')}Back up now</button><button type="button" class="btn soft sm" id="sRestore">${icon('upload')}Restore from a backup…</button><input type="file" id="sRestoreFile" accept=".zip,application/zip" hidden></div>
   <div class="help">Not in the file: your Azure DevOps access key (enter it again after a restore), changes waiting for your approval, and the files in your project folders. Lumen also saves a copy by itself before a restore and before Restore defaults. <button type="button" class="link" id="sBackupFolder">${esc('Show automatic backups')}</button></div></div>`;
 

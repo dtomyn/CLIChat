@@ -745,7 +745,7 @@ ones once on start-up (`lib/store.js`), and one the user deleted is not brought 
 Small source files to try them are in `samples/workflows/` (made by `scripts/make-workflow-samples.js`); Source to target
 uses `samples/data/`. The new workflows set no Word template because no sample template exists for their outputs. A
 saved workflow or run whose stage names a retired agent id keeps working: the id resolves to the agent that took over
-([101](101-retired-agents.md)).
+([102](102-retired-agents.md)).
 
 The prompts name a tool only for the input it reads, and say what to do without it: the release checklist sample is
 Markdown, so **Readiness check** reads it and runs `check_readiness` only on a workbook; **Cutover plan**,

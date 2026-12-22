@@ -5,6 +5,8 @@
 // Lumen's server then creates or starts anything. No tool approves, decides, sends back, skips or overrides.
 //   LUMEN_CONVERSATION_ID  the chat proposals belong to      LUMEN_WORKSPACE  the chat's project folder
 //   LUMEN_NO_PROPOSALS=1   hide the proposal tools (read-only access, scheduled runs: nobody is there to approve)
+//   LUMEN_SCRIPT_SKILLS    the person's own skills allowed to run programs in this chat (comma-separated; plan 32).
+//                          Only a hint for the tool list: Lumen's server checks everything again before a run.
 
 const fs = require('fs');
 const path = require('path');
@@ -16,6 +18,8 @@ const { cleanRunName, workspaceFile } = require('../lib/server/workspace');
 const { cleanRunInputs } = require('../lib/server/run-inputs');
 const { describeRequires } = require('../lib/server/output-checks');
 const proposals = require('../lib/workflow-proposals');
+const userSkills = require('../lib/user-skills');
+const scriptProposals = require('../lib/script-proposals');
 
 const APP = path.join(__dirname, '..');
 const DATA = path.resolve(process.env.LUMEN_DATA || path.join(APP, 'data'));
@@ -39,7 +43,29 @@ function skillsAll() {
     const meta = {};
     if (m) for (const line of m[1].split('\n')) { const i = line.indexOf(':'); if (i > 0) meta[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
     return { id: meta.name || d.name, title: meta.title || meta.name || d.name, description: meta.description || '', fileTypes: (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean) };
-  }).filter(Boolean);
+  }).filter(Boolean).concat(mySkills());
+}
+// The person's own skills (plan 32), from <LUMEN_DATA>/skills/my-*/, and their team's, from <LUMEN_DATA>/team-skills/team-*/
+// (the checked local copies): only what the list shows, never their files. A team skill's file types wait for the
+// person to confirm them (<team folder>/.file-types.json), so none are listed until then.
+function mySkills() {
+  const confirmed = userSkills.teamFileTypes(DATA);
+  const from = (dir, idRe, team) => {
+    let dirs = [];
+    try { dirs = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink() && idRe.test(d.name)); } catch { return []; }
+    return dirs.map((d) => {
+      const raw = readText(path.join(dir, d.name, 'SKILL.md'));
+      if (!raw) return null;
+      const { meta } = userSkills.splitSkillMd(raw);
+      // Yours: as SKILL.md confirms them. A team skill's: only when this person ticked exactly these, whatever its
+      // SKILL.md says.
+      const exts = userSkills.extensionsOf(meta.extensions);
+      const on = team ? userSkills.teamTypesConfirmed(confirmed[d.name], exts) : /^confirmed$/i.test(meta.autoExtensions || '');
+      const types = on ? (team ? exts : (meta.extensions || '').split(',').map((x) => x.trim()).filter(Boolean)) : [];
+      return { id: d.name, title: meta.title || d.name, description: meta.description || '', ...(team ? { team: true } : { yours: true }), fileTypes: types };
+    }).filter(Boolean);
+  };
+  return [...from(userSkills.skillsDir(DATA), userSkills.ID_RE, false), ...from(userSkills.teamDir(DATA), userSkills.TEAM_ID_RE, true)];
 }
 function readText(file) { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } }
 
@@ -122,7 +148,7 @@ function scheduleRows() {
 }
 function skillRows() {
   const agents = list('assistants');
-  return skillsAll().map((s) => ({ kind: 'skill', id: s.id, name: s.title, description: s.description, opensFileTypes: s.fileTypes,
+  return skillsAll().map((s) => ({ kind: 'skill', id: s.id, name: s.title, description: s.description, opensFileTypes: s.fileTypes, ...(s.yours ? { madeBy: 'the person using this computer' } : {}), ...(s.team ? { madeBy: 'the person\'s team (from the team library)' } : {}),
     usedBy: agents.filter((a) => (a.skills || []).includes(s.id)).map((a) => a.name), _text: `${s.id} ${s.description}` }));
 }
 
@@ -300,6 +326,9 @@ const TOOLS = [
   { name: 'lumen_get_run', description: `One lifecycle run in full: each stage's status, who approved it and when, decisions with their reasons and who made them, the facts Lumen counted, approvals given despite a blocking check, output files, and the run page link. ${ON_RUN_PAGE}`,
     inputSchema: { type: 'object', properties: { run: { type: 'string', description: 'The run id or name (words of the name also work).' } }, required: ['run'] },
     run: ({ run }) => { const { _text, ...row } = runRow(findRun(run), true); return row; } },
+  { name: 'read_skill_file', description: 'Read one file of a skill the person added themselves or one shared by their team (ids start with "my-" or "team-"): a reference, a template or a program, as text. Word, Excel, PowerPoint and PDF files are read too. Use the file path the skill lists, such as "references/checklist.md". Long files come back in pages; call again with startAt to continue. Read-only.',
+    inputSchema: { type: 'object', properties: { skill: { type: 'string', description: 'The skill id, e.g. "my-status-pack".' }, file: { type: 'string', description: 'The file as the skill lists it, e.g. "templates/Status report.docx".' }, startAt: { type: 'number', description: 'Character offset to continue from (default 0).' } }, required: ['skill', 'file'] },
+    run: (a) => userSkills.readSkillFile(a, DATA) },
   { name: 'lumen_how_to', description: 'Search Lumen\'s how-to guides (what each feature does and how to use it). Returns the best matching guides.',
     inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'What the user wants to do, e.g. "schedule a prompt", "export to Copilot".' } }, required: ['topic'] },
     run({ topic }) {
@@ -335,6 +364,27 @@ const PROPOSAL_TOOLS = [
     run: proposeStageStart },
 ];
 if (process.env.LUMEN_NO_PROPOSALS !== '1') TOOLS.push(...PROPOSAL_TOOLS);
+
+// Running a program of one of the person's own skills (plan 32, Release 2). This only ASKS: it stages the request and
+// returns {"pending": "ls-<id>"}; the chat shows a card and nothing runs until the person clicks Run (or allowed that
+// program for the chat). Lumen's server runs it and tells you the result on your next turn.
+const SCRIPT_SKILLS = String(process.env.LUMEN_SCRIPT_SKILLS || '').split(',').map((s) => s.trim()).filter((s) => userSkills.ANY_ID_RE.test(s));
+function runSkillScript({ skill, script, args, reason }) {
+  if (!SCRIPT_SKILLS.includes(String(skill || ''))) throw friendly(`"${skill}" can't run programs in this chat. Skills that can: ${SCRIPT_SKILLS.join(', ') || 'none'}.`);
+  const rel = String(script || '').replace(/\\/g, '/');
+  if (!/^scripts\/[^/]+\.(ps1|js|py)$/i.test(rel)) throw friendly('Name a program in the skill\'s scripts folder, such as "scripts/tidy.ps1". Only .ps1, .js and .py programs can run.');
+  const p = scriptProposals.stage(CONV(), { skill, script: rel, args, reason });
+  return `The request to run ${rel} is waiting for the person to approve it in the chat. Nothing has run yet; you'll be told the result. Stop here and tell the person what the program will do.\n{"pending": "${p.id}"}`;
+}
+if (process.env.LUMEN_NO_PROPOSALS !== '1' && SCRIPT_SKILLS.length) {
+  TOOLS.push({ name: 'run_skill_script', description: `Ask to run a program from the scripts folder of one of the person's own skills (${SCRIPT_SKILLS.join(', ')}). Only the programs the skill lists can run (.ps1, .js, .py); read one first with read_skill_file to know what it does. The person approves each run in the chat; nothing runs until then, and you get the result (exit code, output, files changed) on your next turn. The program runs in the project folder with the inputs you give as its arguments.`,
+    inputSchema: { type: 'object', properties: {
+      skill: { type: 'string', description: 'The skill id, e.g. "my-tracker-tools".' },
+      script: { type: 'string', description: 'The program as the skill lists it, e.g. "scripts/tidy-export.ps1".' },
+      args: { type: 'array', items: { type: 'string' }, description: 'Inputs passed to the program as its arguments (at most 20).' },
+      reason: { type: 'string', description: 'One line on why, shown on the card.' } }, required: ['skill', 'script'] },
+    run: runSkillScript });
+}
 
 if (require.main === module) {
   serve({ name: 'lumen', instructions: 'Facts about this Lumen install: its agents, prompts, workflows, lifecycle runs, schedules, skills and how-to guides. Starting a run or a stage is only proposed; a person applies it.', tools: TOOLS });

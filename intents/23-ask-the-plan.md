@@ -9,7 +9,7 @@ Microsoft Project by hand.
 - Any agent with the **Microsoft Project plans** skill (`ms-project`: **Lumen**, **Schedule Analyst**, **Project
   Partner**, **Budget Controller**, **Test Planner**, **Release Manager**); the question rules come with the skill.
   **Schedule Analyst** 📅 (access `read`) has the starter "What is late or behind in Testing?". (The former **Ask the
-  Plan** agent was merged into Schedule Analyst; old chats with it continue there, see [101](101-retired-agents.md).)
+  Plan** agent was merged into Schedule Analyst; old chats with it continue there, see [102](102-retired-agents.md).)
 - Prompt **Weekly look-ahead** 🔭 (category *Project plans*, agent **Schedule Analyst**, access `read`).
 - Tools `query_plan` ("Looking up tasks in <file>") and `plan_lookahead` ("Looking ahead in <file>").
 

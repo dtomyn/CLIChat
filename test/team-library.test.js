@@ -159,7 +159,7 @@ test('the lists add the shared items after the person\'s own; Settings counts th
   const st = await useLibrary(dir);
   assert.equal(st.configured, true);
   assert.equal(st.reachable, true);
-  assert.deepEqual(st.counts, { agents: 1, tasks: 1, prompts: 1 });
+  assert.deepEqual(st.counts, { agents: 1, tasks: 1, prompts: 1, skills: 0 });
   assert.deepEqual(st.skipped.map((s) => s.file), ['prompts/bad.json']);
   const agents = (await api('/api/assistants')).body;
   assert.equal(agents.length, before + 1);
@@ -167,7 +167,7 @@ test('the lists add the shared items after the person\'s own; Settings counts th
   assert.equal(agents.at(-1).shared, true);
   assert.ok((await api('/api/recipes')).body.some((r) => r.id === 'team-t' && r.shared));
   assert.ok((await api('/api/prompts')).body.some((p) => p.id === 'team-p' && p.shared));
-  assert.deepEqual((await api('/api/team-library')).body.counts, { agents: 1, tasks: 1, prompts: 1 });
+  assert.deepEqual((await api('/api/team-library')).body.counts, { agents: 1, tasks: 1, prompts: 1, skills: 0 });
 });
 
 test('when the folder can\'t be reached, the last good read stays; a folder that never answered lists nothing', async () => {
@@ -191,7 +191,7 @@ test('without a teamLibrary setting nothing changes: no shared items, status say
   const s = store.settings.get(); delete s.teamLibrary; store.settings.replace(s);
   const st = (await api('/api/team-library')).body;
   assert.equal(st.configured, false);
-  assert.deepEqual(st.counts, { agents: 0, tasks: 0, prompts: 0 });
+  assert.deepEqual(st.counts, { agents: 0, tasks: 0, prompts: 0, skills: 0 });
   for (const list of ['assistants', 'recipes', 'prompts']) assert.equal((await api(`/api/${list}`)).body.some((x) => x.shared || String(x.id).startsWith('team-')), false);
 });
 
@@ -353,6 +353,11 @@ test('a folder that hangs is looked at once: later reads and shares answer at on
   store.prompts.remove(mine.id);
 });
 
+test('a shared agent file never names a skill of the reader\'s own (my-…), even one this install has', () => {
+  const item = team.cleanShared('assistants', { name: 'Status agent', skills: ['my-status', 'excel', 'team-status'] }, 'status-agent', new Set(['my-status', 'excel', 'team-status']));
+  assert.deepEqual(item.skills, ['excel', 'team-status']);
+});
+
 test('a shared item\'s category that names one of the pages\' own tabs is dropped; saving keeps no sharedBy or sharedAt', async () => {
   const r = await team.read(library({ 'agents/a.json': { ...AGENT, category: 'Shared' }, 'tasks/t.json': { name: 'T', template: 'x', category: 'Scheduled' }, 'agents/b.json': { ...AGENT, category: 'Analysis' } }));
   assert.equal(r.items.assistants.find((a) => a.id === 'team-a').category, undefined);
@@ -361,4 +366,35 @@ test('a shared item\'s category that names one of the pages\' own tabs is droppe
   const saved = (await api('/api/prompts', { method: 'POST', body: { text: 'x', sharedBy: 'Someone', sharedAt: '2026-01-01', shared: true } })).body;
   assert.equal('sharedBy' in saved || 'sharedAt' in saved || 'shared' in saved, false);
   store.prompts.remove(saved.id);
+});
+
+test('only skills of yours can be shared; a team or built-in skill is refused', async () => {
+  const userSkills = require('../lib/user-skills');
+  const dir = library({});
+  await useLibrary(dir);
+  const share = (id, extra = {}) => api('/api/team-library/share', { method: 'POST', body: { kind: 'skills', id, ...extra } });
+  assert.equal((await share('team-x')).status, 400);
+  assert.equal((await share('excel')).status, 400);
+  assert.equal((await share(undefined)).status, 400);
+  assert.equal((await share('my-no-such-skill')).status, 404);
+  const folder = path.join(userSkills.skillsDir(), 'my-route-skill');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'SKILL.md'), '---\ntitle: Route skill\n---\n\nBody\n');
+  userSkills.clearCache();
+  try {
+    const r = await share('my-route-skill');
+    assert.equal(r.status, 200, r.text);
+    assert.ok(fs.existsSync(path.join(dir, 'skills', 'route-skill', '.shared.json')));
+    const same = await share('my-route-skill');
+    assert.equal(same.status, 200, 'the library holds exactly these files: no question');
+    assert.equal(same.body.unchanged, true);
+    fs.writeFileSync(path.join(folder, 'SKILL.md'), '---\ntitle: Route skill\n---\n\nBetter body\n');
+    userSkills.clearCache();
+    const again = await share('my-route-skill');
+    assert.equal(again.status, 409);
+    assert.ok(again.body.exists.sharedAt);
+    assert.ok(again.body.exists.sharedBy);
+    assert.equal(again.body.exists.mine, true, 'shared earlier by this same person');
+    assert.equal((await share('my-route-skill', { replace: true })).status, 200);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); userSkills.clearCache(); }
 });

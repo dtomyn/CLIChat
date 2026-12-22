@@ -22,7 +22,7 @@ can use straight away shown first, so that I can find a helper without reading s
 - **Category.** Each of the 50 built-in agent files (27 regular, 23 Contoso) has a `category`, using the guided
   tasks' names: Architecture, Azure DevOps, Budgets & Excel, Change & training, Data, Delivery lifecycle, Engineering,
   Everyday, Integration, Project plans, Projects, Quality engineering, Release, Security. (Analysis and Writing went
-  when their agents became prompts, [101](101-retired-agents.md).) The list is
+  when their agents became prompts, [102](102-retired-agents.md).) The list is
   `CATEGORIES` in `lib/builtin-agents.js`; the browser has the same list as `AGENT_CATEGORIES` in
   `public/js/state.js` (a test checks they match, and that every guided task's category is in it). Each Contoso agent
   has the category of its native twin.
@@ -47,7 +47,7 @@ can use straight away shown first, so that I can find a helper without reading s
   under **Pinned**. The other agents keep today's order (Lumen and pinned first, then A to Z, in the pill menu). Find
   follows the same rule.
 - An old chat with a Contoso agent still opens and can be read. Sent in while Foundry is not set up, it is answered by
-  the agent's regular twin (`foundry.fallback`), and the reply says so ([101](101-retired-agents.md)); workflow stages
+  the agent's regular twin (`foundry.fallback`), and the reply says so ([102](102-retired-agents.md)); workflow stages
   and scheduled runs that name a Contoso agent do the same.
 - `agentSearchText` (what the search looks at) is exported from `public/js/agents.js` for other searches to reuse.
 
