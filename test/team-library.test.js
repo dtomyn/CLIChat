@@ -353,6 +353,11 @@ test('a folder that hangs is looked at once: later reads and shares answer at on
   store.prompts.remove(mine.id);
 });
 
+test('a shared agent file never names a skill of the reader\'s own (my-…), even one this install has', () => {
+  const item = team.cleanShared('assistants', { name: 'Status agent', skills: ['my-status', 'excel', 'team-status'] }, 'status-agent', new Set(['my-status', 'excel', 'team-status']));
+  assert.deepEqual(item.skills, ['excel', 'team-status']);
+});
+
 test('a shared item\'s category that names one of the pages\' own tabs is dropped; saving keeps no sharedBy or sharedAt', async () => {
   const r = await team.read(library({ 'agents/a.json': { ...AGENT, category: 'Shared' }, 'tasks/t.json': { name: 'T', template: 'x', category: 'Scheduled' }, 'agents/b.json': { ...AGENT, category: 'Analysis' } }));
   assert.equal(r.items.assistants.find((a) => a.id === 'team-a').category, undefined);
@@ -380,9 +385,16 @@ test('only skills of yours can be shared; a team or built-in skill is refused', 
     const r = await share('my-route-skill');
     assert.equal(r.status, 200, r.text);
     assert.ok(fs.existsSync(path.join(dir, 'skills', 'route-skill', '.shared.json')));
+    const same = await share('my-route-skill');
+    assert.equal(same.status, 200, 'the library holds exactly these files: no question');
+    assert.equal(same.body.unchanged, true);
+    fs.writeFileSync(path.join(folder, 'SKILL.md'), '---\ntitle: Route skill\n---\n\nBetter body\n');
+    userSkills.clearCache();
     const again = await share('my-route-skill');
     assert.equal(again.status, 409);
     assert.ok(again.body.exists.sharedAt);
+    assert.ok(again.body.exists.sharedBy);
+    assert.equal(again.body.exists.mine, true, 'shared earlier by this same person');
     assert.equal((await share('my-route-skill', { replace: true })).status, 200);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); userSkills.clearCache(); }
 });

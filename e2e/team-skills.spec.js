@@ -119,6 +119,8 @@ test('a team skill: listed with Team and who shared it, opened read-only, starte
   expect(fs.readFileSync(path.join(dir, 'skills', 'status-steps-my-copy', 'SKILL.md'), 'utf8')).toMatch(/PINEAPPLE/);
   expect(fs.existsSync(path.join(dir, 'skills', 'status-steps-my-copy', '.shared.json'))).toBe(true);
   expect(fs.existsSync(path.join(dir, 'skills', 'status-steps-my-copy', '.origin.json'))).toBe(false);
+  // The share answered once the library was read again, so the team copy is listed already.
+  expect((await (await request.get('/api/skills')).json()).some((s) => s.id === 'team-status-steps-my-copy')).toBe(true);
   await edit.locator('[data-x]').click();
   await list.locator('[data-x]').click();
 
@@ -142,4 +144,38 @@ test('a team skill: listed with Team and who shared it, opened read-only, starte
   await expect(shown).toContainText('## Skill: Status steps');
   await expect(shown).toContainText('(Skill from the team library.)');
   await expect(shown).toContainText('Always end a status report with the word PINEAPPLE.');
+});
+
+test('sharing an agent again: a changed skill of yours comes back with Replace ticked, and the agent keeps it', async ({ page, request }) => {
+  const dir = path.join(ROOT, `team reshare ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
+  fs.mkdirSync(dir, { recursive: true });
+  expect((await request.put('/api/settings', { data: { teamLibrary: dir, userName: 'Dana' } })).ok()).toBeTruthy();
+  const made = await (await request.post('/api/skills', { data: { title: 'Reshare steps', description: 'How we reshare', body: 'Version one.' } })).json();
+  const agent = await (await request.post('/api/assistants', { data: { name: 'Reshare agent', instructions: 'Help.', skills: [made.id] } })).json();
+  try {
+    const first = await (await request.post('/api/team-library/share', { data: { kind: 'assistants', id: agent.id, skills: [{ id: made.id }] } })).json();
+    expect(first.skills).toEqual([{ id: made.id, shared: true }]);
+    fs.writeFileSync(path.join(DATA, 'skills', made.id, 'SKILL.md'), '---\ntitle: Reshare steps\ndescription: How we reshare\n---\n\nVersion two.\n');
+
+    await page.goto('/#/assistants');
+    await expect(page.locator('.page-head h1')).toHaveText('Agents', { timeout: 15_000 });
+    await page.locator('.agent-tabs .tab', { hasText: /^My agents$/ }).click();
+    await page.locator(`[data-assistant-menu="${agent.id}"]`).click();
+    await page.locator('.menu .menu-item', { hasText: 'Share with my team' }).click();
+    await page.locator('.modal.team-share').getByRole('button', { name: 'Share', exact: true }).click();
+    await page.locator('.modal.team-replace').getByRole('button', { name: 'Replace', exact: true }).click();
+    const again = page.locator('.modal.team-share-skills');
+    await expect(again).toContainText("A skill left out won't be used by the shared agent.");
+    await expect(again).toContainText('An earlier version you shared is in the library');
+    await expect(again.locator(`[data-replace-skill="${made.id}"]`)).toBeChecked();
+    await again.getByRole('button', { name: 'Share again' }).click();
+    await expect(page.locator('.toast').filter({ hasText: 'with the skills “Reshare steps”' })).toBeVisible();
+    const name = made.id.slice('my-'.length);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'agents', `${agent.id}.json`), 'utf8')).skills).toEqual([`team-${name}`]);
+    expect(fs.readFileSync(path.join(dir, 'skills', name, 'SKILL.md'), 'utf8')).toMatch(/Version two/);
+  } finally {
+    await request.delete(`/api/assistants/${agent.id}`);
+    await request.delete(`/api/skills/${made.id}`);
+    await request.put('/api/settings', { data: { userName: '' } });
+  }
 });

@@ -134,9 +134,12 @@ When the skill isn't allowed, or changed since, the card says so and offers only
 - **API** (`lib/server/routes/skills.js`, behind the same request checks as every route): `GET /api/skills` (built-in
   first, then yours with `source`, `origin`, `body`, `tools`, `dropped`, `templates`, `scripts`; never file paths),
   `GET /api/skills/tools`, `POST /api/skills` (with `from: <built-in id>`: a copy of that skill, its reference files
-  copied under `references/`, origin `copied`; a `from` that isn't a built-in skill that can be copied is refused, 400),
-  `GET /api/skills/:id/draft` (a built-in skill as the editor's fields, writing nothing; built-in skills in the list
-  carry `copyable`), `PUT /api/skills/:id`, `DELETE /api/skills/:id` (to
+  copied under `references/`, origin `copied`; with `from: <team- id>`: a copy of that team skill with all its files,
+  origin `{ origin: 'copied', from: 'team' }`; a `from` that isn't a built-in skill that can be copied or a team skill
+  this computer has is refused, 400), `GET /api/skills/:id/draft` (a built-in or team skill as the editor's fields,
+  writing nothing; built-in skills in the list carry `copyable`), `POST /api/skills/:id/file-types` (a team skill only:
+  `{ on }` ticks or unticks its file types on this computer, as the list shows them now; answers the skill; another
+  id is 404), `PUT /api/skills/:id`, `DELETE /api/skills/:id` (to
   `data/trash/skills/<id>-<time>`), `GET /api/skills/:id/export` (without `.origin.json`), `POST /api/skills/upload?name=`,
   `POST /api/skills/:id/files?kind=references|templates|scripts&name=` (programs: `.ps1`, `.js`, `.py`),
   `GET /api/skills/:id/files?path=` (a file as text, for **View**), `DELETE /api/skills/:id/files?path=`, and

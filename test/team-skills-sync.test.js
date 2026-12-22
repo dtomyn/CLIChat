@@ -17,6 +17,8 @@ const skills = require('../lib/skills');
 const userSkills = require('../lib/user-skills');
 let team = require('../lib/team-library');
 let teamSkills = require('../lib/team-skills');
+// Most tests here rely on two reads in a row; the minimum time between them is tried in its own tests.
+teamSkills.LIMITS.settleMs = 0;
 
 const TEAM_LIMITS = { ...teamSkills.LIMITS };
 const USER_LIMITS = { ...userSkills.LIMITS };
@@ -103,6 +105,66 @@ test('a folder still changing keeps the old copy', async () => {
     assert.match(noteFor(st, 'busy'), /still being copied/);
   }
   assert.equal(copyOf('busy', 'references/half.md'), null);
+});
+
+// Runs `fn` with the clock `ms` later than it is.
+async function later(ms, fn) {
+  const real = Date.now;
+  Date.now = () => real() + ms;
+  try { return await fn(); } finally { Date.now = real; }
+}
+
+test('a folder the same on two reads is taken only once it has stayed so for the minimum time', async () => {
+  teamSkills.LIMITS.settleMs = 60000;
+  const dir = library();
+  skillIn(dir, 'slow-sync', { 'SKILL.md': md('Slow sync') }, { shared: false });
+  skillIn(dir, 'sealed', { 'SKILL.md': md('Sealed') }); // matches its .shared.json
+  let st = await use(dir);
+  assert.ok(teamIds().includes('team-sealed'), 'a folder matching .shared.json is taken at once');
+  assert.ok(!teamIds().includes('team-slow-sync'));
+  st = await read(); // seconds later: two reads, but not long enough
+  assert.ok(!teamIds().includes('team-slow-sync'), 'two reads within the minimum time: not taken');
+  assert.match(noteFor(st, 'slow-sync'), /still being copied/);
+  st = await later(61000, read);
+  assert.ok(teamIds().includes('team-slow-sync'), 'unchanged past the minimum time: taken');
+  assert.equal(noteFor(st, 'slow-sync'), '');
+});
+
+test('a change starts the minimum time again', async () => {
+  teamSkills.LIMITS.settleMs = 60000;
+  const dir = library();
+  const folder = skillIn(dir, 'moving', { 'SKILL.md': md('Moving', 'One') }, { shared: false });
+  await use(dir);
+  await later(30000, async () => {
+    put(folder, 'SKILL.md', md('Moving', 'Two'));
+    await read();
+  });
+  await later(61000, read); // 61 s after the first sight, 31 s after the change
+  assert.ok(!teamIds().includes('team-moving'));
+  await later(91000, read);
+  assert.match(copyOf('moving'), /Two/);
+});
+
+test('an older .state.json without the time counts the folder as first seen now; copies it holds stay', async () => {
+  const dir = library();
+  skillIn(dir, 'kept', { 'SKILL.md': md('Kept') }, { shared: false });
+  skillIn(dir, 'pending', { 'SKILL.md': md('Pending') }, { shared: false });
+  await use(dir); await read(); // settleMs 0: both taken
+  assert.deepEqual(teamIds().filter((x) => ['team-kept', 'team-pending'].includes(x)).sort(), ['team-kept', 'team-pending']);
+  const file = path.join(userSkills.teamDir(), '.state.json');
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const s of Object.values(state.seen)) for (const k of Object.keys(s)) if (!['sig', 'reads', 'copied', 'bytes'].includes(k)) delete s[k];
+  state.seen.pending = { ...state.seen.pending, copied: '' }; // seen twice but never copied, by an older Lumen
+  fs.rmSync(path.join(userSkills.teamDir(), 'team-pending'), { recursive: true, force: true });
+  fs.writeFileSync(file, JSON.stringify(state));
+  userSkills.clearCache();
+  teamSkills.LIMITS.settleMs = 60000;
+  let st = await read();
+  assert.ok(teamIds().includes('team-kept'), 'a copy already taken stays');
+  assert.equal(noteFor(st, 'kept'), '');
+  assert.ok(!teamIds().includes('team-pending'), 'no time recorded: first seen now');
+  st = await later(61000, read);
+  assert.ok(teamIds().includes('team-pending'));
 });
 
 test('a skill gone from two reads in a row is removed; a missing skills folder removes nothing', async () => {
@@ -367,6 +429,8 @@ test('Share with my team writes the skill folder and .shared.json; the next read
   assert.deepEqual(Object.keys(shared.files).sort(), ['SKILL.md', 'references/r.md', 'templates/t.md']);
   assert.equal(shared.files['references/r.md'], sha(Buffer.from('# R')));
   assert.deepEqual(fs.readdirSync(path.join(dir, 'skills')), ['status-steps'], 'no temporary folder left behind');
+  assert.ok(teamIds().includes('team-status-steps'), 'the share answers once the library is read again, so the page lists it at once');
+  assert.equal(team.status().counts.skills, 1);
   const st = await read(); // accepted at once because it matches .shared.json, with no second read
   assert.ok(teamIds().includes('team-status-steps'), JSON.stringify(st));
   assert.match(copyOf('status-steps'), /PINEAPPLE/);
@@ -383,6 +447,7 @@ test('sharing over a skill already there answers who and when, and replaces only
   assert.equal(again.status, 409);
   assert.equal(again.exists.sharedBy, 'Priya');
   assert.equal(again.exists.sharedAt, '2026-12-03T10:00:00.000Z');
+  assert.equal(again.exists.mine, false);
   assert.match(fs.readFileSync(path.join(dir, 'skills', 'status-steps', 'SKILL.md'), 'utf8'), /Old text/, 'nothing written');
   const r = await teamSkills.shareSkill(id, { replace: true });
   assert.equal(r.ok, true, JSON.stringify(r));
@@ -392,6 +457,28 @@ test('sharing over a skill already there answers who and when, and replaces only
   assert.deepEqual(fs.readdirSync(path.join(dir, 'skills')), ['status-steps'], 'old and temporary folders are gone');
   await read();
   assert.match(copyOf('status-steps'), /New text/);
+});
+
+test('sharing again a skill the library already holds exactly is not asked about; a changed one is, as yours', async () => {
+  const dir = library();
+  await use(dir);
+  const id = mySkill('twice', { 'SKILL.md': md('Twice', 'One'), 'references/r.md': '# R' });
+  assert.equal((await teamSkills.shareSkill(id)).ok, true);
+  const sharedFile = path.join(dir, 'skills', 'twice', '.shared.json');
+  const before = fs.readFileSync(sharedFile, 'utf8');
+  const same = await teamSkills.shareSkill(id);
+  assert.equal(same.ok, true, JSON.stringify(same));
+  assert.equal(same.folder, 'skills/twice');
+  assert.equal(fs.readFileSync(sharedFile, 'utf8'), before, 'nothing written');
+  mySkill('twice', { 'SKILL.md': md('Twice', 'Two'), 'references/r.md': '# R' });
+  const changed = await teamSkills.shareSkill(id);
+  assert.equal(changed.status, 409);
+  assert.equal(changed.exists.sharedBy, JSON.parse(before).sharedBy);
+  assert.equal(changed.exists.mine, true);
+  // Same files as someone else's: the folder's own files are compared, not only its .shared.json.
+  put(path.join(dir, 'skills', 'twice'), 'SKILL.md', md('Twice', 'Two'));
+  put(path.join(dir, 'skills', 'twice'), 'extra.md', 'added by hand');
+  assert.equal((await teamSkills.shareSkill(id)).status, 409, 'an extra file in the folder: not the same');
 });
 
 test('a skill with links or refused files is not shared, and the message names them', async (t) => {

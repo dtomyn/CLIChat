@@ -218,6 +218,7 @@ test('an agent skill whose name is taken is dropped unless replaced', async () =
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.skills[0].shared, false);
   assert.equal(r.skills[0].exists.sharedBy, 'Priya');
+  assert.equal(r.skills[0].exists.mine, false, 'someone else\'s');
   assert.deepEqual(written(dir, 'agent-two').skills, ['excel'], 'never linked by name to someone else\'s skill');
   assert.match(fs.readFileSync(path.join(dir, 'skills', 'a', 'SKILL.md'), 'utf8'), /Theirs/);
   const again = await team.share('assistants', agent, { replace: true, skills: [{ id: 'my-a', replace: true }] });
@@ -225,6 +226,40 @@ test('an agent skill whose name is taken is dropped unless replaced', async () =
   assert.deepEqual(again.skills, [{ id: 'my-a', shared: true }]);
   assert.deepEqual(written(dir, 'agent-two').skills, ['excel', 'team-a']);
   assert.match(fs.readFileSync(path.join(dir, 'skills', 'a', 'SKILL.md'), 'utf8'), /Body of my-a/);
+});
+
+test('sharing an agent again keeps its team skill when the skill of yours is unchanged', async () => {
+  const dir = useLibrary();
+  const agent = myAgentWith('agent-again', ['excel', 'my-same']);
+  assert.equal((await team.share('assistants', agent, { skills: [{ id: 'my-same' }] })).ok, true);
+  await team.refresh(); // the read the share started: it holds the agent's file open for a moment
+  const before = fs.readFileSync(path.join(dir, 'skills', 'same', '.shared.json'), 'utf8');
+  const edited = store.assistants.upsert({ ...agent, instructions: 'Help, edited.' });
+  const r = await team.share('assistants', edited, { replace: true, skills: [{ id: 'my-same' }] }); // Replace for the agent only
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.skills, [{ id: 'my-same', shared: true }], 'the library already holds exactly these files');
+  assert.deepEqual(written(dir, 'agent-again').skills, ['excel', 'team-same']);
+  assert.equal(written(dir, 'agent-again').instructions, 'Help, edited.');
+  assert.equal(fs.readFileSync(path.join(dir, 'skills', 'same', '.shared.json'), 'utf8'), before, 'the skill folder is not written again');
+});
+
+test('sharing an agent again with a changed skill of yours: the skill is offered back as your own earlier share', async () => {
+  const dir = useLibrary();
+  const agent = myAgentWith('agent-changed', ['my-changed']);
+  assert.equal((await team.share('assistants', agent, { skills: [{ id: 'my-changed' }] })).ok, true);
+  await team.refresh();
+  put(path.join(userSkills.skillsDir(), 'my-changed'), 'SKILL.md', '---\ntitle: my-changed\n---\n\nBetter body\n');
+  userSkills.clearCache();
+  const r = await team.share('assistants', agent, { replace: true, skills: [{ id: 'my-changed' }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.skills[0].shared, false);
+  const me = JSON.parse(fs.readFileSync(path.join(dir, 'skills', 'changed', '.shared.json'), 'utf8')).sharedBy;
+  assert.equal(r.skills[0].exists.sharedBy, me);
+  assert.equal(r.skills[0].exists.mine, true, 'shared earlier by this same person');
+  const again = await team.share('assistants', agent, { replace: true, skills: [{ id: 'my-changed', replace: true }] });
+  assert.deepEqual(again.skills, [{ id: 'my-changed', shared: true }]);
+  assert.deepEqual(written(dir, 'agent-changed').skills, ['team-changed']);
+  assert.match(fs.readFileSync(path.join(dir, 'skills', 'changed', 'SKILL.md'), 'utf8'), /Better body/);
 });
 
 test('an agent already in the library shares none of its skills either', async () => {
@@ -402,9 +437,12 @@ test('an older yes-only tick counts as not confirmed', () => {
   fs.rmSync(typesFile(), { force: true });
 });
 
-test('a skill removed from the library takes its tick with it, so a new one of that name starts unticked', async () => {
+test('a skill removed from the library takes its tick with it, so a new one of that name starts unticked', async (t) => {
   await api('/api/skills'); // the server is up
   const dir = useLibrary();
+  const settle = teamSkills.LIMITS.settleMs;
+  teamSkills.LIMITS.settleMs = 0; // two reads in a row are enough here
+  t.after(() => { teamSkills.LIMITS.settleMs = settle; });
   const md = (who) => `---\ntitle: Reused ${who}\nextensions: .csv\n---\n\nBy ${who}\n`;
   put(path.join(dir, 'skills', 'reused'), 'SKILL.md', md('Ana'));
   await team.refresh(); await team.refresh(); // unchanged across two reads: taken

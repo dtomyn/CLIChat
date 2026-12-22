@@ -104,6 +104,26 @@ test('copying fingerprints what it copies, and the copy is what runs', async () 
   assert.equal(fs.existsSync(path.join(dest, '.origin.json')), false);
 });
 
+test('a skill never allowed is not fingerprinted when a chat looks for skills that may run programs', async () => {
+  const folder = makeSkill('my-never', SKILL);
+  makeSkill('my-tidy', SKILL);
+  await trust.allow('my-tidy');
+  const real = fs.promises.readFile;
+  const read = [];
+  fs.promises.readFile = function (p, ...rest) { read.push(String(p)); return real.call(this, p, ...rest); };
+  let ids;
+  try {
+    ids = await trust.scriptSkills([
+      { id: 'my-never', source: 'user', scripts: ['scripts/tidy.js'] },
+      { id: 'my-tidy', source: 'user', scripts: ['scripts/tidy.js'] },
+    ]);
+  } finally { fs.promises.readFile = real; }
+  assert.deepEqual(ids, ['my-tidy']);
+  assert.ok(read.some((p) => p.includes('my-tidy')), 'the allowed one is checked');
+  assert.deepEqual(read.filter((p) => p.startsWith(folder)), [], 'no file of the one never allowed is read');
+  await trust.revoke('my-tidy');
+});
+
 test('without a key store (not Windows), nothing can be allowed', async () => {
   makeSkill('my-tidy', SKILL);
   trust.useKeyForTests(null);

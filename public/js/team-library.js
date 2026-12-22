@@ -56,7 +56,8 @@ function shareWithTeam(kind, item, { redraw = true } = {}) {
   const mySkills = kind === 'assistants' ? (item.skills || []).filter((id) => /^my-/.test(id)).map((id) => ({ id, title: S.skills.find((s) => s.id === id)?.title || id })) : [];
   const tickedIn = (el) => [...el.querySelectorAll('[data-share-skill]')].filter((c) => c.checked)
     .map((c) => ({ id: c.dataset.shareSkill, replace: !!el.querySelector(`[data-replace-skill="${CSS.escape(c.dataset.shareSkill)}"]`)?.checked }));
-  const skillRow = (s, x) => `<div class="team-skill-row"><label><input type="checkbox" data-share-skill="${esc(s.id)}" checked> ${esc(s.title)}</label>${x ? `<p class="help">Already in the library, shared by ${esc(x.sharedBy || 'someone')}${x.sharedAt ? ` on ${esc(day(x.sharedAt))}` : ''}. <label><input type="checkbox" data-replace-skill="${esc(s.id)}"> Replace it with mine</label></p>` : ''}</div>`;
+  // A skill already in the library: Replace comes ticked when it was this person's own earlier share.
+  const skillRow = (s, x) => `<div class="team-skill-row"><label><input type="checkbox" data-share-skill="${esc(s.id)}" checked> ${esc(s.title)}</label>${x ? `<p class="help">${x.mine ? 'An earlier version you shared is in the library' : `Already in the library, shared by ${esc(x.sharedBy || 'someone')}`}${x.sharedAt ? ` on ${esc(day(x.sharedAt))}` : ''}. <label><input type="checkbox" data-replace-skill="${esc(s.id)}"${x.mine ? ' checked' : ''}> Replace it with mine</label></p>` : ''}</div>`;
   const send = async (replace, skills = [], again = false) => {
     try {
       const r = await api('/api/team-library/share', { method: 'POST', body: { kind, id: item.id, replace, ...(mySkills.length ? { skills } : {}) } });
@@ -65,12 +66,13 @@ function shareWithTeam(kind, item, { redraw = true } = {}) {
       const list = (xs) => xs.map(title).join(', ');
       const went = (r.skills || []).filter((x) => x.shared), out = (r.skills || []).filter((x) => !x.shared);
       const taken = out.filter((x) => x.exists), failed = out.filter((x) => !x.exists);
+      if (r.unchanged) { toast(`“${itemName(item)}” is already in your team library just as it is here.`, 'check'); return; }
       const summary = `Shared “${itemName(item)}” with your team (${r.file})${went.length ? `, with the skills ${list(went)}` : ''}.${taken.length ? ` Left out, already in the library: ${list(taken)}.` : ''}${failed.length ? ` Left out, could not be shared: ${list(failed)}.` : ''}`;
       if (taken.length && !again) { // no success toast ahead of this: the dialog says what was shared and what was left out
         const done = went.map((x) => ({ id: x.id, replace: true })); // ours from a moment ago
         const m = modal({
           title: 'Some skills are already in the library', className: 'team-share team-share-skills',
-          sub: `${summary} To put yours there instead, tick Replace and share again.`,
+          sub: `${summary} A skill left out won't be used by the shared agent. To put yours there instead, tick Replace and share again.`,
           body: taken.map((x) => skillRow(mySkills.find((s) => s.id === x.id) || { id: x.id, title: x.id }, x.exists)).join(''),
           actions: [{ label: 'Leave them out' }, { label: 'Share again', primary: true, run: () => send(true, [...done, ...tickedIn(m.el)], true) }],
         });
