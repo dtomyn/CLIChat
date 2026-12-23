@@ -34,3 +34,9 @@ test('the rules reach the prompt of any agent with the skill, Lumen included', (
     for (const h of headings) assert.ok(p.includes(h), `an agent with ${id} gets "${h}"`);
   }
 });
+
+test('the plan question rules do not take over what the other plan tools are for', () => {
+  const rules = skill('ms-project').body.split('## query_plan rules')[1];
+  assert.doesNotMatch(rules, /For every question/);
+  for (const tool of ['analyze_project_plan', 'model_scenario', 'analyze_capacity', 'plan_lookahead']) assert.ok(rules.includes(tool), `${tool} keeps its own questions`);
+});

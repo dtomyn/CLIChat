@@ -17,9 +17,9 @@ old chats, workflows, schedules and prompts keep working and tell me where it we
 | **Got it** (on the Agents page notice) | Dismisses the notice for good (`DELETE /api/retired-notice`). |
 
 ## Behaviour (as implemented)
-- **The alias map.** `defaults/retired-agents.json` maps each retired id to `{ to, since, kind, name }`: `to` is the
+- **The alias map.** `defaults/retired-agents.json` maps each retired id to `{ to, since, kind, name, category }`: `to` is the
   agent that does its work now, `kind` is `merged` (folded into another agent) or `prompt` (its starters became
-  prompts; `to` is the agent those prompts use), `name` is the old agent's name for the notices. Retired so far:
+  prompts; `to` is the agent those prompts use), `name` is the old agent's name for the notices, `category` the one it shipped with. Retired so far:
 
   | Retired | Now | Kind |
   |---|---|---|
@@ -40,11 +40,19 @@ old chats, workflows, schedules and prompts keep working and tell me where it we
   starting a stage, the traceability check, the Azure DevOps hand-off), workflow proposal cards, scheduled runs (they
   run as chat turns) and the Microsoft 365 Copilot prompt export. Stored chats, runs, schedules and guided tasks are
   never rewritten; the stored id stays as it was.
+- **An agent that doesn't exist** (deleted by the user, or mistyped) is not a retired one. A chat with it is answered by
+  Lumen, but a workflow needs its agent (`agentFor` finds none): saving says "Choose an available agent for …" and
+  starting the stage or check says its agent is missing, rather than running it with Lumen.
+- **In the browser** (`agentIdNow`): a pinned or recently used retired agent shows as the agent that took over, once;
+  the person's own tasks and saved prompts for a retired agent are in the tabs under the message box of the new one; and
+  an agent list in an editor (`agentOptionsHTML`) always has the agent in use selected, so saving never changes it by
+  itself: the new agent for a retired id, a hidden Contoso agent on its own, **Deleted agent** for an unknown id.
+- **Insights** shows chats with a retired agent under its old name ([19](19-see-usage-insights.md)).
 - **Start-up** (`retire(store)`, right after the built-in update check of [81](81-update-built-ins.md), and again after
   a restore from a backup): for each retired id that is no longer shipped and still saved as a built-in:
-  - unchanged by the user (no `updatedAt`, or its fingerprint is the one `data/builtins.json` recorded): its file is
-    removed and the id is added to `data/assistants.removed.json`, so it is never seeded back;
-  - changed by the user: kept as the user's own agent (`builtin: false`, category **My agents**), and its id is added to
+  - unchanged by the user (its fingerprint is the one `data/builtins.json` recorded, a copy without a category counting
+    as having the shipped one; only when none was recorded, no `updatedAt`): its file is removed and the id is added to `data/assistants.removed.json`, so it is never seeded back;
+  - changed by the user, in Lumen or by editing the file: kept as the user's own agent (`builtin: false`, category **My agents**), and its id is added to
     `retiredNotice` in `data/builtins.json`.
   Either way its fingerprint is dropped. A second start finds nothing to do. **Restore defaults** never brings a
   retired agent back (it is not shipped).
@@ -57,7 +65,7 @@ old chats, workflows, schedules and prompts keep working and tell me where it we
   still exactly as it shipped gets the new agent at start-up (`OUTDATED_STAGES` in `lib/pipeline-migrate.js`); a stage
   the user changed keeps its old id and still runs, through the alias.
 - **Tool rules live in the skills.** The rules that only the retired agents carried ("call `query_plan` with combined
-  filters, never estimate", "lead with the rating", "never read raw rows", "every STTM row is Draft", …) moved word for
+  filters, never estimate", "lead with the rating", "never read raw rows", "every STTM row is Draft", …) moved nearly word for
   word into their skills' `SKILL.md`, under a heading named after the tool, so Lumen and the user's own agents follow
   them too (`test/skills-rules.test.js`).
 - **Microsoft Foundry agents** are not merged: they stay separate and are hidden everywhere until the Foundry project
@@ -68,6 +76,9 @@ old chats, workflows, schedules and prompts keep working and tell me where it we
   reply starts with "Microsoft Foundry isn't set up, so *Schedule Analyst* answered instead of *Schedule Variance
   (Contoso)*.", stored on the message (`fallback: { from, to }`); a workflow stage also writes a `fallback` event to its
   run record. The chat keeps its Contoso agent, so it goes back to Foundry once Foundry is set up.
+  Meanwhile the note under the message box names the normal engine, and the web switch is there, as in any other chat.
+- **An approval** a Contoso agent is waiting for is never passed to its twin: while the address is not set up,
+  **Approve** and **Reject** say to add it in Settings first, nothing is recorded and the card keeps waiting.
 
 ## Outputs
 - `defaults/retired-agents.json` (shipped); `data/assistants.removed.json` and `data/builtins.json` (`retiredNotice`).
@@ -105,5 +116,6 @@ alias and Foundry fallback), `lib/server/lifecycle.js`, `lib/server/routes/runs.
 (`OUTDATED_STAGES`), `providers/foundry-agents.js` (`configured`), `agents/contoso-*.json` (`foundry.fallback`),
 `skills/*/SKILL.md` (tool rules), `public/js/state.js` (`retiredAgent`, `assistantById`), `public/js/chat.js`
 (`retiredNoteHTML`, `fallbackNoteHTML`), `public/js/streaming.js`, `public/js/agents.js` (`retiredNoticeHTML`),
-`test/retired-agents.test.js`, `test/retired-agents-runtime.test.js`, `test/skills-rules.test.js`,
-`test/pipeline-migrate.test.js`.
+`public/js/state.js` (`agentIdNow`, `agentOptionsHTML`, `runsInFoundry`), `public/js/sidebar.js`, `public/js/prompt-lab.js`,
+`public/js/composer.js`, `lib/server/insights.js`, `test/retired-agents.test.js`, `test/retired-agents-runtime.test.js`,
+`test/retired-agents-page.test.js`, `test/skills-rules.test.js`, `e2e/agent-search.spec.js`, `test/pipeline-migrate.test.js`.

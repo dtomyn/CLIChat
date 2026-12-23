@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
-const { resolveAgentId, RETIRED } = require('../lib/retired-agents');
+const { resolveAgentId, agentFor, RETIRED } = require('../lib/retired-agents');
 const builtinAgents = require('../lib/builtin-agents');
 
 const fakeStore = (ids) => ({ assistants: { get: (id) => (ids.includes(id) ? { id } : undefined) } });
@@ -41,6 +41,7 @@ test('every alias names a shipped agent, and no retired id still ships', () => {
     assert.ok(shipped.has(r.to), `${id} points at ${r.to}, which does not ship`);
     assert.ok(['merged', 'prompt'].includes(r.kind), `${id} has kind merged or prompt`);
     assert.ok(typeof r.name === 'string' && r.name, `${id} keeps its old name for the notices`);
+    assert.ok(typeof r.category === 'string' && r.category, `${id} keeps its old category, to tell an unchanged copy`);
   }
 });
 
@@ -106,6 +107,25 @@ test('start-up: a copy edited back to the shipped text counts as unchanged', () 
   const helper = { id: 'old-helper', name: 'Old Helper', builtin: true, category: 'Projects', instructions: 'Shipped text' };
   seed(data, [{ ...helper, updatedAt: 9 }], { 'old-helper': fingerprint(helper) });
   assert.deepEqual(run(data, RETIRE, MAP), { removed: ['old-helper'], kept: [] });
+});
+
+test('a check that needs an agent finds a retired one and refuses an id nobody knows', () => {
+  const s = fakeStore(['lumen', 'architecture-reviewer']);
+  assert.equal(agentFor('adr-advisor', s).id, 'architecture-reviewer');
+  assert.equal(agentFor('lumen', s).id, 'lumen');
+  assert.equal(agentFor('no-such-agent', s), undefined);
+  assert.equal(agentFor('', s), undefined);
+});
+
+test('start-up: a copy edited outside Lumen is kept, and an unchanged one from before categories goes', () => {
+  const { fingerprint } = require('../lib/builtin-updates');
+  const data = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-retired-')), 'data');
+  const map = { ...MAP, 'old-helper': { ...MAP['old-helper'], category: 'Projects' }, 'old-coach': { ...MAP['old-coach'], category: 'Analysis' } };
+  const helper = { id: 'old-helper', name: 'Old Helper', builtin: true, instructions: 'Shipped text' };
+  const coach = { id: 'old-coach', name: 'Old Coach', builtin: true, category: 'Analysis', instructions: 'Shipped text' };
+  // Neither has an updatedAt. The recorded fingerprints are of the shipped versions, category included.
+  seed(data, [helper, { ...coach, instructions: 'Edited in Notepad' }], { 'old-helper': fingerprint({ ...helper, category: 'Projects' }), 'old-coach': fingerprint(coach) });
+  assert.deepEqual(run(data, RETIRE, map), { removed: ['old-helper'], kept: ['old-coach'] });
 });
 
 test('Restore defaults does not bring back a retired agent, and the store never seeds one', () => {

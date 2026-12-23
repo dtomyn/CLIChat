@@ -45,8 +45,8 @@ Microsoft Project by hand.
 - Each row: ID, WBS, task, start, finish, baseline finish, slip, % complete, expected %, status, float, resources,
   predecessors, plus `linksAway` or `change` when relevant. The result lists the `filters` applied and any `warnings`.
 - The skill's **query_plan rules** (`skills/ms-project/SKILL.md`, followed by every agent with the skill): use
-  `query_plan` for every question, combining filters rather than reading the whole plan (`analyze_project_plan` only for
-  an overall health check), answer in one or two sentences then a short table, always state the filters used and pass
+  `query_plan` for questions about particular tasks, people, phases or dates, combining filters rather than reading the
+  whole plan (health, what-if, capacity and look-ahead questions keep their own tools), answer in one or two sentences then a short table, always state the filters used and pass
   on warnings, never estimate or round dates or counts, and when the question is ambiguous state the assumption made
   and offer the alternative.
 - **Look-ahead** groups unfinished leaf tasks by workstream (the summary one level under the project root, or the top

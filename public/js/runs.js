@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, extOf, toast, truncatedNote } from './utils.js';
 import { highlight, md } from './markdown.js';
-import { S, agentOptionsHTML } from './state.js';
+import { S, agentIdNow, agentOptionsHTML } from './state.js';
 import { go, setNav } from './router.js';
 import { pinnedAgentIds, refreshConvs } from './sidebar.js';
 import { modal } from './modal.js';
@@ -378,7 +378,7 @@ const kindOf = (def) => (def?.kind === 'person' || def?.kind === 'workflow' ? de
 
 // One-line summary shown in a collapsed stage header.
 function stageSummary(s) {
-  const agent = kindOf(s) === 'agent' && S.assistants.find((a) => a.id === s.assistantId);
+  const agent = kindOf(s) === 'agent' && S.assistants.find((a) => a.id === agentIdNow(s.assistantId));
   const other = kindOf(s) === 'workflow' && S.pipelines.find((p) => p.id === s.pipelineId);
   return [s.name, kindOf(s) === 'person' ? 'done by a person' : kindOf(s) === 'workflow' ? `runs ${other ? `"${other.name}"` : 'another workflow'}` : agent && `${agent.emoji || ''} ${agent.name}`.trim(), s.output, s.optional && 'optional', s.gate === false && 'approved automatically under autopilot', s.choices?.length && 'makes a decision', s.when && `runs only ${whenShort(s.when) || 'on a decision'}`, s.loops && 'sends work back', s.requires && 'checks its output'].filter(Boolean).join(' · ');
 }

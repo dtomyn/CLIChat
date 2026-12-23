@@ -3,78 +3,91 @@
     "to": "lumen",
     "since": "2026-12-20",
     "kind": "prompt",
-    "name": "Writing Polisher"
+    "name": "Writing Polisher",
+    "category": "Writing"
   },
   "requirements-coach": {
     "to": "requirements-refiner",
     "since": "2026-12-20",
     "kind": "prompt",
-    "name": "Requirements Coach"
+    "name": "Requirements Coach",
+    "category": "Analysis"
   },
   "data-explorer": {
     "to": "lumen",
     "since": "2026-12-20",
     "kind": "prompt",
-    "name": "Data Explorer"
+    "name": "Data Explorer",
+    "category": "Data"
   },
   "cutover-coordinator": {
     "to": "release-readiness",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "Cutover Coordinator"
+    "name": "Cutover Coordinator",
+    "category": "Release"
   },
   "hypercare-analyst": {
     "to": "runbook-writer",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "Hypercare Analyst"
+    "name": "Hypercare Analyst",
+    "category": "Release"
   },
   "security-documentation": {
     "to": "security-control-mapper",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "Security Documentation"
+    "name": "Security Documentation",
+    "category": "Security"
   },
   "cae-evidence": {
     "to": "security-control-mapper",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "CAE Evidence"
+    "name": "CAE Evidence",
+    "category": "Security"
   },
   "data-profiler": {
     "to": "data-engineer",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "Data Profiler"
+    "name": "Data Profiler",
+    "category": "Data"
   },
   "mapping-analyst": {
     "to": "data-engineer",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "Mapping Analyst"
+    "name": "Mapping Analyst",
+    "category": "Data"
   },
   "api-designer": {
     "to": "interface-designer",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "API Designer"
+    "name": "API Designer",
+    "category": "Integration"
   },
   "adr-advisor": {
     "to": "architecture-reviewer",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "ADR & Reuse Advisor"
+    "name": "ADR & Reuse Advisor",
+    "category": "Architecture"
   },
   "inventory-keeper": {
     "to": "architecture-reviewer",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "Inventory Keeper"
+    "name": "Inventory Keeper",
+    "category": "Architecture"
   },
   "ask-the-plan": {
     "to": "schedule-analyst",
     "since": "2026-12-20",
     "kind": "merged",
-    "name": "Ask the Plan"
+    "name": "Ask the Plan",
+    "category": "Project plans"
   }
 }

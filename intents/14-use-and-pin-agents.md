@@ -92,7 +92,7 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
   `test/data.test.js`, `test/openapi.test.js`, `test/controls.test.js`, `test/tests.test.js`, `test/drift.test.js`).
 - In an open chat, the agent pill in the message box switches the agent. The new agent answers from the next
   message and sees the conversation so far (`test/switch-agent.test.js`).
-  No automated test covers pinning. `e2e/agent-search.spec.js` covers the search box, the sort list, the category tabs and the sidebar default.
+  `e2e/agent-search.spec.js` covers pinning with hidden and retired pins, the search box, the sort list, the category tabs and the sidebar default.
 
 ## Limits
 - Workflow stage chats keep the agent the workflow chose, and the agent can't be switched while a reply is running.

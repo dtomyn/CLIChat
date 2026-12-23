@@ -31,8 +31,8 @@ Microsoft 365 Copilot), so that I can start quickly without filling in a form.
 - Every guided task also appears as a quick prompt (`task:<id>`). Its `{{field}}` placeholders become `[label]`, a
   pick-one becomes `[a / b / c]`, and its topic is guessed from the name and description.
 - Tabs for **Lumen** come from built-in prompts grouped by `group` (first four groups). For another agent the tabs
-  are **Suggested** (the agent's starters), up to three topics of that agent's guided tasks, and **Yours** (prompts
-  you saved for that agent).
+  are **Suggested** (the agent's starters), topics of that agent's guided tasks, and **Yours** (always there for prompts
+  you saved for that agent, or for a retired one it took over from), four tabs at most.
 - Picking a prompt on Home switches to the prompt's agent (unless it is Lumen) and raises file access if the
   guided task it came from needs more. Inside a chat it only fills the message box.
 - The **Prompts** page keeps the section and search you chose when Lumen redraws it just after start-up (its lists and

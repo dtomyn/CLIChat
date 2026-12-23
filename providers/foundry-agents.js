@@ -48,7 +48,7 @@ module.exports = {
   async detect() {
     if (!endpoint()) return { available: false, message: 'Add your Microsoft Foundry project address in Settings to use the Contoso agents.' };
     if (!client.validEndpoint(endpoint())) return { available: false, message: 'The Microsoft Foundry project address in Settings doesn\'t look right.' };
-    return auth.detect();
+    return { ...await auth.detect(), configured: true }; // the page's note says Foundry even while the sign-in needs renewing
   },
 
   async run({ sessionId, signal, assistant, message, attachments = [], conversationId, approval }, emit) {

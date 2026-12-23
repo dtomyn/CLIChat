@@ -4,7 +4,7 @@
 // from every guided task (recipe) by turning its {{fields}} into [blanks].
 import { icon } from './icons.js';
 import { $, api, esc, toast } from './utils.js';
-import { S, assistantById } from './state.js';
+import { S, agentIdNow, assistantById } from './state.js';
 import { go, setNav } from './router.js';
 import { modal } from './modal.js';
 import { renderHome } from './home.js';
@@ -57,8 +57,9 @@ const blankSelected = (input) => input.selectionEnd > input.selectionStart && /^
 function usePrompt(p, conv = S.view === 'chat' ? S.current : null) {
   if (!p) return;
   if (!conv) {
-    if (p.agentId && p.agentId !== 'lumen' && p.agentId !== (S.draft.assistantId || 'lumen')) {
-      S.draft.assistantId = p.agentId; const a = assistantById(p.agentId); S.draft.access = a.access || null;
+    const agentId = agentIdNow(p.agentId);
+    if (agentId && agentId !== 'lumen' && agentId !== (S.draft.assistantId || 'lumen')) {
+      S.draft.assistantId = agentId; const a = assistantById(agentId); S.draft.access = a.access || null;
     }
     const order = ['chat', 'read', 'edit'];
     const cur = S.draft.access || assistantById(S.draft.assistantId || 'lumen').access || S.settings.access;
@@ -87,11 +88,12 @@ function tabsFor(agentId) {
   }
   const tabs = [];
   if (a.starters?.length) tabs.push({ name: 'Suggested', list: a.starters.map((s, i) => ({ id: `starter:${a.id}:${i}`, text: s })) });
-  const own = quickPrompts().filter((p) => p.agentId === a.id && p.id.startsWith('task:'));
+  const own = quickPrompts().filter((p) => agentIdNow(p.agentId) === a.id && p.id.startsWith('task:'));
   const groups = new Map();
   for (const p of own) { if (!groups.has(p.topic)) groups.set(p.topic, []); groups.get(p.topic).push(p); }
-  for (const [name, list] of groups) if (tabs.length < 4) tabs.push({ name, list });
-  const saved = (S.prompts || []).filter((p) => !p.builtin && !p.shared && p.agentId === a.id);
+  const saved = (S.prompts || []).filter((p) => !p.builtin && !p.shared && agentIdNow(p.agentId) === a.id);
+  const room = saved.length ? 3 : 4; // the person's own prompts keep their tab, however many topics the agent has
+  for (const [name, list] of groups) if (tabs.length < room) tabs.push({ name, list });
   if (saved.length) tabs.push({ name: 'Yours', list: saved });
   return tabs.slice(0, 4);
 }
@@ -212,7 +214,7 @@ function openPromptEditor(existing, prefill = {}, onSaved = () => {}, { guided }
     body: `<div class="field"><label>Title</label><input class="input" data-pe="title" value="${esc(p.title)}" placeholder="e.g. Summarize for my sponsor"></div>
       <div class="field"><label>Prompt</label><textarea class="input" data-pe="text" rows="5" placeholder="Summarize [file] for [audience] in five bullets">${esc(p.text)}</textarea></div>
       <div class="row" style="gap:12px"><div class="field" style="flex:1"><label>Topic</label><select class="input" data-pe="topic">${topics.map((t) => `<option ${t === p.topic ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-      <div class="field" style="flex:1"><label>Agent</label><select class="input" data-pe="agentId">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === p.agentId ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></div></div>`,
+      <div class="field" style="flex:1"><label>Agent</label><select class="input" data-pe="agentId">${S.assistants.map((a) => `<option value="${esc(a.id)}" ${a.id === agentIdNow(p.agentId) ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('')}</select></div></div>`,
     ...(guided ? { leftAction: { label: 'Make it a guided task instead', run: () => guided() } } : {}),
     actions: [{ label: 'Cancel' }, { label: 'Save', primary: true, run: async (el) => {
       const v = (k) => $(`[data-pe="${k}"]`, el).value.trim();

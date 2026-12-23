@@ -156,6 +156,66 @@ test('sidebar default on a fresh install is four agents that can answer straight
   expect(await items.allTextContents()).toEqual(['Requirements Refiner', 'Project Partner', 'Schedule Analyst', 'Story Writer']);
 });
 
+// Intent 102: a retired built-in agent's id stands for the agent that took over, and hidden pins are never lost.
+async function withSettings(page, patch, foundry = {}) {
+  await page.route('**/api/status*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (body.settings) Object.assign(body.settings, patch);
+    body.providers = (body.providers || []).map((p) => (p.id === 'foundry' ? { ...p, ...foundry } : p));
+    await route.fulfill({ response: res, json: body });
+  });
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
+  return async (url) => { await page.goto(url); await checked; };
+}
+
+test('pinning an agent keeps pinned Contoso agents that are hidden, and a retired pin shows its replacement', async ({ page }) => {
+  const open = await withSettings(page, { pinnedAgents: ['contoso-program-status-report', 'ask-the-plan'] }, { available: false, configured: false });
+  let saved = null;
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    saved = route.request().postDataJSON().pinnedAgents;
+    await route.fulfill({ json: { pinnedAgents: saved } });
+  });
+  await open('/#/agents');
+  await expect(page.locator('#agentList .agent-item .conv-title')).toHaveText(['Schedule Analyst'], { timeout: 15_000 });
+  const pin = async (id, label) => {
+    await page.locator(`[data-assistant-menu="${id}"]`).click();
+    await page.locator('.menu-item', { hasText: label }).click();
+  };
+  await pin('budget-controller', 'Pin to sidebar');
+  await expect.poll(() => saved).toEqual(['contoso-program-status-report', 'ask-the-plan', 'budget-controller']);
+  await pin('schedule-analyst', 'Unpin from sidebar');
+  await expect.poll(() => saved).toEqual(['contoso-program-status-report', 'budget-controller']);
+});
+
+test('a saved prompt made for a retired agent is under Yours for the agent that took over', async ({ page }) => {
+  await page.route('**/api/prompts', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: [...await res.json(), { id: 'mine-1', title: 'My late tasks', text: 'What is late for me?', agentId: 'ask-the-plan', topic: 'Projects' }] });
+  });
+  await page.goto('/#/agents');
+  await page.locator('[data-chat-with="schedule-analyst"]').click({ timeout: 15_000 });
+  await page.locator('[data-qp-tab="Yours"]').click();
+  await expect(page.locator('[data-qp="mine-1"]')).toBeVisible();
+});
+
+test('a Contoso chat names Microsoft Foundry only when the chat goes there', async ({ page, request }) => {
+  await request.post('/api/chat', { data: { message: 'E2E boundary note', assistantId: 'contoso-schedule-variance' } });
+  const conv = (await (await request.get('/api/conversations')).json()).find((c) => c.assistantId === 'contoso-schedule-variance');
+  const open = await withSettings(page, {}, { available: false, configured: false });
+  await open(`/#/c/${conv.id}`);
+  await expect(page.locator('.boundary-note')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.boundary-note')).not.toContainText('Microsoft Foundry');
+  await page.locator('#accessPill').click();
+  await expect(page.locator('.menu-item', { hasText: /Web: (on|off)/ })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.reload();
+  await expect(page.locator('.boundary-note')).toContainText('Microsoft Foundry', { timeout: 15_000 });
+  await request.delete(`/api/conversations/${conv.id}`);
+});
+
 test('the agent pill lists no Foundry agent when Foundry is not set up', async ({ page }) => {
   await foundryOff(page);
   // Foundry agents are also hidden until the engine check answers, so wait for that answer: the test must prove "not set up".

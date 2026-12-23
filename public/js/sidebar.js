@@ -1,7 +1,7 @@
 // Lumen front-end: Sidebar: pinned agents and the chats list.
 import { icon } from './icons.js';
 import { $, api, esc, timeAgo, toast } from './utils.js';
-import { S, assistantById, foundryReady, isFoundryAgent } from './state.js';
+import { S, agentIdNow, assistantById, foundryReady, isFoundryAgent } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
 import { openMenu } from './menu.js';
@@ -14,22 +14,25 @@ import { noteConvs } from './notify.js';
 function pinnedAgentIds() {
   // Microsoft Foundry agents are left out until Foundry is set up, pinned or not (plan 32); the pins stay in Settings.
   const usable = (id) => S.assistants.some((a) => a.id === id && (foundryReady() || !isFoundryAgent(a)));
-  if (Array.isArray(S.settings.pinnedAgents)) return S.settings.pinnedAgents.filter(usable);
-  const recent = [...new Set(S.convs.map((c) => c.assistantId))].filter((id) => id !== 'lumen' && usable(id));
+  // A retired built-in agent stands for the one that took over its work (intent 102).
+  if (Array.isArray(S.settings.pinnedAgents)) return [...new Set(S.settings.pinnedAgents.map(agentIdNow))].filter(usable);
+  const recent = [...new Set(S.convs.map((c) => agentIdNow(c.assistantId)))].filter((id) => id !== 'lumen' && usable(id));
   // The top-up follows the shipped order and leaves out Lumen and Microsoft Foundry agents (they need a project set up first).
   const fill = S.assistantOrder.filter((id) => id !== 'lumen' && !recent.includes(id) && S.assistants.some((a) => a.id === id && !isFoundryAgent(a)));
   return [...recent, ...fill].slice(0, 4);
 }
 async function togglePinAgent(id) {
   const ids = pinnedAgentIds();
-  try { await saveSettings({ pinnedAgents: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] }); } catch (e) { toast(e.message, 'alert'); return; }
+  // The saved list is changed, not the shown one, so pins that are hidden just now (Foundry agents) are kept.
+  const saved = Array.isArray(S.settings.pinnedAgents) ? S.settings.pinnedAgents : ids;
+  try { await saveSettings({ pinnedAgents: ids.includes(id) ? saved.filter((x) => agentIdNow(x) !== id) : [...saved.filter((x) => x !== id), id] }); } catch (e) { toast(e.message, 'alert'); return; }
   renderConvList();
   toast(ids.includes(id) ? 'Removed from the sidebar' : 'Pinned to the sidebar', 'pin');
 }
 function renderAgentList() {
   const el = $('#agentList'); if (!el) return;
   const ids = pinnedAgentIds();
-  const sel = S.view === 'home' ? (S.draft.assistantId || 'lumen') : S.view === 'chat' ? S.current?.assistantId : null;
+  const sel = S.view === 'home' ? agentIdNow(S.draft.assistantId || 'lumen') : S.view === 'chat' ? agentIdNow(S.current?.assistantId) : null;
   el.innerHTML = ids.length ? ids.map((id) => { const a = assistantById(id); return `<button class="agent-item ${sel === id ? 'active' : ''}" data-agent="${esc(id)}" data-color="${esc(a.color)}" title="${esc(a.tagline || a.name)}"><span class="a-badge sm">${esc(a.emoji)}</span><span class="conv-title">${esc(a.name)}</span></button>`; }).join('')
     : '<div class="conv-empty" style="padding:6px 10px;text-align:left">Pin agents here from the Agents page.</div>';
 }

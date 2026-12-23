@@ -26,7 +26,7 @@ instructions that cause rework.
   Reasons and notes come from the 👎 form (see [10](10-act-on-a-reply.md)).
 - Messages copied into a branch (`copied: true`, see [11](11-edit-resend-and-branch.md)) are skipped, so a branch does
   not double-count runs or ratings; a branch still counts as a chat for its agent.
-- Agents or prompts that no longer exist show as **Deleted assistant** / **Deleted prompt** with 🗑️.
+- Agents or prompts that no longer exist show as **Deleted assistant** / **Deleted prompt** with 🗑️. A built-in agent Lumen retired keeps its old name ([102](102-retired-agents.md)).
 - **Workflows** (plan 26, `lib/server/workflow-insights.js`): worked out in code from the record of every lifecycle run
   (`readAllAudits()`, one pass over each `data/runs/<id>.audit.jsonl` per visit; a record is parsed again only when its
   file's time or size changed, kept in memory until then; see

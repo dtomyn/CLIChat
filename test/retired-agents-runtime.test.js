@@ -159,3 +159,50 @@ test('without Foundry, a workflow stage naming a Contoso agent falls back and th
   assert.equal(event.stage, 'variance');
   assert.match(require('../lib/server/run-record').describeEvent(event), /Microsoft Foundry isn't set up, so Schedule Analyst answered instead of Schedule Variance \(Contoso\)/);
 });
+
+test('without Foundry, an approval for a Contoso agent is refused, not recorded and not sent to the twin', async () => {
+  foundryOn = false;
+  const approvals = require('../lib/foundry/approvals');
+  const conv = store.conversations.create({ assistantId: 'contoso-schedule-variance', workspace, access: 'read' });
+  const id = `${approvals.PREFIX}0001`;
+  fs.mkdirSync(path.join(process.env.LUMEN_DATA, 'foundry-pending', conv.id), { recursive: true });
+  approvals.save({ id, conversationId: conv.id, status: 'pending', agent: 'x', value: { summary: 'Publish it' }, createdAt: Date.now() });
+  for (const method of ['POST', 'DELETE']) {
+    const r = await request(`/api/chat/${conv.id}/approvals/${id}`, method);
+    assert.equal(r.status, 409, r.text);
+    assert.match(r.data.error, /project address in Settings/);
+  }
+  assert.equal(approvals.load(conv.id, id).status, 'pending');
+  calls.length = 0;
+  const r = await request('/api/chat', 'POST', { conversationId: conv.id, message: 'Approved: Publish it', foundryApproval: { id, approve: true } });
+  assert.match(r.text, /project address in Settings/);
+  assert.equal(calls.length, 0);
+  assert.equal(store.conversations.get(conv.id).messages.length, 0);
+});
+
+test('a workflow naming an agent that does not exist is refused, and a stage whose agent was deleted does not start', async () => {
+  const stage = (assistantId) => ({ id: 'one', name: 'One', assistantId, output: 'one.md', prompt: 'Write it from {{sources}}' });
+  const bad = await request('/api/pipelines', 'POST', { name: 'Typo', stages: [stage('no-such-agent')] });
+  assert.equal(bad.status, 400);
+  assert.match(bad.data.error, /Choose an available agent for "One"/);
+  const source = path.join(workspace, 'mine.md');
+  fs.writeFileSync(source, '# Mine');
+  store.assistants.upsert({ id: 'my-helper', name: 'My Helper', instructions: 'Help' });
+  const created = await request('/api/pipelines', 'POST', { name: 'Mine', stages: [stage('my-helper')] });
+  const run = (await request('/api/runs', 'POST', { pipelineId: created.data.id, name: 'Mine run', workspace, sources: [source] })).data;
+  store.assistants.remove('my-helper');
+  const started = await request(`/api/runs/${run.id}/stages/one/start`, 'POST', {});
+  assert.equal(started.status, 400, started.text);
+  assert.match(started.data.error, /stage assistant is missing/);
+});
+
+test('Insights names a retired agent, and says deleted only for one the person deleted', async () => {
+  for (const assistantId of ['old-helper', 'gone-agent']) {
+    const c = store.conversations.create({ assistantId, workspace, access: 'read' });
+    c.messages = [{ id: 'u', role: 'user', content: 'Q' }, { id: 'a', role: 'assistant', content: 'A' }];
+    store.conversations.save(c);
+  }
+  const rows = require('../lib/server/insights').insights().assistants;
+  assert.equal(rows.find((r) => r.id === 'old-helper').name, 'Old Helper');
+  assert.equal(rows.find((r) => r.id === 'gone-agent').name, 'Deleted assistant');
+});
