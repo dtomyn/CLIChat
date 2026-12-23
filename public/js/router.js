@@ -24,7 +24,11 @@ function pageMayFocus() {
   return !(redrawn && a && a !== document.body && !$('#view').contains(a));
 }
 
+let drawn = null; // the address of the page on screen
 function route(opts) {
+  // The address has just changed and its hashchange event is on its way: that opens the new page, so don't draw it twice.
+  if (opts?.redraw === true && drawn !== null && location.hash !== drawn) return;
+  drawn = location.hash;
   redrawn = opts?.redraw === true; // the hashchange event is passed in when the address changes
   const h = location.hash.replace(/^#\/?/, '');
   // A redraw keeps the page's handlers until the page sets them again: some pages ask the server first, and what is on

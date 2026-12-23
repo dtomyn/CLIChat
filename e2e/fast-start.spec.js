@@ -159,3 +159,34 @@ test('91 · a button focused just after the home page opens keeps the focus', as
   await page.locator('.nav-item[data-nav="home"]').click();
   await expect(page.locator('#input')).toBeFocused();
 });
+
+test('91 · a redraw that lands just as the home page opens does not change where the focus goes', async ({ page }) => {
+  const settled = Promise.all([page.waitForResponse('**/api/schedules'), page.waitForResponse(/\/api\/status$/)]);
+  await page.goto('/#/prompts');
+  await settled;
+  await expect(page.locator('#engineStatus')).toContainText('Test engine', { timeout: 15_000 });
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 600))); // the redraws of the start itself are over
+  // The address has changed but the browser has not said so yet when a list arrives and redraws the page.
+  await page.evaluate(async () => {
+    const { route } = await import('/js/router.js');
+    const drawn = new Promise((r) => new MutationObserver((_, o) => { if (document.querySelector('.home')) { o.disconnect(); document.querySelector('#findBtn').focus(); r(); } })
+      .observe(document.querySelector('#view'), { childList: true }));
+    location.hash = '/';
+    route({ redraw: true });
+    await drawn;
+    await new Promise((r) => setTimeout(r, 200));
+  });
+  await expect(page.locator('#findBtn')).toBeFocused();
+  // Opened from the rail and redrawn at once: the message box still takes the focus.
+  await page.locator('.nav-item[data-nav="prompts"]').click();
+  await expect(page.locator('.page-head h1')).toHaveText('Prompts');
+  await page.evaluate(async () => {
+    const { route } = await import('/js/router.js');
+    const nav = document.querySelector('.nav-item[data-nav="home"]');
+    const opened = new Promise((r) => window.addEventListener('hashchange', r, { once: true }));
+    nav.focus(); nav.click();
+    await opened;
+    route({ redraw: true });
+  });
+  await expect(page.locator('#input')).toBeFocused();
+});
