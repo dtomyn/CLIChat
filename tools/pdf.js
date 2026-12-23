@@ -36,10 +36,12 @@ const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 async function readLines(file) {
   const lib = await load();
   const data = new Uint8Array(fs.readFileSync(file));
+  const task = lib.getDocument({ data, disableFontFace: true, useSystemFonts: false, verbosity: 0 }); // closing the task closes the document
   let doc;
   try {
-    doc = await lib.getDocument({ data, isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise;
+    doc = await task.promise;
   } catch (e) {
+    await task.destroy();
     if (e && e.name === 'PasswordException') throw new Error(`"${path.basename(file)}" is protected by a password, so it can't be read.`);
     throw new Error(`"${path.basename(file)}" could not be read as a PDF (${(e && e.message) || e}).`);
   }
@@ -70,7 +72,7 @@ async function readLines(file) {
       await nextTurn();
     }
   } finally {
-    await doc.destroy();
+    await task.destroy();
   }
   return out;
 }
