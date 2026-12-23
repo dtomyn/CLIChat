@@ -66,6 +66,54 @@ test('hovering an item in the columns draws its links and dims the rest', async 
   expect(await page.locator('#view').innerText()).not.toMatch(BANNED);
 });
 
+test('a folder typed before the picker has opened its start folder is the one that is used', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.removeItem('lumen-map-folder'));
+  await openMap(page);
+  // Hold back the answers: the start folder's until the typed folder's has been shown, and the typed folder's until the
+  // button has been pressed.
+  let releaseStart, releaseTyped;
+  const startHeld = new Promise((r) => { releaseStart = r; }), typedHeld = new Promise((r) => { releaseTyped = r; });
+  let startAnswered;
+  const startDone = new Promise((r) => { startAnswered = r; });
+  await page.route('**/api/folder/browse*', async (route) => {
+    const typed = new URL(route.request().url()).searchParams.get('path') === other;
+    await (typed ? typedHeld : startHeld);
+    await route.continue();
+    if (!typed) startAnswered();
+  });
+  await page.locator('#mapFolder [data-map-folder]').click();
+  await page.locator('.menu .menu-item').filter({ hasText: 'Choose another folder…' }).click();
+  const box = page.locator('#fpPath');
+  await box.fill(other);
+  await box.press('Enter');
+  const late = page.waitForResponse((r) => r.url().includes('/api/folder/browse') && !decodeURIComponent(r.url()).endsWith('Other project'));
+  releaseStart();
+  await startDone; await (await late).finished();
+  await expect(box).toHaveValue(other);
+  await page.getByRole('button', { name: 'Map this folder' }).click(); // waits for the typed folder to open
+  releaseTyped();
+  await expect(page.locator('#mapFolder .map-folder-name')).toHaveText('Other project', { timeout: 15_000 });
+  await page.evaluate(() => localStorage.removeItem('lumen-map-folder'));
+});
+
+test('an ID typed while the files are being checked is still there, and can be looked up, when the check ends', async ({ page }) => {
+  await openMap(page);
+  await expect(page.locator('#mapChecked')).toContainText('Last checked', { timeout: 15_000 });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route('**/api/map/columns*', async (route) => { await held; await route.continue(); });
+  await page.locator('[data-map-check]').click();
+  await expect(page.locator('#mapChecked')).toContainText('Checking the files');
+  await page.locator('#mapSearch').fill('FD-012');
+  release();
+  await expect(page.locator('#mapChecked')).toContainText('Last checked', { timeout: 15_000 });
+  await expect(page.locator('#mapSearch')).toHaveValue('FD-012');
+  await expect(page.locator('#mapSearch')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.map-card .map-id')).toContainText('FD-012');
+});
+
 test('the page says which folder it maps, maps another one without changing the default notebook, and goes back', async ({ page, request }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.removeItem('lumen-map-folder'));

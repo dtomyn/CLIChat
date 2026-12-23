@@ -38,6 +38,7 @@
         "as": "list",
         "field": "sources"
       }
-    ]
+    ],
+    "fallback": "mapping-analyst"
   }
 }

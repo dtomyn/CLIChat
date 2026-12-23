@@ -17,16 +17,15 @@ import { openDrawer } from './folder.js';
 import { openSettings } from './settings.js';
 import { newChat, openShortcuts } from './main.js';
 
-// The agents Find offers: those the Agents page's All tab shows (Microsoft Foundry agents only once Foundry is set up),
-// plus any agent the person has pinned.
-function findableAgents(pins) {
-  return S.assistants.filter((a) => !isFoundryAgent(a) || foundryReady() || pins.includes(a.id));
+// The agents Find offers: those the Agents page's All tab shows (Microsoft Foundry agents only once Foundry is set up).
+function findableAgents() {
+  return S.assistants.filter((a) => !isFoundryAgent(a) || foundryReady());
 }
 
 function sources(chatHits) {
   const pins = pinnedAgentIds();
   return {
-    agents: findableAgents(pins), recipes: S.recipes || [], prompts: S.prompts || [], pipelines: S.pipelines || [], convs: S.convs || [],
+    agents: findableAgents(), recipes: S.recipes || [], prompts: S.prompts || [], pipelines: S.pipelines || [], convs: S.convs || [],
     pinnedAgents: pins, agentText: agentSearchText, lumenOnly: needsLocalTools,
     chatEmoji: (c) => assistantById(c.assistantId).emoji, chatWhen: (c) => (c.updatedAt ? timeAgo(c.updatedAt) : ''), chatHits,
   };

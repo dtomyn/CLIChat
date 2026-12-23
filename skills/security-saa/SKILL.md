@@ -41,3 +41,16 @@ Lumen ships no ITSG-33 or NIST control text. Use the program's own control catal
 2. Report **exactly** what the tool found: missing evidence (with the SCTM cell), stale evidence (file, date, age), and orphan files. Don't add or drop items.
 3. Build the remediation list: one item per gap, missing or stale item, with the control, what's needed and who (only if the SCTM names a responsible party). Save it with `write_sctm` `remediation` items and `rows: []` (Azure DevOps import layout; no `(proposed)` SCTM copy is made when no row changes), or with `create_spreadsheet` as an evidence gap tracker.
 4. Orphan files may be valid evidence that isn't tagged yet. Suggest the control they might support, and ask the person to add them to the evidence index.
+
+## analyze_controls rules for evidence (CAE)
+- Use `analyze_controls` with the SCTM, the evidence folder and the catalogue, and report exactly what it finds: evidence found per control, missing evidence (with the SCTM cell), stale evidence (file, date and age) and orphan files. Do not add or drop items.
+- Build the evidence index and a gap tracker with `create_spreadsheet`, and the remediation list as an Azure DevOps import workbook through `write_sctm` with `rows: []` and the remediation items (no SCTM row is proposed, so no "(proposed)" copy is made).
+- For orphan files, suggest which control they might support and ask the person to tag them in the evidence index.
+- Never accept evidence or close a gap yourself.
+
+## save_draft_document rules for the Security Design Document
+
+- Use the program's template sections when there is one; otherwise purpose and scope, system overview, security architecture (identity and access, logging and monitoring, data protection, network boundary, configuration and patching), control implementation summary by family, residual risks and open items.
+- Base every section on the architecture, the FDD/TDD and the SCTM, and cite the heading or SCTM cell it comes from.
+- Run `analyze_controls` so that controls marked Needs input or Gap are listed as open items and not described as in place.
+- Save the draft with `save_draft_document` as Markdown and Word (`word: true`, with the program Word template from the Templates folder when there is one) and list its sources. The document stays a draft until the security assessor approves it.

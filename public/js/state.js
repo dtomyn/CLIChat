@@ -9,6 +9,7 @@ const S = {
   openSteps: new Set(), recipeTab: 'All', promptTab: '', agentTab: 'All',
   editing: null, // id of the user message being edited inline
   jumpTo: null, // { id, messageId }: a search result to scroll to once its chat is drawn
+  retired: {}, retiredNotice: [], // built-in agents Lumen no longer ships: old id -> { name, to } (intent 102)
 };
 // Agents are kept A to Z for the lists and pickers; `assistantOrder` keeps the server's order (built-ins first,
 // Lumen at the top, then the user's own) for the Agents page's "Original order".
@@ -17,27 +18,42 @@ function setAssistants(list) {
   S.assistants = [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
 }
 // Agent categories: the same names as the guided tasks, and the same list as lib/builtin-agents.js (test/agent-files.test.js checks).
-const AGENT_CATEGORIES = ['Analysis', 'Architecture', 'Azure DevOps', 'Budgets & Excel', 'Change & training', 'Data', 'Delivery lifecycle', 'Engineering', 'Everyday', 'Integration', 'Project plans', 'Projects', 'Quality engineering', 'Release', 'Security', 'Writing'];
+const AGENT_CATEGORIES = ['Architecture', 'Azure DevOps', 'Budgets & Excel', 'Change & training', 'Data', 'Delivery lifecycle', 'Engineering', 'Everyday', 'Integration', 'Project plans', 'Projects', 'Quality engineering', 'Release', 'Security'];
 const MY_AGENTS = 'My agents';
 // Agents that run in Microsoft Foundry cannot answer until the project address is set up.
 const isFoundryAgent = (a) => !!a?.foundry?.agent;
 const foundryReady = () => !!(S.providers || []).find((p) => p.id === 'foundry')?.available;
-// The agents a picker offers: Foundry agents only when Foundry is set up, or the agent is pinned or already in use.
-// `main` keeps today's A to Z order; `foundry` comes last, under its own heading.
+// Whether a chat with this agent goes to Microsoft Foundry: only once the project address is set. Until then its regular
+// twin answers on the engine used for other chats (the server's foundryConfigured in lib/server/chat.js).
+const runsInFoundry = (a) => {
+  if (!isFoundryAgent(a)) return false;
+  const p = (S.providers || []).find((x) => x.id === 'foundry');
+  return p ? !!(p.available || p.configured) : !!S.settings?.foundry?.endpoint; // the address in Settings until the engine check answers
+};
+// The agents a picker offers: Foundry agents only when Foundry is set up, even when pinned or already in use (plan 32;
+// a chat whose Contoso agent can't run is answered by its regular twin). `main` keeps today's A to Z order; `foundry`
+// comes last, under its own heading. The arguments are kept for the callers.
 function pickableAgents(currentId, pins = []) {
-  const shown = (a) => !isFoundryAgent(a) || foundryReady() || a.id === currentId || pins.includes(a.id);
-  return { main: S.assistants.filter((a) => !isFoundryAgent(a)), foundry: S.assistants.filter((a) => isFoundryAgent(a) && shown(a)) };
+  return { main: S.assistants.filter((a) => !isFoundryAgent(a)), foundry: foundryReady() ? S.assistants.filter(isFoundryAgent) : [] };
 }
-// <option>s for an agent <select>, with the Foundry agents last in their own group.
+// <option>s for an agent <select>, with the Foundry agents last in their own group. The agent in use is always there and
+// selected, so saving a form never changes it by itself: a retired id shows the agent that took over, a hidden Foundry
+// agent is listed on its own, and an id nobody knows (a deleted agent) keeps its place until another one is chosen.
 function agentOptionsHTML(currentId, pins = []) {
   // a local escape: importing esc from utils.js would make a circular import
   const e = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const opt = (a) => `<option value="${e(a.id)}" ${a.id === currentId ? 'selected' : ''}>${e(a.emoji)} ${e(a.name)}</option>`;
+  const cur = agentIdNow(currentId);
+  const opt = (a) => `<option value="${e(a.id)}" ${a.id === cur ? 'selected' : ''}>${e(a.emoji)} ${e(a.name)}</option>`;
   const { main, foundry } = pickableAgents(currentId, pins);
-  return main.map(opt).join('') + (foundry.length ? `<optgroup label="Microsoft Foundry">${foundry.map(opt).join('')}</optgroup>` : '');
+  const inUse = !cur || [...main, ...foundry].some((a) => a.id === cur) ? '' : opt(S.assistants.find((a) => a.id === cur) || { id: cur, emoji: '🗑️', name: 'Deleted agent' });
+  return inUse + main.map(opt).join('') + (foundry.length ? `<optgroup label="Microsoft Foundry">${foundry.map(opt).join('')}</optgroup>` : '');
 }
 const isLive = (conv) => !!conv && [...S.live.values()].some((l) => l.conv === conv);
-const assistantById = (id) => S.assistants.find((a) => a.id === id) || S.assistants[0] || { id: 'lumen', name: 'Lumen', emoji: '✨', color: 'violet' };
+// A retired built-in agent's id means the agent that took over its work (the server's lib/retired-agents.js resolves it the
+// same way); `retiredAgent` gives { name, to } for an id Lumen no longer ships, for the notes that say where it went.
+const retiredAgent = (id) => (!S.assistants.some((a) => a.id === id) && S.retired && Object.hasOwn(S.retired, id) ? S.retired[id] : null);
+const agentIdNow = (id) => retiredAgent(id)?.to || id;
+const assistantById = (id) => S.assistants.find((a) => a.id === id) || S.assistants.find((a) => a.id === retiredAgent(id)?.to) || S.assistants[0] || { id: 'lumen', name: 'Lumen', emoji: '✨', color: 'violet' };
 const enginesKnown = () => Array.isArray(S.providers);
 const provider = () => !S.providers ? undefined : S.providers.find((p) => p.id === S.settings.providerId && !p.agentOnly) || S.providers.find((p) => !p.agentOnly) || S.providers[0];
 const ACCESS = {
@@ -81,4 +97,4 @@ function savedTo(file, conv = S.current) {
 const COLORS = ['violet', 'teal', 'amber', 'rose', 'blue', 'green', 'slate'];
 const EMOJIS = ['✨', '🧭', '📋', '🪶', '📊', '🧠', '🚀', '🎯', '💡', '🛠️', '📈', '🧾', '🗂️', '🤝', '🔍', '🧪', '📣', '🏗️', '💬', '🌱', '⚖️', '🗓️', '🦉', '🎨'];
 
-export { AGENT_CATEGORIES, MY_AGENTS, agentOptionsHTML, foundryReady, isFoundryAgent, pickableAgents, ACCESS, COLORS, accessDesc, webOn, EMOJIS, S, assistantById, chatFolders, folderOf, enginesKnown, isLive, pillFolders, provider, savedTo, setAssistants };
+export { AGENT_CATEGORIES, MY_AGENTS, agentIdNow, agentOptionsHTML, foundryReady, runsInFoundry, isFoundryAgent, pickableAgents, ACCESS, COLORS, accessDesc, webOn, EMOJIS, S, assistantById, chatFolders, folderOf, enginesKnown, isLive, pillFolders, provider, retiredAgent, savedTo, setAssistants };

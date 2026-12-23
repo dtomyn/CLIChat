@@ -53,6 +53,7 @@
         "as": "list",
         "field": "architecture"
       }
-    ]
+    ],
+    "fallback": "security-documentation"
   }
 }

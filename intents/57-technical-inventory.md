@@ -6,7 +6,7 @@ As an architect or inventory owner, I want proposed additions, changes and retir
 approve them row by row instead of hunting for changes myself.
 
 ## Where
-- Agent **Inventory Keeper** 🗃️.
+- Agent **Architecture Advisor** 🏛️ (starter "Update the technical inventory from the git log").
 - Prompt **Update technical inventory** (category **Architecture**).
 
 ## Inputs & controls
@@ -73,6 +73,7 @@ approve them row by row instead of hunting for changes myself.
 ## Source
 - `tools/governance.js` (`diffInventory`, `readInventory`, `readChangeItems`, `parseGitLog`, `componentOfPath`,
   `extractNames`).
-- `tools/office-mcp.js` (tool `propose_inventory_updates`); `skills/architecture/SKILL.md`.
-- `agents/<id>.json` (agent **Inventory Keeper**); `defaults/recipes.json` (prompt **Update technical inventory**).
+- `tools/office-mcp.js` (tool `propose_inventory_updates`); `skills/architecture/SKILL.md`
+  (**propose_inventory_updates rules**).
+- `agents/architecture-reviewer.json` (agent **Architecture Advisor**); `defaults/recipes.json` (prompt **Update technical inventory**).
 - `samples/aidlc/Architecture/Technical Inventory.xlsx`, `samples/aidlc/Architecture/Delivery changes - git log.txt`.

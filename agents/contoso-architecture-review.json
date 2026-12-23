@@ -33,6 +33,7 @@
         "field": "artifacts",
         "b64Key": "text_b64"
       }
-    ]
+    ],
+    "fallback": "architecture-reviewer"
   }
 }

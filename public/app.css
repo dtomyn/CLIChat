@@ -197,6 +197,12 @@ kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--b
 .lab-meta .status-tag.shared-tag { font-size: 10.5px; padding: 1px 6px; vertical-align: middle; }
 .help.team-new { display: flex; align-items: center; gap: 6px; margin: -6px 0 12px; }
 .help.team-new svg { width: 14px; height: 14px; }
+/* A built-in agent Lumen retired, whose changed copy was kept (intent 102). */
+.help.retired-notice { display: flex; align-items: flex-start; gap: 8px; margin: -6px 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.help.retired-notice svg { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 3px; }
+.help.retired-notice > div { flex: 1; }
+.help.retired-notice p { margin: 0; }
+.help.retired-notice p + p { margin-top: 4px; }
 .help.draft-note { color: var(--text); font-weight: 600; margin-bottom: 8px; }
 .help.draft-note[hidden] { display: none; }
 .team-status .help { margin: 6px 0 0; }
@@ -1170,7 +1176,6 @@ body { font-size: 14.5px; }
 /* The web is off for a chat: a small mark on the access pill and a line under the message box. */
 .pill .no-web { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--amber, #b7791f) 18%, transparent); color: inherit; margin-left: 2px; }
 .composer-hint .web-note { margin-left: 8px; font-weight: 600; }
-.foundry-note { margin: -8px 0 16px; }
 
 /* Find (public/js/find.js): the sidebar button beside New chat, and the dialog that Ctrl+K opens */
 .sidebar-actions { display: flex; gap: 6px; }

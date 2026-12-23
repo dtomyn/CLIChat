@@ -24,6 +24,7 @@ async function boot() {
   // ask its version) and the other lists load behind it, so a slow one never leaves the page blank.
   const [status, assistants, convs] = await Promise.all([api('/api/status?fast=1'), api('/api/assistants'), api('/api/conversations')]);
   S.settings = status.settings; S.providers = Array.isArray(status.providers) ? status.providers : null; setAssistants(assistants); S.convs = convs; S.osUser = status.user; S.limits = status.limits || {};
+  S.retired = status.retiredAgents || {}; S.retiredNotice = Array.isArray(status.retiredNotice) ? status.retiredNotice : [];
   applyTheme(S.settings.theme);
   if (innerWidth <= 860) $('#app').classList.add('collapsed'); // the chats panel overlays the page on small screens
   renderUser();

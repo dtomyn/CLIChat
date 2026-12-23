@@ -12,7 +12,7 @@ test('Samples page installs a pack and marks it as the current one', async ({ pa
 
   await page.locator('[data-install-demo="data"]').click();
   await expect(page.locator('.demo-banner.active b')).toHaveText("You're in the Permit Applications data sample", { timeout: 15_000 });
-  await expect(page.locator('.greeting h1')).toHaveText('Data Profiler');
+  await expect(page.locator('.greeting h1')).toHaveText('Data Engineer');
   await expect(page.locator('.sample-hint')).toHaveCount(0);
 
   await page.locator('.nav-item[data-nav="samples"]').click();

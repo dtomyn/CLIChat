@@ -32,6 +32,7 @@
         "as": "object",
         "field": "plan"
       }
-    ]
+    ],
+    "fallback": "schedule-analyst"
   }
 }

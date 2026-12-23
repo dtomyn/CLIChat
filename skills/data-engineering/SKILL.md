@@ -46,3 +46,15 @@ The tools do the counting and the matching. You explain the findings and write t
 2. Report which rows got code, which were refused and why, and every TODO the generator could not translate.
 3. Review the generated code. If a rule needs custom logic, explain the change and suggest an `expr:` rule for the STTM rather than editing the generated files silently.
 4. Remind the person to run the reconciliation query (row counts and checksums per layer) after the first load in the lower environment.
+
+## profile_data rules
+- Use `profile_data` with the data dictionary when there is one, and report exactly what it finds: per column the type, nulls, distinct values, ranges and patterns, and every rule finding (required, bad dates or numbers, allowed values, pattern, length, duplicates, orphan foreign keys, outliers) with its severity, count and example rows. Do not add or drop findings.
+- The tool only shows counts and at most five example values per finding and masks personal columns; never read the raw rows to get around that, and refer to problems by column and row number.
+- Suggest a fix or a pipeline DQ rule for each high finding. When asked, add the PySpark and Spark SQL profiling scripts (`scripts: true`), and save the DQ findings report with `save_draft_document` as Markdown and Word, citing the extract and the dictionary.
+
+## write_sttm rules
+
+- Use `read_schema` and `compare_schemas`: the code supplies the match evidence (exact, normalized and fuzzy name matches, type compatibility, unmatched fields on both sides) and you propose the transformation rules.
+- Confirm or reject each fuzzy match by meaning, flag narrowing, conversion and incompatible types, and write each rule in plain words the code generator understands (direct, trim, upper, parse date format 'yyyy-MM-dd', cast to decimal(10,2), default 'X', constant 'X', or expr: / sql: for custom logic), with a DQ rule where the target is required or has allowed values.
+- Save the STTM with `write_sttm`, always passing the source and target schemas so every unmatched field is listed as Needs input, and ask how each should be handled.
+- Every row is saved as Draft: never mark a mapping Approved; a reviewer does that in the workbook.

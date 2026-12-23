@@ -24,17 +24,23 @@ function pageMayFocus() {
   return !(redrawn && a && a !== document.body && !$('#view').contains(a));
 }
 
+let drawn = null; // the address of the page on screen
 function route(opts) {
+  // The address has just changed and its hashchange event is on its way: that opens the new page, so don't draw it twice.
+  if (opts?.redraw === true && drawn !== null && location.hash !== drawn) return;
+  drawn = location.hash;
   redrawn = opts?.redraw === true; // the hashchange event is passed in when the address changes
   const h = location.hash.replace(/^#\/?/, '');
-  $('#view').onclick = null; $('#view').onchange = null; $('#view').onkeydown = null;
+  // A redraw keeps the page's handlers until the page sets them again: some pages ask the server first, and what is on
+  // screen meanwhile must still answer a click.
+  if (!redrawn) { $('#view').onclick = null; $('#view').onchange = null; $('#view').onkeydown = null; }
   closeMenu();
   if (h.startsWith('c/')) return openConversation(h.slice(2));
   if (h.startsWith('run/')) { S.current = null; return renderRun(h.slice(4)); }
   S.current = null;
   if (h === 'runs') return renderRuns();
   if (h === 'assistants' || h === 'agents') return renderAssistantsPage();
-  if (h === 'prompts') return renderPromptsPage();
+  if (h === 'prompts') return renderPromptsPage({ redraw: redrawn });
   if (h === 'recipes' || h === 'tasks') return renderRecipesPage();
   if (h === 'insights') return renderInsightsPage();
   if (h === 'map') return renderMapPage();

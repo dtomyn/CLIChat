@@ -6,7 +6,7 @@ go-live a hypercare trend against the exit criteria with a draft closure report,
 and the hypercare exit decision rests on the defect data.
 
 ## Where
-- Agents **Runbook Writer** 📗 and **Hypercare Analyst** 📉.
+- Agent **Runbook & Hypercare** 📗.
 - Prompts in the **Release** category: **Draft the runbook**, **Hypercare closure report**.
 
 ## Inputs & controls
@@ -86,7 +86,7 @@ and the hypercare exit decision rests on the defect data.
 - `tools/release.js` (`hypercareTrends`, `parseCriterion`, `DEFAULT_EXIT`); `tools/tests.js` (`readDefects`,
   `analyzeDefects`); `tools/change.js` (`saveDraft`); `tools/md-export.js` (`toDocx`).
 - `tools/office-mcp.js` (tools `hypercare_trends`, `analyze_defects`, `save_draft_document`).
-- `skills/release-cutover/SKILL.md`.
-- `agents/<id>.json` (agents **Runbook Writer**, **Hypercare Analyst**).
+- `skills/release-cutover/SKILL.md` (**save_draft_document rules for runbooks**, **hypercare_trends rules**).
+- `agents/runbook-writer.json` (agent **Runbook & Hypercare**).
 - `defaults/recipes.json` (prompts **Draft the runbook**, **Hypercare closure report**).
 - `samples/aidlc/Templates/Runbook Template.dotx`; `demo/Hypercare Defects - 1 Feb 2027.xlsx`.

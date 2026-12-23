@@ -32,6 +32,7 @@
         "as": "object",
         "field": "current"
       }
-    ]
+    ],
+    "fallback": "schedule-analyst"
   }
 }

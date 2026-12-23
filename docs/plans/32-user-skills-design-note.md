@@ -65,7 +65,7 @@ The AI asks, Lumen's server decides and runs. The tool server never runs anythin
   - Every other extension is refused, `.bat`, `.cmd`, `.sh` and `.exe` included.
   - Always `spawn` with an argument array, never `shell`.
 - **Environment:** an allow-list, not containment.
-  - Passed: `PATH`, `PATHEXT`, `SystemRoot`, `SystemDrive`, `windir`, `ComSpec`, `TEMP`, `TMP`, `USERPROFILE`, `USERNAME`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `ProgramFiles`, `ProgramFiles(x86)`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `OS`, `LANG`, and `HOME` on other systems.
+  - Passed: `PATH`, `PATHEXT`, `SystemRoot`, `SystemDrive`, `windir`, `ComSpec`, `TEMP`, `TMP`, `USERPROFILE`, `USERNAME`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `ProgramFiles`, `ProgramFiles(x86)`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `OS`, `LANG`, `PSModuleAnalysisCachePath` (where Windows PowerShell keeps its list of commands), and `HOME` on other systems.
   - Added: `LUMEN_SKILL_DIR` (the temp copy), `LUMEN_WORKSPACE` (the chat's project folder) and `LUMEN_SCRIPT_ARGS_JSON`.
   - Not passed: the Azure DevOps key and every other variable.
   - `windowsPowerShellEnv(env)` already takes a base, so it needs no change. The PowerShell launch check in `test/windows-powershell.test.js` is widened to `windowsPowerShellEnv\([^)]*\)`.

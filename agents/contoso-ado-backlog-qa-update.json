@@ -27,6 +27,7 @@
         "as": "json",
         "field": "ado_snapshot"
       }
-    ]
+    ],
+    "fallback": "backlog-helper"
   }
 }

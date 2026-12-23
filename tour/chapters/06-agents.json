@@ -21,10 +21,10 @@
       "action": null
     },
     {
-      "target": "[data-edit-assistant=\"requirements-coach\"]",
-      "text": "On the Requirements Coach, click Customize.",
+      "target": "[data-edit-assistant=\"requirements-refiner\"]",
+      "text": "On the Requirements Refiner, click Customize.",
       "why": "Any agent can be shaped to how your team works: its description, instructions and starter prompts.",
-      "action": { "click": "[data-edit-assistant=\"requirements-coach\"]" },
+      "action": { "click": "[data-edit-assistant=\"requirements-refiner\"]" },
       "until": { "visible": "#fSkills" }
     },
     {
@@ -37,9 +37,9 @@
       "target": "#fTagline",
       "text": "We've updated the description for you. Click Next.",
       "why": "The preview on the right shows how the agent will look to your team.",
-      "action": { "fill": "#fTagline", "value": "User stories, acceptance criteria and process maps for the CRM rollout" },
+      "action": { "fill": "#fTagline", "value": "Testable requirements and open questions for the CRM rollout" },
       "until": { "text": { "selector": "#previewPane .tagline", "contains": "for the CRM rollout" } },
-      "suggested": { "#fTagline": "User stories, acceptance criteria and process maps for the CRM rollout" }
+      "suggested": { "#fTagline": "Testable requirements and open questions for the CRM rollout" }
     },
     {
       "target": ".modal-foot .btn.grad",
@@ -47,13 +47,13 @@
       "why": "Lumen keeps your version of the agent and uses it in every new chat.",
       "action": { "click": ".modal-foot .btn.grad" },
       "until": { "hidden": "#fSkills" },
-      "suggested": { "#fTagline": "User stories, acceptance criteria and process maps for the CRM rollout" }
+      "suggested": { "#fTagline": "Testable requirements and open questions for the CRM rollout" }
     },
     {
-      "target": "[data-assistant-menu=\"requirements-coach\"]",
-      "text": "Click the ⋯ button on the Requirements Coach.",
+      "target": "[data-assistant-menu=\"requirements-refiner\"]",
+      "text": "Click the ⋯ button on the Requirements Refiner.",
       "why": "More options for each agent live here, including Restore original, which puts a built-in agent you changed back as it ships.",
-      "action": { "click": "[data-assistant-menu=\"requirements-coach\"]" },
+      "action": { "click": "[data-assistant-menu=\"requirements-refiner\"]" },
       "until": { "visible": ".menu .menu-item[data-id=\"export-m365\"]" }
     },
     {

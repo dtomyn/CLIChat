@@ -33,6 +33,7 @@
         "field": "plan_b64",
         "nameField": "filename"
       }
-    ]
+    ],
+    "fallback": "project-partner"
   }
 }

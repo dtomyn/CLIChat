@@ -1,7 +1,7 @@
 {
   "id": "02-chat-and-stream",
   "title": "Chat and watch the answer stream",
-  "blurb": "Ask the Requirements Coach for user stories, watch the reply arrive, then find it again by a word inside it.",
+  "blurb": "Ask Lumen for user stories, watch the reply arrive, then find it again by a word inside it.",
   "minutes": 4,
   "setup": { "demo": "crm", "onboarded": true, "access": "read", "ado": false, "copy": [], "history": false },
   "start": "#/",
@@ -15,17 +15,17 @@
       "until": { "hash": "#/assistants" }
     },
     {
-      "target": "[data-chat-with=\"requirements-coach\"]",
-      "text": "Find the Requirements Coach and click Start chat.",
-      "why": "The Requirements Coach writes user stories with Given/When/Then acceptance criteria, like a senior business analyst would.",
-      "action": { "click": "[data-chat-with=\"requirements-coach\"]" },
-      "until": { "visible": "[data-qp=\"starter:requirements-coach:0\"]" }
+      "target": "[data-chat-with=\"lumen\"]",
+      "text": "Find Lumen, the everyday helper, and click Start chat.",
+      "why": "Lumen handles everyday work like this. The other agents follow a particular job from start to finish.",
+      "action": { "click": "[data-chat-with=\"lumen\"]" },
+      "until": { "visible": "#input" }
     },
     {
-      "target": "[data-qp=\"starter:requirements-coach:0\"]",
-      "text": "Click the suggestion \"Write user stories for a self-service password reset\".",
-      "why": "Suggestions show what an agent is good at. They go into the message box, so you can change them before sending.",
-      "action": { "click": "[data-qp=\"starter:requirements-coach:0\"]" },
+      "target": "#input",
+      "text": "We've typed a request for you: user stories for a self-service password reset. Click Next.",
+      "why": "Ask the way you would ask a colleague. The Prompts page has ready-made requests like this one.",
+      "action": { "fill": "#input", "value": "Write user stories for a self-service password reset" },
       "until": { "visible": "#sendBtn.go" }
     },
     {

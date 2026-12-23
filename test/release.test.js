@@ -155,7 +155,7 @@ test('release agents, prompts and skill are wired up', () => {
   assert.ok(skill);
   const { TOOLS } = require('../tools/office-mcp');
   for (const t of [...skill.readTools, ...skill.writeTools]) assert.ok(TOOLS.some((x) => x.name === t), `${t} exists`);
-  for (const [id, emoji] of [['release-readiness', '🚦'], ['runbook-writer', '📗'], ['cutover-coordinator', '⏱️'], ['hypercare-analyst', '📉']]) {
+  for (const [id, emoji] of [['release-readiness', '🚦'], ['runbook-writer', '📗']]) {
     const a = assistants.find((x) => x.id === id);
     assert.ok(a, id);
     assert.equal(a.emoji, emoji);
@@ -176,8 +176,9 @@ test('the runbook is saved as Word in the program runbook template', async () =>
   assert.ok(field && field.optional && /\.dotx/.test(field.accept), 'optional Word template field');
   assert.match(recipe.template, /word: true and the Word template \{\{template\}\}/);
   assert.match(recipe.template, /Templates\/Runbook Template\.dotx/);
-  const writer = require('../lib/builtin-agents').all().find((a) => a.id === 'runbook-writer');
-  assert.match(writer.instructions, /Runbook Template\.dotx/);
+  // The runbook rules live in the skill, so every agent with it uses the template (plan 32).
+  const skill = require('../lib/skills').all().find((s) => s.id === 'release-cutover');
+  assert.match(skill.body, /## save_draft_document rules for runbooks[\s\S]*Runbook Template\.dotx/);
 
   const JSZip = require('jszip');
   const template = path.join(__dirname, '..', 'samples', 'aidlc', 'Templates', 'Runbook Template.dotx');

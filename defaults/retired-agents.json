@@ -1,0 +1,93 @@
+{
+  "writing-polisher": {
+    "to": "lumen",
+    "since": "2026-12-20",
+    "kind": "prompt",
+    "name": "Writing Polisher",
+    "category": "Writing"
+  },
+  "requirements-coach": {
+    "to": "requirements-refiner",
+    "since": "2026-12-20",
+    "kind": "prompt",
+    "name": "Requirements Coach",
+    "category": "Analysis"
+  },
+  "data-explorer": {
+    "to": "lumen",
+    "since": "2026-12-20",
+    "kind": "prompt",
+    "name": "Data Explorer",
+    "category": "Data"
+  },
+  "cutover-coordinator": {
+    "to": "release-readiness",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Cutover Coordinator",
+    "category": "Release"
+  },
+  "hypercare-analyst": {
+    "to": "runbook-writer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Hypercare Analyst",
+    "category": "Release"
+  },
+  "security-documentation": {
+    "to": "security-control-mapper",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Security Documentation",
+    "category": "Security"
+  },
+  "cae-evidence": {
+    "to": "security-control-mapper",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "CAE Evidence",
+    "category": "Security"
+  },
+  "data-profiler": {
+    "to": "data-engineer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Data Profiler",
+    "category": "Data"
+  },
+  "mapping-analyst": {
+    "to": "data-engineer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Mapping Analyst",
+    "category": "Data"
+  },
+  "api-designer": {
+    "to": "interface-designer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "API Designer",
+    "category": "Integration"
+  },
+  "adr-advisor": {
+    "to": "architecture-reviewer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "ADR & Reuse Advisor",
+    "category": "Architecture"
+  },
+  "inventory-keeper": {
+    "to": "architecture-reviewer",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Inventory Keeper",
+    "category": "Architecture"
+  },
+  "ask-the-plan": {
+    "to": "schedule-analyst",
+    "since": "2026-12-20",
+    "kind": "merged",
+    "name": "Ask the Plan",
+    "category": "Project plans"
+  }
+}

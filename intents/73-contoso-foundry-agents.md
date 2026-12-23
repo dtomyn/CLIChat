@@ -9,9 +9,9 @@ with its sources, and approve the agent's pauses, without having to know how the
 ## Where
 - **Agents** page: 23 agents whose cards show a **Microsoft Foundry** tag (files `agents/contoso-*.json`, order 600+).
   They appear for existing installs too (built-ins added in newer versions are picked up automatically). Until the
-  Foundry project address is set up they are kept out of **All**, the category tabs, the sidebar default and the agent
-  pickers; they are always listed on the **Microsoft Foundry** tab, which says where to add the address
-  ([76](76-agent-catalogue.md)).
+  Foundry project address is set up they are hidden everywhere: no **Microsoft Foundry** tab, no card on any tab or in
+  search, nothing in the sidebar (pinned or recently used included) or in any agent picker or Find
+  ([76](76-agent-catalogue.md)). The way in is **Settings → Microsoft Foundry project**.
 - A new chat with one of them shows the agent's **📎 what to attach** hint under its name.
 - **Settings → Microsoft Foundry project (for the Contoso agents)**: the project address, with a Ready / Not set up tag.
 - **Approve cards** under a reply when an agent pauses for a decision (title from the agent, "Microsoft Foundry ·
@@ -23,9 +23,12 @@ with its sources, and approve the agent's pauses, without having to know how the
 | **Microsoft Foundry project** (Settings) | `https://<name>.services.ai.azure.com/api/projects/<project>`. Anything else is refused with a plain message. |
 | **Attach** files | Mapped into the agent's request by the agent file's `foundry.inputs` rules (by file name). Files an agent doesn't use are listed as "Not sent to the agent". |
 | **Message** | Sent as the agent's `message`. A message that is a JSON object is sent as-is (demo prompts, power users). |
-| **Approve** / **Reject** (card) | Records the decision, then sends it to the agent as the next turn ("Approved: …" / "Rejected: …"). |
+| **Approve** / **Reject** (card) | Records the decision, then sends it to the agent as the next turn ("Approved: …" / "Rejected: …"). While the project address is not set up it only says to add it in Settings; the card keeps waiting. |
 
 ## Behaviour (as implemented)
+- **Before Foundry is set up**, an old chat, workflow stage or scheduled run with a Contoso agent is answered by the
+  agent's regular twin (`foundry.fallback`, for example Schedule Analyst for Schedule Variance) on the chat's normal
+  engine, and the reply says so; the chat keeps its Contoso agent ([102](102-retired-agents.md)).
 - Agents with a `foundry` section always run on the **Microsoft Foundry** engine ([providers/foundry-agents.js](../providers/foundry-agents.js)),
   whatever engine is set for other chats. The engine is hidden from the engine picker (`agentOnly`) and can't be saved
   as the default engine.

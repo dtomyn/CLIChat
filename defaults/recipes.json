@@ -231,9 +231,9 @@
     "id": "user-stories",
     "name": "Write user stories",
     "emoji": "🧩",
-    "category": "Analysis",
+    "category": "Delivery lifecycle",
     "description": "Turn a feature idea into user stories with acceptance criteria.",
-    "assistantId": "requirements-coach",
+    "assistantId": "lumen",
     "builtin": true,
     "fields": [
       {
@@ -331,9 +331,9 @@
     "id": "draft-email",
     "name": "Draft an email",
     "emoji": "✉️",
-    "category": "Writing",
+    "category": "Everyday",
     "description": "Describe what you need to say — get a polished email.",
-    "assistantId": "writing-polisher",
+    "assistantId": "lumen",
     "builtin": true,
     "fields": [
       {
@@ -439,7 +439,7 @@
     "id": "save-as-doc",
     "name": "Create a document",
     "emoji": "🗂️",
-    "category": "Writing",
+    "category": "Everyday",
     "description": "Have Lumen write a file into your project folder.",
     "assistantId": "lumen",
     "builtin": true,
@@ -1420,7 +1420,7 @@
     "emoji": "⏱️",
     "category": "Release",
     "description": "A short status update from the cutover run-sheet: late steps, critical path, next steps and the projected finish. Repeat it every 30 minutes during the window.",
-    "assistantId": "cutover-coordinator",
+    "assistantId": "release-readiness",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1444,7 +1444,7 @@
     "emoji": "📉",
     "category": "Release",
     "description": "Hypercare defect trends against the exit criteria, and a draft closure report with a recommendation.",
-    "assistantId": "hypercare-analyst",
+    "assistantId": "runbook-writer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1511,7 +1511,7 @@
     "emoji": "🧭",
     "category": "Architecture",
     "description": "Draft an architecture decision record (MADR layout, status Proposed) from a decision discussion, numbered after the existing ADRs.",
-    "assistantId": "adr-advisor",
+    "assistantId": "architecture-reviewer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1540,7 +1540,7 @@
     "emoji": "♻️",
     "category": "Architecture",
     "description": "Check the reusable-asset register before building something new: fit, gaps, effort and a recommendation.",
-    "assistantId": "adr-advisor",
+    "assistantId": "architecture-reviewer",
     "builtin": true,
     "access": "read",
     "fields": [
@@ -1605,7 +1605,7 @@
     "emoji": "🗃️",
     "category": "Architecture",
     "description": "Propose additions, changes and retirements to the technical inventory from delivery changes, for the owner to approve.",
-    "assistantId": "inventory-keeper",
+    "assistantId": "architecture-reviewer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1675,7 +1675,7 @@
     "emoji": "📘",
     "category": "Security",
     "description": "Draft the Security Design Document from the architecture, the TDD and the SCTM, saved as Markdown and Word in the program template.",
-    "assistantId": "security-documentation",
+    "assistantId": "security-control-mapper",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1707,7 +1707,7 @@
     "emoji": "🗂️",
     "category": "Security",
     "description": "Check the evidence folder against the SCTM: evidence found per control, missing, stale and orphan files, and a remediation list to import into Azure DevOps.",
-    "assistantId": "cae-evidence",
+    "assistantId": "security-control-mapper",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1743,7 +1743,7 @@
     "emoji": "📊",
     "category": "Data",
     "description": "Profile a CSV or Excel extract against the data dictionary: types, nulls, patterns, outliers and rule breaks with example rows, saved as a DQ findings report with scripts to re-run in Fabric.",
-    "assistantId": "data-profiler",
+    "assistantId": "data-engineer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1769,7 +1769,7 @@
     "emoji": "🔀",
     "category": "Data",
     "description": "Reconcile a source schema with a target or canonical model: matched fields with type checks, fuzzy matches to confirm, and unmatched fields on both sides.",
-    "assistantId": "mapping-analyst",
+    "assistantId": "data-engineer",
     "builtin": true,
     "access": "read",
     "fields": [
@@ -1800,7 +1800,7 @@
     "emoji": "🗺️",
     "category": "Data",
     "description": "Draft the source-to-target mapping workbook from the schema comparison, with transformation and DQ rules, unmatched fields marked Needs input and every row left as Draft for review.",
-    "assistantId": "mapping-analyst",
+    "assistantId": "data-engineer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1892,7 +1892,7 @@
     "emoji": "🧾",
     "category": "Integration",
     "description": "Turn approved requirements and interface schemas into an OpenAPI 3.0 spec that passes the program API standards, with x-traces-to on every operation.",
-    "assistantId": "api-designer",
+    "assistantId": "interface-designer",
     "builtin": true,
     "access": "edit",
     "fields": [
@@ -1929,7 +1929,7 @@
     "emoji": "🔍",
     "category": "Integration",
     "description": "Check an OpenAPI spec for broken references, missing responses and schemas, and the program API standards, with the JSON path and line of each finding.",
-    "assistantId": "api-designer",
+    "assistantId": "interface-designer",
     "builtin": true,
     "access": "read",
     "fields": [
@@ -1955,7 +1955,7 @@
     "emoji": "🏗️",
     "category": "Integration",
     "description": "From a spec with no errors, generate a static mock (example responses) and controller stubs, DTOs and contract tests in the stack the Solution Blueprint names.",
-    "assistantId": "api-designer",
+    "assistantId": "interface-designer",
     "builtin": true,
     "access": "edit",
     "fields": [

@@ -43,7 +43,10 @@ function renderHome() {
   bindComposer(root);
   bindPromptTabs(root, a.id);
   root.firstElementChild.addEventListener('click', homeClicks);
-  setTimeout(() => { if (pageMayFocus()) $('#input')?.focus(); }, 50);
+  // Not when something else was focused in the meantime: a key pressed there must not land in the message box.
+  // Whether the box may take it is settled now, so a redraw in the next moment does not undo opening the page.
+  const at = document.activeElement, may = pageMayFocus();
+  setTimeout(() => { const a = document.activeElement; if (may && !$('#modalRoot').children.length && (a === at || a === document.body)) $('#input')?.focus(); }, 50);
 }
 
 // Sample packs: one list drives the Samples page (rail) and the "You're in the …" banner on the home screen.
@@ -56,7 +59,7 @@ const SAMPLE_PACKS = [
     summary: 'Program documents (BRD, design, Ways of Working) and a traceability workbook for the requirements, design, story and traceability agents.',
     inside: 'Synthetic program documents (PID, BRD, Solution Blueprint, Ways of Working, data model) and a traceability workbook. Try one:',
     prompts: [['aidlc-knowledge-inventory', '📚 Knowledge inventory'], ['aidlc-refine-requirements', '🔬 Refine requirements'], ['aidlc-trace-check', '🔗 Traceability check'], ['aidlc-change-impact', '🌊 Change impact']] },
-  { id: 'data', emoji: '📊', name: 'Data sample', title: 'Permit Applications data sample', agent: 'data-profiler',
+  { id: 'data', emoji: '📊', name: 'Data sample', title: 'Permit Applications data sample', agent: 'data-engineer',
     summary: 'A source extract, schemas and a data dictionary for profiling, mapping and pipeline code.',
     inside: 'A synthetic source extract with seeded data quality problems, the source tables, a Silver canonical model, a Gold model and a data dictionary. Try them in order:',
     prompts: [['data-profile', '📊 Profile a dataset'], ['data-compare-schemas', '🔀 Compare schemas'], ['data-draft-sttm', '🗺️ Draft the STTM'], ['data-generate-code', '🧱 Generate pipeline code']] },

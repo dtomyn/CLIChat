@@ -6,7 +6,7 @@ notebook, draft the cutover and rollback run-sheet, and get a short status updat
 weekend, so that the go/no-go call and the bridge updates rest on evidence rather than opinion.
 
 ## Where
-- Agents **Release Readiness** 🚦 (checklists and readiness) and **Cutover Coordinator** ⏱️ (live status).
+- Agent **Release Manager** 🚦 (checklists, readiness and live cutover status).
 - Prompts in the **Release** category: **Readiness check**, **Generate cutover checklist**, **Cutover status update**.
 - **Repeat** on a prompt › **Every few minutes, between two times** to run the status update through the cutover window
   (see [18](18-schedule-prompts.md)).
@@ -124,8 +124,8 @@ weekend, so that the go/no-go call and the bridge updates rest on evidence rathe
 ## Source
 - `tools/release.js` (`readinessCheck`, `cutoverStatus`, `renderCutover`, `readSheet`, `wall`).
 - `tools/office-mcp.js` (tools `check_readiness`, `cutover_status`).
-- `skills/release-cutover/SKILL.md`.
-- `agents/<id>.json` (agents **Release Readiness**, **Cutover Coordinator**).
+- `skills/release-cutover/SKILL.md` (**cutover_status rules**).
+- `agents/release-readiness.json` (agent **Release Manager**).
 - `defaults/recipes.json` (prompts **Readiness check**, **Generate cutover checklist**, **Cutover status update**).
 - `lib/scheduler.js` (`intervalWindow`, `inWindow`, `nextDue`); `public/js/prompts.js` (`openScheduleForm`, schedule list).
 - `lib/tool-labels.js`.

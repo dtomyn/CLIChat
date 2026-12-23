@@ -87,7 +87,7 @@ test('a valid agent file is listed with a team- id, marked shared, without its o
 });
 
 test('the id comes from the file name, so a file can never take a built-in id or one of mine', async () => {
-  const dir = library({ 'agents/lumen.json': { ...AGENT, id: 'lumen' }, 'tasks/t1.json': { id: 'requirements-coach', name: 'Mine', template: 'Do {{x}}', fields: [{ key: 'x', label: 'X' }] }, 'prompts/p1.json': { id: 'p', text: 'Summarize [file]' } });
+  const dir = library({ 'agents/lumen.json': { ...AGENT, id: 'lumen' }, 'tasks/t1.json': { id: 'requirements-refiner', name: 'Mine', template: 'Do {{x}}', fields: [{ key: 'x', label: 'X' }] }, 'prompts/p1.json': { id: 'p', text: 'Summarize [file]' } });
   const r = await team.read(dir);
   assert.deepEqual(r.items.assistants.map((x) => x.id), ['team-lumen']);
   assert.deepEqual(r.items.recipes.map((x) => x.id), ['team-t1']);
@@ -124,14 +124,14 @@ test('a guided task keeps only well-formed questions, and names a shared agent w
   const dir = library({
     'agents/helper-1.json': AGENT,
     'tasks/t.json': { name: 'Weekly', template: 'Report on {{topic}}', assistantId: 'helper-1', access: 'edit', fields: [{ key: 'topic', label: 'Topic', type: 'select', options: ['A', 'B'] }, { key: 'bad key"><img>', label: 'x' }, 'nope'] },
-    'tasks/u.json': { name: 'Own agent', template: 'x', assistantId: 'requirements-coach' },
+    'tasks/u.json': { name: 'Own agent', template: 'x', assistantId: 'requirements-refiner' },
   });
   const r = await team.read(dir);
   const t = r.items.recipes.find((x) => x.id === 'team-t');
   assert.equal(t.assistantId, 'team-helper-1');
   assert.equal('access' in t, false, 'a shared task never raises file access either');
   assert.deepEqual(t.fields, [{ key: 'topic', label: 'Topic', type: 'select', options: ['A', 'B'] }]);
-  assert.equal(r.items.recipes.find((x) => x.id === 'team-u').assistantId, 'requirements-coach', 'an agent this install has is kept');
+  assert.equal(r.items.recipes.find((x) => x.id === 'team-u').assistantId, 'requirements-refiner', 'an agent this install has is kept');
 });
 
 test('a file reached through a link that leads outside the folder is not read', async (t) => {

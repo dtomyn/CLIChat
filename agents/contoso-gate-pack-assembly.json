@@ -35,6 +35,7 @@
         "field": "artifacts",
         "textKey": "content"
       }
-    ]
+    ],
+    "fallback": "gate-pack-assembler"
   }
 }

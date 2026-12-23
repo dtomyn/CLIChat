@@ -36,7 +36,9 @@ find the same files later.
   (which could open behind the browser). With no path it lists the existing drive letters (`/` elsewhere). Folders
   starting with `.` or `$`, `node_modules` and `System Volume Information` are hidden; names sort case-insensitively.
   A missing folder gives "That folder doesn't exist."; an unreadable one "Lumen isn't allowed to open that folder.".
-  If the start folder can't be opened, the picker falls back to the drive list. Each listing says whether the open
+  Only the last folder asked for is shown: one that answers late never replaces a path typed or opened since, and
+  **Use this folder** waits for a folder that is still opening. If the start folder can't be opened, the picker falls
+  back to the drive list. Each listing says whether the open
   folder is a whole drive or share (`drive`, from `isDriveRoot`); the picker then refuses it ("Choose a folder, not a
   whole drive.") unless the caller allows one (`allowDrive`: only **Save packs here** for the engineering skill packs,
   which writes files into a code repository and gives the AI nothing, [21](21-use-in-vscode.md)).

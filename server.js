@@ -23,6 +23,7 @@ const { runTurn, running, markInterrupted } = require('./lib/server/chat');
 const { openPath } = require('./lib/server/folders');
 const changes = require('./lib/server/changes');
 const builtinUpdates = require('./lib/builtin-updates');
+const retiredAgents = require('./lib/retired-agents');
 const teamLibrary = require('./lib/team-library');
 
 const PORT = process.env.PORT === undefined ? 4317 : Number(process.env.PORT);
@@ -125,6 +126,9 @@ try {
   const { updated } = builtinUpdates.sync(store);
   if (updated) state.builtinsUpdated = { count: updated, at: Date.now() };
 } catch (e) { console.error(`Lumen couldn't check its built-in agents and prompts for updates: ${e.message}`); }
+// Built-in agents Lumen no longer ships (merged into another, or now prompts; intent 102): an unchanged copy goes, a
+// changed one stays as the person's own agent and the Agents page says so once.
+try { retiredAgents.retire(store); } catch (e) { console.error(`Lumen couldn't tidy up the agents it no longer ships: ${e.message}`); }
 
 // A reply cut off when Lumen last closed without finishing it (it was saved along the way, marked partial) is marked
 // interrupted, before any new reply can start (intent 83).

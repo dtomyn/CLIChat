@@ -6,7 +6,8 @@ requirements, schemas and integration pattern notes, and checked for missing or 
 and consumer teams see exactly what is agreed and what is still open.
 
 ## Where
-- Agent **Interface Designer** 🔌.
+- Agent **Integration Designer** 🔌 (starters "Draft the ICD for the Case API", "Check the draft ICD for missing
+  sections").
 - Prompt **Draft an ICD** (category **Integration**).
 
 ## Inputs & controls
@@ -66,6 +67,6 @@ The prompt also reads the interface catalogue and `Knowledge/HIP Patterns.md`, a
 ## Source
 `tools/openapi.js` (`ICD_SECTIONS`, `sectionsOf`, `meaningful`, `icdCompleteness`, `checkIcd`), `tools/governance.js`
 (`readText`), `tools/change.js` (`saveDraft`), `tools/office-mcp.js` (`check_icd`, `save_draft_document`),
-`agents/<id>.json` (agent **Interface Designer**), `defaults/recipes.json` (prompt **Draft an ICD**),
+`agents/<id>.json` (agent **Integration Designer**), `defaults/recipes.json` (prompt **Draft an ICD**),
 `skills/integration-design/SKILL.md`, `samples/aidlc/Integration/ICD - Case API (draft).md`,
 `samples/aidlc/Knowledge/HIP Patterns.md`, `samples/aidlc/Templates/ICD Template.dotx`.

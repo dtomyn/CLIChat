@@ -126,6 +126,33 @@
     "builtin": true
   },
   {
+    "id": "qp-more-confident",
+    "group": "Write",
+    "topic": "Edit",
+    "title": "More confident, still friendly",
+    "text": "Make this email sound more confident but friendly, keeping my voice. Give the polished version first, then a short 'What I changed' list. Don't add facts: [paste email]",
+    "agentId": "lumen",
+    "builtin": true
+  },
+  {
+    "id": "qp-executive-update",
+    "group": "Write",
+    "topic": "Edit",
+    "title": "Update for executives",
+    "text": "Shorten this update for [executive audience]: lead with the decision or the headline, keep only what they need, and finish with any ask. Then list what you cut: [paste update]",
+    "agentId": "lumen",
+    "builtin": true
+  },
+  {
+    "id": "qp-polite-follow-up",
+    "group": "Write",
+    "topic": "Create",
+    "title": "Polite follow-up",
+    "text": "Write a polite follow-up to [person] about my request for [what I asked for], sent on [date] and not answered yet. Keep it short and end with a clear ask.",
+    "agentId": "lumen",
+    "builtin": true
+  },
+  {
     "id": "qp-plan-a-piece-of-work",
     "group": "Plan & track",
     "topic": "Plan",
@@ -198,6 +225,33 @@
     "builtin": true
   },
   {
+    "id": "qp-stories-for-a-feature",
+    "group": "Requirements",
+    "topic": "Create",
+    "title": "Stories for a feature",
+    "text": "Write user stories for [feature, such as a self-service password reset] as 'As a <role>, I want <goal> so that <benefit>', each with Given/When/Then acceptance criteria. End with the open questions. Ask me one question only if you're truly blocked.",
+    "agentId": "lumen",
+    "builtin": true
+  },
+  {
+    "id": "qp-gaps-and-risks",
+    "group": "Requirements",
+    "topic": "Review",
+    "title": "Gaps and risks",
+    "text": "Find gaps, risks and conflicts in [file or pasted requirements]: missing actors, untestable words, duplicates and contradictions. List each as an open question for the requirement owner, citing where it comes from.",
+    "agentId": "requirements-refiner",
+    "builtin": true
+  },
+  {
+    "id": "qp-map-a-process",
+    "group": "Requirements",
+    "topic": "Create",
+    "title": "Map a process",
+    "text": "Map the current [process, such as employee onboarding] as numbered steps with who does each one, then a Mermaid flowchart. End with the gaps and open questions.",
+    "agentId": "lumen",
+    "builtin": true
+  },
+  {
     "id": "qp-explain-a-spreadsheet",
     "group": "Data",
     "topic": "Analyze",
@@ -212,6 +266,24 @@
     "topic": "Analyze",
     "title": "Trends",
     "text": "Look at [workbook] and tell me the three biggest trends or outliers, with the cells you used",
+    "agentId": "lumen",
+    "builtin": true
+  },
+  {
+    "id": "qp-whats-in-my-spreadsheets",
+    "group": "Data",
+    "topic": "Analyze",
+    "title": "What's in my spreadsheets?",
+    "text": "What's in the spreadsheets and CSV files in my project folder? For each one: a one-line headline, a small table of what it holds, and any data quality issues you notice.",
+    "agentId": "lumen",
+    "builtin": true
+  },
+  {
+    "id": "qp-outliers",
+    "group": "Data",
+    "topic": "Analyze",
+    "title": "Outliers and why",
+    "text": "Which items in [workbook] look like outliers, and why? Give a short headline, a small table with the cells you used, then 'What this means'. Explain any calculation simply.",
     "agentId": "lumen",
     "builtin": true
   },

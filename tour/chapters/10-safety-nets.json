@@ -56,10 +56,10 @@
       "action": null
     },
     {
-      "target": ".modal details.advanced summary",
+      "target": ".modal details.advanced:has(#backupField) > summary",
       "text": "Click Advanced.",
       "why": "The settings you need less often are kept out of the way.",
-      "action": { "click": ".modal details.advanced summary" },
+      "action": { "click": ".modal details.advanced:has(#backupField) > summary" },
       "until": { "visible": "#backupField" }
     },
     {

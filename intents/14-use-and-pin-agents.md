@@ -1,7 +1,7 @@
 # 14 — Pick an agent and pin favourites
 
 ## Intent
-As a user, I want to pick a specialist agent (Schedule Analyst, Story Writer, Data Profiler…) before I start a chat and
+As a user, I want to pick a specialist agent (Schedule Analyst, Story Writer, Data Engineer…) before I start a chat and
 keep the ones I use most in the sidebar, so that every chat starts with the right expertise and tools.
 
 ## Where
@@ -36,12 +36,14 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 | **Make my own copy** (a shared agent) | Saves a copy as one of your agents, where you can change it ([80](80-shared-team-library.md)). |
 
 ## Behaviour (as implemented)
-- 62 built-in agents ship in `agents/<id>.json` (39 native and 23 Contoso, each with a `category`, see [76](76-agent-catalogue.md)); **Lumen** ✨ is the default when none is picked.
+- 50 built-in agents ship in `agents/<id>.json` (27 native and 23 Contoso, each with a `category`, see [76](76-agent-catalogue.md)); **Lumen** ✨ is the default when none is picked.
 - An agent is a system prompt (`instructions`), a tagline, up to 3 starters, a colour, an emoji, an optional default
   file `access` and a list of `skills`. `buildSystemPrompt` puts the instructions first, then Lumen's own rules, then
   each active skill's text (see [15](15-build-an-agent.md)).
 - The chat keeps the agent it started with (`conv.assistantId`); the agent pill only appears on the home composer, so
   the agent cannot be changed inside an existing chat.
+- A chat, saved workflow, schedule or guided task that names a retired built-in agent keeps working: the id resolves
+  to the agent that took over its work ([102](102-retired-agents.md)).
 - Picking an agent with an `access` value (most built-ins use `read`) sets the draft's file access to it
   (see [06](06-control-access-and-response-mode.md)).
 - **Shared agents** ([80](80-shared-team-library.md)) come from the team library folder with ids starting `team-`. They
@@ -52,7 +54,9 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
 - Sidebar list (`pinnedAgentIds`): once the user has pinned or unpinned anything, it shows exactly `pinnedAgents`
   (ids of deleted agents are dropped). Before that, it shows up to 4: agents used in recent chats first, topped up with
   the first built-ins in the server's order (`S.assistantOrder`), never **Lumen** and never a Foundry agent. A fresh
-  install shows Requirements Coach, Project Partner, Schedule Analyst and Ask the Plan. Empty list text: "Pin agents here from the Agents page."
+  install shows Requirements Refiner, Project Partner, Schedule Analyst and Story Writer. Microsoft Foundry (Contoso)
+  agents never show in the sidebar while Foundry is not set up, even when pinned or used recently; their pins stay in
+  settings and come back once Foundry is set up. Empty list text: "Pin agents here from the Agents page."
 - Deleting a built-in agent records it in `data/assistants.removed.json`, so it is not re-added on the next start;
   **Settings › Advanced › Restore defaults** brings it back. Restore defaults keeps the agents the user created unless
   **Also remove the ones I created** is ticked ([81](81-update-built-ins.md)), and saves a backup first
@@ -88,7 +92,7 @@ keep the ones I use most in the sidebar, so that every chat starts with the righ
   `test/data.test.js`, `test/openapi.test.js`, `test/controls.test.js`, `test/tests.test.js`, `test/drift.test.js`).
 - In an open chat, the agent pill in the message box switches the agent. The new agent answers from the next
   message and sees the conversation so far (`test/switch-agent.test.js`).
-  No automated test covers pinning. `e2e/agent-search.spec.js` covers the search box, the sort list, the category tabs and the sidebar default.
+  `e2e/agent-search.spec.js` covers pinning with hidden and retired pins, the search box, the sort list, the category tabs and the sidebar default.
 
 ## Limits
 - Workflow stage chats keep the agent the workflow chose, and the agent can't be switched while a reply is running.

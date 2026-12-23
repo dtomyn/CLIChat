@@ -3,6 +3,9 @@
 const { test, expect } = require('@playwright/test');
 const { busy, home, idle, lastReply, startChat, unique } = require('./chat-helpers');
 
+// A held or changed answer still on its way when a test ends must not fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 const dialog = (page) => page.locator('.find-modal');
 const box = (page) => page.locator('.find-input');
 const group = (page, label) => page.locator(`.find-group[aria-label="${label}"]`);
@@ -168,8 +171,8 @@ test('Find does not open over another dialog', async ({ page }) => {
   await page.keyboard.press('Escape');
 });
 
-// Like the Agents page's All tab, Find leaves out Microsoft Foundry agents until Foundry is set up, unless one is pinned.
-test('without Foundry set up, Find lists a Contoso agent only when it is pinned', async ({ page, request }) => {
+// Like the Agents page's All tab, Find leaves out Microsoft Foundry agents until Foundry is set up, pinned or not (plan 32).
+test('without Foundry set up, Find lists no Contoso agent, even a pinned one', async ({ page, request }) => {
   await page.route('**/api/status*', async (route) => {
     const res = await route.fetch();
     const body = await res.json();
@@ -189,9 +192,9 @@ test('without Foundry set up, Find lists a Contoso agent only when it is pinned'
     await request.put('/api/settings', { data: { pinnedAgents: ['contoso-program-status-report'] } });
     await home(page);
     await openFind(page);
-    await expect(group(page, 'Pinned agents').locator('[data-id="contoso-program-status-report"]')).toHaveCount(1);
+    await expect(page.locator('[data-id="contoso-program-status-report"]')).toHaveCount(0);
     await search(page, 'status', group(page, 'Guided tasks'));
-    await expect(contoso).toHaveCount(1);
+    await expect(contoso).toHaveCount(0);
   } finally {
     await request.put('/api/settings', { data: { pinnedAgents: before ?? null } });
   }

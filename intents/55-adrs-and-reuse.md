@@ -6,7 +6,8 @@ a decision discussion, and check the reusable-asset register before anyone build
 recorded and current and we don't build what already exists.
 
 ## Where
-- Agent **ADR & Reuse Advisor** 🧭.
+- Agent **Architecture Advisor** 🏛️ (starters "Draft an ADR from these meeting notes", "Should we build or reuse for
+  photo validation?").
 - Prompts **Draft an ADR** and **Reuse vs. build assessment** (category **Architecture**).
 - `index_adrs` is available to any agent with the `architecture` skill (e.g. "List our ADRs and their status").
 
@@ -73,7 +74,7 @@ recorded and current and we don't build what already exists.
 ## Source
 - `tools/governance.js` (`parseAdr`, `readAdrs`, `adrRefs`); `tools/tests.js` (`similarity`).
 - `tools/office-mcp.js` (tools `index_adrs`, `read_spreadsheet`, `save_draft_document`).
-- `skills/architecture/SKILL.md`.
-- `agents/<id>.json` (agent **ADR & Reuse Advisor**).
+- `skills/architecture/SKILL.md` (**index_adrs rules**).
+- `agents/architecture-reviewer.json` (agent **Architecture Advisor**).
 - `defaults/recipes.json` (prompts **Draft an ADR**, **Reuse vs. build assessment**).
 - `samples/aidlc/Architecture/ADRs/`, `samples/aidlc/Architecture/Reusable assets.xlsx`.

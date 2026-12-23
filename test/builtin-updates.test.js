@@ -82,16 +82,16 @@ const run = (data, code) => {
   return r.stdout.trim();
 };
 const restart = (data) => JSON.parse(run(data, "const s=require('./lib/store');console.log(JSON.stringify(require('./lib/builtin-updates').sync(s)))"));
-const shippedAgent = require('../lib/builtin-agents').all().find((a) => a.id === 'adr-advisor');
+const shippedAgent = require('../lib/builtin-agents').all().find((a) => a.id === 'gate-pack-assembler');
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
-// Pretends the install was seeded from an older version A whose adr-advisor said "Version A instructions".
+// Pretends the install was seeded from an older version A whose gate-pack-assembler said "Version A instructions".
 function seedVersionA(data, { edited = false } = {}) {
   assert.deepEqual(restart(data), { updated: 0 }, 'a fresh install updates nothing');
-  const file = path.join(data, 'agents', 'adr-advisor.json');
+  const file = path.join(data, 'agents', 'gate-pack-assembler.json');
   const versionA = { ...shippedAgent, instructions: 'Version A instructions' };
   fs.writeFileSync(file, JSON.stringify(edited ? { ...versionA, instructions: 'My own instructions', updatedAt: 123 } : versionA));
   const rec = readJson(path.join(data, 'builtins.json'));
-  rec.agents['adr-advisor'] = fingerprint(versionA);
+  rec.agents['gate-pack-assembler'] = fingerprint(versionA);
   fs.writeFileSync(path.join(data, 'builtins.json'), JSON.stringify(rec));
   return file;
 }
@@ -112,7 +112,7 @@ test('a changed shipped agent replaces a copy the user never changed', () => {
   assert.deepEqual(restart(data), { updated: 1 });
   assert.equal(readJson(file).instructions, shippedAgent.instructions);
   assert.equal(readJson(file).updatedAt, undefined, 'not stamped, so it still counts as never changed');
-  assert.equal(readJson(path.join(data, 'builtins.json')).agents['adr-advisor'], fingerprint(shippedAgent));
+  assert.equal(readJson(path.join(data, 'builtins.json')).agents['gate-pack-assembler'], fingerprint(shippedAgent));
   assert.deepEqual(restart(data), { updated: 0 });
 });
 
@@ -128,16 +128,16 @@ test('a changed shipped agent leaves the user\'s edited copy alone', () => {
 test('a built-in the user deleted does not come back after an update', () => {
   const data = path.join(temp, 'deleted');
   seedVersionA(data);
-  run(data, "require('./lib/store').assistants.remove('adr-advisor')");
+  run(data, "require('./lib/store').assistants.remove('gate-pack-assembler')");
   assert.deepEqual(restart(data), { updated: 0 });
-  assert.ok(!fs.existsSync(path.join(data, 'agents', 'adr-advisor.json')));
+  assert.ok(!fs.existsSync(path.join(data, 'agents', 'gate-pack-assembler.json')));
 });
 
 test('an install without builtins.json updates the built-ins with no updatedAt and leaves the rest', () => {
   const data = path.join(temp, 'old-install');
   restart(data);
   fs.rmSync(path.join(data, 'builtins.json'));
-  const old = path.join(data, 'agents', 'adr-advisor.json'), edited = path.join(data, 'agents', 'api-designer.json');
+  const old = path.join(data, 'agents', 'gate-pack-assembler.json'), edited = path.join(data, 'agents', 'test-designer.json');
   fs.writeFileSync(old, JSON.stringify({ ...shippedAgent, instructions: 'Old shipped text' }));
   fs.writeFileSync(edited, JSON.stringify({ ...readJson(edited), instructions: 'Edited by me', updatedAt: 99 }));
   // An agent copied in before categories existed, never changed: not an update, only its fingerprint is recorded.
@@ -151,7 +151,7 @@ test('an install without builtins.json updates the built-ins with no updatedAt a
   assert.equal(readJson(edited).instructions, 'Edited by me');
   assert.equal(readJson(path.join(data, 'recipes.json'))[0].template, require('../defaults/recipes.json')[0].template);
   const rec = readJson(path.join(data, 'builtins.json'));
-  assert.equal(rec.agents['api-designer'], undefined, 'the edited one has no recorded base yet');
+  assert.equal(rec.agents['test-designer'], undefined, 'the edited one has no recorded base yet');
   assert.ok(rec.agents.lumen);
 });
 
@@ -175,7 +175,7 @@ test('the list marks a changed built-in with an update; the dialog data names wh
   const agents = (await api('/api/assistants')).body;
   const a = agents.find((x) => x.id === 'budget-controller');
   assert.equal(a.updateAvailable, true); assert.equal(a.customized, true);
-  assert.equal(agents.find((x) => x.id === 'adr-advisor').updateAvailable, undefined);
+  assert.equal(agents.find((x) => x.id === 'gate-pack-assembler').updateAvailable, undefined);
   const p = (await api('/api/prompts')).body.find((x) => x.id === 'qp-key-points');
   assert.equal(p.customized, true); assert.equal(p.updateAvailable, undefined);
   const r = await api('/api/assistants/budget-controller/builtin');
@@ -228,12 +228,12 @@ test('Restore defaults keeps what the user created, unless asked to remove it; w
   const myRecipe = store.recipes.upsert({ name: 'My task', template: 'Do it' });
   const myPrompt = store.prompts.upsert({ title: 'Mine', text: 'Say [thing]' });
   store.assistants.upsert({ id: 'lumen', instructions: 'Changed' });
-  store.assistants.remove('adr-advisor');
+  store.assistants.remove('gate-pack-assembler');
   const pipelines = fs.readFileSync(path.join(process.env.LUMEN_DATA, 'pipelines.json'), 'utf8');
   assert.equal((await api('/api/reset', { method: 'POST', body: {} })).status, 200);
   assert.ok(store.assistants.get(mine.id) && store.recipes.get(myRecipe.id) && store.prompts.get(myPrompt.id));
   assert.equal(store.assistants.get('lumen').instructions, store.assistants.shipped().find((a) => a.id === 'lumen').instructions);
-  assert.ok(store.assistants.get('adr-advisor'), 'a deleted built-in comes back');
+  assert.ok(store.assistants.get('gate-pack-assembler'), 'a deleted built-in comes back');
   assert.ok(!(await api('/api/assistants')).body.some((a) => a.customized || a.updateAvailable), 'nothing is marked after a restore');
   assert.ok(Object.values(store.builtins.get().agents).length >= store.assistants.shipped().length);
   assert.equal((await api('/api/reset', { method: 'POST', body: { removeMine: true } })).status, 200);

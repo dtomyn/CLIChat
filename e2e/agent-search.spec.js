@@ -1,5 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
+// A held or changed answer still on its way when a test ends must not fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 // The Agents page has a search box that filters the cards as you type.
 test('Agents page search filters by name and skill, and Escape clears it', async ({ page }) => {
   await page.goto('/');
@@ -88,23 +91,30 @@ const openAgents = async (page) => {
 
 test('agents come with a category, also when asked through the API', async ({ request }) => {
   const agents = await (await request.get('/api/assistants')).json();
-  expect(agents.length).toBeGreaterThanOrEqual(62);
+  expect(agents.length).toBeGreaterThanOrEqual(50);
   for (const a of agents) expect(typeof a.category).toBe('string');
   expect(agents.find((a) => a.id === 'schedule-analyst').category).toBe('Project plans');
 });
 
-test('without Foundry: All has no Contoso agents, the Microsoft Foundry tab has them with a set-up line', async ({ page }) => {
+test('without Foundry: no Microsoft Foundry tab and no Contoso card anywhere, search included', async ({ page }) => {
   await foundryOff(page);
   await openAgents(page);
   await expect(page.locator('.agent-tabs .tab.active')).toHaveText('All');
   await expect(cardNames(page).filter({ hasText: '(Contoso)' })).toHaveCount(0);
-  expect(await cardNames(page).count()).toBeGreaterThanOrEqual(39);
+  expect(await cardNames(page).count()).toBeGreaterThanOrEqual(27);
   await expect(page.locator('.agent-tabs .tab', { hasText: 'Security' })).toHaveCount(1);
-  await page.locator('.agent-tabs .tab', { hasText: 'Microsoft Foundry' }).click();
-  await expect(cardNames(page)).toHaveCount(23);
-  await expect(page.locator('.foundry-note')).toContainText('Add its address in Settings');
-  await page.locator('.foundry-note [data-open-settings]').click();
-  await expect(page.locator('#sFoundry')).toBeVisible();
+  await expect(page.locator('.agent-tabs .tab', { hasText: 'Microsoft Foundry' })).toHaveCount(0);
+  await expect(page.locator('[data-open-settings]')).toHaveCount(0);
+  await page.locator('#agentSearch').fill('Contoso');
+  await expect(page.locator('.a-card:not(.new-card):visible')).toHaveCount(0);
+});
+
+test('with Foundry set up, the Microsoft Foundry tab lists the 23 Contoso agents', async ({ page }) => {
+  await openAgents(page);
+  await expect(async () => {
+    await page.locator('.agent-tabs .tab', { hasText: 'Microsoft Foundry' }).click({ timeout: 1500 });
+    await expect(cardNames(page)).toHaveCount(23, { timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
 });
 
 test('typing in the search box on a category tab switches to All and finds agents from other tabs', async ({ page }) => {
@@ -143,7 +153,67 @@ test('sidebar default on a fresh install is four agents that can answer straight
   await checked;
   const items = page.locator('#agentList .agent-item .conv-title');
   await expect(items).toHaveCount(4, { timeout: 15_000 });
-  expect(await items.allTextContents()).toEqual(['Requirements Coach', 'Project Partner', 'Schedule Analyst', 'Ask the Plan']);
+  expect(await items.allTextContents()).toEqual(['Requirements Refiner', 'Project Partner', 'Schedule Analyst', 'Story Writer']);
+});
+
+// Intent 102: a retired built-in agent's id stands for the agent that took over, and hidden pins are never lost.
+async function withSettings(page, patch, foundry = {}) {
+  await page.route('**/api/status*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (body.settings) Object.assign(body.settings, patch);
+    body.providers = (body.providers || []).map((p) => (p.id === 'foundry' ? { ...p, ...foundry } : p));
+    await route.fulfill({ response: res, json: body });
+  });
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
+  return async (url) => { await page.goto(url); await checked; };
+}
+
+test('pinning an agent keeps pinned Contoso agents that are hidden, and a retired pin shows its replacement', async ({ page }) => {
+  const open = await withSettings(page, { pinnedAgents: ['contoso-program-status-report', 'ask-the-plan'] }, { available: false, configured: false });
+  let saved = null;
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    saved = route.request().postDataJSON().pinnedAgents;
+    await route.fulfill({ json: { pinnedAgents: saved } });
+  });
+  await open('/#/agents');
+  await expect(page.locator('#agentList .agent-item .conv-title')).toHaveText(['Schedule Analyst'], { timeout: 15_000 });
+  const pin = async (id, label) => {
+    await page.locator(`[data-assistant-menu="${id}"]`).click();
+    await page.locator('.menu-item', { hasText: label }).click();
+  };
+  await pin('budget-controller', 'Pin to sidebar');
+  await expect.poll(() => saved).toEqual(['contoso-program-status-report', 'ask-the-plan', 'budget-controller']);
+  await pin('schedule-analyst', 'Unpin from sidebar');
+  await expect.poll(() => saved).toEqual(['contoso-program-status-report', 'budget-controller']);
+});
+
+test('a saved prompt made for a retired agent is under Yours for the agent that took over', async ({ page }) => {
+  await page.route('**/api/prompts', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: [...await res.json(), { id: 'mine-1', title: 'My late tasks', text: 'What is late for me?', agentId: 'ask-the-plan', topic: 'Projects' }] });
+  });
+  await page.goto('/#/agents');
+  await page.locator('[data-chat-with="schedule-analyst"]').click({ timeout: 15_000 });
+  await page.locator('[data-qp-tab="Yours"]').click();
+  await expect(page.locator('[data-qp="mine-1"]')).toBeVisible();
+});
+
+test('a Contoso chat names Microsoft Foundry only when the chat goes there', async ({ page, request }) => {
+  await request.post('/api/chat', { data: { message: 'E2E boundary note', assistantId: 'contoso-schedule-variance' } });
+  const conv = (await (await request.get('/api/conversations')).json()).find((c) => c.assistantId === 'contoso-schedule-variance');
+  const open = await withSettings(page, {}, { available: false, configured: false });
+  await open(`/#/c/${conv.id}`);
+  await expect(page.locator('.boundary-note')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.boundary-note')).not.toContainText('Microsoft Foundry');
+  await page.locator('#accessPill').click();
+  await expect(page.locator('.menu-item', { hasText: /Web: (on|off)/ })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.reload();
+  await expect(page.locator('.boundary-note')).toContainText('Microsoft Foundry', { timeout: 15_000 });
+  await request.delete(`/api/conversations/${conv.id}`);
 });
 
 test('the agent pill lists no Foundry agent when Foundry is not set up', async ({ page }) => {
@@ -159,6 +229,39 @@ test('the agent pill lists no Foundry agent when Foundry is not set up', async (
   }).toPass({ timeout: 15_000 });
   await expect(page.locator('.menu-search .menu-item').filter({ hasText: 'Budget Controller' })).toHaveCount(1);
   await expect(page.locator('.menu-search .menu-item').filter({ hasText: '(Contoso)' })).toHaveCount(0);
+});
+
+test('without Foundry, a pinned or recently used Contoso agent is in neither the sidebar nor the agent pill', async ({ page }) => {
+  await page.route('**/api/conversations', (route) => route.fulfill({ json: [{ id: 'c1', title: 'Old status', assistantId: 'contoso-raid-capture', updatedAt: Date.now() }] }));
+  await page.route('**/api/status*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.settings.pinnedAgents = ['contoso-program-status-report', 'project-partner'];
+    body.providers = (body.providers || []).map((p) => (p.id === 'foundry' ? { ...p, available: false } : p));
+    await route.fulfill({ response: res, json: body });
+  });
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
+  await page.goto('/');
+  await checked;
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+  await expect(page.locator('#agentList .agent-item .conv-title')).toHaveText(['Project Partner']);
+  await page.locator('#assistantPill').click();
+  await expect(page.locator('.menu-filter')).toBeFocused();
+  await expect(page.locator('.menu-search .menu-item').filter({ hasText: '(Contoso)' })).toHaveCount(0);
+});
+
+test('with Foundry set up, a pinned Contoso agent is back in the sidebar', async ({ page }) => {
+  await page.route('**/api/status*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.settings.pinnedAgents = ['contoso-program-status-report', 'project-partner'];
+    await route.fulfill({ response: res, json: body });
+  });
+  // The full engine check must answer (and its handler finish) before the test ends.
+  const checked = page.waitForResponse((r) => /\/api\/status$/.test(r.url()));
+  await page.goto('/');
+  await checked;
+  await expect(page.locator('#agentList .agent-item .conv-title')).toHaveText(['Program Status Report (Contoso)', 'Project Partner'], { timeout: 15_000 });
 });
 
 test('with Foundry set up, the agent pill lists Foundry agents last under their own heading', async ({ page }) => {

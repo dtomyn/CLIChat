@@ -1,7 +1,7 @@
 // Lumen front-end: Message box: attachments, access level, "/" file picker.
 import { icon } from './icons.js';
 import { $, $$, api, baseName, esc, toast, tooLargeMessage, truncatedNote } from './utils.js';
-import { ACCESS, S, accessDesc, assistantById, chatFolders, enginesKnown, isLive, pickableAgents, provider, webOn } from './state.js';
+import { ACCESS, S, accessDesc, assistantById, chatFolders, enginesKnown, isLive, pickableAgents, provider, runsInFoundry, webOn } from './state.js';
 import { saveSettings } from './main.js';
 import { go } from './router.js';
 import { openMenu } from './menu.js';
@@ -17,8 +17,9 @@ import { pinnedAgentIds } from './sidebar.js';
 
 // The web setting for what the box is showing: the open chat, or the new chat being drafted.
 const chatWeb = (conv) => webOn(conv || { web: S.draft.web });
-// Microsoft Foundry agents use their Foundry project's tools, so the switch makes no promise for them.
-const foundryChat = (a) => !!a?.foundry?.agent;
+// Microsoft Foundry agents use their Foundry project's tools, so the switch makes no promise for them. Until Foundry is
+// set up their regular twin answers, and then the switch and the note below are those of any other chat.
+const foundryChat = runsInFoundry;
 
 function composerHTML({ home = false, conv = null } = {}) {
   const d = S.draft;
@@ -50,8 +51,8 @@ function composerHTML({ home = false, conv = null } = {}) {
 
 // Lumen looks like Microsoft 365 Copilot on purpose, so say plainly which tool (and which AI service) this is.
 function boundaryNote(agent) {
-  // Contoso agents run in Microsoft Foundry whatever engine is chosen for other chats.
-  const p = agent?.foundry?.agent ? ((S.providers || []).find((x) => x.id === 'foundry') || { name: 'Microsoft Foundry', vendor: 'Microsoft' }) : provider();
+  // Contoso agents run in Microsoft Foundry whatever engine is chosen for other chats, once it is set up.
+  const p = runsInFoundry(agent) ? ((S.providers || []).find((x) => x.id === 'foundry') || { name: 'Microsoft Foundry', vendor: 'Microsoft' }) : provider();
   return `<span class="boundary-note" title="Lumen sends your messages and files to ${esc(p?.name || 'the AI engine')} through ${esc(p?.vendor || 'its command-line tool')}. Microsoft 365 Copilot's data protections don't apply here.">${icon('shield')}<span>You're in <b>Lumen</b>, powered by ${esc(p?.name || 'your AI engine')}. This isn't Microsoft 365 Copilot.</span></span>`;
 }
 
